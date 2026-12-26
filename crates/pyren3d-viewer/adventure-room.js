@@ -1,19 +1,24 @@
 import { mountRest } from "./refuge-rest.js";
 import { adventureClock } from "./adventure-hud.js";
 import { clock, drop } from "./adventure-ui.js";
+import { stations, walk } from "./refuge-walk.js";
 
-// Both layouts share the same buttons and keyboard order.
-const stations = [
-  ["advice", "Gardien", 30, 28],
-  ["shop", "Boutique", 24, 57],
-  ["pack", "Équipement", 68, 71],
-  ["map", "Carte", 81, 41],
-  ["board", "Expéditions", 71, 22],
-  ["kitchen", "Cuisine", 18, 38],
-  ["dorm", "Dormir", 7, 26],
-  ["bench", "Sieste", 38, 63],
-  ["exit", "Sortir", 93, 49],
-];
+// Line icons stay readable over both bright windows and shaded walls.
+const icons = {
+  advice: "M5 21v-2a7 5 0 0 1 14 0v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  kitchen: "M3 12h18a9 8 0 0 1-18 0 M7 21h10 M8 8q-2-2 0-5 M12 8q-2-2 0-5 M16 8q-2-2 0-5",
+  shop: "M4 8h16l1 13H3L4 8 M8 10V7a4 4 0 0 1 8 0v3",
+  pack: "M5 21V10a7 6 0 0 1 14 0v11H5 M10 4V2h4v2 M8 21v-7h8v7 M10 10h4",
+  map: "M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3V5 M9 2v17 M15 5v17",
+  board: "M2 20 9 7l4 7 3-5 6 11H2 M9 7V2h6l-2 2 2 2H9",
+  dorm: "M3 20V5 M3 17h18v3 M3 13h18v4 M7 10h1 M12 13V8h7l2 5",
+  bench: "M13 2q2 6-4 9l-2-4Q-1 20 12 22q10-1 7-13l-2 3q1-6-4-10 M9 21q-1-3 3-7 4 4 3 7",
+  exit: "M11 3H4v18h7 M10 12h12l-5-5 M22 12l-5 5",
+  turn: "M8 5 3 10l5 5 M3 10h12a5 5 0 1 1 0 10h-2",
+  list: "M4 5h1 M4 12h1 M4 19h1 M10 5h10 M10 12h10 M10 19h10",
+};
+const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 
 export function refugeRoom(action, party) {
   const rest = mountRest(() => document.getElementById("rh-pause").click());
@@ -35,15 +40,22 @@ export function refugeRoom(action, party) {
     </section>
     <div class="hut-pan">
       <div class="hut-stage" id="hut-interior">
-      <canvas width="1280" height="720" aria-hidden="true"></canvas>
-      <nav aria-label="Dans le refuge">${stations.map(([key,label,x,y]) =>
-        `<button style="--x:${x}%;--y:${y}%" data-av="${key}">${label}</button>`).join("")}</nav>
+        <canvas tabindex="0" aria-label="Marcher dans le refuge" aria-describedby="hut-help"></canvas>
+        <span class="hut-point" hidden></span>
+        <nav aria-label="Dans le refuge">${stations.map(([key,label]) =>
+          `<button data-av="${key}">${icon(key)}${label}</button>`).join("")}</nav>
+        <div class="hut-stick" aria-hidden="true"><i></i></div>
+        <span class="hut-loading" role="status">Entrée au refuge…</span>
       </div>
-    </div>
-    <div class="hut-controls">
-      <button data-pan="-1" aria-label="Voir à gauche">‹</button>
-      <button data-list aria-controls="hut-interior" aria-pressed="false">Services</button>
-      <button data-pan="1" aria-label="Voir à droite">›</button>
+      <div class="hut-controls">
+        <button data-turn>${icon("turn")}<span>Coin nuit</span></button>
+        <button data-stop hidden>Arrêter</button>
+        <button data-list aria-controls="hut-interior" aria-pressed="false">${icon("list")}<span>Services</span></button>
+      </div>
+      <div id="hut-help">
+        <span>Flèches ou ZQSD pour marcher · Glisser pour regarder · E pour interagir</span>
+        <span>Toucher le sol pour marcher · Glisser pour regarder</span>
+      </div>
     </div>
     <footer>
       <div class="hut-state"><span></span><small></small></div>
@@ -55,43 +67,66 @@ export function refugeRoom(action, party) {
   const el = selector => room.querySelector(selector);
   const pan = el(".hut-pan");
   const list = el("[data-list]");
-  const arrows = room.querySelectorAll("[data-pan]");
-  function edges() {
-    const overflow = pan.scrollWidth - pan.clientWidth;
-    for (const arrow of arrows) {
-      arrow.hidden = overflow < 2;
-      arrow.disabled = arrow.dataset.pan < 0 ? pan.scrollLeft <= 1 : pan.scrollLeft >= overflow - 1;
-    }
-  }
-  pan.addEventListener("scroll", edges, { passive: true });
-  const resize = new ResizeObserver(edges);
-  resize.observe(pan);
-  resize.observe(el(".hut-stage"));
-  for (const arrow of arrows) arrow.onclick = () => pan.scrollBy({
-    left: Number(arrow.dataset.pan) * pan.clientWidth * .76,
-    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-  });
-  let offset = 0;
+  const canvas = el(".hut-stage canvas");
+  let session, walker, latest, leaving;
   function layout(grid) {
-    if (grid) offset = pan.scrollLeft;
+    walker?.reset();
     room.toggleAttribute("data-list", grid);
     list.setAttribute("aria-pressed", String(grid));
-    list.textContent = grid ? "Intérieur" : "Services";
-    pan.scrollLeft = grid ? 0 : offset;
+    el("[data-list] span").textContent = grid ? "Intérieur" : "Services";
     pan.scrollTop = 0;
-    edges();
   }
   list.onclick = () => layout(!room.hasAttribute("data-list"));
+  function fallback() {
+    session?.abort();
+    walker = null;
+    room.classList.remove("hut-loading");
+    room.classList.add("hut-offline");
+    layout(true);
+  }
+  canvas.addEventListener("webglcontextlost", e => {
+    e.preventDefault();
+    if (room.open) fallback();
+  });
+
+  async function enter(s) {
+    session?.abort();
+    session = new AbortController();
+    const { signal } = session;
+    walker = null;
+    room.classList.remove("hut-offline");
+    room.classList.add("hut-loading");
+    layout(false);
+    try {
+      const [scene, presence] = await Promise.all([import("./refuge-scene.js"), import("./adventure-presence.js")]);
+      if (signal.aborted) return;
+      modules = { scene, presence };
+      paint(latest);
+      const draw = await scene.interior(canvas, s.journal, signal);
+      if (signal.aborted) return;
+      walker = walk(room, draw, signal);
+      room.classList.remove("hut-loading");
+      walker.update(latest);
+    } catch (error) {
+      if (!signal.aborted) {
+        console.warn("Intérieur 3D indisponible", error);
+        fallback();
+      }
+    }
+  }
+
   const visitors = el(".hut-visitors");
   const exit = el('[data-av="exit"]');
   const label = el(".hut-state span");
-  let modules, lastRoom, lastGuests, cleanup, lastWeather;
+  let modules, lastRoom, lastGuests;
   function show(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
   room.addEventListener("click", event => {
     const trigger = event.target.closest("[data-av]");
     if (trigger && !trigger.disabled) {
+      if (!leaving && walker?.approach(trigger)) return;
+      walker?.reset();
       const service = trigger.dataset.av === "first-loop" ? "board" : trigger.dataset.av;
       for (const station of room.querySelectorAll("nav [data-new]"))
         if (station.dataset.av === service) station.removeAttribute("data-new");
@@ -101,17 +136,15 @@ export function refugeRoom(action, party) {
   room.addEventListener("keydown", event => event.stopPropagation());
   room.addEventListener("cancel", event => {
     event.preventDefault();
-    if (!exit.disabled) exit.click();
+    if (walker?.cancel()) return;
+    if (room.hasAttribute("data-list") && !room.classList.contains("hut-offline")) return layout(false);
+    leaving = true;
+    exit.click();
+    leaving = false;
   });
 
   function paint(s) {
     const j = s.journal;
-    const weather = [j.room, j.light < 0.3 ? "night" : j.light < 0.65 ? "dusk" : "day", s.weather?.label || ""];
-    if (lastWeather !== weather.join()) {
-      lastWeather = weather.join();
-      cleanup?.();
-      cleanup = modules.scene.drawRoom(el("canvas"), ...weather);
-    }
     const guests = modules.presence.roomGuests(j.room);
     const signature = JSON.stringify(guests);
     if (signature === lastGuests) return;
@@ -136,13 +169,14 @@ export function refugeRoom(action, party) {
   }
 
   return (s, starter = false) => {
+    latest = s;
     const j = s?.adventure && s.journal;
     if (!j?.room) {
       rest(null);
       if (room.open) {
         room.close();
-        cleanup?.();
-        cleanup = lastRoom = lastWeather = lastGuests = null;
+        session?.abort();
+        session = walker = lastRoom = lastGuests = null;
         visitors.replaceChildren();
       }
       return;
@@ -155,15 +189,7 @@ export function refugeRoom(action, party) {
       if (!room.open) room.showModal();
       for (const station of room.querySelectorAll("nav button"))
         station.toggleAttribute("data-new", starter && ["advice", "board", "pack"].includes(station.dataset.av));
-      room.removeAttribute("data-list");
-      offset = pan.scrollWidth * .30 - pan.clientWidth / 2;
-      layout(room.classList.contains("hut-offline"));
-      // Keep every service usable even if an offline device lacks the scenery.
-      if (!modules) Promise.all([import("./refuge-scene.js"), import("./adventure-presence.js")])
-        .then(([scene, presence]) => {
-          modules = { scene, presence };
-          if (lastRoom === j.room) paint(s);
-        }).catch(() => { room.classList.add("hut-offline"); layout(true); });
+      enter(s);
     }
     show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
     rest(s);
@@ -182,6 +208,7 @@ export function refugeRoom(action, party) {
       const locked = !!j.rest || !!j.incident || (button === exit && !!j.busy);
       if (button.disabled !== locked) button.disabled = locked;
     }
+    walker?.update(s);
     if (modules) paint(s);
   };
 }
