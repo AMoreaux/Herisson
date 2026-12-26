@@ -418,18 +418,26 @@ Production uses [CloudFront and private S3 storage](docs/massif.md#ressources-pu
 
 GitHub Actions owns delivery to [pyrenees-3d.vercel.app](https://pyrenees-3d.vercel.app). The [CI workflow](.github/workflows/ci.yml) runs JavaScript and Rust checks, builds the viewer, and verifies the terrain before packaging a Vercel Build Output API v3 directory. The terrain cache includes the Copernicus base and the two partial MDT05 levels. The package check requires all 4,501 tiles and the northern extension.
 
-Pushes to `main` run all five checks and update their Rust caches. On pull requests, [the selector](scripts/ci_jobs.py) compares the merge tree with its base and combines the checks for all changed paths, including both sides of renames. New revisions cancel older runs of the same PR.
+Pushes to `main` run the full suite and update the Rust caches. On pull requests, [the selector](scripts/ci_jobs.py) combines checks for every changed path, including both sides of renames. New revisions cancel older runs of the same PR.
 
 | Changed files | Jobs selected on a PR |
 | --- | --- |
 | Root project guides and Markdown under `docs/` | Selection and final check only |
-| Viewer `*.test.mjs` at the crate root | Tests |
-| Viewer CSS, HTML, JS at the crate root and Rust under its `src/` | Tests, adventure and site packaging |
-| Viewer JS shared with the server, or `server/` | Tests, competition, adventure and site packaging |
-| `scripts/validation/` | Trail benchmarks |
-| Anything else, including terrain, assets, dependencies and CI | All five |
+| Viewer `*.test.mjs` at the crate root | `tests` and `browsers` |
+| Viewer CSS, HTML, JS at the crate root and Rust under its `src/` | `tests`, `browsers` and the site pipeline below |
+| Viewer JS shared with the server, or `server/` | Same jobs plus `competition` |
+| `scripts/validation/` | `benchmarks` |
+| Anything else, including terrain, assets, dependencies and CI | Full suite |
 
-Whenever `site` is selected, `terrain` looks up the Maladeta tiles. The parallel `adventure` and `site` jobs restore the same cache key. On a miss, `terrain` generates the tiles once and shares an archive with both jobs. Only `site` saves new tiles to the cache after validating the package. If the cache or the three-day archive has expired, rerun the whole workflow.
+The `tests` job runs the catalogue, JavaScript and Rust checks while `browsers` runs the viewer controls, mobile interactions and multiplayer tests in Chromium and WebKit. Both jobs run together so that viewer-only changes still exercise the browser tests.
+
+The site pipeline starts the ARM64 build (`workers`) and terrain lookup (`terrain`) independently. With the same Maladeta tiles, three jobs then run in parallel.
+
+- `camps` replays bivouacs and checks party behaviour and reconnections.
+- `adventure` verifies expeditions and checks inventory budgets with the native release build.
+- `viewer` builds the WebAssembly site with Trunk.
+
+On a cache miss, `terrain` generates the tiles once and shares an archive. The `site` job combines the ARM64 executables and the viewer from the same run, uses the viewer’s tiles for the API, validates the package and only then caches new tiles. Intermediate archives expire after three days. Rerun the whole workflow if an archive or cache has expired.
 
 The [replay action](.github/actions/aneto-replays/action.yml) caches the Aneto 140 and 171 executables separately for native tests and ARM64 deployment. The exact key covers the target, compiler and both build scripts, including their pinned commits and patches. Only pushes to `main` populate this cache. On a miss, the action checks out both revisions and builds them. The current workers are always built from the revision under test.
 
