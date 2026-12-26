@@ -7,7 +7,10 @@ use crate::adventure_playback::{BackgroundWalk, Playback};
 use crate::bivouac::Evening;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
-    distance, records::HOSPICE_POS, Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
+    cartography::{visible, Viewpoint},
+    distance,
+    records::HOSPICE_POS,
+    Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
 };
 use pyren3d_terrain::ravitaillement::saisons::Etat;
 use serde_json::{json, Value};
@@ -798,9 +801,7 @@ impl App {
                 .weather
                 .at(self.trail.feet[1])
                 .map_or(20_000., |w| w.visibility_m);
-            let radius = pyren3d_terrain::aventure_atlas::cartography::survey_radius(
-                summit,
-                forest,
+            let radius = Viewpoint::at(p, summit, forest, &height).survey_radius(
                 self.gpu.lighting.elevation_deg <= -5.,
                 a.pack.light() > 0,
                 visibility,
@@ -808,7 +809,7 @@ impl App {
             discovered = a.book.survey(&a.atlas, p, radius, height);
             for (&xy, site) in self.water.local.iter().zip(&self.water.points) {
                 if distance(xy, p) <= radius.min(180.)
-                    && pyren3d_terrain::aventure_atlas::cartography::visible(p, xy, &height)
+                    && visible(p, xy, &height)
                     && a.book.known.insert(format!("eau:{}", site.id))
                 {
                     discovered += 1;

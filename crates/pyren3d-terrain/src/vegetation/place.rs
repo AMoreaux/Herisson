@@ -2,7 +2,8 @@
 //!
 //! The local frame is cut into fixed 256 m tiles (column = ⌊x / 256⌋, row =
 //! ⌊y / 256⌋, x east and y north from the projection centre, which never
-//! moves). Each type has a candidate grid (trees 3 m, blocks 6 m, clasts
+//! moves). Maladeta trees use indexed crown peaks. Procedural placement
+//! uses candidate grids (trees 3 m, blocks 6 m, clasts
 //! 1.2 m, névés 5 m); a candidate is moved by ±45 % of the step and kept when
 //! its rank `u` in [0, 1) is below `p(x)`. The stored `key = u / p` lets the
 //! density act at draw time: an element shows when `key < density`, which is
@@ -14,6 +15,7 @@
 //! generated row by row ([`TileJob::step`]): the viewer has no worker and
 //! spends at most about 1 ms per frame on it.
 
+use super::canopy;
 use super::photo::{is_determined, PhotoClass, PhotoSample};
 use super::spec::*;
 use super::{effective_altitude, smoothstep, tile_seed, CandidateRng, SeedKind};
@@ -132,6 +134,19 @@ pub struct Placed {
     pub grid: [i64; 2],
 }
 
+impl Placed {
+    /// Grazing clearings must also be clear of invisible camp obstacles.
+    pub fn in_pasture(&self, meadows: &[crate::fauna::Meadow]) -> bool {
+        self.model <= MODEL_SNAG
+            && meadows.iter().any(|m| {
+                m.contains(
+                    glam::Vec2::new(self.x as f32, self.y as f32),
+                    f32::from(self.rand) / 255.,
+                )
+            })
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Inputs
 
@@ -158,6 +173,11 @@ pub fn photo_rule(habillage: Habillage) -> PhotoRule {
 
 /// What the placement reads. Coordinates are local metres (east, north).
 pub trait PlacementEnv {
+    /// Use the surveyed Maladeta frame. Synthetic and other worlds keep
+    /// procedural candidates. An empty mapped tile stays empty.
+    fn maladeta_canopy(&self) -> bool {
+        false
+    }
     /// Height of the drawn ground.
     fn ground(&self, x: f64, y: f64) -> Option<f32>;
     /// Classified photo; `None` where no ortho tile is loaded.
@@ -854,6 +874,26 @@ impl TileJob {
     pub fn step(&mut self, env: &dyn PlacementEnv, rows: u32) -> bool {
         let mut left = rows;
         while left > 0 && self.stage != Stage::Done {
+            if self.stage == Stage::Trees && env.maladeta_canopy() {
+                // A batch replaces one procedural row in the frame budget.
+                let start = self.next_row.max(0) as usize;
+                let batch = canopy::tile(self.col, self.row).skip(start).take(32);
+                if batch.len() == 0 {
+                    self.stage = if self.single {
+                        Stage::Done
+                    } else {
+                        Stage::Blocks
+                    };
+                    self.next_row = i64::MIN;
+                    continue;
+                }
+                self.next_row = (start + batch.len()) as i64;
+                for peak in batch {
+                    self.mapped_tree(env, peak);
+                }
+                left -= 1;
+                continue;
+            }
             let step = self.step_m();
             let o = self.origin();
             let s = self.size_m();
@@ -877,7 +917,7 @@ impl TileJob {
             for gi in i0..i1 {
                 let mut rng = CandidateRng::new(seed, (gi - i0) as u32, (gj - j0) as u32);
                 match self.stage {
-                    Stage::Trees => self.tree(env, &mut rng, gi, gj),
+                    Stage::Trees => self.tree(env, &mut rng, gi, gj, None),
                     Stage::Blocks => self.block(env, &mut rng, gi, gj),
                     Stage::Neves => self.neve(env, &mut rng, gi, gj),
                     _ => self.clasts(env, &mut rng, gi, gj),
@@ -915,8 +955,25 @@ impl TileJob {
         ((gi as f64 + 0.5 + jx) * step, (gj as f64 + 0.5 + jy) * step)
     }
 
-    fn tree(&mut self, env: &dyn PlacementEnv, rng: &mut CandidateRng, gi: i64, gj: i64) {
-        let (x, y) = Self::position(rng, gi, gj, TREE_STEP_M);
+    fn mapped_tree(&mut self, env: &dyn PlacementEnv, (i, j, height): (i64, i64, f32)) {
+        // Seed by absolute metre cell, independent of style and other peaks.
+        let mut rng = CandidateRng::new(SeedKind::Trees as u64, i as u32, j as u32);
+        self.tree(env, &mut rng, i, j, Some(height));
+    }
+
+    fn tree(
+        &mut self,
+        env: &dyn PlacementEnv,
+        rng: &mut CandidateRng,
+        gi: i64,
+        gj: i64,
+        height: Option<f32>,
+    ) {
+        let (x, y) = if height.is_some() {
+            (gi as f64 + 0.5, gj as f64 + 0.5)
+        } else {
+            Self::position(rng, gi, gj, TREE_STEP_M)
+        };
         let u = rng.next_f32();
         let (r_species, r_size, r_yaw, r_shape, r_rand, r_snag, r_variant) = (
             rng.next_f32(),
@@ -928,7 +985,7 @@ impl TileJob {
             rng.next_f32(),
         );
         // No probability can reach this rank: skip the lookups.
-        if u >= TREE_MAX_P.max(TREE_P_OSM_FOREST) {
+        if height.is_none() && u >= TREE_MAX_P.max(TREE_P_OSM_FOREST) {
             return;
         }
         let excl = env.exclusion(x, y);
@@ -940,14 +997,23 @@ impl TileJob {
         };
         let flags = env.areas(x, y);
         let photo = self.photo(env, x, y);
-        let mut p = tree_probability(self.rule, photo.as_ref(), flags, &t) * excl;
+        let mut p = if height.is_some() {
+            if flags.water || flags.glacier {
+                return;
+            }
+            // Photo classification affects tint only: a streaming tile
+            // must never move a crown or change the server's obstacle map.
+            excl
+        } else {
+            tree_probability(self.rule, photo.as_ref(), flags, &t) * excl
+        };
         if p <= 0.0 {
             return;
         }
         let mut zeff = effective_altitude(t.h, t.north, t.slope_deg, DELTA_TREES_M);
         let mut growth = 1.;
         let mut crown = r_shape;
-        if self.rule == PhotoRule::Cretes {
+        if height.is_none() && self.rule == PhotoRule::Cretes {
             let stand = grove(x, y);
             let density = smoothstep(0.24, 0.73, stand);
             // Keep the mapped woods more continuous than the open slopes.
@@ -972,7 +1038,7 @@ impl TileJob {
         let species = pick_species(zeff, r_species);
         let (lo, hi) = species.height_m();
         let shrink = 1.0 - 0.45 * smoothstep(2_000.0, 2_350.0, zeff);
-        let size = (lo + (hi - lo) * r_size) * shrink * growth;
+        let size = height.unwrap_or((lo + (hi - lo) * r_size) * shrink * growth);
         let snag = species.is_pine() && r_snag < snag_share(t.h);
         let (model, base) = if snag {
             (MODEL_SNAG, SNAG_COLOR)
@@ -1208,6 +1274,23 @@ pub(crate) fn solids_near(env: &dyn PlacementEnv, [x, y]: [f64; 2], radius: f64)
     let mut out = Vec::new();
     for kind in [JobKind::Trees, JobKind::Blocks] {
         let mut job = TileJob::of_kind(kind, 0, 0, PhotoRule::Cretes);
+        if kind == JobKind::Trees && env.maladeta_canopy() {
+            let (west, south) = tile_of(x - radius, y - radius);
+            let (east, north) = tile_of(x + radius, y + radius);
+            for row in south..=north {
+                for col in west..=east {
+                    for peak @ (i, j, _) in canopy::tile(col, row) {
+                        if (i as f64 + 0.5 - x).abs() <= radius
+                            && (j as f64 + 0.5 - y).abs() <= radius
+                        {
+                            job.mapped_tree(env, peak);
+                        }
+                    }
+                }
+            }
+            out.extend(job.out);
+            continue;
+        }
         let step = job.step_m();
         let indices =
             |v: f64| ((v - radius) / step).floor() as i64..=((v + radius) / step).floor() as i64;
@@ -1219,7 +1302,7 @@ pub(crate) fn solids_near(env: &dyn PlacementEnv, [x, y]: [f64; 2], radius: f64)
                     |g: i64, t: i32| (g - (f64::from(t) * TILE_M / step).ceil() as i64) as u32;
                 let mut rng = CandidateRng::new(seed, offset(gi, col), offset(gj, row));
                 if kind == JobKind::Trees {
-                    job.tree(env, &mut rng, gi, gj)
+                    job.tree(env, &mut rng, gi, gj, None)
                 } else {
                     job.block(env, &mut rng, gi, gj)
                 }
@@ -1248,6 +1331,7 @@ mod tests {
     /// A test world: ground from a closure, one photo class everywhere
     /// (or none), OSM flags and an exclusion field.
     struct World {
+        mapped: bool,
         ground: Box<dyn Fn(f64, f64) -> f32>,
         photo: Option<PhotoSample>,
         flags: AreaFlags,
@@ -1255,6 +1339,9 @@ mod tests {
     }
 
     impl PlacementEnv for World {
+        fn maladeta_canopy(&self) -> bool {
+            self.mapped
+        }
         fn ground(&self, x: f64, y: f64) -> Option<f32> {
             Some((self.ground)(x, y))
         }
@@ -1283,6 +1370,7 @@ mod tests {
 
     fn flat(h: f32) -> World {
         World {
+            mapped: false,
             ground: Box::new(move |_, _| h),
             photo: None,
             flags: AreaFlags::default(),
@@ -1315,6 +1403,74 @@ mod tests {
         assert!(!full.is_empty());
         for items in [&mut full, &mut nearby] {
             items.sort_by_key(|p| (p.model, p.grid));
+        }
+        assert_eq!(nearby, full);
+    }
+
+    #[test]
+    fn mapped_trees_keep_their_position_height_and_rank_across_styles() {
+        let mut world = flat(1450.);
+        world.mapped = true;
+        world.photo = Some(sample(PhotoClass::Grass, 0.9, 0.));
+        let trees = |rule, w: &World| {
+            let mut job = TileJob::of_kind(JobKind::Trees, 10, 28, rule);
+            while !job.step(w, 1) {}
+            job.finish()
+        };
+        let full = trees(PhotoRule::Cretes, &world);
+        assert!(full.len() > 32);
+        let mut expected = canopy::tile(10, 28).collect::<Vec<_>>();
+        let mut actual = full
+            .iter()
+            .map(|p| (p.grid[0], p.grid[1], p.size))
+            .collect::<Vec<_>>();
+        expected.sort_by_key(|p| (p.0, p.1));
+        actual.sort_by_key(|p| (p.0, p.1));
+        assert_eq!(actual, expected);
+        for rule in [PhotoRule::Relief, PhotoRule::FollowPhoto] {
+            let other = trees(rule, &world);
+            assert_eq!(full.len(), other.len());
+            for (p, q) in full.iter().zip(other) {
+                assert_eq!((p.x, p.y, p.size, p.key), (q.x, q.y, q.size, q.key));
+            }
+        }
+        let summit = TileJob::of_kind(JobKind::Trees, 13, -13, PhotoRule::Cretes);
+        assert!(generate(summit, &world).is_empty());
+        let mut field = ExclusionField::new([2560., 7168.], [2816., 7424.]);
+        let p = full[0];
+        field.add_point(ExclusionKind::Refuge, [p.x, p.y]);
+        world.field = Some(field);
+        assert!(trees(PhotoRule::Cretes, &world)
+            .iter()
+            .all(|q| q.grid != p.grid));
+        world.flags.water = true;
+        assert!(trees(PhotoRule::Cretes, &world).is_empty());
+        world.flags.water = false;
+        world.flags.glacier = true;
+        assert!(trees(PhotoRule::Cretes, &world).is_empty());
+    }
+
+    #[test]
+    fn mapped_bivouac_obstacles_match_both_sides_of_a_seam() {
+        let mut world = flat(1500.);
+        world.mapped = true;
+        let center = [10. * TILE_M, 28. * TILE_M];
+        let mut nearby = solids_near(&world, center, 60.);
+        nearby.retain(|p| p.model <= MODEL_SNAG);
+        let mut full = Vec::new();
+        for col in [9, 10] {
+            for row in [27, 28] {
+                let job = TileJob::of_kind(JobKind::Trees, col, row, PhotoRule::Cretes);
+                full.extend(
+                    generate(job, &world).into_iter().filter(|p| {
+                        (p.x - center[0]).abs() <= 60. && (p.y - center[1]).abs() <= 60.
+                    }),
+                );
+            }
+        }
+        assert!(!full.is_empty());
+        for items in [&mut full, &mut nearby] {
+            items.sort_by_key(|p| p.grid);
         }
         assert_eq!(nearby, full);
     }

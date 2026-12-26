@@ -315,6 +315,10 @@ fn trees_and_blocks_prevent_setup() {
     use crate::vegetation::place::{generate, JobKind, PhotoRule, PlacementEnv, TileJob};
     struct Flat;
     impl PlacementEnv for Flat {
+        fn maladeta_canopy(&self) -> bool {
+            true
+        }
+
         fn ground(&self, _: f64, _: f64) -> Option<f32> {
             Some(1800.)
         }
@@ -329,7 +333,7 @@ fn trees_and_blocks_prevent_setup() {
         }
     }
     for kind in [JobKind::Trees, JobKind::Blocks] {
-        let placed = generate(TileJob::of_kind(kind, -1, 0, PhotoRule::Cretes), &Flat);
+        let placed = generate(TileJob::of_kind(kind, 10, 28, PhotoRule::Cretes), &Flat);
         let obj = placed.first().unwrap();
         let atlas = Atlas::default();
         let areas = OsmAreas::default();

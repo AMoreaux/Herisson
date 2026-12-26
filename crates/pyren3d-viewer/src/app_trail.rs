@@ -1977,7 +1977,12 @@ impl App {
                 .explored_cells(&a.atlas, here)
                 .any(|cell| cell == target)
             {
-                ui::show_pill("Zone non explorée", 2., false, now_s());
+                let message = if a.book.charted.contains(&target) {
+                    "Zone aperçue · Choisis un secteur déjà parcouru"
+                } else {
+                    "Zone non explorée"
+                };
+                ui::show_pill(message, 2., false, now_s());
                 return;
             }
         } else if self.trail.adventure.as_ref().is_some_and(|a| !a.pack.gps()) {
