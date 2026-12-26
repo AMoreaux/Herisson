@@ -1,0 +1,246 @@
+// Exercise a local Trunk build with real Aventure commands, terrain and saves.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const dist = resolve(process.argv[2] ?? fileURLToPath(new URL("../crates/pyren3d-viewer/dist", import.meta.url)));
+const catalogue = JSON.parse(await readFile(new URL("../crates/pyren3d-terrain/voies.v1.json", import.meta.url)));
+const [foot, top] = catalogue.walls.find(w => w.id === "prairie").anchors;
+const html = await readFile(join(dist, "index.html"), "utf8");
+const [, js, wasm] = html.match(/await start\("([^"]+)", "([^"]+)"\)/);
+
+async function boot(page, mobile, rain) {
+  // Bypass account startup. No request leaves this ephemeral browser context.
+  await page.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    const file = decodeURIComponent(url.pathname.slice(1));
+    if (url.origin !== "http://localhost" || file.includes("..")) return route.abort();
+    if (!file) return route.fulfill({
+      contentType: "text/html", body: html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ""),
+    });
+    return route.fulfill({ path: join(dist, file) }).catch(() => route.abort());
+  });
+  await page.clock.setFixedTime(new Date(rain ? "2026-12-25T06:40:00Z" : "2026-12-21T01:20:00Z"));
+  await page.goto("http://localhost/?qualite=eco#aventure");
+  await page.evaluate(async ({ js, wasm, mobile }) => {
+    // Headless Chromium can lack a presentable WebGPU surface. Skip only
+    // landscape submissions. The wall uses its normal 2D canvas and controls.
+    let surface;
+    GPUQueue.prototype.submit = () => {};
+    GPUCanvasContext.prototype.getCurrentTexture = function () {
+      const { device, format, viewFormats, usage } = this.getConfiguration();
+      const { width, height } = this.canvas;
+      if (surface?.width !== width || surface.height !== height) {
+        surface?.destroy();
+        surface = device.createTexture({ format, viewFormats, usage, size: [width, height] });
+      }
+      return surface;
+    };
+    document.querySelector("#viewport").style.cssText = "width:160px!important;height:110px!important";
+    document.body.hidden = false;
+    document.body.dataset.adventureOnly = "";
+    document.body.dataset.account = "prairie-fixture";
+    if (mobile) (await import("./mobile.js")).installMobile();
+    window.pyren3dAssetUrl = path => path;
+    window.pyren3dStartFrames = frame => { window.advance = frame; };
+    await import("./hud.js");
+    await import("./faune.js");
+    const bindings = await import(js);
+    const instance = await bindings.default({ module_or_path: await fetch(wasm) });
+    dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm: instance } }));
+  }, { js, wasm, mobile });
+  await page.waitForFunction(() => window.pyren3dCourse || !document.querySelector("#fatal").hidden);
+  await page.evaluate(({ foot: [x, y, h], mobile }) => {
+    window.command = (action, extra = {}) => {
+      const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...extra })));
+      if (response.error) throw new Error(response.error);
+      return response;
+    };
+    const save = JSON.parse(command("new-adventure", { avatar: { name: "Test" } }).payload);
+    Object.assign(save.runner, { x, y });
+    Object.assign(save.simulation.origin, { x, y, h });
+    save.journey.school_kit = true;
+    if (mobile) save.simulation.fatigue.arms = 0.35;
+    const payload = JSON.stringify(save);
+    if (!command("validate-adventure", { payload }).valid) throw new Error("Invalid test save");
+    localStorage.setItem("pyren3d.aventure.v1." + document.body.dataset.account, payload);
+    document.body.dataset.adventure = "";
+    if (!command("join-adventure").joined) throw new Error("Could not join Aventure");
+    dispatchEvent(new CustomEvent("adventure-joined", { detail: { created: false } }));
+    window.frameTime = performance.now();
+  }, { foot, mobile });
+}
+
+// Drive the real Rust simulation independently of the speed of the test machine.
+function step(page, count = 0) {
+  return page.evaluate(count => {
+    for (let i = 0; i < count; i++) window.advance(window.frameTime += 100);
+    const { journal: { rock, position }, fatigue: { arms }, paused, weather } = command("hud-now");
+    return { rock, position, arms, paused, weather };
+  }, count);
+}
+
+async function play(page, mobile, rain) {
+  const wall = page.locator("#prairie-climb");
+  const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
+  async function checkStartingArms(arms) {
+    const label = Math.round(arms * 100) + " %";
+    assert.deepEqual(await wall.locator("[data-arm] output").allTextContents(), [label, label]);
+  }
+  // The HUD polls the simulation independently of the wall's animation loop.
+  async function waitForArmFloor(arms) {
+    await page.waitForFunction(floor => {
+      const gauges = document.querySelectorAll("#prairie-climb [data-arm] output");
+      const load = document.querySelector("#prairie-climb .pc-load");
+      return load?.style.getPropertyValue("--expedition") === floor + "%" &&
+        gauges.length === 2 && [...gauges].every(gauge => parseInt(gauge.value, 10) >= floor);
+    }, Math.round(arms * 100));
+  }
+  async function choices(label) {
+    await page.waitForFunction(text => document.querySelector("#av-goal")?.textContent.includes(text), label);
+    await page.mouse.move(30, 50); // Reveal the controls after panorama mode.
+    await press("#av-goal");
+    await page.locator("#av-wall[open]").waitFor();
+  }
+  async function finishAt(anchor) {
+    let status;
+    for (let i = 0; i < 20; i++) {
+      status = await step(page, 60);
+      if (status.rock.action === "rest" || status.paused) break;
+    }
+    assert.equal(status.rock.action, "rest");
+    assert.deepEqual(status.position, anchor.slice(0, 2));
+    return status.rock;
+  }
+  await boot(page, mobile, rain);
+  const initial = await step(page, 5);
+  assert.equal(initial.rock.id, "prairie");
+  assert.equal(initial.weather.snowing, false);
+  assert.equal(initial.weather.freshSnow, false);
+  assert.equal(initial.weather.wet, rain);
+  assert.ok(rain ? initial.weather.precipMmH > 2.5 : initial.weather.precipMmH === 0);
+  await choices("Grimper");
+  const surface = rain ? /Rocher trempé/ : /Rocher sec/;
+  assert.match(await page.locator("#av-wall [data-pitch-surface]").textContent(), surface);
+  assert.equal(await page.locator("#av-wall [data-pitch-fatigue]").innerText(), mobile ? "35 %" : "0 %");
+  assert.ok(await page.locator("[data-rock=climb]").isVisible());
+  await press("[data-manual-pitch]");
+  await wall.locator("canvas").waitFor();
+  assert.match(await wall.locator(".pc-route small").textContent(), surface);
+  const ready = await step(page, 12);
+  assert.equal(ready.rock.manual, true);
+  assert.deepEqual(ready.position, initial.position);
+  assert.equal(Math.round(ready.arms * 100), mobile ? 35 : 0);
+  await checkStartingArms(ready.arms);
+  if (mobile) {
+    // Neither rest nor a transfer to the other arm can erase expedition fatigue.
+    await press("#prairie-climb [data-arm=lh]");
+    await checkStartingArms(ready.arms);
+    assert.equal((await step(page)).arms, ready.arms);
+    // The first double ring on Premiers pas at this fixed phone size.
+    await wall.locator("canvas").tap({ position: { x: 156, y: 175 } });
+  } else {
+    // The pinch next to the first hint stays reachable even in the rain.
+    await page.keyboard.press("ArrowRight");
+    const tip = await wall.locator(".pc-tip").textContent();
+    assert.match(tip, /pince/);
+    assert.equal(tip.includes("Prise glissante"), rain);
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+  }
+  const first = await step(page, 30);
+  assert.equal(first.rock.action, "climb");
+  assert.notDeepEqual(first.position, initial.position);
+  assert.ok(Math.round(first.arms * 100) > Math.round(ready.arms * 100));
+  await waitForArmFloor(first.arms);
+  assert.deepEqual((await step(page, 12)).position, first.position);
+  if (mobile) {
+    // The rain stops while hanging on the first hold. The rock remains wet.
+    await page.clock.setFixedTime(new Date("2026-12-25T07:40:00Z"));
+    const afterRain = await step(page, 12);
+    assert.equal(afterRain.weather.precipMmH, 0);
+    assert.equal(afterRain.weather.wet, true);
+    await wall.locator(".pc-route small", { hasText: "Rocher humide" }).waitFor();
+    assert.deepEqual(afterRain.position, first.position);
+    assert.equal(afterRain.arms, first.arms);
+    await press("#prairie-climb [data-op=leave]");
+    await press("#prairie-climb [data-op=exit]");
+    assert.equal((await step(page)).paused, true);
+    assert.ok(await page.evaluate(() => {
+      if (!command("save-adventure").ok) return false;
+      command("leave-adventure");
+      return command("join-adventure").joined;
+    }));
+    const resumed = await step(page);
+    assert.deepEqual(resumed.position, first.position);
+    assert.equal(resumed.arms, first.arms);
+    assert.equal(resumed.rock.action, "climb");
+    assert.ok(!resumed.rock.manual);
+    assert.equal(await wall.count(), 0);
+    return;
+  }
+  for (let i = 0; i < 64 && !await wall.locator(".pc-overlay").isVisible(); i++) {
+    await press("#prairie-climb [data-op=hint]");
+    await page.keyboard.press("Enter");
+    const progress = await step(page, 10);
+    if (i + 2 === 16) {
+      // Remove the local pump. Gesture fatigue alone could otherwise mask a stale HUD.
+      await press("#prairie-climb [data-arm=lh]");
+      await waitForArmFloor(progress.arms);
+    }
+  }
+  assert.match(await wall.locator(".pc-overlay").innerText(), /enchaînée/);
+  const pending = await step(page, 90);
+  assert.equal(pending.rock.action, "climb");
+  assert.ok(pending.rock.manual && pending.rock.pitch.left > 0);
+  assert.deepEqual((await step(page, 15)).position, pending.position);
+  await press("#prairie-climb [data-op=exit]");
+  const summit = await finishAt(top);
+  assert.equal(summit.section, summit.total);
+  await choices("Sommet");
+  assert.equal(await page.locator("[data-manual-pitch]").count(), 0);
+  await press("[data-rock=rappel]");
+  assert.equal((await step(page, 8)).rock.action, "rappel");
+  assert.equal((await finishAt(foot)).section, 0);
+
+  // A new manual attempt starts with the load accumulated on the previous pitch.
+  await choices("Grimper");
+  await press("[data-manual-pitch]");
+  await wall.locator("canvas").waitFor();
+  const again = await step(page);
+  assert.ok(again.arms > first.arms);
+  await checkStartingArms(again.arms);
+  await press("#prairie-climb [data-op=leave]");
+  await press("#prairie-climb [data-op=exit]");
+
+  // The same save must still be able to climb the ordinary pitch unaided.
+  await choices("Grimper");
+  await press("[data-rock=climb]");
+  const classic = await step(page, 12);
+  assert.equal(classic.rock.action, "climb");
+  assert.ok(!classic.rock.manual);
+  assert.equal(await wall.count(), 0);
+  await finishAt(top);
+}
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+  args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
+});
+try {
+  for (const [mobile, rain] of [[false, false], [false, true], [true, true]]) {
+    const viewport = mobile ? { width: 390, height: 774 } : { width: 970, height: 660 };
+    const page = await browser.newPage({ viewport, hasTouch: mobile, isMobile: mobile, serviceWorkers: "block" });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await play(page, mobile, rain);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(mobile ? "OK · geste tactile sous la pluie, éclaircie en paroi, fatigue et reprise"
+      : `OK · ${rain ? "pluie" : "sec"}, progression, sommet, rappel, fatigue au départ suivant et montée classique`);
+  }
+} finally {
+  await browser.close();
+}

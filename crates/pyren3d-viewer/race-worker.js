@@ -15,6 +15,8 @@ const publicFile = path => typeof path === "string" && (
   /^\/(?:index\.html|(?!race-worker\.js$)[\w.-]+\.(?:js|css)|pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm)$/.test(path)
   || /^\/(?:terrain-v2\.bin|tiles\/index\.json)\?v=\d+$/.test(path)
   || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief|style-illustre|style-diorama|style-realiste)\.webp|(?:relief-loading|navigation|race-pack|refuge-quests|refuge-services)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3|sons\/massif\.mp3|tampon\.mp3)$/.test(path)
+  || /^\/(?:climbing|sports)\/[\w-]+\.js$/.test(path)
+  || path === "/wing-school_bg.wasm"
   || /^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(path)
   || path === "/donnees/catalogue-equipements.v1.json"
 );
@@ -50,7 +52,7 @@ async function prepareAdventure(expected) {
         (cdn === undefined || (cdn === true && !/\.(?:js|css|html|wasm)$/.test(path)))) ||
       !["/index.html", "/startup.js", "/adventure-sync.js", "/terrain-v2.bin?v=", "/tiles/index.json?v="]
         .every(file => assets.some(({ path }) => path.startsWith(file))) ||
-      !assets.some(({ path }) => path.endsWith("_bg.wasm"))) throw Error("incompatible bundle");
+      !assets.some(({ path }) => /^\/pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm$/.test(path))) throw Error("incompatible bundle");
   let next = 0;
   const load = async () => {
     while (next < assets.length) {

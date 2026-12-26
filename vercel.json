@@ -14,7 +14,7 @@
       ]
     },
     {
-      "source": "/:file(athlete-profile_bg\\.wasm|route-times_bg\\.wasm)",
+      "source": "/:file(athlete-profile_bg\\.wasm|route-times_bg\\.wasm|wing-school_bg\\.wasm)",
       "headers": [
         {
           "key": "Content-Type",
