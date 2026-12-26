@@ -16,6 +16,7 @@ const icons = {
   exit: "M11 3H4v18h7 M10 12h12l-5-5 M22 12l-5 5",
   turn: "M8 5 3 10l5 5 M3 10h12a5 5 0 1 1 0 10h-2",
   list: "M4 5h1 M4 12h1 M4 19h1 M10 5h10 M10 12h10 M10 19h10",
+  eye: "M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
 };
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
@@ -50,11 +51,12 @@ export function refugeRoom(action, party) {
       <div class="hut-controls">
         <button data-turn>${icon("turn")}<span>Coin nuit</span></button>
         <button data-stop hidden>Arrêter</button>
+        <button data-signs aria-label="Repères" aria-pressed="true" title="Masquer les repères">${icon("eye")}</button>
         <button data-list aria-controls="hut-interior" aria-pressed="false">${icon("list")}<span>Services</span></button>
       </div>
       <div id="hut-help">
-        <span>Flèches ou ZQSD pour marcher · Glisser pour regarder · E pour interagir</span>
-        <span>Toucher le sol pour marcher · Glisser pour regarder</span>
+        <span>Flèches ou ZQSD pour marcher · Glisser pour regarder · Cliquer sur un objet ou utiliser E à proximité</span>
+        <span>Toucher le sol ou un objet · Glisser pour regarder</span>
       </div>
     </div>
     <footer>
@@ -65,16 +67,26 @@ export function refugeRoom(action, party) {
   room.append(party);
   document.body.append(room);
   const el = selector => room.querySelector(selector);
-  const pan = el(".hut-pan");
   const list = el("[data-list]");
   const canvas = el(".hut-stage canvas");
+  const signs = el("[data-signs]");
+  const nav = el("nav");
+  signs.onclick = () => {
+    const hidden = room.toggleAttribute("data-quiet");
+    signs.setAttribute("aria-pressed", String(!hidden));
+    signs.title = hidden ? "Afficher les repères" : "Masquer les repères";
+  };
   let session, walker, latest, leaving;
   function layout(grid) {
     walker?.reset();
     room.toggleAttribute("data-list", grid);
     list.setAttribute("aria-pressed", String(grid));
-    el("[data-list] span").textContent = grid ? "Intérieur" : "Services";
-    pan.scrollTop = 0;
+    list.querySelector("span").textContent = grid ? "Intérieur" : "Services";
+    el(".hut-stage").scrollTop = 0;
+    if (room.open && room.contains(document.activeElement)) {
+      const target = grid ? nav.querySelector("button:enabled") || list : canvas;
+      target.focus({ preventScroll: true });
+    }
   }
   list.onclick = () => layout(!room.hasAttribute("data-list"));
   function fallback() {
@@ -102,9 +114,9 @@ export function refugeRoom(action, party) {
       if (signal.aborted) return;
       modules = { scene, presence };
       paint(latest);
-      const draw = await scene.interior(canvas, s.journal, signal);
+      const interior = await scene.interior(canvas, s.journal, signal);
       if (signal.aborted) return;
-      walker = walk(room, draw, signal);
+      walker = walk(room, interior, signal);
       room.classList.remove("hut-loading");
       walker.update(latest);
     } catch (error) {

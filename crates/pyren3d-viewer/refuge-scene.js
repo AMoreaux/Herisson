@@ -191,6 +191,58 @@ function keeper() {
   return data;
 }
 
+// Use the very same triangles for taps and rendering. Five shorts per vertex
+// cover XYZ in millimetres and the four bytes of paint without copying them.
+export function roomGeometry(common, room) {
+  const meshes = [common, room, keeper()].map(data => {
+    const count = new DataView(data).getUint16(0, true);
+    return { vertices: new Int16Array(data, 2, count*5), indices: new Uint16Array(data, 2+count*10) };
+  });
+  const [furniture, shell, host] = meshes;
+  function pick([x,y,z], [dx,dy,dz]) {
+    const ox = 1000*x, oy = 1000*y, oz = 1000*z;
+    let nearest = Infinity, hit;
+    // Two-sided Möller–Trumbore. Even a non-interactive surface blocks the ray.
+    for (const mesh of meshes) {
+      const { vertices: v, indices } = mesh;
+      for (let i=0; i<indices.length; i+=3) {
+        const a = 5*indices[i], b = 5*indices[i+1], c = 5*indices[i+2];
+        const bx = v[b]-v[a], by = v[b+1]-v[a+1], bz = v[b+2]-v[a+2];
+        const cx = v[c]-v[a], cy = v[c+1]-v[a+1], cz = v[c+2]-v[a+2];
+        const px = dy*cz-dz*cy, py = dz*cx-dx*cz, pz = dx*cy-dy*cx;
+        const det = bx*px + by*py + bz*pz;
+        if (!det) continue;
+        const tx = ox-v[a], ty = oy-v[a+1], tz = oz-v[a+2];
+        const u = (tx*px + ty*py + tz*pz)/det;
+        if (u < 0 || u > 1) continue;
+        const qx = ty*bz-tz*by, qy = tz*bx-tx*bz, qz = tx*by-ty*bx;
+        const w = (dx*qx + dy*qy + dz*qz)/det;
+        if (w < 0 || u+w > 1) continue;
+        const t = (cx*qx + cy*qy + cz*qz)/det;
+        if (t <= 0 || t >= nearest) continue;
+        nearest = t;
+        hit = mesh;
+      }
+    }
+    if (hit === host) return "advice";
+    const X = ox+dx*nearest, Y = oy+dy*nearest, Z = oz+dz*nearest;
+    if (hit === shell) {
+      if (Z < 1) return "floor";
+      // The bunks vary by hut. Exclude the partition, rear wall and skirting.
+      if (X > 1800 && X < 5860 && Y < -2740 && Y > -3930 && Z < 2230) return "dorm";
+    }
+    if (hit !== furniture) return null;
+    if (Y < 0) return X < -1000 ? "bench" : Z < 22 ? "floor" : "exit";
+    // Counter bays, chalkboard behind the keeper, notices and gear rack.
+    if (X > -500) return X < 1460 ? "board" : X < 3460 ? "map" : "pack";
+    if (Z > 2430) return null; // Hut name.
+    if (X < -3920) return "kitchen";
+    if (X > -2360) return "shop";
+    return Y > 3800 ? "kitchen" : "advice";
+  }
+  return { meshes, pick };
+}
+
 export async function interior(canvas, journal, signal) {
   const [name, accent] = huts[journal.room] || huts["refuge:way/63820853"];
   const [common, room, shade, wood, stone, tile, peaks, atlas] = await Promise.all([
@@ -228,9 +280,8 @@ export async function interior(canvas, journal, signal) {
     image.close?.();
   });
   atlas.close();
-  const meshes = [common, room, keeper()].map(data => {
-    const count = new DataView(data).getUint16(0, true);
-    const indices = new Uint16Array(data, 2 + 10*count);
+  const { meshes, pick } = roomGeometry(common, room);
+  const draws = meshes.map(({ vertices, indices }) => {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     function buffer(target, array) {
@@ -239,7 +290,7 @@ export async function interior(canvas, journal, signal) {
       gl.bufferData(target, array, gl.STATIC_DRAW);
       signal.addEventListener("abort", () => gl.deleteBuffer(id));
     }
-    buffer(gl.ARRAY_BUFFER, new Uint8Array(data, 2, count*10));
+    buffer(gl.ARRAY_BUFFER, vertices);
     buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
@@ -248,7 +299,7 @@ export async function interior(canvas, journal, signal) {
     signal.addEventListener("abort", () => gl.deleteVertexArray(vao));
     return { vao, count: indices.length };
   });
-  return ({ eye, camera, width, height, focal }, light, storm, time, moving) => {
+  function draw({ eye, camera, width, height, focal }, light, storm, time, moving) {
     const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt((moving ? 340000 : 1500000)/(width*height)));
     const w = Math.round(width*ratio), h = Math.round(height*ratio);
     if (canvas.width !== w || canvas.height !== h) {
@@ -263,9 +314,10 @@ export async function interior(canvas, journal, signal) {
     gl.uniform1f(uniform("daylight"), light);
     gl.uniform1f(uniform("storm"), storm);
     gl.uniform1f(uniform("time"), time);
-    for (const { vao, count } of meshes) {
+    for (const { vao, count } of draws) {
       gl.bindVertexArray(vao);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
     }
-  };
+  }
+  return { draw, pick };
 }
