@@ -2048,10 +2048,12 @@ impl App {
             self.weather_sway(self.vegetation.regulator.step())
         };
         let illustrated = crate::ortho::illustrated();
+        let tuft_range = self.tuft_range();
+        let Some(gpu) = &mut self.gpu else { return };
         let rock_focal = if illustrated {
             0.
         } else {
-            crate::cinema::stone_focal_px(view_proj, self.gpu.height_px())
+            crate::cinema::stone_focal_px(view_proj, gpu.height_px())
         };
         let mut draws = Vec::with_capacity(SLOTS);
         for (slot, s) in self.vegetation.slots.iter().enumerate() {
@@ -2061,7 +2063,7 @@ impl App {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
                 }
                 DrawKind::Tuft => (
-                    [self.tuft_range(), 0., 0.],
+                    [tuft_range, 0., 0.],
                     1.0,
                     HeightGroup::Trees,
                     0.0,
@@ -2136,7 +2138,6 @@ impl App {
                 },
             });
         }
-        let Some(gpu) = &mut self.gpu else { return };
         gpu.set_vegetation_draws(draws);
         gpu.vegetation.active = self.vegetation.instances > 0;
         // Understory: the photographed canopy darkens where 3D trees stand.
