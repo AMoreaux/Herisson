@@ -19,6 +19,7 @@ struct VegDraw {
     // Distances xyz, material in w (pine, granite, grass, gravel).
     thresholds: vec4<f32>,
     // x height visibility, y shadow range, z flatten distance, w small-block range.
+    // Tree meshes use zw for top ring offset and inverse unit crown diameter.
     params: vec4<f32>,
     // Torso xyz. w = 1 for the runner, 2 adds crown detail and lens clearance.
     // From 2 to 3, open the sightline for a ridge panorama.
@@ -35,7 +36,8 @@ struct VegIn {
     @location(3) inst_pos: vec3<f32>,
     // size, yaw, shape, LOD state
     @location(4) inst_a: vec4<f32>,
-    // ground gradient east and north, random, model
+    // ground gradient east and north, random, model. Trees store crown diameter
+    // in x (metres, zero for procedural trees).
     @location(5) inst_b: vec4<f32>,
     @location(6) inst_tint: vec4<f32>,
 }
@@ -49,6 +51,8 @@ struct VegOut {
     @location(3) fade: vec2<f32>,
     // Unit-space x, y, the model id, the part (1 foliage).
     @location(4) local: vec4<f32>,
+    // Stem radius in crown diameters for surveyed trees, zero otherwise.
+    @location(5) @interpolate(flat) stem: f32,
 }
 
 fn veg_fade_width(t: f32) -> f32 {
@@ -99,6 +103,11 @@ fn vs_veg(in: VegIn) -> VegOut {
     let count = i32(veg.info.z + 0.5);
     let size = in.inst_a.x;
     let state = in.inst_a.w;
+    let diameter = in.inst_b.x;
+    let measured = (kind == 0 || kind == 5) && diameter > 0.;
+    if measured {
+        out.stem = min(0.45,0.018*size/diameter);
+    }
     let material = i32(veg.thresholds.w);
     let base = in.inst_pos;
     let d = distance(frame.camera_pos.xyz, base);
@@ -119,7 +128,7 @@ fn vs_veg(in: VegIn) -> VegOut {
         // the base alone leaves a camera above the trail inside the fir.
         let eye = frame.camera_pos.xyz;
         let trunk = vec3<f32>(base.x,clamp(eye.y,base.y,base.y+size),base.z);
-        let clearance = distance(eye,trunk) - 0.26*size;
+        let clearance = distance(eye,trunk) - select(0.26*size,0.5*diameter,measured);
         fade_out *= smoothstep(0.7,2.4,clearance);
     }
     // The torso fade misses low blocks at the shins. Fade the entire
@@ -191,7 +200,9 @@ fn vs_veg(in: VegIn) -> VegOut {
         if conifer {
             width = 1.16*ridge_profile(model).y*spread;
         }
-        world = base + right * in.position.x * size * width + vec3<f32>(0.0, in.position.y * size, 0.0);
+        // The extra margin on conifer quads is cancelled in out.local.x.
+        let span = select(size*width,diameter*select(1.,1.16,conifer),measured);
+        world = base + right * in.position.x * span + vec3<f32>(0.0, in.position.y * size, 0.0);
         n = vec3<f32>(to_cam.x, 0.0, to_cam.y);
         out.color = tint;
     } else {
@@ -246,7 +257,19 @@ fn vs_veg(in: VegIn) -> VegOut {
             }
             p = vec3<f32>(p.x * size, y, p.z * size);
         } else {
-            if conifer {
+            if measured {
+                // Use the uploaded mesh's own width, even across a LOD fade.
+                // Keep bark thickness and roots, move the top ring with the
+                // leaning crown. Negative beech parts are its bare limbs.
+                let scale = diameter * veg.params.w / size;
+                if in.part > 0. || (beech && in.part < 0.) {
+                    p.x *= scale;
+                    p.z *= scale;
+                    n.y *= scale;
+                } else if in.part == 0. && p.y > 0. {
+                    p.x += veg.params.z * (scale-1.);
+                }
+            } else if conifer {
                 p.x *= spread;
                 p.z *= spread;
                 n.y *= 1.+0.55*stylize;
@@ -350,6 +373,12 @@ fn vs_veg(in: VegIn) -> VegOut {
         let shade = 2.*fract(in.part);
         out.color = mix(vec3<f32>(0.025,0.074,0.046),vec3<f32>(0.108,0.209,0.072),end)*shade;
     }
+    // Models shared by several taxa keep the inventory colour at every LOD,
+    // including the fully textured, crossed branch planes.
+    if measured && (kind == 5 || in.part > 0.5) && (conifer || material == 1) {
+        let shade = select(1., 2.*fract(in.part), material == 1);
+        out.color = mix(out.color,tint*shade,0.55);
+    }
     if material == 3 { out.color *= in.part; }
     if material > 0 && in.part < 0. {
         let word = u32(-in.part-1.);
@@ -433,6 +462,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         var inside = false;
         var nx = 0.0;
         var trunk = false;
+        let stem = select(0.035,in.stem,in.stem > 0.);
         if (species < 1.5) {
             let start = in.local.w;
             let h = clamp((y-start)/(1.-start),0.,1.);
@@ -461,15 +491,15 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let shrinking = length(vec2<f32>(x*2.,(y-0.66)/0.32));
             inside = inside && shrinking < 1.-bare;
             let fork = abs(y-0.42-abs(x)*0.91);
-            trunk = (y < 0.93 && abs(x)<0.023) || (abs(x)<0.42 && fork < 0.025);
+            trunk = (y < 0.93 && abs(x)<stem*(0.023/0.035)) || (abs(x)<0.42 && fork < 0.025);
         }
         if (!inside) {
-            trunk = trunk || (y < 0.6 && abs(x) < 0.035);
+            trunk = trunk || (y < 0.6 && abs(x) < stem);
             if (!trunk) {
                 discard;
             }
             color = vec3<f32>(0.115, 0.075, 0.045);
-            nx = x / 0.035;
+            nx = x / stem;
         }
         let right = vec3<f32>(n.z, 0.0, -n.x);
         let k = clamp(nx, -1.0, 1.0);
@@ -601,7 +631,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
                 let fir = mix(vec3<f32>(0.009,0.034,0.042),vec3<f32>(0.092,0.26,0.145),cut);
                 let grove = mix(fir,vec3<f32>(0.043,0.146,0.12),
                     0.68*smoothstep(85.,420.,distance(frame.camera_pos.xyz,in.world)));
-                painted = mix(painted,grove,0.92*diorama());
+                painted = mix(painted,grove,select(0.92,0.68,in.stem>0.)*diorama());
             }
         }
         painted *= 1.0-0.24*frame.pad1.w;

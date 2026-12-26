@@ -119,6 +119,8 @@ pub struct Placed {
     pub z: f32,
     /// Tree or snag height, block or clast diameter, névé radius (m).
     pub size: f32,
+    /// Horizontal crown span in metres. Zero keeps a procedural mesh’s own width.
+    pub crown_diameter: f32,
     pub yaw: f32,
     /// Shape parameter 0..1; for a névé its thickness in metres.
     pub shape: f32,
@@ -955,10 +957,10 @@ impl TileJob {
         ((gi as f64 + 0.5 + jx) * step, (gj as f64 + 0.5 + jy) * step)
     }
 
-    fn mapped_tree(&mut self, env: &dyn PlacementEnv, (i, j, height): (i64, i64, f32)) {
+    fn mapped_tree(&mut self, env: &dyn PlacementEnv, peak: canopy::Crown) {
         // Seed by absolute metre cell, independent of style and other peaks.
-        let mut rng = CandidateRng::new(SeedKind::Trees as u64, i as u32, j as u32);
-        self.tree(env, &mut rng, i, j, Some(height));
+        let mut rng = CandidateRng::new(SeedKind::Trees as u64, peak.x as u32, peak.y as u32);
+        self.tree(env, &mut rng, peak.x, peak.y, Some(peak));
     }
 
     fn tree(
@@ -967,9 +969,9 @@ impl TileJob {
         rng: &mut CandidateRng,
         gi: i64,
         gj: i64,
-        height: Option<f32>,
+        peak: Option<canopy::Crown>,
     ) {
-        let (x, y) = if height.is_some() {
+        let (x, y) = if peak.is_some() {
             (gi as f64 + 0.5, gj as f64 + 0.5)
         } else {
             Self::position(rng, gi, gj, TREE_STEP_M)
@@ -985,7 +987,7 @@ impl TileJob {
             rng.next_f32(),
         );
         // No probability can reach this rank: skip the lookups.
-        if height.is_none() && u >= TREE_MAX_P.max(TREE_P_OSM_FOREST) {
+        if peak.is_none() && u >= TREE_MAX_P.max(TREE_P_OSM_FOREST) {
             return;
         }
         let excl = env.exclusion(x, y);
@@ -997,7 +999,7 @@ impl TileJob {
         };
         let flags = env.areas(x, y);
         let photo = self.photo(env, x, y);
-        let mut p = if height.is_some() {
+        let mut p = if peak.is_some() {
             if flags.water || flags.glacier {
                 return;
             }
@@ -1013,7 +1015,7 @@ impl TileJob {
         let mut zeff = effective_altitude(t.h, t.north, t.slope_deg, DELTA_TREES_M);
         let mut growth = 1.;
         let mut crown = r_shape;
-        if height.is_none() && self.rule == PhotoRule::Cretes {
+        if peak.is_none() && self.rule == PhotoRule::Cretes {
             let stand = grove(x, y);
             let density = smoothstep(0.24, 0.73, stand);
             // Keep the mapped woods more continuous than the open slopes.
@@ -1035,17 +1037,18 @@ impl TileJob {
         if u >= p {
             return;
         }
-        let species = pick_species(zeff, r_species);
+        let species = peak.map_or_else(|| pick_species(zeff, r_species), |p| p.family);
         let (lo, hi) = species.height_m();
         let shrink = 1.0 - 0.45 * smoothstep(2_000.0, 2_350.0, zeff);
-        let size = height.unwrap_or((lo + (hi - lo) * r_size) * shrink * growth);
-        let snag = species.is_pine() && r_snag < snag_share(t.h);
+        let size = peak.map_or((lo + (hi - lo) * r_size) * shrink * growth, |p| p.height);
+        // A surveyed crown has foliage. Random snags belong to procedural woods.
+        let snag = peak.is_none() && species.is_pine() && r_snag < snag_share(t.h);
         let (model, base) = if snag {
             (MODEL_SNAG, SNAG_COLOR)
         } else {
             (
                 tree_model(species, (r_variant * f32::from(VARIANTS)) as u8),
-                species.base_color(),
+                peak.map_or_else(|| species.base_color(), |p| p.tint),
             )
         };
         self.out.push(Placed {
@@ -1054,6 +1057,7 @@ impl TileJob {
             y,
             z: t.h,
             size,
+            crown_diameter: peak.map_or(0., |p| p.diameter),
             yaw: r_yaw * std::f32::consts::TAU,
             shape: crown,
             grad: t.grad,
@@ -1140,6 +1144,7 @@ impl TileJob {
             y,
             z: t.h,
             size,
+            crown_diameter: 0.,
             yaw: if seam > 0.5 {
                 t.grad[1].atan2(t.grad[0]) + std::f32::consts::FRAC_PI_2 + (r_yaw - 0.5) * 0.85
             } else {
@@ -1196,6 +1201,7 @@ impl TileJob {
             y,
             z: t.h,
             size: 4.5 + 2.5 * r_size,
+            crown_diameter: 0.,
             yaw: r_yaw * std::f32::consts::TAU,
             shape: neve_thickness(strength),
             grad: t.grad,
@@ -1255,6 +1261,7 @@ impl TileJob {
                 y,
                 z: t.h,
                 size,
+                crown_diameter: 0.,
                 yaw: r_yaw * std::f32::consts::TAU,
                 shape: r_size,
                 grad: t.grad,
@@ -1279,9 +1286,9 @@ pub(crate) fn solids_near(env: &dyn PlacementEnv, [x, y]: [f64; 2], radius: f64)
             let (east, north) = tile_of(x + radius, y + radius);
             for row in south..=north {
                 for col in west..=east {
-                    for peak @ (i, j, _) in canopy::tile(col, row) {
-                        if (i as f64 + 0.5 - x).abs() <= radius
-                            && (j as f64 + 0.5 - y).abs() <= radius
+                    for peak in canopy::tile(col, row) {
+                        if (peak.x as f64 + 0.5 - x).abs() <= radius
+                            && (peak.y as f64 + 0.5 - y).abs() <= radius
                         {
                             job.mapped_tree(env, peak);
                         }
@@ -1419,10 +1426,21 @@ mod tests {
         };
         let full = trees(PhotoRule::Cretes, &world);
         assert!(full.len() > 32);
-        let mut expected = canopy::tile(10, 28).collect::<Vec<_>>();
+        let mut expected = canopy::tile(10, 28)
+            .map(|p| (p.x, p.y, p.height, p.diameter, p.family as u8, p.tint))
+            .collect::<Vec<_>>();
         let mut actual = full
             .iter()
-            .map(|p| (p.grid[0], p.grid[1], p.size))
+            .map(|p| {
+                (
+                    p.grid[0],
+                    p.grid[1],
+                    p.size,
+                    p.crown_diameter,
+                    p.model / VARIANTS,
+                    p.tint,
+                )
+            })
             .collect::<Vec<_>>();
         expected.sort_by_key(|p| (p.0, p.1));
         actual.sort_by_key(|p| (p.0, p.1));
@@ -1432,6 +1450,7 @@ mod tests {
             assert_eq!(full.len(), other.len());
             for (p, q) in full.iter().zip(other) {
                 assert_eq!((p.x, p.y, p.size, p.key), (q.x, q.y, q.size, q.key));
+                assert_eq!((p.crown_diameter, p.model), (q.crown_diameter, q.model));
             }
         }
         let summit = TileJob::of_kind(JobKind::Trees, 13, -13, PhotoRule::Cretes);
