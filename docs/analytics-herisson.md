@@ -25,7 +25,9 @@ La présence est estimée à partir des lots reçus. Une arrivée peut attendre 
 
 ### Entonnoir et retours
 
-Les deux sections historiques sont indépendantes du sélecteur. L’entonnoir suit un compte depuis sa première ouverture observée. Le moteur signale le monde prêt, le premier mètre en Aventure, un succès permanent, un achat payé en gouttes puis un sommet. La base conserve seulement le rang maximal atteint dans cet ordre. Plusieurs étapes d’un même lot sont considérées simultanées. Un sommet atteint avant tout achat dans un lot antérieur entre dans le total collectif, mais il faudra une nouvelle ascension après achat pour franchir la dernière étape. Un écart entre deux étapes peut donc refléter un autre choix de parcours.
+Les deux sections historiques sont indépendantes du sélecteur. L’entonnoir compte les joueurs à cinq étapes dans l’ordre, depuis le début du suivi. Après la première ouverture observée viennent le chargement de la 3D, le premier mètre en Aventure, le premier succès permanent et le premier sommet. Aucun achat n’est requis. La base conserve seulement le rang maximal atteint. Un même envoi peut valider plusieurs étapes. Un sommet signalé avant le premier succès dans un envoi précédent compte dans les ascensions, mais il faut atteindre un sommet après ce succès pour terminer le parcours.
+
+La largeur en haut de chaque bande représente la part des joueurs ayant atteint l’étape parmi les comptes ayant ouvert le jeu. Le pourcentage global rapporte les joueurs arrivés au sommet aux ouvertures uniques. Chaque baisse est calculée par rapport à l’étape précédente. La plus forte baisse en proportion apparaît en rouge. Un tiret indique qu’il n’y a pas de base de comparaison. Un joueur absent d’une étape peut encore progresser ou avoir choisi un autre mode.
 
 Pour J+1, J+7 et J+30, le dénominateur comprend tous les comptes dont le jour cible est entièrement écoulé. Le numérateur compte les joueurs actifs ce jour précis. Par exemple, pour une première visite le 2 mai, une activité le 9 mai valide J+7, visible à partir du 10 mai à 0 h UTC. Un tiret indique un dénominateur nul.
 

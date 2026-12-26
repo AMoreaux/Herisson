@@ -131,7 +131,61 @@
 .ad-bars small { text-align: right; }
 .ad-bars div { grid-column: 1 / -1; height: 5px; background: #233f58; border-radius: 4px; }
 .ad-bars i { display: block; height: 100%; background: #66d8c6; border-radius: inherit; }
-.ad-grid ol i { background: var(--orange); }
+.ad-funnel { container-type: inline-size; scroll-margin-block: 20px; }
+.ad-funnel-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ad-conversion { flex: none; color: var(--mist); text-align: right; font-size: 13px; }
+.ad-conversion b { display: block; color: var(--orange); font-size: 26px; font-weight: 600; line-height: 1.2; }
+.ad-funnel ol { margin: 0 0 16px; padding: 0; list-style: none; }
+.ad-funnel-columns, .ad-funnel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 30%) 68px 90px;
+  gap: 0 12px;
+  align-items: center;
+  text-align: right;
+}
+.ad-funnel-columns { margin: 22px 0 8px; color: var(--muted); font-size: 13px; }
+.ad-funnel-columns span:first-child, .ad-funnel li > span { grid-column: 2; text-align: left; }
+.ad-funnel li { min-height: 54px; font-size: 14px; }
+.ad-funnel li + li { margin-top: 4px; }
+.ad-funnel li i {
+  align-self: stretch;
+  background: linear-gradient(105deg, var(--band), color-mix(in srgb, var(--band) 80%, #183b5b));
+  clip-path: polygon(var(--top) 0, calc(100% - var(--top)) 0,
+    calc(100% - var(--bottom)) 100%, var(--bottom) 100%);
+}
+.ad-funnel li:nth-child(1) { --band: #72e8d2; }
+.ad-funnel li:nth-child(2) { --band: #4bcacc; }
+.ad-funnel li:nth-child(3) { --band: #48afd1; }
+.ad-funnel li:nth-child(4) { --band: #6095d9; }
+.ad-funnel li:last-child { --band: var(--orange); }
+.ad-funnel li b { font-size: 17px; font-weight: 600; }
+.ad-funnel li .ad-unit { display: none; }
+.ad-loss { font-weight: 600; color: #ffae80; }
+.ad-loss small { display: block; font-weight: 500; }
+.ad-loss.ad-largest { color: #ff887f; }
+.ad-funnel li:first-child .ad-loss { color: var(--muted); }
+@container (max-width: 499px) {
+  .ad-funnel-title { display: block; }
+  .ad-conversion { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .ad-conversion b { font-size: 21px; }
+  .ad-funnel-columns { display: none; }
+  .ad-funnel ol { margin-top: 18px; }
+  .ad-funnel li {
+    grid-template-columns: 31% minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 8px;
+    min-height: 64px;
+    text-align: left;
+  }
+  .ad-funnel li i { grid-row: 1 / 3; }
+  .ad-funnel li > span { grid-column: 2 / -1; align-self: end; }
+  .ad-funnel li b, .ad-loss { font-size: 13px; align-self: start; padding-top: 4px; }
+  .ad-funnel li .ad-unit { display: inline; }
+  .ad-loss { text-align: right; }
+  .ad-loss small { display: none; }
+}
+.ad-returns { display: flex; flex-direction: column; }
+.ad-returns .ad-retention { display: grid; align-content: space-evenly; flex: 1; }
 .ad-retention li { font-size: 16px; row-gap: 12px; }
 .ad-retention small { color: #66d8c6; font-weight: 600; }
 .ad-retention li + li { margin-top: 24px; }

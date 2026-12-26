@@ -29,12 +29,36 @@ do $$ begin assert not public.analytics_allowed(); end $$;
 update herisson_analytics.settings set enabled = true, publish = true;
 
 set local role authenticated;
+-- A summit before the first achievement counts as a climb, but does not
+-- complete the funnel. A subsequent summit completes it without a purchase.
+savepoint progression;
+do $$
+declare
+    uid uuid := '10000000-0000-0000-0000-000000000001';
+    creator uuid := '10000000-0000-0000-0000-000000000000';
+    payload jsonb := '{"menu":0,"adventure":30,"competition":0,"trail":0,"stories":0,"ascent_m":0,"distance_m":0,"peaks":[]}';
+    dashboard jsonb;
+begin
+    assert public.analytics_record(uid, gen_random_uuid(),
+        payload || '{"load_ms":1200,"distance_m":70,"peaks":[4252339778]}');
+    assert public.analytics_record(uid, gen_random_uuid(), payload || '{"achievement":true}');
+    perform set_config('request.jwt.claim.sub', creator::text, true);
+    dashboard := public.analytics_dashboard();
+    assert dashboard->'funnel' = '{"players":1,"world":1,"movement":1,"achievement":1,"summit":0}';
+    assert dashboard#>>'{periods,0,summits}' = '1';
+    perform set_config('request.jwt.claim.sub', uid::text, true);
+    assert public.analytics_record(uid, gen_random_uuid(), payload || '{"peaks":[4252339778]}');
+    perform set_config('request.jwt.claim.sub', creator::text, true);
+    assert public.analytics_dashboard()#>>'{funnel,summit}' = '1';
+end $$;
+rollback to progression;
+
 do $$
 declare
     uid uuid;
     batch uuid := gen_random_uuid();
     payload jsonb := '{"menu":3,"adventure":27,"competition":0,"trail":0,"stories":0,"load_ms":1200,
-        "ascent_m":8,"distance_m":70,"achievement":true,"purchase":true,"peaks":[4252339778,4252339778]}';
+        "ascent_m":8,"distance_m":70,"achievement":true,"peaks":[4252339778,4252339778]}';
     bad jsonb;
     dashboard jsonb;
 begin
@@ -52,7 +76,7 @@ begin
     uid := '10000000-0000-0000-0000-000000000001';
     assert not public.analytics_record(gen_random_uuid(),batch,payload);
     foreach bad in array array['{"gps":[1,2]}'::jsonb, '{"distance_m":-1}', '{"peaks":[2]}',
-        '{"adventure":null}', '{"trail":"0"}', '{"menu":14400}', '{"purchase":"yes"}'] loop
+        '{"adventure":null}', '{"trail":"0"}', '{"menu":14400}', '{"achievement":"yes"}', '{"purchase":true}'] loop
         begin
             perform public.analytics_record(uid, batch, payload || bad);
             raise exception 'unexpected input accepted %', bad;
@@ -73,7 +97,7 @@ begin
     assert public.analytics_record(uid,gen_random_uuid(),payload || '{"delay":30,"distance_m":0,"peaks":[],"ascent_m":0}');
     perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000000',true);
     dashboard := public.analytics_dashboard();
-    assert dashboard->'funnel' = '{"players":5,"world":5,"movement":5,"achievement":5,"purchase":5,"summit":5}';
+    assert dashboard->'funnel' = '{"players":5,"world":5,"movement":5,"achievement":5,"summit":5}';
     assert dashboard->>'online' = '5';
     assert dashboard->'online_players' = public.analytics_online();
     assert dashboard->'online_players' =

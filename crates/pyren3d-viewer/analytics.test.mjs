@@ -16,7 +16,7 @@ test("only fixed modes are counted, never routes or athlete details", () => {
   state.tick(20000, "menu", true);
   state.tick(30000, "menu", true);
   assert.deepEqual(state.take(), { adventure: 20, trail: 0, competition: 0, stories: 0,
-    menu: 10, distance_m: 200, ascent_m: 11, peaks: [4252339778], achievement: true, purchase: true, load_ms: 1251 });
+    menu: 10, distance_m: 200, ascent_m: 11, peaks: [4252339778], achievement: true, load_ms: 1251 });
   assert.equal(state.take(), undefined);
 });
 

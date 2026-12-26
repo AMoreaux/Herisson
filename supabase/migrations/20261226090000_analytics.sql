@@ -85,14 +85,14 @@ begin
         case
           when key in ('adventure','trail','competition','stories','menu','delay','distance_m','ascent_m','load_ms')
             then jsonb_typeof(value) = 'number' and value::text ~ '^[0-9]{1,6}$'
-          when key in ('achievement','purchase','failed') then jsonb_typeof(value) = 'boolean'
+          when key in ('achievement','failed') then jsonb_typeof(value) = 'boolean'
           when key = 'peaks' then jsonb_typeof(value) = 'array'
           else false
         end
     )) then raise exception 'invalid field' using errcode = '22023'; end if;
     select * into m from jsonb_to_record(p_metrics) as v(
         adventure int, trail int, competition int, stories int, menu int, delay int,
-        distance_m int, ascent_m int, peaks jsonb, achievement boolean, purchase boolean,
+        distance_m int, ascent_m int, peaks jsonb, achievement boolean,
         failed boolean, load_ms int
     );
     n := m.adventure + m.trail + m.competition + m.stories + m.menu;
@@ -132,8 +132,7 @@ begin
     if person.stage = 0 and m.load_ms is not null then person.stage := 1; end if;
     if person.stage = 1 and m.distance_m > 0 then person.stage := 2; end if;
     if person.stage = 2 and m.achievement then person.stage := 3; end if;
-    if person.stage = 3 and m.purchase then person.stage := 4; end if;
-    if person.stage = 4 and jsonb_array_length(m.peaks) > 0 then person.stage := 5; end if;
+    if person.stage = 3 and jsonb_array_length(m.peaks) > 0 then person.stage := 4; end if;
     -- Keep only the three cohort flags and cumulative community counters
     -- once a day leaves the dashboard window.
     update herisson_analytics.players set
@@ -220,7 +219,7 @@ begin
             'retention', (select jsonb_agg(retention order by days) from retention),
             'funnel', jsonb_build_object('players', count(*), 'world', count(*) filter (where stage >= 1),
                 'movement', count(*) filter (where stage >= 2), 'achievement', count(*) filter (where stage >= 3),
-                'purchase', count(*) filter (where stage >= 4), 'summit', count(*) filter (where stage >= 5))
+                'summit', count(*) filter (where stage >= 4))
         ) from people
     );
 end $$;

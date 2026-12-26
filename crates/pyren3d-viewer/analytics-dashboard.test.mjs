@@ -32,7 +32,7 @@ function snapshot() {
       days, players: days, newcomers: 1, seconds: 4200, modes: { adventure: 2100 },
       loads: 2, errors: 1, load_ms: 7500, distance_m: 2345, ascent_m: 300, summits: 1,
     })),
-    funnel: { players: 120, world: 100, movement: 60, achievement: 30, purchase: 15, summit: 12 },
+    funnel: { players: 120, world: 100, movement: 60, achievement: 30, summit: 12 },
     retention: [{ days: 1, returned: 1, eligible: 4 }, { days: 7, returned: 0, eligible: 2 },
       { days: 30, returned: 0, eligible: 0 }],
   };
@@ -52,7 +52,7 @@ test("the dashboard uses a single UTC snapshot, distinguishes active time and me
   assert.match(view.grid.innerHTML, /Menus<\/span><b>35 min/);
   assert.match(view.grid.innerHTML, /2,3 km/);
   assert.match(view.grid.innerHTML, /3,8 s/);
-  assert.match(view.grid.innerHTML, /Premier sommet<\/span><b>12<\/b>\s*<small>10 %/);
+  assert.match(view.grid.innerHTML, /Premier sommet/);
   assert.match(view.grid.innerHTML, /1 sur 4<\/b>\s*<small>25 %/);
   assert.match(view.grid.innerHTML, /0 sur 2<\/b>\s*<small>0 %/);
   assert.match(view.grid.innerHTML, /0 sur 0<\/b>\s*<small>—/);
@@ -66,6 +66,38 @@ test("the dashboard uses a single UTC snapshot, distinguishes active time and me
     assert.equal(view.grid.innerHTML.match(/ad-current/g).length, Number(button.dataset.days));
   }
   assert.deepEqual(calls, [["analytics_dashboard"]]);
+});
+
+test("the five-stage funnel compares adjacent steps and computes overall conversion from openings", async () => {
+  const view = fixture();
+  const data = snapshot();
+  data.funnel = { players: 480, world: 437, movement: 349, achievement: 305, purchase: 173, summit: 86 };
+  await mountDashboard(view.root, { rpc: () => ({ data }) });
+  const chart = () => view.grid.innerHTML.match(/<section class="ad-funnel".*?<\/section>/s)[0];
+  const first = chart();
+  assert.equal(first.match(/<li/g).length, 5);
+  assert.doesNotMatch(first, /achat|173/i);
+  assert.match(first, /17,9 %/);
+  assert.match(first, /Ouverture du jeu.*Chargement de la 3D.*Premier pas en Aventure.*Premier succès.*Premier sommet/s);
+  assert.match(first, /−9 %.*−20,1 %.*−12,6 %.*−71,8 %/s);
+  assert.match(first, /219 joueurs/);
+  view.buttons[0].onclick();
+  assert.equal(chart(), first);
+});
+
+test("the funnel distinguishes a flat step, total drop-off and an empty cohort", async () => {
+  const view = fixture();
+  const data = snapshot();
+  data.funnel = { players: 1, world: 1, movement: 0, achievement: 0, summit: 0 };
+  await mountDashboard(view.root, { rpc: () => ({ data }) });
+  const chart = () => view.grid.innerHTML.match(/<section class="ad-funnel".*?<\/section>/s)[0];
+  assert.match(chart(), /−100 %/);
+  assert.match(chart(), /1 joueur\b/);
+  assert.doesNotMatch(chart(), /−0 %|NaN|Infinity/);
+  data.funnel.players = data.funnel.world = 0;
+  await view.refresh.onclick();
+  assert.doesNotMatch(chart(), /\d+ %|NaN|Infinity/);
+  assert.match(chart(), /Aucune ouverture/);
 });
 
 test("refresh clears private aggregates on lost permission and can recover after a network error", async () => {

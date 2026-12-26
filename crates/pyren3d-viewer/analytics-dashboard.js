@@ -10,7 +10,7 @@ const periods = [1, 7, 30];
 const modes = { adventure: "Aventure", trail: "Sortie solo", competition: "Compétition", stories: "Parenthèses" };
 const stages = {
   players: "Ouverture du jeu", world: "Chargement de la 3D", movement: "Premier pas en Aventure",
-  achievement: "Premier succès", purchase: "Premier achat", summit: "Premier sommet",
+  achievement: "Premier succès", summit: "Premier sommet",
 };
 
 function duration(seconds) {
@@ -63,13 +63,46 @@ function activity(period, daily) {
     </section>`;
 }
 
+function conversionFunnel(funnel) {
+  const title = '<h2 id="funnel-title">Parcours des nouveaux joueurs</h2>';
+  const start = '<section class="ad-funnel" id="funnel" aria-labelledby="funnel-title">';
+  if (!funnel.players) return start + title + '<p>Aucune ouverture du jeu enregistrée.</p></section>';
+
+  const steps = Object.entries(stages).map(([key, label]) => ({ label, value: funnel[key] }));
+  const losses = steps.map(({ value }, i) => {
+    const previous = steps[i - 1]?.value;
+    return previous ? (previous - value) / previous : null;
+  });
+  const largest = Math.max(...losses);
+  const percent = share => decimal.format(100 * share) + " %";
+  // The upper edge represents this step, the lower one the next step.
+  const inset = value => 50 * (1 - value / funnel.players) + "%";
+  const rows = steps.map(({ label, value }, i) => {
+    const lost = losses[i] === null ? 0 : steps[i - 1].value - value;
+    const rate = losses[i] === null ? "—" : (lost ? "−" : "") + percent(losses[i]);
+    return `<li>
+      <i aria-hidden="true" style="--top:${inset(value)};--bottom:${inset(steps[i + 1]?.value ?? value)}"></i>
+      <span>${label}</span>
+      <b>${count.format(value)}<span class="ad-unit"> ${value > 1 ? "joueurs" : "joueur"}</span></b>
+      <div class="ad-loss${lost && losses[i] === largest ? " ad-largest" : ""}">
+        ${rate}${lost ? `<small>${count.format(lost)} ${lost > 1 ? "joueurs" : "joueur"}</small>` : ""}
+      </div>
+    </li>`;
+  });
+  return `${start}
+    <div class="ad-funnel-title">
+      <div>${title}<p>Depuis le début du suivi</p></div>
+      <div class="ad-conversion"><b>${percent(funnel.summit / funnel.players)}</b>au premier sommet</div>
+    </div>
+    <div class="ad-funnel-columns" aria-hidden="true"><span>Étape</span><span>Joueurs</span><span>Baisse</span></div>
+    <ol aria-label="Joueurs et baisse par rapport à l’étape précédente">${rows.join("")}</ol>
+    <p>La baisse se calcule par rapport à l’étape précédente.</p>
+  </section>`;
+}
+
 function journey({ funnel, retention }) {
-  return `<section><h2>Parcours des nouveaux joueurs</h2>
-      <p>Depuis le début du suivi, chaque étape compte les joueurs ayant franchi les précédentes dans l’ordre.</p>
-      <ol class="ad-bars">${Object.entries(stages).map(([key, label]) =>
-        bar(label, funnel[key], funnel.players, count.format(funnel[key]))).join("")}</ol>
-    </section>
-    <section><h2>Retour en jeu</h2>
+  return `${conversionFunnel(funnel)}
+    <section class="ad-returns"><h2>Retour en jeu</h2>
       <p>Part des joueurs revenus le jour indiqué après leur première visite observée. Seuls les jours terminés comptent.</p>
       <ul class="ad-bars ad-retention">${retention.map(({ days, returned, eligible }) =>
         bar("J+" + count.format(days), returned, eligible,

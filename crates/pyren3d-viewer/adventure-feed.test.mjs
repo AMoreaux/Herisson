@@ -27,7 +27,7 @@ test("les compteurs de carrière n’ajoutent que les mètres joués, même à p
   ]);
 });
 
-test("seuls l’achat, le succès et chaque arrivée validée sont pris en compte", () => {
+test("le suivi ignore les achats et conserve les succès et les arrivées validées", () => {
   const summit = { kind: "summit", id: "sommet:node/4252339778" };
   const messages = [
     { kind: "badge", name: "1 km", count: 1, target: 30 },
@@ -42,7 +42,7 @@ test("seuls l’achat, le succès et chaque arrivée validée sont pris en compt
     summit,
   ];
   assert.deepEqual(messages.map(feedProgress).filter(Boolean), [
-    { achievement: true }, { purchase: true }, { summit: 4252339778 }, { summit: 4252339778 },
+    { achievement: true }, { summit: 4252339778 }, { summit: 4252339778 },
   ]);
 });
 

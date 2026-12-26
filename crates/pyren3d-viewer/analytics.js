@@ -29,7 +29,7 @@ export function counters(now, mode, visible) {
   }
   return {
     tick,
-    progress({ distance_m, ascent_m, summit, achievement, purchase }) {
+    progress({ distance_m, ascent_m, summit, achievement }) {
       if (!visible) return;
       if (Number.isSafeInteger(distance_m) && distance_m > 0)
         metrics.distance_m = Math.min(300000, metrics.distance_m + distance_m);
@@ -37,7 +37,6 @@ export function counters(now, mode, visible) {
         metrics.ascent_m = Math.min(50000, metrics.ascent_m + ascent_m);
       if (Number.isSafeInteger(summit) && summit > 0 && metrics.peaks.length < 100) metrics.peaks.push(summit);
       if (achievement === true) metrics.achievement = true;
-      if (purchase === true) metrics.purchase = true;
     },
     world(elapsed) {
       if (elapsed == null) metrics.failed = true;
@@ -52,7 +51,7 @@ export function counters(now, mode, visible) {
         time[key] %= 1000;
       }
       if (!opening && left === limit && !metrics.distance_m && !metrics.ascent_m && !metrics.peaks.length &&
-          !metrics.achievement && !metrics.purchase && !metrics.failed && metrics.load_ms == null) return;
+          !metrics.achievement && !metrics.failed && metrics.load_ms == null) return;
       opening = false;
       const result = metrics;
       metrics = fresh();

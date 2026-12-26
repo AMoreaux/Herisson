@@ -219,7 +219,6 @@ function celebrations(controls) {
 
 export function feedProgress({ kind, id }) {
   if (kind === "badge") return { achievement: true };
-  if (kind === "purchase") return { purchase: true };
   if (kind === "summit") {
     const summit = Number(/^sommet:node\/(\d+)$/.exec(id)?.[1]);
     if (Number.isSafeInteger(summit) && summit > 0) return { summit };
