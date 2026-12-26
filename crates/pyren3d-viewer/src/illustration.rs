@@ -446,6 +446,7 @@ pub fn descent(t: f32, pitch: f32) -> (f32, f32) {
 pub enum TrailView {
     Map,
     Exploration,
+    Immersive,
     Story,
 }
 
@@ -459,6 +460,10 @@ impl TrailView {
     }
 
     pub fn lines(self) -> bool {
+        matches!(self, Self::Map | Self::Exploration)
+    }
+
+    pub fn route(self) -> bool {
         self != Self::Story
     }
 
@@ -568,6 +573,20 @@ mod tests {
         let mut pixels = water;
         GroundPath::Unmarked.paint(&mut pixels, [0.; 2], 0.5, 2);
         assert_eq!(pixels, water);
+    }
+
+    #[test]
+    fn immersive_hides_map_lines_but_retains_gps_and_ground_preference() {
+        for visible in [true, false] {
+            let view = TrailView::Immersive;
+            assert!(!view.lines());
+            assert!(view.route());
+            assert_eq!(view.ground(visible), visible);
+        }
+        assert!(!TrailView::Story.route());
+        for view in [TrailView::Map, TrailView::Exploration] {
+            assert!(view.lines() && view.route());
+        }
     }
 
     #[test]

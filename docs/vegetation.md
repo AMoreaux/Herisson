@@ -464,7 +464,22 @@ and give no directions. The original slot budget of 40 is retained by sharing
 the flower and shrub slots with other styles. Distant trees and small gravel
 retain their simpler models.
 
-The little-endian files in `crates/pyren3d-viewer/src/nature/` contain a u16
+On desktop, the full-detail trees also supply a one-metre grid of crown
+cover. It uses the crown diameters already loaded for drawing. Grass grows
+shorter and darker under these crowns. Below 2,140 m, ferns, mossy broken
+stumps and fallen logs replace a few grass clumps on suitable slopes, clear
+of trails. Their positions are procedural. The shared fern and stump mesh
+uses slot 31, available because the photo style paints snow on the ground.
+`vegetation.instances.understory` counts fern clumps including those with
+a stump. These details add no collision objects.
+
+In Cinematic, nearby sheep and cattle lower their heads in loose groups.
+Bells follow the stride, mammals blink, alert isards and marmots turn their
+muzzles, and the outer feathers of soaring raptors flex. All motions use
+the existing animation clock and pause with it. The simulated animal
+positions, habitat boundaries and part counts stay the same.
+
+The little-endian `.mesh` files in `crates/pyren3d-viewer/src/nature/` contain a u16
 vertex count, 18 bytes per vertex (three f32 positions, three signed normal
 bytes and three sRGB bytes) and triangle indices as u16. Colours come from
 the source diffuse UVs before simplification. The meshes ship with the

@@ -157,6 +157,7 @@ pub struct ChaseCamera {
     pub idle_s: f64,
     initialised: bool,
     ridge_lift: f64,
+    downhill_focus: Option<[f64; 3]>,
 }
 
 impl ChaseCamera {
@@ -174,6 +175,7 @@ impl ChaseCamera {
             idle_s: f64::INFINITY,
             initialised: false,
             ridge_lift: 0.,
+            downhill_focus: None,
         }
     }
 
@@ -226,6 +228,28 @@ impl ChaseCamera {
         dt: f64,
         sample: &impl Fn(f64, f64) -> Option<f32>,
     ) -> ([f64; 3], f64, f64) {
+        // Smooth short drops in the chase pivot, before the terrain clearance
+        // test. Horizontal steering and the actual runner remain instantaneous.
+        // Never carry a delay into an orbit, camera cut or manual drag.
+        let mut feet = feet;
+        let previous = self.downhill_focus.take();
+        if let Recentre::Manual {
+            speed,
+            grade_deg,
+            dragging: false,
+        } = recentre
+        {
+            if !reduced_motion && speed > 0. && grade_deg < 0. {
+                if let Some([x, y, z]) = previous {
+                    if (feet[0] - x).hypot(feet[2] - z) < 2. && (feet[1] - y).abs() < 1. {
+                        let amount = (speed / 1.5).min(1.) * (-grade_deg / 12.).min(1.);
+                        let decay = (-dt.max(0.) / (0.12 * amount).max(0.001)).exp();
+                        feet[1] += ((y - feet[1]) * decay).clamp(-0.18, 0.18);
+                    }
+                }
+                self.downhill_focus = Some(feet);
+            }
+        }
         let slow = if reduced_motion { 2.0 } else { 1.0 };
         self.idle_s += dt;
         match recentre {
@@ -363,6 +387,7 @@ impl ChaseCamera {
     pub fn snap(&mut self) {
         self.initialised = false;
         self.ridge_lift = 0.;
+        self.downhill_focus = None;
         self.heading_velocity = 0.;
         self.velocity = [0.; 3];
     }
@@ -475,6 +500,44 @@ mod tests {
         c.snap();
         let (_, _, pitch) = c.update(feet, 0., mode, true, 0., &flat);
         assert!((pitch + c.pitch).abs() < 1e-6);
+    }
+
+    #[test]
+    fn downhill_chase_filters_steps_without_lagging_steering_or_cutting_the_ground() {
+        let mut camera = ChaseCamera::new(false, Some(6.));
+        let chase = Recentre::Manual {
+            speed: 3.,
+            grade_deg: -17.,
+            dragging: false,
+        };
+        let terrain = |_: f64, z: f64| Some((1000. - z * 0.3) as f32);
+        for hz in [30., 60., 120.] {
+            camera.snap();
+            let mut last = 1000.;
+            for i in 0..120 {
+                let z = 3. * f64::from(i) / hz;
+                let y = 1000. - z * 0.3 + if i % 2 == 0 { 0.06 } else { -0.06 };
+                let (eye, _, pitch) =
+                    camera.update([0., y, z], 0., chase, false, 1. / hz, &terrain);
+                assert!(eye[1] >= f64::from(terrain(eye[0], eye[2]).unwrap()) + CAMERA_CLEARANCE_M);
+                let focus = eye[1] + (z - eye[2]) * pitch.to_radians().tan() - AIM_HEIGHT_M;
+                assert!((focus - y).abs() <= 0.181);
+                if i > 0 {
+                    assert!((focus - last).abs() < 0.06);
+                }
+                last = focus;
+            }
+        }
+        let feet = [0., 997., 10.];
+        let (eye, heading, pitch) = camera.update(feet, 0., chase, true, 0.01, &terrain);
+        assert_eq!(
+            (heading, pitch),
+            look_at(eye, [0., feet[1] + AIM_HEIGHT_M, feet[2]])
+        );
+        assert!(camera.downhill_focus.is_none());
+        camera.update(feet, 0., chase, false, 0.01, &terrain);
+        camera.snap();
+        assert!(camera.downhill_focus.is_none());
     }
 
     fn flat(_x: f64, _y: f64) -> Option<f32> {

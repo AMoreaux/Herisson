@@ -133,6 +133,12 @@ fn vs_veg(in: VegIn) -> VegOut {
         out.stem = min(0.45,0.018*size/diameter);
     }
     let material = i32(veg.thresholds.w);
+    // A single draw carries separate frond and stump faces.
+    let stump = material == 8 && in.part > 0.;
+    if stump && in.inst_a.z < 0.5 {
+        out.clip = vec4<f32>(2.,2.,2.,1.);
+        return out;
+    }
     let base = in.inst_pos;
     let d = distance(frame.camera_pos.xyz, base);
 
@@ -345,14 +351,14 @@ fn vs_veg(in: VegIn) -> VegOut {
         let s = sin(in.inst_a.y);
         var off = vec3<f32>(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
         n = vec3<f32>(c * n.x - s * n.z, n.y, s * n.x + c * n.z);
-        if kind == 6 {
+        if kind == 6 && !stump {
             let season = season_at(base.y);
             off.y *= 1.+0.12*season.x-0.18*season.y-0.27*season.z-0.58*season.w;
         }
         if (kind >= 2) {
             // Stones and slabs follow the slope.
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
-            if solid_rock {
+            if solid_rock || material == 8 {
                 if material == 0 && kind == 2 { n.y /= block_height; }
                 n.x -= n.y*in.inst_b.x;
                 n.z -= n.y*in.inst_b.y;
@@ -373,7 +379,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
     // Bend after rotation, including the distant billboard. All vertices
     // at a given stem height move together, so petals never detach.
-    if (kind == 0 || kind == 5 || kind == 6) && veg.info.w > 0.5 && frame.cover.w > 0. {
+    if (kind == 0 || kind == 5 || kind == 6) && !stump && veg.info.w > 0.5 && frame.cover.w > 0. {
         let speed = length(frame.wind.xy);
         let dir = frame.wind.xy/max(speed,0.01);
         let side = vec2<f32>(-dir.y,dir.x);
@@ -397,7 +403,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
     // The other plants have only one mesh. Taper each whole clump back
     // toward its root near the range limit, including its wind offset.
-    if kind == 6 {
+    if kind == 6 || material == 5 {
         world = mix(base,world,smoothstep(0.,1.,fade_out));
         fade_out = 1.;
     }
@@ -459,13 +465,15 @@ fn vs_veg(in: VegIn) -> VegOut {
         out.color = mix(out.color,tint*shade,0.55);
     }
     if material == 3 { out.color *= in.part; }
-    if material > 0 && in.part < 0. {
-        let word = u32(-in.part-1.);
+    if material > 0 && (in.part < 0. || stump) {
+        let word = u32(abs(in.part)-1.);
         let rgb = vec3<f32>(vec3<u32>(word,word>>8u,word>>16u)&vec3<u32>(255u))/255.;
         let albedo = srgb_to_linear(rgb);
         if material == 2 {
             let mineral = dot(albedo,vec3<f32>(0.35,0.50,0.15));
             out.color = mix(tint,vec3<f32>(mineral*1.52)+albedo*0.19,0.64);
+        } else if material == 8 {
+            out.color = albedo*select(1.42, 0.95, stump);
         } else if material == 6 {
             out.color = albedo*vec3<f32>(1.28,1.68,1.08)+vec3<f32>(0.018,0.046,0.008);
         } else {
@@ -476,6 +484,7 @@ fn vs_veg(in: VegIn) -> VegOut {
         // Preserve the root position for trail and water masks. The last
         // component holds blade height or the flower / shrub material ID.
         out.local = vec4<f32>(base.xz,in.position.y,select(size,in.part,in.part>1.5));
+        if material == 8 { out.local.w = select(0.,1.,stump); }
     }
     return out;
 }
@@ -800,6 +809,11 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     if material == 3 {
         let tip = smoothstep(0.,1.05,in.local.z);
         color *= mix(vec3<f32>(0.43,0.54,0.48),vec3<f32>(1.09,1.04,0.99),tip);
+    } else if material == 8 {
+        let fleck = ridge_noise(in.world.xz*12.+in.world.y*4.);
+        let moss = smoothstep(0.25,0.83,fleck)*(1.-smoothstep(0.06,0.32,in.local.z));
+        color = mix(color,vec3<f32>(0.049,0.095,0.023),0.65*moss*in.local.w);
+        color *= 0.88+0.22*fleck;
     } else if kind == 6 {
         let tip = smoothstep(-0.15,0.9,in.local.z);
         color *= mix(vec3<f32>(0.18,0.24,0.14),vec3<f32>(1.28,1.14,0.71),tip);

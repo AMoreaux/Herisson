@@ -46,7 +46,8 @@ pub const MESH_DISTANT_PINE: usize = MESH_PINE + 2;
 pub const MESH_GRANITE: usize = MESH_DISTANT_PINE + 2;
 pub const MESH_MEADOW: usize = MESH_GRANITE + 3;
 pub const MESH_NATURE: usize = MESH_MEADOW + 1;
-pub const MESH_MOUNTAIN_PINE: usize = MESH_NATURE + 5;
+pub const MESH_UNDERSTORY: usize = MESH_NATURE + 5;
+pub const MESH_MOUNTAIN_PINE: usize = MESH_UNDERSTORY + 1;
 pub const MESH_BEECH: usize = MESH_MOUNTAIN_PINE + 2;
 pub const MESH_DISTANT_BEECH: usize = MESH_BEECH + VARIANTS as usize;
 const MESH_COUNT: usize = MESH_DISTANT_BEECH + VARIANTS as usize;
@@ -167,6 +168,7 @@ pub fn all_meshes() -> Vec<VegMesh> {
     out.push(crate::cinema::meadow());
     out.extend(crate::nature::models());
     out.push(crate::nature::marker());
+    out.push(crate::nature::understory());
     debug_assert_eq!(out.len(), MESH_MOUNTAIN_PINE);
     out
 }

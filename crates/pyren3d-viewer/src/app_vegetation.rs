@@ -62,6 +62,8 @@ const PLAN_MOVE_M: f32 = 32.0;
 /// Draw slots: trees full (12), simplified (12), impostors, snags (2),
 /// blocks (3), clasts, névés.
 const TUFT_RANGE_M: f32 = 16.0;
+// Only Relief instantiates snow slabs. Detailed Photo uses their slot for ferns.
+const UNDERSTORY_SLOT: usize = 31;
 const TUFT_SLOT: usize = 32;
 const CLIFF_SLOT: usize = TUFT_SLOT + 1;
 const FLOWER_SLOT: usize = CLIFF_SLOT + 1;
@@ -471,6 +473,9 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
             (MESH_DISTANT_PINE + slot % 2, DrawKind::Tree, 1)
         }
         27..=29 if detailed_landscape() => (MESH_GRANITE + slot - 27, DrawKind::Block, 0),
+        UNDERSTORY_SLOT if detailed_landscape() => {
+            (crate::vegetation_gpu::MESH_UNDERSTORY, DrawKind::Tuft, 0)
+        }
         TUFT_SLOT if detailed_landscape() => (MESH_MEADOW, DrawKind::Tuft, 0),
         BOULDER..=LOG => (
             crate::vegetation_gpu::MESH_NATURE + slot - BOULDER,
@@ -1857,6 +1862,16 @@ impl App {
         let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
         let realistic = !crate::ortho::illustrated();
         let detailed = detailed_landscape();
+        let shade = (detailed && self.mobile.is_none()).then(|| {
+            crate::nature::Shade::from_crowns(
+                glam::Vec2::new(cam.x, cam.z),
+                edge,
+                lists[..12]
+                    .iter()
+                    .flatten()
+                    .map(|tree| (glam::Vec2::new(tree.pos[0], tree.pos[2]), tree.b[0])),
+            )
+        });
         let factor = if !detailed {
             1
         } else if crate::relief::detail() == crate::lidar::Detail::Cinema {
@@ -1945,7 +1960,14 @@ impl App {
                 {
                     continue;
                 }
-                let (mut h, tint) = crate::cinema::clump(x, z, size, rank, gap);
+                let (mut h, mut tint) = crate::cinema::clump(x, z, size, rank, gap);
+                let cover = shade.as_ref().map_or(0., |grid| grid.at(x, z));
+                if cover > 0. {
+                    h *= 1. - 0.54 * cover;
+                    for (ch, target) in tint[..3].iter_mut().zip([47., 85., 43.]) {
+                        *ch = (f32::from(*ch) * (1. - 0.82 * cover) + target * 0.82 * cover) as u8;
+                    }
+                }
                 if cinema {
                     h *= 1. + 0.65 * ((x - cam.x).hypot(z - cam.z) / 50.).min(1.);
                 }
@@ -1955,16 +1977,25 @@ impl App {
                     && n.y > 0.89
                     && species > 0.998
                     && self.vegetation.camp.is_none();
+                let fern = cover > 0.34
+                    && y < 2140.
+                    && n.y > 0.72
+                    && gap > 1.3
+                    && species < (0.008 + 0.026 * cover)
+                    && self.vegetation.camp.is_none();
+                let stump = fern && species < 0.005 && gap > 1.6 && n.y > 0.82;
                 let (slot, h) = if marker {
                     (SHRUB_SLOT, 0.91 + 0.12 * rank)
                 } else if self.mobile.is_none()
-                    && species < 0.0015
+                    && species < 0.0015 + 0.001 * cover
                     && gap > 2.2
                     && n.y > 0.88
                     && y < 2140.
                     && self.vegetation.camp.is_none()
                 {
                     (LOG, 1.15 + 0.93 * rank)
+                } else if fern {
+                    (UNDERSTORY_SLOT, 0.84 + 0.54 * rank)
                 } else if self.mobile.is_none() && species < 0.018 && gap > 0.96 && y < 2350. {
                     (FLOWER_SLOT, 0.12 + 0.13 * rank)
                 } else {
@@ -1972,7 +2003,7 @@ impl App {
                 };
                 lists[slot].push(VegInstance {
                     pos: [x, y - 0.012, z],
-                    a: [h, yaw, 0., 0.],
+                    a: [h, yaw, f32::from(slot == UNDERSTORY_SLOT && stump), 0.],
                     b: [-n.x / n.y, -n.z / n.y, 0., 0.],
                     tint,
                 });
@@ -2119,6 +2150,7 @@ impl App {
                                 LOG => 5.,
                                 FLOWER_SLOT => 6.,
                                 SHRUB_SLOT => 7.,
+                                UNDERSTORY_SLOT => 8.,
                                 TUFT_SLOT => 3.,
                                 PEBBLE_SLOT => 4.,
                                 _ => 0.,
@@ -2209,7 +2241,8 @@ impl App {
                 "blocks": if active { count(27..30) + count(BOULDER..LOG) + state.slots[CLIFF_SLOT].count + state.slots[PEBBLE_SLOT].count } else { 0 },
                 "pebbles": if active { state.slots[PEBBLE_SLOT].count } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
-                "neves": if active { count(31..32) } else { 0 },
+                "neves": if active && !detailed_landscape() { count(31..32) } else { 0 },
+                "understory": if active && detailed_landscape() {state.slots[UNDERSTORY_SLOT].count} else {0},
                 "logs": if active { state.slots[LOG].count } else { 0 },
                 "flowers": if active { state.slots[FLOWER_SLOT].count } else { 0 },
                 "markers": if active && detailed_landscape() {state.slots[SHRUB_SLOT].count} else {0},

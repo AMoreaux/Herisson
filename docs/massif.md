@@ -96,6 +96,26 @@ limitent l’effet. Cette détection peut aussi atténuer la roche claire.
 Le motif des fissures est décoratif et ne renseigne pas sur les prises
 d’escalade. Le contour des crêtes reste celui du maillage.
 
+En Cinématique, les lacs reflètent les crêtes et le ciel. Le vent ride la
+surface et les reflets du relief s’atténuent entre 850 m et 2,1 km. La
+transparence varie avec la proximité de la rive et l’angle de vue. La couleur
+de l’eau ne donne aucune indication fiable sur la profondeur. Dans les torrents,
+le lit apparaît par endroits sous les eaux calmes. L’écume suit les rapides
+et les cascades projettent des embruns.
+
+La brume des vallées s’éclaire selon la position du soleil, le relief et le
+passage des nuages. Sur les glaciers cartographiés, des fissures bleutées
+s’estompent sous la neige fraîche. Au bord des sentiers, le moteur dessine
+des traces d’érosion, des racines en forêt et des marches sur les pentes
+raides. Ces détails sont décoratifs. Ils ne localisent aucune crevasse réelle
+et ne modifient ni les collisions ni les règles de déplacement.
+
+Sur ordinateur, cocher **Vue immersive** sous **Au sol > Cinématique** pour
+masquer les lignes et les repères en vol ou en Trail libre. Le guidage GPS
+reste visible. La carte et les courses gardent leurs indications. Décocher
+la case rétablit les calques choisis. Pour essayer ce réglage sans changer
+la préférence enregistrée, ajouter `immersion=1` aux paramètres de l’URL.
+
 La neige modifie le maillage proche sur les zones couvertes. Le jeu conserve
 les mesures du parcours et ses règles de déplacement. Les pierres et les arbres
 restent des reconstructions visuelles. Les matériaux des bâtiments et les reflets

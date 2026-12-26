@@ -74,11 +74,24 @@ fn fs_fall(in:FallOut)->@location(0) vec4<f32> {
         whiteness = clamp(whiteness+filaments*0.19+beam*0.15,0.,1.);
         alpha *= 0.87+0.13*filaments;
     }
+    let pixel = fwidth(uv);
     if frame.photo_gain.w>0. {
         let beads=ridge_noise(uv*vec2<f32>(61.,37.)-vec2<f32>(0.,11.*t));
-        let spray=smoothstep(0.65,1.,uv.y+0.16*beads);
-        whiteness=mix(whiteness,1.,spray*0.75);
-        alpha=clamp(alpha+spray*max(0.,beads)*0.22,0.,1.);
+        if in.spray>0. {
+            // Thin, windborne droplets catch low backlight. Keep the edge
+            // inside the existing radial envelope of each spray particle.
+            let backlight = max(0.,dot(normalize(in.world-frame.camera_pos.xyz),frame.sun_dir.xyz));
+            alpha *= (0.76+0.42*backlight*backlight)*(1.+0.19*beads);
+        } else {
+            let spray=smoothstep(0.65,1.,uv.y+0.16*beads);
+            // A falling streak takes less time to cross the lower sheet.
+            let travel=sqrt(0.04+uv.y);
+            let veil=ridge_noise(vec2<f32>(uv.x*16.,travel*6.-t*4.5));
+            let thin=1.-smoothstep(0.02,0.07,pixel.x);
+            whiteness=mix(whiteness,1.,spray*0.75);
+            alpha *= 1.+thin*(0.21*veil+0.18*spray*max(0.,beads));
+        }
+        alpha=clamp(alpha,0.,1.);
     }
     let froth = mix(vec3<f32>(0.018,0.32,0.43),vec3<f32>(0.90,0.98,1.),whiteness);
     let light = select(frame.ambient.rgb+0.62*frame.sun_light.rgb, vec3<f32>(1.), cretes());

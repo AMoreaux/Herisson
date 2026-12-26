@@ -174,6 +174,10 @@ fn meadow_gust(root: vec2<f32>) -> f32 {
     return smoothstep(-0.37,0.98,0.78*front+0.38*wake+0.23*fold);
 }
 
+fn cloud_uv(q: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(q.x+0.38*q.y,q.y-0.38*q.x)*vec2<f32>(0.0012,0.0025);
+}
+
 // Both rays toward the sky and rays from a slope toward the sun intersect
 // the same moving cloud sheet. Absolute coordinates keep the shadows anchored.
 fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
@@ -181,7 +185,7 @@ fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
     // Long broken ribbons cut across the slopes. Keep the same projection
     // in the sky and on the ground even when fine shadows are disabled.
     let q = hit-frame.cloud_sheet.xy;
-    let p = vec2<f32>(q.x+0.38*q.y,q.y-0.38*q.x)*vec2<f32>(0.0012,0.0025);
+    let p = cloud_uv(q);
     var bank = 0.78*ridge_noise(p);
     if frame.pad1.y > 0.5 { bank += 0.22*ridge_noise(p*3.1); }
     if frame.photo_gain.w > 0. && dir.y>0.065 && frame.atmosphere.x>0. {
@@ -191,7 +195,7 @@ fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
         for(var i=0;i<6;i++) {
             let h = (f32(i)-2.5)*75.;
             let slice = q+ray*h;
-            let uv = vec2<f32>(slice.x+0.38*slice.y,slice.y-0.38*slice.x)*vec2<f32>(0.0012,0.0025);
+            let uv = cloud_uv(slice);
             let density = 0.79*ridge_noise(uv)+0.21*ridge_noise(uv*3.1+h*0.003);
             depth+=max(0.,density+1.35*(frame.atmosphere.x-0.5)+0.23-h*h*0.000011);
         }
@@ -1246,7 +1250,9 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility
     let lagoon = mix(vec3<f32>(0.055,0.21,0.27),vec3<f32>(0.046,0.51,0.46),daylight());
     let depth = mix(lagoon,vec3<f32>(0.008,0.085,0.177),interior);
     let body = mix(base,ridge_tone(depth),0.88)*(0.65+0.35*visibility);
-    let reflection = 1.-smoothstep(550.,1250.,range_m);
+    let cinema = frame.photo_gain.w > 0.;
+    let reflection = select(1.-smoothstep(550.,1250.,range_m),
+        1.-smoothstep(850.,2100.,range_m), cinema);
     if reflection <= 0. { return body; }
     let eye_ray = delta/range_m;
     let wind = frame.wind.xy;
@@ -1262,21 +1268,46 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility
     let swell = ridge_noise(vec2<f32>(p.x-travel,p.y)*vec2<f32>(0.57,0.14));
     let chop = ridge_noise(p*vec2<f32>(2.8,0.63)-vec2<f32>(travel*1.7,t*0.19));
     let wave = sin(3.4*p.x+0.43*p.y-travel*3.4+2.6*swell);
-    let slope = (axis*(swell+detail*(0.52*chop+0.35*wave))+crosswind*chop*detail*0.49)
+    var slope = (axis*(swell+detail*(0.52*chop+0.35*wave))+crosswind*chop*detail*0.49)
         *(0.009+0.057*rough)*(1.-smoothstep(140.,680.,range_m));
+    // At a distance, keep wind lanes in the reflected skyline instead of a
+    // hard straight boundary. Fade out short waves before they alias.
+    var fetch = 0.;
+    if cinema {
+        let lane = ridge_noise((p-vec2<f32>(travel,0.))*vec2<f32>(0.084,0.026));
+        let crest = ridge_noise(p*vec2<f32>(0.21,0.065)+vec2<f32>(lane-0.24*travel,0.));
+        fetch = lane + 0.6*crest*(1.-smoothstep(330.,1050.,range_m));
+        let shelter = 0.62+0.38*interior;
+        slope += (axis*fetch+crosswind*lane*0.46)*(0.018+0.056*rough)*shelter;
+    }
     let ray = reflect(eye_ray,normalize(vec3<f32>(slope.x,1.,slope.y)));
     let facing = abs(eye_ray.y);
     let fresnel = 1.-smoothstep(0.025,0.83,facing);
-    let weight = (0.13+0.79*fresnel)*(1.-0.33*rough)*(0.78+0.22*interior);
+    var weight = (0.13+0.79*fresnel)*(1.-0.33*rough)*(0.78+0.22*interior);
     let shallow = (1.-interior)*smoothstep(0.04,0.69,facing);
     let bed = ground*vec3<f32>(0.55,0.87,0.84);
     var pool = mix(body,bed,0.64*shallow)*(1.+detail*(0.09*chop+0.12*wave*shallow));
+    if cinema {
+        // Optical proxy only. Sheltered coves lose red light before green
+        // and blue. No bathymetry is inferred for the swimming simulation.
+        let path = (0.16+1.85*interior)/max(0.42,facing);
+        let transmission = exp(-path*vec3<f32>(2.8,1.35,1.08));
+        let scatter = mix(vec3<f32>(0.022,0.26,0.24),vec3<f32>(0.006,0.063,0.093),interior);
+        let water_light = frame.ambient.rgb + 0.73*frame.sun_light.rgb*visibility;
+        pool = mix(scatter*water_light,bed,transmission)*(1.+0.16*fetch+0.08*chop*detail);
+        pool = mix(body,pool,reflection);
+        weight = (0.09+0.72*fresnel)*(1.-0.27*rough)*(0.68+0.32*interior);
+    }
     if !cretes() && detail>0. {
         let lattice = abs(ridge_noise(p*3.4+vec2<f32>(swell,t*0.24))-ridge_noise(p*2.7-travel*0.39));
         let focus = 1.-smoothstep(0.01,0.11,lattice);
         pool *= 1.+0.32*focus*shallow*detail*visibility*daylight();
     }
-    let mirror = lake_view(world,ray);
+    var mirror = lake_view(world,ray);
+    if cinema {
+        let haze = mix(vec3<f32>(0.49,0.69,0.82),vec3<f32>(0.84,0.92,1.),visibility);
+        mirror = mix(mirror*haze,pool,0.14+0.12*rough);
+    }
     let glint = smoothstep(0.89,1.35,chop+0.48*wave)*detail*frame.disc.w*visibility
         *smoothstep(0.77,0.99,dot(ray,frame.sun_dir.xyz))*(1.-frame.atmosphere.x);
     return mix(pool,mirror,weight*reflection)+glint*mix(vec3<f32>(1.,0.96,0.82),vec3<f32>(1.,0.48,0.15),frame.ridge_rim.w);
@@ -1769,7 +1800,7 @@ fn flowing_water(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>) -> vec3<f32> {
     let sunspot = pow(clamp(dot(reflection,frame.sun_dir.xyz),0.,1.),112.);
     let sheen = (1.-foam)*near*sunspot*0.72;
     let photo=water*(frame.ambient.rgb+0.55*frame.sun_light.rgb)+frame.sun_light.rgb*sheen;
-    let surface=mix(select(photo,ridge_tone(water),cretes()),ridge_sky(reflection),fresnel*(1.-foam));
+    var surface=mix(select(photo,ridge_tone(water),cretes()),ridge_sky(reflection),fresnel*(1.-foam));
     let wet=smoothstep(0.02,0.38,coverage+0.13*bank);
     // On wide OSM outlines, reduce the current on steep banks. Do not
     // suppress the core of a stream, even on a very steep downstream face.
@@ -1779,6 +1810,17 @@ fn flowing_water(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>) -> vec3<f32> {
     let mineral=vec3<f32>(0.14,0.16,0.17)*(1.+0.42*grain+0.27*bank);
     let stones=select(mineral*(frame.ambient.rgb+0.45*frame.sun_light.rgb),ridge_tone(mineral),cretes());
     let shore=mix(base,stones,near*wet*max(bank_rock,0.62+0.36*current.a));
+    if frame.photo_gain.w>0. && near>0. && current.r>0. {
+        // The channel bed shows through slack water. Oxygenated runs
+        // obscure the bottom and collect streaks on the downstream side.
+        let clear = (1.-foam)*(1.-rapids)*(1.-fresnel)*near;
+        let bottom = mix(base,stones,0.45+0.22*grain)*vec3<f32>(0.51,0.93,0.87);
+        surface = mix(surface,bottom,clear*(0.26+0.44*(1.-current.r)));
+        let across = dot(p,vec2<f32>(-dir.y,dir.x));
+        let wake = ridge_noise(vec2<f32>(across*4.,dot(p,dir)-time*speed*3.4)+ripples);
+        let white = smoothstep(0.32,0.83,wake+0.34*foam)*rapids*near;
+        surface = mix(surface,frame.ambient.rgb+0.71*frame.sun_light.rgb,0.65*white);
+    }
     let edge=smoothstep(0.37,0.62,current.r+0.23*bank+0.13*current.a-0.64*bank_rock);
     let torrent = ridge_tone(mix(vec3<f32>(0.024,0.47,0.49),vec3<f32>(0.76,0.96,0.89),
         smoothstep(0.21,0.57,foam)));
@@ -1878,6 +1920,140 @@ fn stone_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32) -> vec4<f32> {
         rock += fine * (1. - smoothstep(0.35, 1.8, pixel)) * 0.68;
     }
     return rock;
+}
+
+// The trail mask is continuous across the local map. Anchor exposed roots
+// in world metres and taper each fork before its cell boundary.
+fn trail_root(p: vec2<f32>, pixel: f32, sun: vec2<f32>) -> vec3<f32> {
+    let grid = p / 2.8;
+    let seed = hash33(vec3<f32>(floor(grid), 7.6));
+    let q = (fract(grid) - 0.5) * 2.8;
+    let exposed = smoothstep(-0.48, 0.21, seed.z) * (1. - smoothstep(0.82, 1.36, length(q)));
+    let along = normalize(seed.xy + vec2<f32>(0.31, 0.17));
+    let across = vec2<f32>(-along.y, along.x);
+    let x = dot(q, along);
+    let y = dot(q, across) + 0.084 * sin(x * 5. + seed.y) + 0.3 * seed.x;
+    let taper = smoothstep(-1.3, 1.1, x);
+    let main = y / (0.034 + 0.05 * taper);
+    let fork = (y + 0.39 * x + 0.028 * sin(x * 11.)) / 0.033;
+    let rib = select(main, fork, x < 0. && abs(fork) < abs(main));
+    let aa = clamp(pixel * 10., 0.07, 0.88);
+    let shadow = 1. - smoothstep(0.8, 2.3 + aa, abs(rib));
+    let bark = 1. - smoothstep(1. - aa, 1. + aa, abs(rib));
+    let light = 0.91 + 0.55 * rib * dot(sun, across);
+    let wood = vec3<f32>(1.31, 1.02, 0.72) * light;
+    return mix(vec3<f32>(1.), mix(vec3<f32>(1. - 0.57 * shadow), wood, bark), exposed);
+}
+
+// A fractured ledge crosses the tread along a local height contour.
+// Break up the height intervals and fade the riser before it aliases.
+fn trail_detail(world: vec3<f32>, pixel: f32, slope: f32, wear: f32, sun: vec2<f32>) -> vec3<f32> {
+    let chips = ridge_noise(world.xz * 4.2);
+    let bank = 1. - smoothstep(0.34, 0.77, wear + 0.1 * chips);
+    let wash = bank * (0.19 + 0.12 * frame.pad1.w + 0.16 * chips);
+    var tint = vec3<f32>(1. - wash + 0.09 * chips);
+    let steep = smoothstep(9., 30., slope);
+    if steep > 0. {
+        let bed = ridge_noise(world.xz * 0.73);
+        let height = world.y + 0.19 * bed + 0.021 * chips;
+        let lip = fract(height / 0.32 + 0.5) - 0.5;
+        let aa = clamp(pixel * 2.4, 0.02, 0.22);
+        let riser = 1. - smoothstep(0.04, 0.13 + aa, abs(lip + 0.078));
+        let edge = 1. - smoothstep(0., 0.09 + aa, abs(lip - 0.095));
+        let slab = vec3<f32>(0.94, 1.04, 1.18) * (1. - 0.48 * riser + 0.39 * edge);
+        tint *= mix(vec3<f32>(1.), slab, steep * smoothstep(-0.58, 0.28, bed + 0.36 * chips));
+    }
+    let uv = (world.xz - frame.cover.xy) * frame.cover.z;
+    if world.y < 2240. && pixel < 0.11 && frame.cover.z > 0. && all(uv >= vec2<f32>(0.)) && all(uv <= vec2<f32>(1.)) {
+        let woods = textureSampleLevel(land_cover, ortho_sampler, uv, 0.).r;
+        let roots = woods * (1. - smoothstep(1940., 2240., world.y)) * (1. - smoothstep(0.03, 0.11, pixel));
+        if roots > 0. { tint *= mix(vec3<f32>(1.), trail_root(world.xz, pixel, sun), roots); }
+    }
+    return tint;
+}
+
+// Ice fractures stay in world metres. The elevation term compresses the
+// transverse joints on steeper ground. These are decorative, not a survey.
+fn glacial_surface(lit: vec3<f32>, world: vec3<f32>, n: vec3<f32>, pixel: f32,
+                   ice: f32, fresh: f32, visibility: f32) -> vec3<f32> {
+    let exposed = ice*(1.-fresh)*(1.-smoothstep(1.6,5.5,pixel));
+    if exposed < 0.001 { return lit; }
+    let drift = ridge_noise(world.xz*0.024);
+    let fold = ridge_noise(world.xz*0.12 + drift);
+    let shear = smoothstep(0.035,0.20,1.-abs(n.y));
+    let axis = vec2<f32>(world.x+0.32*world.z,world.z-0.32*world.x);
+    let plane = vec2<f32>(axis.x*0.031,0.054*world.y+0.018*axis.y)
+        + vec2<f32>(0.31*drift,0.21*drift+0.06*fold);
+    let f = fract(plane);
+    var closest = 8.;
+    var second = 8.;
+    var facet = vec3<f32>(0.);
+    for (var j = -1; j<=1; j++) {
+        for (var i = -1; i<=1; i++) {
+            let cell = vec2<f32>(f32(i),f32(j));
+            let seed = hash33(vec3<f32>(floor(plane)+cell,5.2));
+            let d = f-cell-0.5-0.36*seed.xy;
+            let r = dot(d,d);
+            second = min(second,max(closest,r));
+            if r < closest {
+                closest = r;
+                facet = seed;
+            }
+        }
+    }
+    // Break the joints into discrete leads. Broaden the filter with the
+    // pixel footprint while conserving the apparent area of the groove.
+    let gap = max(0.,second-closest);
+    let width = 0.032+0.063*shear;
+    let filter_m = min(0.23,0.045*pixel);
+    let broken = smoothstep(-0.15,0.52,0.63*drift+0.37*fold+0.42*shear);
+    let seam = broken*(1.-smoothstep(0.,width+filter_m,gap))*width/(width+filter_m);
+    let rim = broken*(1.-smoothstep(0.,0.07+filter_m,abs(gap-width-0.05)));
+    let sky = 0.12+0.88*visibility;
+    let tilt = dot(facet.xy,frame.sun_dir.xz);
+    let bevel = 1.+(0.09+0.14*shear)*sky*tilt*broken+0.14*sky*rim;
+    let blue = mix(vec3<f32>(0.91,0.98,1.04),vec3<f32>(0.58,0.84,1.03),broken);
+    let crystal = lit*blue*bevel*(1.+0.07*fold);
+    return mix(lit,crystal*mix(vec3<f32>(1.),vec3<f32>(0.09,0.30,0.49),seam),exposed);
+}
+
+// Integrate thin aerosol below the high ridges, including in otherwise
+// clear weather. Sample only the broad cloud field along the sun rays.
+// A cloud crossing the sun therefore darkens the air and the ground together.
+fn mountain_air(color: vec3<f32>, world: vec3<f32>, ray: vec3<f32>, dist: f32) -> vec3<f32> {
+    let sun = frame.sun_dir.xyz;
+    let weight = smoothstep(90.,650.,dist)*smoothstep(-0.02,0.14,sun.y)
+        * (1.-smoothstep(0.54,0.96,frame.atmosphere.x));
+    if weight < 0.001 || frame.film.w == 1. { return color; }
+    let bearing = max(vec4<f32>(sun.xz,-sun.xz),vec4<f32>(0.));
+    let sectors = bearing/max(0.001,dot(bearing,vec4<f32>(1.)));
+    let eye = frame.camera_pos.xyz;
+    let span = min(dist,5500.);
+    var density = 0.;
+    var beam = 0.;
+    for (var i = 0; i<3; i++) {
+        let p = eye+ray*(span*(f32(i)+0.5)/3.);
+        let h = textureSampleLevel(terrain_horizons,horizon_sampler,horizon_uv(p),0.);
+        let horizon = dot(h,sectors);
+        var light = smoothstep(horizon-0.11,horizon+0.11,sun.y);
+        if frame.cloud_sheet.z>0. {
+            let hit = p.xz+sun.xz*(max(4300.-p.y,0.)/max(0.035,sun.y));
+            let bank = 0.78*ridge_noise(cloud_uv(hit-frame.cloud_sheet.xy))
+                +1.35*(frame.atmosphere.x-0.5);
+            light *= 1.-frame.cloud_sheet.z*smoothstep(-0.21,0.21,bank);
+        }
+        let basin = min(1.,dot(h,h));
+        let air = 0.16+(0.5+0.85*basin)*(1.-smoothstep(1400.,3050.,p.y));
+        beam += light*air;
+        density += air;
+    }
+    let gold = frame.ridge_rim.w;
+    let forward = pow(clamp(dot(ray,sun),0.,1.),5.);
+    let haze = mix(frame.ridge_mist.rgb,frame.ridge_rim.rgb,0.36);
+    let warm = mix(vec3<f32>(1.,0.94,0.82),vec3<f32>(1.,0.57,0.28),gold);
+    let scatter = haze*0.64+warm*(0.25+0.78*forward)*(beam/density);
+    let extinction = 1.-exp(-span*density*(0.000014+0.000013*gold));
+    return mix(color,scatter,weight*extinction);
 }
 
 // Local dielectric layer. The regional orthophoto remains the colour reference.
@@ -2044,6 +2220,9 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         + headlamp_light(in.world,geo_n)*(vec3<f32>(0.40)+mix(color,photo_rgb,k));
 
     lit *= contrast;
+    if frame.photo_gain.w > 0. {
+        lit = glacial_surface(lit,in.world,geo_n,footprint,ice,fresh,visibility);
+    }
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
     // decorative snow, not on meadows and forests).
@@ -2060,16 +2239,23 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     let delta = in.world.xz - frame.swimmer.xy;
     let radius = length(delta);
     var path_cover = 0.;
+    var tread = vec3<f32>(1.);
     var local_lake = 0.;
     if (frame.lake.w > 0.0 && radius < 93.0) {
         let uv = (in.world.xz - frame.lake.xy) * frame.lake.z;
         let mask = textureSampleLevel(lake_mask, ortho_sampler, uv, 0.0).rg;
         if frame.lake.w == 3.0 && mask.g > 0.0 {
             // Keep the orthophoto texture and cast shadows in the tread.
-            let wear = mask.g + 0.12*ridge_noise(in.world.xz*0.79 + in.world.y*0.35);
-            let path = ridge_path(direct_lit) * cast_ratio;
+            let scour = ridge_noise(in.world.xz*0.79 + in.world.y*0.35);
+            let near = select(0., 1. - smoothstep(12., 56., dist), frame.photo_gain.w > 0.);
+            let wear = mask.g + (0.12 + 0.09 * near) * scour;
+            let path = ridge_path(direct_lit) * cast_ratio * (1. - near * (0.22 - 0.14 * scour));
             path_cover = 0.94*smoothstep(0.20,0.57,wear)*(1.0-smoothstep(58.0,90.0,radius));
             lit = mix(lit, snow_tread(lit,path,mix(snow,photo_snow,k),fresh), path_cover);
+            let relief = path_cover * bare * (1. - mask.r) * near * (1. - smoothstep(0.06, 0.19, footprint));
+            if relief > 0.001 {
+                tread = mix(tread, trail_detail(in.world, footprint, slope, wear, sun.xz), relief);
+            }
         }
         local_lake = mask.r;
     }
@@ -2100,6 +2286,7 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         let mapped=mineral_layer(lit,in.world,geo_n,visibility,footprint,layer);
         lit=mix(lit,mapped,close*bare*(1.-smoothstep(0.10,0.24,footprint)));
     }
+    lit *= tread;
     if dist < frame.contact.w {
         let uv=(in.world.xz-frame.contact.xy)*frame.contact.z+0.5;
         let shade_at_foot=textureSampleLevel(contact_map,ortho_sampler,uv,0.).r;
@@ -2127,13 +2314,6 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
             let foam = (0.32*ringlets*exp(-1.3*radius)+0.4*wake)*(1.0-smoothstep(1.0,4.0,radius));
             water += light*foam*(0.68+0.32*chop);
         }
-        if frame.photo_gain.w>0. && dist<260. {
-            let ripple=ridge_noise(in.world.xz*1.72+frame.cover.w*0.54);
-            let normal=normalize(vec3<f32>(ripple*0.042,1.,ripple*0.061));
-            let ray=reflect(normalize(in.world-frame.camera_pos.xyz),normal);
-            water=mix(water,ridge_sky(ray),0.34*pow(1.-clamp(ray.y,0.,1.),4.));
-            water+=light*(1.-smoothstep(0.04,0.64,coverage))*max(0.,ripple)*0.35;
-        }
         lit = mix(lit,water,coverage);
     }
 
@@ -2143,6 +2323,9 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
 
     // Haze in the colour of the sky behind the point.
     let fog = fog_amount(in.world);
+    if frame.photo_gain.w > 0. {
+        lit = mountain_air(lit,in.world,-view_dir,dist);
+    }
     lit = through_valley(sun_air(mix(lit, haze_color(-view_dir), fog), -view_dir, dist),in.world);
     return vec4<f32>(map_water(lit,in.world), 1.0);
 }

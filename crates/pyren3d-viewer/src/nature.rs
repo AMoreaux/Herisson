@@ -1,5 +1,9 @@
 //! Small instanced meshes. The packed vertex stores metres in model space,
 //! a signed normal and sRGB sampled from the original glTF diffuse map.
+mod understory;
+#[cfg(target_arch = "wasm32")]
+pub use understory::{understory, Shade};
+
 use glam::Vec3;
 use pyren3d_terrain::vegetation::mesh::{VegMesh, VegVertex};
 

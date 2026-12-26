@@ -717,6 +717,9 @@ impl App {
 
     /// Track under a click, CSS pixels. Hidden tracks are not clickable.
     pub(super) fn pick_track(&self, x: f32, y: f32) -> Option<String> {
+        if self.trail_state.immersive {
+            return None;
+        }
         let css_w = self.canvas.client_width().max(1) as f32;
         let css_h = self.canvas.client_height().max(1) as f32;
         let view_proj = self.track_state.view_proj;
