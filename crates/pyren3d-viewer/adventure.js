@@ -1931,7 +1931,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (j.sight) setText(optics.querySelector("button"), "Identifier ×" + j.sight);
     resume.toggleAttribute("hidden", !s.idlePaused);
     const available = !j.incident && !j.distress && !j.busy && !j.rest && !j.camp && !j.room;
-    wing.hidden = !available || !j.paraglider || !!j.sight || !!j.rock || !!j.sacs?.active;
+    wing.toggleAttribute("hidden", !available || !j.paraglider || !!j.sight || !!j.rock || !!j.sacs?.active);
     const cable = available && !s.idlePaused && j.sacs;
     const rock = available && !s.idlePaused && j.rock;
     if (wall.open && (rock?.action !== "rest" || changeSession || wall.dataset.closure !== (rock.closure || ""))) wall.close();
