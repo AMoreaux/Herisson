@@ -160,7 +160,7 @@ main > .hm-loading {
 .hm-hero {
   --gap: clamp(12px, 1.4vw, 24px);
   display: grid;
-  grid-template-rows: auto minmax(270px, 1fr);
+  grid-template-rows: auto minmax(316px, 1fr);
   min-height: calc(100dvh - var(--nav-height));
   padding: 0 var(--gap) var(--gap);
   gap: var(--gap);
@@ -180,14 +180,21 @@ main > .hm-loading {
 .hm-elevation { width: 56%; height: clamp(88px, 11vh, 145px); margin-top: 10px; }
 .hm-actions {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 1fr);
   gap: var(--gap);
+}
+@media (min-width: 971px) {
+  .hm-actions a { grid-column: span 3; }
+  .hm-actions :is(.hm-adventure, .hm-prepare, [href="#competitions"]) { grid-column: span 4; }
 }
 .hm-adventure { --art: url("assets/maladeta.webp"); }
 .hm-prepare { --art: url("assets/tempestades.webp"); }
 .hm-actions [href="#competitions"] { --art: url("assets/route-aneto.webp"); }
 .hm-climb { --art: url("assets/route-venasque.webp"); }
+.hm-alpine { --art: url("assets/route-paderna.webp"); }
+.hm-wing { --art: url("assets/route-villamuerta.webp"); }
+.hm-sport-page > main { text-align: center; }
 .hm-story { --art: url("assets/cretes-panorama.webp"); }
 #home .hm-actions a {
   flex-direction: column;
@@ -195,7 +202,7 @@ main > .hm-loading {
   align-items: flex-start;
   border-radius: 18px;
   border: 1px solid #ffffff26;
-  padding: clamp(13px, 1.6vw, 32px);
+  padding: clamp(13px, 1.35vw, 26px);
   color: white;
   font-size: clamp(18px, 1.8vw, 36px);
   font-weight: 650;
@@ -383,8 +390,8 @@ main > .hm-loading {
   .hm-elevation { width: min(100%, 460px); }
   .hm-story { grid-column: 1 / -1; }
   #home .hm-daily-links a { flex: 1; max-width: 225px; padding: 5px; font-size: 14px; }
-  .hm-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  #home .hm-actions a { min-height: clamp(115px, 40svh - 185px, 220px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
+  .hm-actions { grid-template: auto / repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #home .hm-actions a { min-height: clamp(100px, 27svh - 120px, 180px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
   .hm-stats { font-size: clamp(15px, 4vw, 19px); }
   .hm-daily .hm-stats { gap: .6em; line-height: 1.25; }
   .hm-daily .hm-stats span:first-child { white-space: nowrap; }
@@ -414,7 +421,7 @@ main > .hm-loading {
   .hm-daily-links { margin-top: 5px; }
   .hm-elevation { height: 74px; margin-top: 4px; }
   #home .hm-actions a {
-    min-height: clamp(88px, 40svh - 166px, 134px);
+    min-height: clamp(84px, 27svh - 100px, 108px);
     padding: 9px;
     gap: 6px;
   }

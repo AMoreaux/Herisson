@@ -328,6 +328,10 @@ Pour chaque voie rocheuse, prévoir une migration SQL qui reconnaît tous ses po
 - `cargo test --locked -p pyren3d-terrain --lib -- wall_benchmark sacs_both_directions` contrôle les temps et les trajets.
 - Avec les tuiles de Maladeta, `cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored` rejoue les départs. Avec PostgreSQL local, `bash scripts/test-adventure-verified.sh` contrôle aussi les relais.
 
+### S’entraîner au refuge
+
+Dans un refuge gardé, ouvre **Gardien → École de montagne** pour essayer [l’alpinisme et le parapente](sports-montagne.md). Ces exercices fictifs fournissent tout le matériel sur place. Les records restent sur ton appareil. Revenir au refuge te ramène au dialogue du gardien sans valider de sommet ni modifier ton sac. Pour voler sur le massif, il faut toujours réunir les conditions de décollage et disposer de ton propre équipement.
+
 ### Voies équipées et rappel
 
 Les cinq voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json) sont fictives. Les repères, relais et exigences de matériel sont inventés pour le jeu. Ils ne donnent aucune indication sur les possibilités d’escalade sur place.

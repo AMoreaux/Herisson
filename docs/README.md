@@ -14,6 +14,7 @@ Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [
 - [Découverte](decouverte.md)
 - [Mode Trail](trail.md)
 - [Escalade au Rocher de la prairie et export Blender](escalade.md)
+- [Alpinisme et parapente depuis l’accueil et chez le gardien](sports-montagne.md)
 - [Plan de progression et de climat du mode Aventure](superpowers/plans/2026-12-21-aventure-hospice.md)
 - [Aventure, du premier refuge à la prochaine expédition](aventure-marche.md)
 - [Aventure, conditions de passage, imprévus et cordées](aventure-conditions.md)

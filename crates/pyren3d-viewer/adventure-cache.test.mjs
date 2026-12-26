@@ -12,6 +12,7 @@ function build(t) {
   t.after(() => rmSync(dist, { force: true, recursive: true }));
   mkdirSync(join(dist, "tiles"));
   mkdirSync(join(dist, "climbing"));
+  mkdirSync(join(dist, "sports"));
   mkdirSync(join(dist, "assets/sons"), { recursive: true });
   const file = (name, value) => writeFileSync(join(dist, name), value);
   file("startup.js", 'preload("terrain-v2.bin?v=4275");preload("tiles/index.json?v=4275")');
@@ -19,6 +20,9 @@ function build(t) {
     "adventure-sync.js",
     "climbing/game.js",
     "climbing/grip.js",
+    "sports/alpine.js",
+    "sports/wing.js",
+    "wing-school_bg.wasm",
     "foley.js",
     "assets/sons/massif.mp3",
     "assets/tampon.mp3",
@@ -166,6 +170,9 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
   assert.equal(await (await sw.load("/terrain-v2.bin?v=4275", "cors")).text(), "terrain A");
   assert.equal(await (await sw.load("/climbing/game.js", "cors")).text(), "static");
   assert.equal(await (await sw.load("/climbing/grip.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/sports/alpine.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/sports/wing.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/wing-school_bg.wasm", "cors")).text(), "static");
   assert.equal(await (await sw.load("/assets/sons/massif.mp3", "cors")).text(), "static");
   assert.equal(await (await sw.load("/assets/tampon.mp3", "cors")).text(), "static");
   assert.equal(sw.load("/api/aneto", "cors"), undefined);

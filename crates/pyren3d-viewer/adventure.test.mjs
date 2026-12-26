@@ -585,11 +585,14 @@ test("le gardien propose le prêt d’escalade, même quand la boutique est vide
   const state = { ...vendor, offers: [], status: {}, pack: { items: [], shop: [] } };
   const advice = () => renderBook("advice", state, {});
   assert.match(advice(), /Emprunter le kit gratuitement/);
+  for (const id of ["alpinisme", "parapente"]) {
+    assert.ok(advice().includes('data-av="practice" data-id="' + id + '"'));
+  }
   state.journey = { ...state.journey, schoolKit: true };
   assert.match(advice(), /Annuler la réservation/);
   assert.doesNotMatch(renderBook("shop", state), /school-kit|Initiation/);
   state.here = { guarded: false };
-  assert.doesNotMatch(advice(), /school-kit/);
+  assert.doesNotMatch(advice(), /school-kit|data-av="practice"/);
 });
 
 test("shop searches and sorts all local offers regardless of budget", () => {

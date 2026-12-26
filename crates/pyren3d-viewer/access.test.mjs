@@ -129,7 +129,7 @@ test("every verified sports login arms prefill once for its own account without 
     assert.equal(takePrefill("runner"), true);
     assert.equal(takePrefill("runner"), false);
   }
-  for (const next of ["#competition/" + "a".repeat(32), "#aventure", "#vallee/recits"]) {
+  for (const next of ["#competition/" + "a".repeat(32), "#aventure", "#vallee/recits", "#escalade", "#alpinisme", "#parapente"]) {
     await login("custom:strava", { next });
     assert.equal(location.hash, next);
     assert.equal(takePrefill("runner"), true);

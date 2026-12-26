@@ -9,7 +9,7 @@ import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed, trailEvents } from "./adventure-feed.js";
 import { adventureProgress, analyticsEnabled } from "./analytics.js";
-import { adventureRoute } from "./home.js";
+import { adventureRoute, loadSport } from "./home.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
@@ -1063,6 +1063,28 @@ export function adventureDesk(stopWalk, showControls, offer) {
     return dialog.open && token === serial;
   }
 
+  // Keep the guardian underneath the exercise. Neither school sends
+  // movement, equipment or completion commands to the expedition.
+  let practice;
+  function closePractice() {
+    practice?.();
+    practice = null;
+  }
+  async function practiceAtHut(button, sport) {
+    if (practice || !state.here?.guarded || state.store || page !== "advice") return;
+    const token = serial;
+    button.disabled = true;
+    try {
+      const mount = await loadSport(sport);
+      if (practice || !dialog.open || token !== serial || !button.isConnected) return;
+      practice = mount(document.body, {
+        owner: document.body.dataset.account, fromRefuge: true, onExit: closePractice,
+      });
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function action(e) {
     const lesson = e.target.closest("[data-lesson]");
     if (lesson) return tutorial.handle(lesson.dataset.lesson);
@@ -1202,6 +1224,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         return;
       }
       if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
+      if (av === "practice") return await practiceAtHut(el, id);
       if (av === "school-kit") {
         if (e.detail > 1 || !state.here?.guarded || state.store) return;
         const reserve = !state.journey.schoolKit;
@@ -1927,6 +1950,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
   dialog.addEventListener("close", () => {
     // close is queued. A new panel may have opened in the meantime.
     if (dialog.open) return;
+    closePractice();
     trail.length = 0;
     ++serial;
     thumbnails?.disconnect();
@@ -1955,6 +1979,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
+    if (practice && (changeSession || !s?.adventure || page !== "advice" || !dialog.open)) closePractice();
     if (manualPitch && !manualPitch(s)) manualPitch = null;
     updateIdle(s);
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
