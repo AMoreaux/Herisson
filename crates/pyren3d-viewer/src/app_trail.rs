@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
+use pyren3d_terrain::paraglider::Phase as WingPhase;
 use pyren3d_terrain::physio::compare::{compare, Comparison, RefTrack};
 use pyren3d_terrain::physio::hydratation_ui::hud_hydration;
 use pyren3d_terrain::physio::materiel::Impact;
@@ -1845,6 +1846,7 @@ impl App {
 
     pub(super) fn trail_look(&mut self, yaw_deg: f32, pitch_deg: f32) {
         if self.trail_manual()
+            && self.paraglider_pose().is_none()
             && self.trail.free.target.is_none()
             && self.nav.view == super::app_navigation::View::Chase
         {
@@ -2264,6 +2266,7 @@ impl App {
         // US-37: the choice view drives the camera itself (US-16 gestures).
         let tracking =
             self.dawn.is_none() && !changing_mode && !self.dest_choosing() && !self.nav.detached();
+        let paragliding = self.paraglider_pose().is_some();
         if tracking {
             // US-32: the autoplay recentres like the Rejeu (drag still
             // orbits without leaving it).
@@ -2291,7 +2294,9 @@ impl App {
             } else {
                 Recentre::None
             };
-            let target = if autoplay {
+            let target = if paragliding {
+                self.trail.heading
+            } else if autoplay {
                 self.sortie.camera_heading.unwrap_or(self.trail.heading)
             } else if !manual {
                 self.trail.heading
@@ -2301,11 +2306,16 @@ impl App {
                 free.look_deg
             };
             let feet = self.trail.feet;
-            let surface = self.adventure_support();
+            let surface = if paragliding {
+                None
+            } else {
+                self.adventure_support()
+            };
             let focus_y = self
                 .trail
                 .adventure
                 .as_mut()
+                .filter(|_| !paragliding)
                 .map_or(feet[1], |a| a.ground_follow.advance(feet, surface, dt));
             let (eye, heading, pitch) = self.trail_camera_pose(
                 [
@@ -2320,6 +2330,7 @@ impl App {
             );
             let slope_frame = self.trail.adventure.as_mut().map_or(0., |a| {
                 let enabled = !reduced
+                    && !paragliding
                     && a.preview.is_none()
                     && self.trail.eye_pitch.is_none()
                     && self.seat.is_none()
@@ -2339,14 +2350,26 @@ impl App {
                 )
             });
             self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
-                self.gpu.runner.visible = false;
+                if !paragliding {
+                    self.gpu.runner.visible = false;
+                }
                 let [x, _, z] = feet;
                 let position = Vec3::new(
                     x as f32,
                     focus_y as f32 + EYE_HEIGHT_M - self.trail.swim.blend * (EYE_HEIGHT_M - 0.32),
                     z as f32,
                 );
-                if self.mobile.is_some() {
+                // Keep the eye between the risers as the harness banks,
+                // while leaving the horizon level for comfortable steering.
+                let position = self
+                    .trail
+                    .adventure
+                    .as_ref()
+                    .filter(|_| paragliding && !reduced)
+                    .and_then(|a| a.head)
+                    .map_or(position, |m| m.transform_point3(Vec3::new(0., 1.66, 0.06)));
+                // Flight gestures share trail_orbit on both devices.
+                if self.mobile.is_some() && !paragliding {
                     self.mobile_eyes(position, heading as f32)
                 } else {
                     Camera {
@@ -2356,7 +2379,11 @@ impl App {
                         } else {
                             self.trail.heading + self.trail.camera.yaw_offset
                         } as f32,
-                        pitch_deg,
+                        pitch_deg: if paragliding {
+                            (pitch_deg - 8.).max(-85.)
+                        } else {
+                            pitch_deg
+                        },
                         fov_y_deg: GROUND_FOV_DEG,
                     }
                 }
@@ -2368,6 +2395,30 @@ impl App {
                     Vec3::new(x as f32, focus_y as f32 + 1.15, z as f32),
                     heading as f32,
                     slope_frame,
+                )
+            } else if paragliding {
+                // Keep both the wing tips and the suspended pilot visible
+                // in portrait. Preserve the walking zoom for after landing.
+                let range =
+                    (9. + self.trail.camera.distance as f32).max(13. / self.gpu_aspect().max(0.35));
+                let lift = range
+                    * (self.trail.camera.pitch as f32 + 18.)
+                        .min(65.)
+                        .to_radians()
+                        .tan();
+                // Leave room for the instruments on short landscape screens.
+                let instrument_tilt = if self.canvas.client_height() <= 560 {
+                    6.
+                } else {
+                    3.
+                };
+                self.follow_camera(
+                    Vec3::from_array(feet.map(|p| p as f32)) + Vec3::Y * 4.,
+                    heading as f32,
+                    range,
+                    lift,
+                    instrument_tilt,
+                    55.,
                 )
             } else {
                 Camera {
@@ -2382,6 +2433,7 @@ impl App {
         }
         if let Some(a) = self.trail.adventure.as_mut() {
             let enabled = tracking
+                && !paragliding
                 && a.preview.is_none()
                 && self.trail.eye_pitch.is_none()
                 && !super::app_map::reduced_motion();
@@ -2786,6 +2838,9 @@ impl App {
     }
 
     fn trail_free_frame(&mut self, dt: f64) {
+        if self.paraglider_frame(dt) {
+            return;
+        }
         if self.dawn.is_some() {
             return;
         }
@@ -2880,6 +2935,9 @@ impl App {
         // cadence ×2 at most).
         let auto = self.trail_time_multiplier();
         let exit = self.tent_exit();
+        let flight = self.paraglider_pose();
+        let airborne = flight.is_some_and(|f| f.phase == WingPhase::Flying);
+        let brake = self.paraglider_brake();
         let support_height = self.adventure_support();
         let rock = self.trail.adventure.as_ref().and_then(|a| {
             let [x, _, z] = self.trail.feet;
@@ -2908,7 +2966,7 @@ impl App {
         } else {
             auto
         };
-        let v = st.speed;
+        let v = if airborne { 0. } else { st.speed };
         let adventure_look = st.adventure.as_ref().map(|a| {
             let v = &a.avatar;
             crate::outfit::Outfit::adventure(
@@ -2936,6 +2994,7 @@ impl App {
         let mut on_foot = false;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
             if self.dawn.is_some()
+                || flight.is_some()
                 || a.book.indoors
                 || a.pack.camped()
                 || a.wake.is_some()
@@ -3202,7 +3261,8 @@ impl App {
             .adventure
             .as_ref()
             .filter(|a| {
-                !self.weather.reduced
+                flight.is_none()
+                    && !self.weather.reduced
                     && !a.book.indoors
                     && !a.pack.camped()
                     && a.wake.is_none()
@@ -3469,6 +3529,15 @@ impl App {
             * Mat4::from_quat(fall.map(|m| m.alignment()).or(bedding).unwrap_or_default())
             * Mat4::from_rotation_y(heading.to_radians())
             * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
+        let model = if let Some(f) = flight {
+            // Model +X points left. Roll about the harness, not the feet.
+            model
+                * Mat4::from_translation(Vec3::Y)
+                * Mat4::from_rotation_z((f.bank_deg as f32).to_radians())
+                * Mat4::from_translation(-Vec3::Y)
+        } else {
+            model
+        };
         let inverse = model.inverse();
         let layout = &self.layout;
         let heights = &self.heights;
@@ -3545,6 +3614,7 @@ impl App {
             }
         }
         if walk_weight < 1.
+            && !airborne
             && fall.is_none_or(|m| m.kind == pyren3d_terrain::aventure::Fall::Stumble)
             && ik > 0.0
             && bedding.is_none()
@@ -3798,6 +3868,10 @@ impl App {
             rig.downhill_balance(&mut pose, spread * (1. - st.swim.blend));
         }
         rig.swim_pose(&mut pose, st.swim);
+        if let Some(f) = flight {
+            let seated = pyren3d_terrain::vegetation::smoothstep(0.5, 3., f.clearance_m as f32);
+            rig.paraglide(&mut pose, seated, f.bank_deg as f32 / 31., brake);
+        }
         let mut joints = [[0.0f32; 16]; MAX_JOINTS];
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
             *slot = m;
@@ -3817,6 +3891,14 @@ impl App {
                 .as_ref()
                 .and_then(|a| a.journey.rappel_anchor());
             look.attach_rappel(rappel.is_some());
+            if flight.is_some() {
+                look.free_hands();
+                look.paraglider = if st.eye_pitch.is_some() {
+                    crate::outfit::WingView::Pilot
+                } else {
+                    crate::outfit::WingView::External
+                };
+            }
             look.diorama = crate::relief::diorama();
             look.realistic = !crate::ortho::illustrated() && self.mobile.is_none();
             look.cinema = look.realistic && crate::relief::cinematic();
@@ -3864,6 +3946,14 @@ impl App {
             }
             if let Some(motion) = storage {
                 motion.equipment(wardrobe, look, &mut joints, ground);
+            }
+            if let Some(f) = flight {
+                let slope = if f.phase == WingPhase::Inflating {
+                    relative(0., -6.).atan2(6.)
+                } else {
+                    0.
+                };
+                crate::outfit::Wardrobe::raise_wing(&mut joints, f.inflation as f32, slope);
             }
             if let Some(mesh) = mesh {
                 self.gpu.dress_runner(&mesh);
@@ -3932,7 +4022,7 @@ impl App {
         };
         self.gpu.write_runner(&uniform);
         self.gpu.runner.visible = self.gpu.runner.loaded();
-        self.gpu.runner.shadow_on = shadow > 0.01 && light.casts_shadows;
+        self.gpu.runner.shadow_on = !airborne && shadow > 0.01 && light.casts_shadows;
     }
 
     /// Played part of the active track at full opacity, the rest at 50 %.

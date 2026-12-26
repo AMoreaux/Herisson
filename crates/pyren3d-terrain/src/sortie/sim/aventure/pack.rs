@@ -292,6 +292,24 @@ impl Pack {
         self.carried().any(|(p, _)| p.kind == "rope")
     }
 
+    pub fn paraglider_ready(&self) -> Result<()> {
+        if self.busy_s() != 0 {
+            return Err(BUSY);
+        }
+        if self.count("parapente-montagne") == 0 {
+            return Err(
+                "Emporte le parapente de montagne du coffre après le succès « Premier sommet ».",
+            );
+        }
+        if self.worn("helmet").is_none() {
+            return Err("Porte le casque de montagne débloqué au premier col.");
+        }
+        if self.hands() != [None, None] {
+            return Err("Libère tes deux mains pour gonfler la voile.");
+        }
+        Ok(())
+    }
+
     pub fn zoom(&self) -> u8 {
         self.worn("binoculars").map_or(0, |p| p.zoom)
     }

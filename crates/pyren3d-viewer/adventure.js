@@ -1,3 +1,4 @@
+import { mountParaglider } from "./adventure-paraglider.js";
 import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
@@ -462,6 +463,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
   pack.dataset.av = "pack";
   pack.hidden = true;
   controls.append(pack, gap);
+  const wing = document.createElement("button");
+  wing.dataset.av = "paraglider";
+  wing.type = "button";
+  wing.textContent = "Parapente";
+  wing.hidden = true;
+  controls.append(wing);
+  const paraglider = mountParaglider(command);
   const progress = analyticsEnabled ? adventureProgress : null;
   const feed = mountFeed(controls, progress);
   const onTrail = trailEvents(feed.announce, progress);
@@ -1026,6 +1034,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "paraglider") {
+        dialog.close();
+        paraglider.open();
+        return;
+      }
       if (av === "rock") {
         const r = live.journal.rock;
         if (!r || e.detail > 1 || r.action === "rappel") return;
@@ -1915,6 +1928,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     else syncParty?.(s);
     if (!s?.journal || !s.adventure) {
+      paraglider.close();
       if (wall.open) wall.close();
       if (changeSession) feed.clear();
       marker.hidden = optics.hidden = true;
@@ -1946,6 +1960,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (j.sight) setText(optics.querySelector("button"), "Identifier ×" + j.sight);
     resume.toggleAttribute("hidden", !s.idlePaused);
     const available = !j.incident && !j.distress && !j.busy && !j.rest && !j.camp && !j.room;
+    wing.toggleAttribute("hidden", !available || !j.paraglider || !!j.sight || !!j.rock || !!j.sacs?.active);
     const cable = available && !s.idlePaused && j.sacs;
     const rock = available && !s.idlePaused && j.rock;
     if (wall.open && (rock?.action !== "rest" || changeSession || wall.dataset.closure !== (rock.closure || ""))) wall.close();

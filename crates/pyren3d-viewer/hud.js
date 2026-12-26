@@ -1631,6 +1631,7 @@ function init() {
     "keydown",
     (e) => {
       if (layout.open) return;
+      if (e.target.closest?.("#av-wing")) return;
       if (dream.key(e)) return;
       if (seat.open) {
         e.stopImmediatePropagation();

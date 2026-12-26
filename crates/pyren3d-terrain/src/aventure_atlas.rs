@@ -325,6 +325,10 @@ pub struct Track {
     pub cells: BTreeSet<u32>,
     // Decimetres, relative simulated seconds. Stored separately per outing.
     pub points: Vec<[i32; 3]>,
+    // Earlier walking legs stay on the map. Only the continuous, latest leg
+    // can be followed by the GPS, including after a save and reload.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub before_flights: Vec<Vec<[i32; 3]>>,
     pub arrivals: BTreeMap<String, u32>,
     pub end_s: Option<u64>,
     pub assisted: bool,
@@ -333,6 +337,19 @@ pub struct Track {
     pub ascent_m: f64,
 }
 impl Book {
+    /// A flight breaks every open foot record, including endurance.
+    /// No visit or reward until the next real walking step.
+    pub fn resume_after_flight(&mut self) {
+        self.records.break_for_flight();
+        if !self.current.points.is_empty() {
+            self.current
+                .before_flights
+                .push(std::mem::take(&mut self.current.points));
+        }
+        self.shelter = None;
+        self.inside.clear();
+    }
+
     /// A stamp cannot be repeated until the player leaves this site's perimeter.
     pub fn present(&self, id: &str) -> bool {
         self.shelter.as_deref() == Some(id) || self.inside.contains(id)
@@ -404,7 +421,7 @@ impl Book {
         track.assisted = assisted;
         track.distance_m = distance_m;
         track.ascent_m = ascent_m;
-        if !track.points.is_empty() {
+        if !track.points.is_empty() || !track.before_flights.is_empty() {
             self.history.push(track);
         }
         self.current.start = next.clone();

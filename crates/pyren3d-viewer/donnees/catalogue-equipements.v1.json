@@ -38,6 +38,7 @@
     {"id": "broches-glace", "produit": "Deux broches à glace", "kind": "alpine", "masse_g": 290, "volume_ml": 450, "aventure": true, "variante": "Sur glace vive avec piolet en main · limite les glissades"},
     {"id": "sonde-neige", "produit": "Sonde à neige", "kind": "alpine", "masse_g": 230, "volume_ml": 400, "aventure": true, "variante": "Sur glacier enneigé · réduit les incidents de pont de neige"},
     {"id": "kit-mouflage", "produit": "Kit de mouflage", "kind": "alpine", "masse_g": 385, "volume_ml": 650, "aventure": true, "variante": "En cordée avec baudrier porté · limite les interruptions en crevasse"},
+    {"id": "parapente-montagne", "produit": "Parapente de montagne", "kind": "alpine", "masse_g": 3800, "volume_ml": 16000, "aventure": true, "variante": "Voile, sellette et parachute de secours · porte le casque de montagne et libère tes deux mains pour décoller"},
     {"id": "raquettes-neige", "produit": "Raquettes à neige", "kind": "alpine", "masse_g": 1520, "volume_ml": 4600, "aventure": true, "variante": "Neige profonde hors glacier sous 18° · sans crampons chaussés"},
     {"id": "guetres-neige", "produit": "Guêtres de neige", "kind": "alpine", "masse_g": 165, "volume_ml": 390, "aventure": true, "variante": "Avec chaussures · moins de fatigue en neige humide ou profonde"},
     {"id": "bottes-alpines", "produit": "Bottes alpines", "kind": "shoes", "masse_g": 1390, "volume_ml": 3800, "aventure": true, "semelle": {"relief_mm": 6, "avant_pied_mm": 34, "protegee": true}},
