@@ -484,13 +484,24 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
 
+### Se déplacer dans le refuge
+
+Dans les six refuges gardés, tu vois la salle à hauteur des yeux. Touche le nom d’un service pour le rejoindre en contournant les meubles. Sa fiche s’ouvre à l’arrivée. **Arrêter**, Échap ou une direction interrompt la marche. Tu peux aussi toucher une zone libre du sol, puis glisser pour regarder autour de toi.
+
+- Sur téléphone, pousse le joystick à gauche de l’écran pour marcher. Glisse sur le décor avec l’autre main pour regarder.
+- Au clavier, avance et recule avec ↑ et ↓, tourne avec ← et →. ZQSD et WASD permettent aussi les pas de côté. À proximité d’un service, son repère devient orange. Appuie sur E pour l’utiliser.
+- **Coin nuit** cadre les lits, le poêle et la sortie. **Accueil** ramène à la vue du comptoir.
+- **Services** donne directement accès aux neuf actions, même si le décor est indisponible. **Intérieur** retrouve le point de vue précédent. Avec la réduction des animations, le déplacement guidé est instantané.
+
+Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans la distance de l’expédition. Les [salles modélisées dans Blender](refuges.md#intérieurs-du-mode-aventure) s’inspirent de photos des refuges.
+
 - Le **Gardien** conseille une sortie et prête le kit d’initiation à l’escalade. Le **Coffre** contient tes réserves et le matériel à débloquer. La **Boutique** vend les consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Si aucun plat n’est à ta portée, **Manger sur place** reste grisé et chaque plat indique les gouttes manquantes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. Si tu portes des flasques, **Remplir les flasques** devient **Flasques pleines** quand elles sont toutes remplies.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
 - Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. En refuge gardé, la nuit coûte 50 gouttes quelle que soit sa durée. Pendant le service chaud, la demi-pension à 100 gouttes inclut le menu montagnard, la nuit et le petit-déjeuner au réveil. Chaque formule indisponible reste visible avec le motif sous son bouton. Le curseur reste grisé tant que tu ne peux pas payer la nuit. En abri non gardé, passe par le carnet pour dormir gratuitement. Le bilan s’ouvre au réveil.
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
-- **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
+- **Sortir** ramène sur les marches. Échap ferme d’abord la liste ou interrompt la marche en cours, puis permet de sortir. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 
 Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Franchir la porte d’un refuge gardé ramène automatiquement le froid et la surchauffe à l’équilibre, même sans commander de repas ni dormir. Cet effet dure pendant le séjour. Les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
 

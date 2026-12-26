@@ -79,6 +79,33 @@ Les [modèles](../crates/pyren3d-viewer/src/buildings/sites.rs) sont définis en
 
 Pour vérifier la scène en exploration, ouvrir la recherche avec `/`, choisir un refuge et fermer sa fiche pour observer les façades. La console permet aussi de lancer le survol avec `pyren3dFlyToRefuge("way/220270171")` ou de consulter les identifiants avec `JSON.parse(pyren3dRefugesInfo()).markers`.
 
+## Intérieurs du mode Aventure
+
+Le [parcours en salle](aventure-marche.md#se-déplacer-dans-le-refuge) utilise six modèles Blender. Les photos publiques servent à reconnaître le mobilier et les finitions. La salle de 12 × 8 m et les passages sont une adaptation pour le jeu. Le dortoir, le poêle et le comptoir tiennent sur un niveau commun pour limiter les détours. Le plan, la vue vers l’Aneto et les services ne décrivent pas les conditions réelles d’accueil.
+
+| Photos de référence | Éléments repris |
+| --- | --- |
+| [Hospice de France](https://www.hospice-de-france.fr/) | Chaises en bois, nappes à carreaux, vases, carrelage sombre et couvertures ocre |
+| [La Renclusa](https://renclusa.com/el-refugio/) | Lambris au plafond, sommets gris sur fond blanc, tables de bois et lits anthracite |
+| [Cap de Llauset](https://refugiodellauset.es/galeria/) et [couchages](https://refugiodellauset.es/galeria-habitas/) | Pans coupés, bois clair, baies successives, éclairage linéaire et matelas turquoise |
+| [Vénasque](https://destination-commingespyrenees.com/hebergement/refuge-de-venasque-hiv-HLOMID031V512PPW/) | Plafond à deux pans, suspensions noires, pin clair et literie bleue |
+| [Portillon](https://destination-commingespyrenees.com/hebergement/refuge-du-portillon-hiv-HLOMID031V512PPV/) | Poutres, lambris, bancs, suspensions plates et carrelage gris |
+| [Maupas](https://destination-commingespyrenees.com/hebergement/refuge-du-maupas-HLOMID031V501VQF/) | Soubassement moutarde, porte rose et nappes rouges à pois |
+
+### Régénérer les salles
+
+Depuis la racine du dépôt avec Blender 4.3, la commande suivante remplace les fichiers binaires du jeu et enregistre une copie modifiable de la scène. Sans les arguments après le nom du script, elle produit seulement les binaires.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/huts.py -- /tmp/refuges.blend
+```
+
+Dans Blender, laisser la collection `common` visible et activer une seule autre collection à la fois. Pour modifier durablement une pièce, changer [le générateur](../tools/huts.py) ou [le mobilier](../tools/hut_furniture.py) puis régénérer. X va vers la droite en entrant, Y vers le comptoir et Z vers le plafond. Reporter les changements de circulation, les cibles et les points d’approche dans [refuge-walk.js](../crates/pyren3d-viewer/refuge-walk.js). Le plan conserve une marge autour des meubles.
+
+Dans [assets/huts](../crates/pyren3d-viewer/assets/huts/), chaque maillage contient un nombre de sommets u16, les sommets (XYZ en millimètres i16, teinte RVB et matériau sur quatre octets), puis les triangles (trois indices u16), en petit-boutiste. L’occlusion ambiante est précalculée sur le mobilier et dans `shade.webp` (768 × 512 pixels, surfaces de la salle de l’Hospice communes aux six décors). Le [rendu WebGL 2](../crates/pyren3d-viewer/refuge-scene.js) applique les [textures photographiques](../crates/pyren3d-viewer/assets/CREDITS.md#intérieurs-des-refuges), les enseignes et l’éclairage. Le site se compile sans Blender. Le cache Aventure comprend toutes les variantes.
+
+Vérifier les trajets avec `node --test crates/pyren3d-viewer/refuge-*.test.mjs`, puis la salle avec `node scripts/test-adventure-room.mjs` après installation de Chromium via Playwright. Le test utilise une partie simulée sans compte. Il vérifie les commandes, les verrouillages et la liste de secours.
+
 ## Rules per US-20 type (D36-1)
 
 | Type | Water | Food | Conditions |
