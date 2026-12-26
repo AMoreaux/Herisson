@@ -23,7 +23,12 @@ impl Appearance {
 }
 
 impl Kit<'_> {
-    pub(super) fn equipment(&mut self, a: &Appearance, feet: [u8; 2]) {
+    pub(super) fn equipment(
+        &mut self,
+        a: &Appearance,
+        feet: [u8; 2],
+        handling: Option<storage::Details>,
+    ) {
         if a.harness {
             for side in [-1., 1.] {
                 self.part(
@@ -58,16 +63,13 @@ impl Kit<'_> {
         if !a.bag.id.is_empty() {
             let torso = self.joint;
             self.joint = BAG as u8;
-            self.carrier(a);
+            self.carrier(a, handling);
             self.joint = torso;
         }
-        if let Some(details) = a.handling.filter(|d| !d.item.id.is_empty()) {
-            let prev = self.joint;
-            self.joint = ITEM as u8;
-            self.article(details.item, Vec3::ZERO);
-            self.joint = prev;
+        if let Some(details) = handling {
+            self.action_props(details);
         }
-        if a.zoom != 0 {
+        if a.zoom != 0 && !handling.is_some_and(|d| d.item.kind == "binoculars") {
             self.optics(a.zoom);
         }
         for (i, joint) in feet.into_iter().enumerate() {
@@ -95,7 +97,7 @@ impl Kit<'_> {
                 || (i == 1 && !a.axe.is_empty() && a.hands[0].kind != "axe")
             {
                 self.ice_axe(a.axe, Vec3::ZERO, false);
-            } else if !hand.id.is_empty() {
+            } else if !hand.id.is_empty() && handling.is_none_or(|d| !d.carries(hand.id)) {
                 self.article(hand, Vec3::ZERO);
             }
         }
@@ -115,7 +117,7 @@ impl Kit<'_> {
         }
     }
 
-    fn carrier(&mut self, a: &Appearance) {
+    fn carrier(&mut self, a: &Appearance, handling: Option<storage::Details>) {
         let v = Vec3::new;
         let c = cloth(a.bag.id);
         let trim = trim(a.bag.id);
@@ -123,7 +125,7 @@ impl Kit<'_> {
             self.band(1.075, 0.149, 0.117, 0.035, INK);
             self.pad(v(0., 1.075, -0.138), v(0.16, 0.07, 0.065), c);
             self.rod(v(-0.109, 1.08, -0.18), v(0.109, 1.08, -0.18), 0.005, trim);
-            self.flask(a, 0);
+            self.flask(a, 0, handling);
             return;
         }
         let litres = a.bag.capacity as f32 / 1000.;
@@ -131,7 +133,7 @@ impl Kit<'_> {
         let width = 0.141 + litres * 0.0009;
         let depth = 0.074 + litres * 0.0016;
         let rear = -0.143 - depth;
-        let opening = a.handling.map_or("", |d| d.opening);
+        let opening = handling.map_or("", |d| d.opening);
         let straps = if opening.is_empty() { BAG } else { STRAPS } as u8;
         self.part(
             crate::blender::BAG,
@@ -201,7 +203,7 @@ impl Kit<'_> {
             );
             self.rod(v(x, 1.3, rear - 0.04), v(-x, 1.22, rear - 0.05), 0.005, INK);
             self.joint = straps;
-            self.flask(a, i);
+            self.flask(a, i, handling);
         }
         self.rod(v(-0.114, 1.39, 0.15), v(0.114, 1.39, 0.15), 0.009, INK);
         self.joint = BAG as u8;
@@ -243,11 +245,60 @@ impl Kit<'_> {
         }
     }
 
-    fn flask(&mut self, a: &Appearance, i: usize) {
+    fn flask(&mut self, a: &Appearance, i: usize, handling: Option<storage::Details>) {
         let item = a.pockets[i];
-        if !item.id.is_empty() && a.handling.is_none_or(|d| d.item.id != item.id) {
+        if !item.id.is_empty() && handling.is_none_or(|d| !d.carries(item.id)) {
             self.article(item, a.flask_anchor([1., -1.][i]));
         }
+    }
+
+    pub(in crate::outfit) fn action_props(&mut self, details: storage::Details) {
+        let prev = self.joint;
+        self.joint = ITEM as u8;
+        match details.item.kind {
+            "hose" => {
+                self.rod(Vec3::ZERO, Vec3::Y, 0.006, TEAL);
+                self.rod(Vec3::Y * 0.89, Vec3::Y, 0.009, INK);
+            }
+            "banana" => {
+                self.rod(Vec3::new(0.018, -0.084, 0.), Vec3::ZERO, 0.018, YELLOW);
+                self.rod(Vec3::ZERO, Vec3::Y * 0.066, 0.016, [1., 0.88, 0.54, 0.]);
+                for side in [-1., 1.] {
+                    let fold = Vec3::new(side * 0.033, 0.017, 0.);
+                    self.rod(Vec3::ZERO, fold, 0.011, YELLOW);
+                    self.rod(fold, Vec3::new(side * 0.047, -0.034, 0.), 0.009, YELLOW);
+                }
+            }
+            "tablet" => self.pad(Vec3::ZERO, Vec3::new(0.014, 0.006, 0.014), ICE),
+            "cup" => self.part(
+                crate::blender::CUP,
+                -Vec3::Y * 0.055,
+                Vec3::ONE,
+                [ICE, RED, INK],
+            ),
+            "trail-flask" => self.part(
+                crate::blender::FLASK,
+                Vec3::ZERO,
+                Vec3::ONE,
+                [TEAL, BLUE, ICE],
+            ),
+            "" => {}
+            _ => self.article(details.item, Vec3::ZERO),
+        }
+        if !details.second.id.is_empty() {
+            self.joint = (LEFT + 1 - details.hand) as u8;
+            if details.second.kind == "trail-flask" {
+                self.part(
+                    crate::blender::FLASK,
+                    Vec3::ZERO,
+                    Vec3::ONE,
+                    [TEAL, BLUE, ICE],
+                );
+            } else {
+                self.article(details.second, Vec3::ZERO);
+            }
+        }
+        self.joint = prev;
     }
 
     /// The JS turntable uses unindexed flat faces. Preserve each material
