@@ -33,7 +33,7 @@ export function advance(p, s, event = "") {
   const before = p.step;
   if (event === "skip") p.step++;
   const angle = Math.abs(j.heading - p.heading) % 360;
-  if (p.step === 1 && (Math.min(angle, 360 - angle) >= 5 || s.camera !== p.camera)) p.step++;
+  if (p.step === 1 && (event === "map-pan" || Math.min(angle, 360 - angle) >= 5 || s.camera !== p.camera)) p.step++;
   if (p.step === 2 && distance(s) >= p.origin + 3) p.step++;
   const approaching = s.walkRemaining != null && ["Hospice de France", "La Rencluse"].includes(s.walkName);
   if (p.step === 3 && (j.door || j.room || approaching)) p.step++;
@@ -104,6 +104,8 @@ export function lesson(p, s, page, touch, detail) {
     case 1:
     case 2:
       if (j.room) return ["Retrouve le sentier", "Sors du refuge pour essayer la caméra et les déplacements.", '[data-av="exit"]'];
+      if (s.map2d && p.step === 1) return ["Explore la carte", touch ? "Glisse sur la carte. Pince pour zoomer." : "Fais glisser la carte pour la déplacer. Zoome avec la molette."];
+      if (s.map2d) return ["Avance", (touch ? "Touche" : "Clique sur") + " la carte à quelques mètres du point orange."];
       if (p.step === 2) return ["Fais quelques pas", touch ? "Touche le sol loin du personnage ou utilise le joystick pour avancer de trois mètres." : "Clique sur le sol ou avance de trois mètres avec les flèches ou ZQSD."];
       return ["Regarde autour de toi", (touch ? "Glisse sur le paysage pour tourner. Pince pour zoomer." : "Fais glisser le paysage pour tourner. Zoome avec la molette.") +
         " Tu peux aussi changer de vue" + (touch ? "." : " avec C."), touch ? "#rh-mobile-view" : "#rh-view-toggle"];
@@ -112,8 +114,10 @@ export function lesson(p, s, page, touch, detail) {
         return ["Trouve le refuge", "Choisis Arrêter le guidage, puis Rejoindre pour te diriger vers le refuge.", '[data-h="stop-walk"]'];
       if (j.goal && s.suspendedWalk && !moving)
         return ["Trouve le refuge", "Annule l’itinéraire en attente pour rejoindre le refuge.", "#rh-cancel-route"];
-      return ["Trouve le refuge", j.goal ? "La boussole ouvre la carte. La flèche orange indique le cap. Choisis Rejoindre pour marcher automatiquement." : "Approche d’un refuge gardé en suivant un sentier. Tu peux aussi choisir un lieu sur ta carte.", j.goal ? "#av-goal" : "#rh-view-toggle"];
+      if (s.map2d && j.goal) return ["Va au refuge", "Choisis Rejoindre pour suivre le sentier.", "#av-goal"];
+      return ["Trouve le refuge", j.goal ? "La boussole ouvre la carte. La flèche orange indique le cap. Choisis Rejoindre pour marcher automatiquement." : "Approche d’un refuge gardé en suivant un sentier. Tu peux aussi choisir un lieu sur ta carte.", j.goal ? "#av-goal" : s.map2d ? ".av-dial" : "#rh-view-toggle"];
     case 4:
+      if (s.map2d && moving && !j.door?.ready) return ["Suis le guidage", "À l’arrivée, choisis Entrer au refuge.", "#av-goal"];
       return ["Entre au refuge", j.door?.ready ? "Entre pour recevoir ton kit. Le gardien propose des trajets, la cuisine des repas et le dortoir une nuit de repos." :
         moving ? "Le guidage te mène au refuge. Une direction manuelle l’interrompt. À l’arrivée, rejoins la porte pour entrer." :
         "Suis la flèche orange. Utilise Rejoindre ou Vers la porte, puis Entrer au refuge.", "#av-goal"];

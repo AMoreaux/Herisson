@@ -1149,7 +1149,7 @@ impl App {
                     .weather
                     .resolved
                     .map(|r| pyren3d_terrain::weather::ui::source_line(r.source)));
-                info["sun"] = json!(self.gpu.lighting.elevation_deg);
+                info["sun"] = json!(self.sun_light().elevation_deg);
                 if matches!(v["view"].as_str(), Some("advice" | "board")) {
                     info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
@@ -1172,6 +1172,10 @@ impl App {
                 info["filteredSource"] = json!(source.as_ref().is_some_and(|s| s.1));
                 info["hasFilter"] = json!(a.physio.run.rt.has_filter());
                 if v["view"] == "map" {
+                    if self.gpu.is_none() && a.avatar.hospice && a.journey.destination().is_none() {
+                        info["approachLine"] =
+                            json!(pyren3d_terrain::aventure_atlas::records::hospice_line(p));
+                    }
                     info["sources"] = self.adventure_points(a);
                     info["terrain"] = self.adventure_terrain(a, None);
                     info["route"] = json!(self.trail.walk.resume_line(&self.trail.free));
@@ -1195,6 +1199,24 @@ impl App {
             }
             "radar" => {
                 return Err("Porte une montre GPS ou un GPS de randonnée pour voir la mini-carte.")
+            }
+            "map-walk" if self.gpu.is_none() => {
+                if a.book.indoors
+                    || a.journey.waiting()
+                    || a.journey.on_climb()
+                    || a.playback.paused()
+                    || a.party.paused()
+                    || a.save_error.is_some()
+                {
+                    return Err(BUSY);
+                }
+                let [x, y]: [f64; 2] =
+                    serde_json::from_value(v["xy"].clone()).map_err(|_| INVALID)?;
+                if !x.is_finite() || !y.is_finite() || !self.bounds.contains(x, y) {
+                    return Err(INVALID);
+                }
+                self.trail_walk_to([x, y]);
+                return Ok(json!({"ok":true}));
             }
             "approach" if a.journey.destination().is_some() => {
                 return Err("Première approche déjà terminée.")

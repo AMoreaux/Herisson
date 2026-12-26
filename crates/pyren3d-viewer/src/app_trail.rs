@@ -481,10 +481,12 @@ impl App {
         }
         let [x, _, z] = self.trail.feet;
         let h = self.relief.contact_height(glam::vec2(x as f32, z as f32))?;
-        Some(
-            self.refuge_state
-                .surface(&self.gpu.buildings.sites, x as f32, z as f32, h),
-        )
+        Some(self.refuge_state.surface(
+            super::app_refuges::sites(self.gpu.as_ref()),
+            x as f32,
+            z as f32,
+            h,
+        ))
     }
 
     fn trail_camera_pose(
@@ -814,8 +816,10 @@ impl App {
         self.trail.playback.playing = false;
         self.trail.auto_paused = false;
         self.trail.resume_at = None;
-        self.gpu.runner.visible = false;
-        self.gpu.vegetation.runner_fade = [0.0; 4];
+        if let Some(gpu) = &mut self.gpu {
+            gpu.runner.visible = false;
+            gpu.vegetation.runner_fade = [0.0; 4];
+        }
         self.track_state.trail_split = None;
         self.track_state.ribbons_dirty = true;
         self.trail.split_d = f64::NAN;
@@ -2339,7 +2343,9 @@ impl App {
                 )
             });
             self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
-                self.gpu.runner.visible = false;
+                if let Some(gpu) = &mut self.gpu {
+                    gpu.runner.visible = false;
+                }
                 let [x, _, z] = feet;
                 let position = Vec3::new(
                     x as f32,
@@ -2477,21 +2483,23 @@ impl App {
                     * (1. - pyren3d_terrain::vegetation::smoothstep(0.45, 0.9, self.gpu_aspect()));
             }
         }
-        self.gpu.vegetation.runner_fade = [
-            x as f32,
-            (y + AIM_HEIGHT_M) as f32,
-            z as f32,
-            if let Some(a) = self
-                .trail
-                .adventure
-                .as_ref()
-                .filter(|_| !self.nav.overview())
-            {
-                2. + a.ridge.as_ref().map_or(0., |r| r.clearance())
-            } else {
-                f32::from(self.trail.fade > 0.)
-            },
-        ];
+        if let Some(gpu) = &mut self.gpu {
+            gpu.vegetation.runner_fade = [
+                x as f32,
+                (y + AIM_HEIGHT_M) as f32,
+                z as f32,
+                if let Some(a) = self
+                    .trail
+                    .adventure
+                    .as_ref()
+                    .filter(|_| !self.nav.overview())
+                {
+                    2. + a.ridge.as_ref().map_or(0., |r| r.clearance())
+                } else {
+                    f32::from(self.trail.fade > 0.)
+                },
+            ];
+        }
         ui::tick_pill(now);
         self.trail_paint_dock();
         self.trail_ribbon_split();
@@ -2545,10 +2553,11 @@ impl App {
                 let lod1 = mesh("Mannequin_LOD1").or(lod0);
                 if let (Some(lod0), Some(lod1)) = (lod0, lod1) {
                     self.trail.wardrobe = crate::outfit::Wardrobe::new(&rig, lod0);
-                    let v0 = runner_gpu::vertices(lod0);
-                    let v1 = runner_gpu::vertices(lod1);
-                    self.gpu
-                        .upload_runner((&v0, &lod0.indices), (&v1, &lod1.indices));
+                    if let Some(gpu) = &mut self.gpu {
+                        let v0 = runner_gpu::vertices(lod0);
+                        let v1 = runner_gpu::vertices(lod1);
+                        gpu.upload_runner((&v0, &lod0.indices), (&v1, &lod1.indices));
+                    }
                 }
                 self.trail.rig = Some(rig);
             }
@@ -2724,10 +2733,12 @@ impl App {
     pub(super) fn trail_place_free(&mut self) {
         let f = self.trail.free;
         let h = self.trail_ground(f.x, f.y);
-        let h =
-            self.refuge_state
-                .surface(&self.gpu.buildings.sites, f.x as f32, f.y as f32, h as f32)
-                as f64;
+        let h = self.refuge_state.surface(
+            super::app_refuges::sites(self.gpu.as_ref()),
+            f.x as f32,
+            f.y as f32,
+            h as f32,
+        ) as f64;
         self.trail.feet = [f.x, h, f.y];
         self.trail.heading = f.heading;
         self.trail.speed = f.speed;
@@ -2863,12 +2874,16 @@ impl App {
                 Some(crate::bivouac::Evening::Bedtime(_))
             )
         {
-            self.gpu.runner.visible = false;
-            self.gpu.runner.shadow_on = false;
+            if let Some(gpu) = &mut self.gpu {
+                gpu.runner.visible = false;
+                gpu.runner.shadow_on = false;
+            }
             return;
         }
         let Some(rig) = self.trail.rig.take() else {
-            self.gpu.runner.visible = false;
+            if let Some(gpu) = &mut self.gpu {
+                gpu.runner.visible = false;
+            }
             return;
         };
         self.trail_pose(&rig, dt);
@@ -3482,7 +3497,7 @@ impl App {
                 })
                 .unwrap_or(feet.y);
             self.refuge_state
-                .surface(&self.gpu.buildings.sites, x, z, terrain)
+                .surface(super::app_refuges::sites(self.gpu.as_ref()), x, z, terrain)
         };
         let normal_at = |x, z| crate::lidar::surface_normal(x, z, 1., height);
         let relative = |mx: f32, mz: f32| {
@@ -3865,8 +3880,8 @@ impl App {
             if let Some(motion) = storage {
                 motion.equipment(wardrobe, look, &mut joints, ground);
             }
-            if let Some(mesh) = mesh {
-                self.gpu.dress_runner(&mesh);
+            if let (Some(gpu), Some(mesh)) = (&mut self.gpu, mesh) {
+                gpu.dress_runner(&mesh);
             }
             if let Some(a) = &mut st.adventure {
                 a.head = Some(model * Mat4::from_cols_array(&joints[wardrobe.head as usize]));
@@ -3919,7 +3934,8 @@ impl App {
                 .map_or(TEE_FREE_RUN.to_string(), |t| t.stored.color.clone()),
             SubMode::FreeRun | SubMode::Realistic => TEE_FREE_RUN.to_string(),
         };
-        let light = &self.gpu.lighting;
+        let Some(gpu) = &mut self.gpu else { return };
+        let light = &gpu.lighting;
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
         let shadow = SHADOW_OPACITY as f32 * sun_up * st.fade as f32 * (1. - st.swim.blend);
         let uniform = RunnerUniform {
@@ -3930,9 +3946,9 @@ impl App {
             snow,
             joints,
         };
-        self.gpu.write_runner(&uniform);
-        self.gpu.runner.visible = self.gpu.runner.loaded();
-        self.gpu.runner.shadow_on = shadow > 0.01 && light.casts_shadows;
+        gpu.write_runner(&uniform);
+        gpu.runner.visible = gpu.runner.loaded();
+        gpu.runner.shadow_on = shadow > 0.01 && light.casts_shadows;
     }
 
     /// Played part of the active track at full opacity, the rest at 50 %.

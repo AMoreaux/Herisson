@@ -131,11 +131,62 @@ function preload(href) {
   document.head.append(link);
 }
 
+// Device loss normally leaves the game running. An aborted Wasm instance
+// cannot be resumed, so only an explicit user action can restart the page.
+export function installRenderRecovery(win) {
+  const { document, location } = win;
+  const by = id => document.getElementById(id);
+  const key = "pyren3d-retry-map";
+  try {
+    if (win.sessionStorage.getItem(key) === "1") {
+      win.sessionStorage.removeItem(key);
+      by("viewport").dataset.forceMap = "";
+    }
+  } catch { /* Storage can be disabled. WebGPU detection still works. */ }
+  const updateRoute = () => {
+    // Include legacy links to a 3D camera or a summit. The planner, the
+    // adventure and reports provide their own map or waiting screen.
+    by("map-alternative").hidden = /^#(?:course|aventure|bilan|competition)(?:\/|$)/.test(location.hash);
+  };
+  win.addEventListener("pyren3d-render-mode", () => {
+    updateRoute();
+    win.addEventListener("hashchange", updateRoute);
+    const notice = by("render-notice");
+    notice.hidden = false;
+    win.setTimeout(() => { notice.hidden = true; }, 7000);
+  }, { once: true });
+  win.addEventListener("pyren3d-render-aborted", () => {
+    const message = document.querySelector("#fatal p");
+    message.textContent = "Le moteur 3D s’est arrêté. Le redémarrage en 2D reprendra la dernière sauvegarde disponible. Une course en cours sera interrompue.";
+    const restart = by("retry-map");
+    restart.hidden = false;
+    restart.onclick = () => {
+      try {
+        win.sessionStorage.setItem(key, "1");
+      } catch {
+        // Never change the exact URL of a locally verified offline game.
+        if (location.search.startsWith("?aventure=")) {
+          message.textContent = "Stockage bloqué. Autorise le stockage de ce site pour reprendre ta partie.";
+          return;
+        }
+        const url = new URL(location.href);
+        url.searchParams.set("rendu", "2d");
+        location.replace(url);
+        return;
+      }
+      location.reload();
+    };
+    by("fatal").hidden = false;
+    restart.focus?.();
+  }, { once: true });
+}
+
 async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
   try {
     // Only the world consumes these resources. Match the URLs and fetch
     // credentials used by app.rs so the browser can reuse in-flight loads.
     if (!profileOnly) {
+      installRenderRecovery(window);
       watchWorld();
       window.pyren3dStartFrames = startFrames;
       preload("tiles/index.json?v=4275");

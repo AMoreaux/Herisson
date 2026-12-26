@@ -170,7 +170,7 @@ export function navigation(command, toggleMap) {
   label.onclick = () => { local = null; };
   fold.onclick = () => { expanded = !expanded; };
   function update(s) {
-    const j = s?.journal;
+    const j = s?.map2d && s.journal ? { ...s.journal, heading: 0 } : s?.journal;
     host.toggleAttribute("hidden", !s?.adventure || !j?.position || !!j.room || !!j.sight);
     if (host.hidden) {
       radar = lastDial = null;
@@ -179,7 +179,7 @@ export function navigation(command, toggleMap) {
     }
     const overview = s.camera === "map";
     const mobile = document.body.hasAttribute("data-mobile");
-    const watch = j.watch && !(overview && mobile);
+    const watch = j.watch && !s.map2d && !(overview && mobile);
     const show = expanded && !!watch;
     host.classList.toggle("expanded", show);
     fold.toggleAttribute("hidden", !watch);
@@ -189,9 +189,9 @@ export function navigation(command, toggleMap) {
       fold.setAttribute("aria-expanded", String(show));
     }
     face.classList.toggle("overview", overview);
-    setText(caption, overview ? "Trail" : "Carte");
+    setText(caption, overview ? (s.map2d ? "Marche" : "Trail") : "Carte");
     tools.toggleAttribute("hidden", !overview || !mobile);
-    const bar = overview && mapScale(j.mapScale);
+    const bar = (overview || s.map2d) && mapScale(j.mapScale);
     scale.toggleAttribute("hidden", !bar);
     if (bar) {
       setText(scale, bar.text);
@@ -210,7 +210,7 @@ export function navigation(command, toggleMap) {
       if (local.distance < 10) local = null;
     }
     const bearing = target ? target.name + " · " + Math.round(target.distance) + " m" : "";
-    const action = !overview ? "Ouvrir la carte 3D" : mobile
+    const action = s.map2d ? (overview ? "Revenir à la marche" : "Explorer la carte") : !overview ? "Ouvrir la carte 3D" : mobile
       ? "Revenir à la vue trail"
       : "Revenir à la vue trail · Maj + clic pour orienter au nord";
     if (face.title !== action) face.title = action;

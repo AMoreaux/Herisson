@@ -142,7 +142,8 @@ impl App {
                 0.4
             };
         }
-        let sun = self.gpu.lighting.elevation_deg;
+        let Some(gpu) = &self.gpu else { return };
+        let sun = gpu.lighting.elevation_deg;
         let weather = self.weather.scene_conditions.as_ref();
         let adventure = discovery && self.trail.adventure.is_some();
         let scene = Scene {
@@ -150,7 +151,7 @@ impl App {
             cloud: weather.map_or(0., |w| w.cloud as f32),
             runner,
             speed,
-            wind: Vec2::new(self.gpu.wind[0], self.gpu.wind[1]),
+            wind: Vec2::new(gpu.wind[0], gpu.wind[1]),
             rain: weather.map_or(0., |w| w.precip_mm_h as f32),
             snow: weather.is_some_and(|w| w.snowing || w.fresh_snow),
             sun,
@@ -162,6 +163,7 @@ impl App {
         let visibility = weather.map_or(20000., |w| w.visibility_m as f32);
         let insect = self.firefly();
         let passing = self.hiker_contact();
+        let Some(gpu) = &mut self.gpu else { return };
         let f = &mut self.fauna;
         if session != f.run || sim_clock + 1. < f.last_clock {
             f.last_clock = sim_clock;
@@ -264,7 +266,7 @@ impl App {
                 drift = a.spindrift.intensity(here, feet[1] as f32, &snow);
             }
             let visible = outdoors
-                && self.gpu.runner.visible
+                && gpu.runner.visible
                 && self.seat.is_none()
                 && !self.trail.free.swimming
                 && self.trail.swim.blend < 0.1
@@ -518,7 +520,7 @@ impl App {
                 }
             }
         }
-        self.gpu.camp = if let Some(a) = self.trail.adventure.as_ref() {
+        gpu.camp = if let Some(a) = self.trail.adventure.as_ref() {
             if let Some(shelter) = f
                 .shelter
                 .filter(|_| trail && !self.nav.overview() && !inside_tent)
@@ -560,7 +562,7 @@ impl App {
                 if let Some(coffee) = coffee {
                     coffee.steam(shelter, &mut f.batches[2]);
                 }
-                self.gpu.lantern = shelter.light();
+                gpu.lantern = shelter.light();
                 if let Some(Evening::Bedtime(shot)) = a.evening {
                     shot.draw_hearth(&mut f.batches[0], scene.wind)
                 } else {
@@ -568,7 +570,7 @@ impl App {
                         &mut f.batches[0],
                         a.fire,
                         scene,
-                        self.gpu.cover[3],
+                        gpu.cover[3],
                         match a.evening {
                             Some(Evening::Pitch(shot)) => shot.glow(),
                             _ => 1.,
@@ -585,7 +587,7 @@ impl App {
                 eye,
                 land,
                 scene,
-                self.gpu.cover[3],
+                gpu.cover[3],
                 &mut f.batches[0],
             )
         } else {
@@ -605,12 +607,7 @@ impl App {
         if let Some(d) = &self.dawn {
             if let crate::parenthese::Story::Tale(k) = d.story {
                 if d.christmas.is_some() {
-                    for (anchor, site) in self
-                        .refuge_state
-                        .world
-                        .iter()
-                        .zip(&self.gpu.buildings.sites)
-                    {
+                    for (anchor, site) in self.refuge_state.world.iter().zip(&gpu.buildings.sites) {
                         if eye.distance(*anchor) > 160. {
                             continue;
                         }
@@ -633,21 +630,20 @@ impl App {
                     |p| {
                         height(p).map(|h| {
                             if k == crate::parenthese::Tale::Christmas {
-                                self.refuge_state
-                                    .surface(&self.gpu.buildings.sites, p.x, p.y, h)
+                                self.refuge_state.surface(&gpu.buildings.sites, p.x, p.y, h)
                             } else {
                                 h
                             }
                         })
                     },
-                    self.gpu.cover[3] == 0.,
+                    gpu.cover[3] == 0.,
                 );
             }
         }
         if let Some(insect) = insect {
             insect.draw(&mut f.batches[0]);
-            if self.gpu.camp[3] == 0. {
-                self.gpu.lantern = insect.light();
+            if gpu.camp[3] == 0. {
+                gpu.lantern = insect.light();
             }
         }
         if let Some(d) = self
@@ -655,7 +651,7 @@ impl App {
             .as_ref()
             .filter(|d| d.story == crate::parenthese::Story::Firefly)
         {
-            let t = if self.gpu.cover[3] == 0. {
+            let t = if gpu.cover[3] == 0. {
                 0.
             } else {
                 d.seconds() as f32
@@ -780,7 +776,7 @@ impl App {
                 };
                 let flags = areas.map(|a| a.flags_at(x, z)).unwrap_or_default();
                 let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
-                let [cx,cy,cz,fire] = self.gpu.camp;
+                let [cx,cy,cz,fire] = gpu.camp;
                 let delta = Vec3::new(cx,cy,cz)-ear;
                 let walker = if adventure && self.nav.overview() { Vec3::ZERO } else {
                     departure.map_or(person, |d| d.actor(person).0) - eye
@@ -829,7 +825,7 @@ impl App {
                     "footing":footing, "pebble":pebble,
                     "poleStone":stride.is_some_and(|foot|active.is_some_and(|a| a.poles.stone==Some(usize::from(foot)))) ,
                     "crampons":adventure && footing=="ice" && active.is_some_and(|a| a.physio.run.equip().crampons),
-                    "meteor":self.gpu.meteor[0][3]>0.,
+                    "meteor":gpu.meteor[0][3]>0.,
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
                     "sleepRemaining":self.trail.adventure.as_ref().and_then(|a|a.journey.rest_remaining()),
@@ -843,7 +839,7 @@ impl App {
                     "windPan":scene.wind.normalize_or_zero().dot(right.xz()),
                     "altitude": altitude, "forest": flags.forest,
                     "rock": flags.bare_rock || flags.scree || flags.glacier,
-                    "shore": shore, "sun": sun, "azimuth": self.gpu.lighting.azimuth_deg,
+                    "shore": shore, "sun": sun, "azimuth": gpu.lighting.azimuth_deg,
                     "wind": weather.map_or(0., |w| w.wind_kmh()),
                     "rain": if weather.is_some_and(|w| w.snowing) { 0. } else { scene.rain },
                     "snow": scene.snow,
@@ -869,7 +865,7 @@ impl App {
                 .to_string(),
             );
         }
-        self.gpu.set_fauna(&f.batches);
+        gpu.set_fauna(&f.batches);
         if self.trail.adventure.is_some() {
             for event in records {
                 if let Some(idx) = event["kind"].as_u64() {

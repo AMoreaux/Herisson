@@ -119,12 +119,28 @@ const liveCameras = [
   ["map", "Tactique"],
 ];
 
+// Loss of the renderer can precede this screen or happen during a race.
+// The simulation clock and the position markers belong to the same session.
+export function watchRenderMode(change) {
+  const sync = () => change(document.documentElement?.dataset.renderMode === "2d");
+  globalThis.window?.addEventListener("pyren3d-render-mode", sync);
+  sync();
+  return () => globalThis.window?.removeEventListener("pyren3d-render-mode", sync);
+}
+
 // Touch screens use the world's own camera options and recenter command.
 export function cameraControls(mobile) {
   const view = mobile ? "" : `<select data-camera aria-label="Vue de la caméra">
     ${liveCameras.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}
   </select>`;
   return `<div class="tv-cameras">
+    <div class="tv-map-tools">
+      <button type="button" data-map-control="out" aria-label="Zoom arrière">−</button>
+      <button type="button" data-map-control="in" aria-label="Zoom avant">+</button>
+      <button type="button" data-map-control="fit" aria-label="Voir tout le parcours" title="Voir tout le parcours">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+      </button>
+    </div>
     <div class="tv-view">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
       ${view}
@@ -256,6 +272,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   let raf,
     loading = false,
     failed = false,
+    mapOnly = false,
     stopped = false,
     lastBoard = -Infinity,
     lastSnapshot = 0,
@@ -270,7 +287,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   const positions = new Map();
   const lanes = new Map();
   let countdown, finishAt, film = false;
-  const in3d = () => (mobile3d || (!mobile && !small.matches)) && camera !== "map" && !failed;
+  const in3d = () => (mobile3d || (!mobile && !small.matches)) && camera !== "map" && !failed && !mapOnly;
 
   function clearShot() {
     if (countdown == null && finishAt == null) return;
@@ -307,15 +324,16 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   function showCamera() {
     const view = q("[data-camera]");
     if (view) {
-      if (view.value !== camera) view.value = camera;
-      view.disabled = failed;
+      const selected = mapOnly ? "map" : camera;
+      if (view.value !== selected) view.value = selected;
+      view.disabled = failed || mapOnly;
     }
     // Warm up the terrain behind the lobby or tactical map. An accelerated
     // runner can cover well over 100 m between two snapshots.
     const row = race?.rows.find((p) => p.bib === follow);
     const nearFinish = row?.status === "running" && !reduced.matches &&
       course.m - row.m <= Math.max(100, 15 * (race.timeScale ?? 1) * (row.speed || 7.2) / 3.6);
-    const warm = shot && loadViewer && !failed && (race?.phase === "waiting" || nearFinish || finishAt != null);
+    const warm = shot && loadViewer && !failed && !mapOnly && (race?.phase === "waiting" || nearFinish || finishAt != null);
     if (!in3d() && !warm) {
       if (film) stop3d();
       return;
@@ -326,7 +344,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     if (!loading) {
       loading = true;
       loadViewer().catch(() => {
-        if (!stopped) {
+        if (!stopped && !mapOnly) {
           failed = true;
           camera = "map";
           showCamera();
@@ -379,7 +397,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   function frame(now) {
     if (stopped) return;
     raf = requestAnimationFrame(frame);
-    if (mobile3d && !mobileFrameDue(now)) return;
+    if (mobile3d && !mapOnly && !mobileFrameDue(now)) return;
     const waiting = race.phase === "waiting";
     if (waiting) {
       // Wall time, never accelerated. Hold "Partez !" briefly while the
@@ -531,8 +549,9 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     document.body.classList.toggle("race-tv", !waiting && in3d() && canvas.hasAttribute("data-filming"));
   }
   function action(b) {
+    if (b.dataset.mapControl) return board.control(b.dataset.mapControl);
     if (finishAt != null) skipFinish();
-    if (b.hasAttribute("data-camera")) {
+    if (b.hasAttribute("data-camera") && !mapOnly) {
       camera = b.value;
       showCamera();
     }
@@ -558,12 +577,16 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     }
   }
   small.addEventListener("change", showCamera);
+  const unwatch = watchRenderMode(active => {
+    mapOnly = active;
+    if (race) showCamera();
+  });
   return {
     update,
     action,
     setMobileCamera(view) {
       // "map" in the broadcast is the lightweight 2D fallback.
-      if (mobile3d && !failed) camera = view === "map" ? "overview" : view;
+      if (mobile3d && !failed && !mapOnly) camera = view === "map" ? "overview" : view;
     },
     seek(n) {
       if (finishAt != null) skipFinish();
@@ -576,6 +599,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     },
     destroy() {
       stopped = true;
+      unwatch();
       small.removeEventListener("change", showCamera);
       cancelAnimationFrame(raf);
       stop3d();

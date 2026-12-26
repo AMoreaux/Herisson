@@ -1,7 +1,67 @@
 /* The existing viewer keeps its size and its dialogs while the home screen is open. */
-body.home-mode > :not(#launch-retry, #world-loading, #home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide) {
+body.home-mode > :not(#launch-retry, #world-loading, #home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide, #fatal) {
   visibility: hidden !important;
 }
+html[data-render-mode="2d"] #viewport {
+  visibility: hidden;
+}
+html[data-render-mode="2d"] body {
+  background: #193934;
+}
+html[data-render-mode="2d"] :is(#labels, #leaders, #refuge-markers, #water-markers, #mp-markers, #track-markers, #status) {
+  display: none;
+}
+#render-notice:not([hidden]) {
+  position: fixed;
+  z-index: 2101;
+  left: 50%;
+  top: 24%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: white;
+  border-radius: 20px;
+  background: #173c36ed;
+  pointer-events: none;
+}
+#map-alternative {
+  display: none;
+}
+html[data-render-mode="2d"] body:not([data-trail-live], .race-tv, .course-mode, .home-mode) #map-alternative:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  display: grid;
+  place-items: center;
+  background: #193934 url("/assets/atlas.webp") center / cover;
+}
+#map-alternative > div {
+  margin: 18px;
+  padding: 24px;
+  max-width: 24rem;
+  border-radius: 18px;
+  color: #173c36;
+  background: #fffaf4;
+  text-align: center;
+}
+#map-alternative h2 { margin: 0; }
+#map-alternative a, #retry-map:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  margin-block: 4px;
+  border: none;
+  border-radius: 22px;
+  color: white;
+  background: #176056;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+body #fatal { z-index: 10001; flex-direction: column; gap: 12px; color: white; }
 body.home-mode :is(#profil-dialog, #sac-dialog, #auth-dialog) { z-index: 2100; }
 #home[hidden], #home-return[hidden], #home [hidden],
 body[data-trail-live] #home-return,

@@ -733,6 +733,7 @@ impl App {
     }
 
     fn adventure_visits(&mut self, receipt: bool) {
+        let dark = self.sun_light().elevation_deg <= -5.;
         let Some(a) = self.trail.adventure.as_mut() else {
             return;
         };
@@ -796,7 +797,7 @@ impl App {
                 .at(self.trail.feet[1])
                 .map_or(20_000., |w| w.visibility_m);
             let radius = Viewpoint::at(p, summit, forest, &height).survey_radius(
-                self.gpu.lighting.elevation_deg <= -5.,
+                dark,
                 a.pack.light() > 0,
                 visibility,
             );

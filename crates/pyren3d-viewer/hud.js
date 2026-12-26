@@ -1830,7 +1830,8 @@ function init() {
     const aerial = !!s.adventure && s.camera === "map";
     mobileSheet?.map(aerial);
     mapTools?.(aerial);
-    set("rh-keys", s.camera === "map" && s.adventure
+    set("rh-keys", s.map2d ? "Clic pour marcher · Glisser pour explorer · Molette pour zoomer · M Carte"
+      : s.camera === "map" && s.adventure
       ? "Lieu visité pour le rejoindre · Glisser pour explorer · M Retour"
       : s.camera === "map" && s.discovery && !s.adventure
       ? "Sommet ou refuge pour se téléporter · Terrain pour marcher · M Retour"
@@ -1847,7 +1848,7 @@ function init() {
     if (touchView) {
       if (touchView.value !== s.camera) touchView.value = s.camera;
     }
-    by("rh-center").hidden = touchView
+    by("rh-center").hidden = s.map2d ? false : touchView
       ? aerial && s.following !== false
       : s.camera !== "free" && s.camera !== "map" && !(s.adventure && s.camera === "drone");
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
@@ -1967,7 +1968,10 @@ function init() {
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
     set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : [s.metrics.paceOrSlope, slopePercent(s)].filter(Boolean).join(" · "));
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
-    set("rh-move-help", body.hasAttribute("data-mobile")
+    set("rh-move-help", s.map2d ? (touchView
+      ? "Touche la carte pour avancer. Glisse pour explorer, pince pour zoomer."
+      : "Clique sur la carte pour avancer. Glisse pour explorer, utilise la molette pour zoomer.")
+      : body.hasAttribute("data-mobile")
       ? "Touche le terrain pour avancer. Glisse pour déplacer la caméra."
       : s.adventure ? "Clic pour avancer, ZQSD ou flèches pour marcher. J et K règlent l’intensité."
       : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));

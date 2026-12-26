@@ -12,15 +12,16 @@ impl App {
     pub(super) fn ascent_team(&mut self, team: [Runner; 3]) {
         // Reuse the two secondary mesh slots for the duration of this shot.
         // The regular body pass resets their visibility on the next frame.
-        self.gpu.set_impostors(&[]);
-        self.gpu.runner.visible = false;
-        for other in &mut self.gpu.runner.others {
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.set_impostors(&[]);
+        gpu.runner.visible = false;
+        for other in &mut gpu.runner.others {
             other.visible = false;
         }
         let Some(rig) = &self.trail.rig else {
             return;
         };
-        let light = &self.gpu.lighting;
+        let light = &gpu.lighting;
         let shadow = if light.casts_shadows {
             0.32 * ((light.elevation_deg - 2.) / 6.).clamp(0., 1.)
         } else {
@@ -71,6 +72,7 @@ impl App {
             };
             let mut body = 0.;
             let mut details = 1.;
+            let Some(gpu) = &mut self.gpu else { return };
             if let Some(wardrobe) = &mut self.trail.wardrobe {
                 let mut look = Outfit::ascent(i);
                 look.diorama = crate::relief::diorama();
@@ -79,10 +81,9 @@ impl App {
                     details = f32::from(look.detail_mask());
                 }
                 if let Some(slot) = secondary {
-                    self.gpu
-                        .dress_other_runner(slot, wardrobe, Some(look), &mut joints);
+                    gpu.dress_other_runner(slot, wardrobe, Some(look), &mut joints);
                 } else if let Some(mesh) = wardrobe.update(look, &mut joints, |_, _| 0.) {
-                    self.gpu.dress_runner(&mesh);
+                    gpu.dress_runner(&mesh);
                 }
             }
             let uniform = RunnerUniform {
@@ -98,15 +99,15 @@ impl App {
                 joints,
             };
             if let Some(slot) = secondary {
-                self.gpu.write_other_runner(slot, &uniform);
-                let other = &mut self.gpu.runner.others[slot];
+                gpu.write_other_runner(slot, &uniform);
+                let other = &mut gpu.runner.others[slot];
                 other.visible = true;
                 other.lod0 = true;
                 other.shadow_on = shadow > 0.01;
             } else {
-                self.gpu.write_runner(&uniform);
-                self.gpu.runner.visible = true;
-                self.gpu.runner.shadow_on = shadow > 0.01;
+                gpu.write_runner(&uniform);
+                gpu.runner.visible = true;
+                gpu.runner.shadow_on = shadow > 0.01;
             }
         }
     }

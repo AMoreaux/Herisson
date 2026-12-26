@@ -889,7 +889,9 @@ impl App {
         let mut lods = if self.race.is_some() && !inputs.is_empty() {
             let mut others = select_bodies(&inputs[1..]);
             if self.race.as_ref().is_some_and(|race| race.eyes) {
-                self.gpu.runner.visible = false;
+                if let Some(gpu) = &mut self.gpu {
+                    gpu.runner.visible = false;
+                }
                 others.insert(0, BodyLod::None);
             } else {
                 others.insert(0, BodyLod::Mesh0);
@@ -915,7 +917,7 @@ impl App {
         }
         let mut impostors = Vec::new();
         let mut slot = 0usize;
-        let light = self.gpu.lighting;
+        let light = self.sun_light();
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
         let dt = dt_ms / 1_000.0;
         let mut uniforms: Vec<(usize, RunnerUniform, bool, bool)> = Vec::new();
@@ -1009,7 +1011,9 @@ impl App {
                         colour
                     };
                     let mut body = 0.;
-                    if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
+                    if let (Some(gpu), Some(wardrobe)) =
+                        (&mut self.gpu, self.trail.wardrobe.as_mut())
+                    {
                         let mut outfit = focus.map_or(c.outfit, |rider| {
                             Some(crate::outfit::Outfit::race(
                                 rider.jacket,
@@ -1031,11 +1035,10 @@ impl App {
                             if let Some(mesh) =
                                 wardrobe.update(outfit.unwrap_or_default(), &mut joints, |_, _| 0.)
                             {
-                                self.gpu.dress_runner(&mesh);
+                                gpu.dress_runner(&mesh);
                             }
                         } else {
-                            self.gpu
-                                .dress_other_runner(slot, wardrobe, outfit, &mut joints);
+                            gpu.dress_other_runner(slot, wardrobe, outfit, &mut joints);
                             head = Some(
                                 model * Mat4::from_cols_array(&joints[wardrobe.head as usize]),
                             );
@@ -1052,9 +1055,11 @@ impl App {
                     let anim = self.mp.bodies.get_mut(&c.id).expect("body");
                     anim.phases = phases;
                     if focus.is_some() {
-                        self.gpu.write_runner(&uniform);
-                        self.gpu.runner.visible = true;
-                        self.gpu.runner.shadow_on = shadow_on;
+                        if let Some(gpu) = &mut self.gpu {
+                            gpu.write_runner(&uniform);
+                            gpu.runner.visible = true;
+                            gpu.runner.shadow_on = shadow_on;
+                        }
                         continue;
                     }
                     uniforms.push((slot, uniform, *lod == BodyLod::Mesh0, shadow_on));
@@ -1075,22 +1080,27 @@ impl App {
                 self.mp.lamps.push(lamp);
             }
         }
-        for (i, other) in self.gpu.runner.others.iter_mut().enumerate() {
+        if let Some(rig) = rig {
+            self.return_runner_rig(rig);
+        }
+        let Some(gpu) = &mut self.gpu else {
+            self.mp.meshes = 0;
+            self.mp.impostors = 0;
+            return;
+        };
+        for (i, other) in gpu.runner.others.iter_mut().enumerate() {
             other.visible = uniforms.iter().any(|u| u.0 == i);
         }
         for (i, uniform, lod0, shadow_on) in &uniforms {
-            self.gpu.write_other_runner(*i, uniform);
-            if let Some(other) = self.gpu.runner.others.get_mut(*i) {
+            gpu.write_other_runner(*i, uniform);
+            if let Some(other) = gpu.runner.others.get_mut(*i) {
                 other.lod0 = *lod0;
                 other.shadow_on = *shadow_on;
             }
         }
-        if let Some(rig) = rig {
-            self.return_runner_rig(rig);
-        }
         self.mp.meshes = uniforms.len();
         self.mp.impostors = impostors.len();
-        self.gpu.set_impostors(&impostors);
+        gpu.set_impostors(&impostors);
     }
 
     fn mp_markers(&mut self, view_proj: Mat4, now: f64) {
@@ -1398,7 +1408,7 @@ impl App {
             "meshes": mp.meshes,
             "impostors": mp.impostors,
             "drawCalls": mp.impostors.min(1) + mp.meshes
-                + self.gpu.runner.others.iter().filter(|o| o.visible && o.lod0 && o.shadow_on).count(),
+                + self.gpu.as_ref().map_or(0, |gpu| gpu.runner.others.iter().filter(|o| o.visible && o.lod0 && o.shadow_on).count()),
             "flying": mp.flight.as_ref().map(|f| f.id.clone()),
             "touch": mp.touch,
             "roster": mp.rows_json,

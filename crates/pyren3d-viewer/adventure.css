@@ -1287,6 +1287,43 @@ body:has(#av-placement:not([hidden])) :is(
   }
 }
 
+#av-fallback {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  touch-action: none;
+  cursor: crosshair;
+}
+#av-fallback:active { cursor: grabbing; }
+html:not([data-render-mode="2d"]) #av-fallback,
+body:not([data-adventure]) #av-fallback,
+html[data-render-mode="2d"] body[data-adventure] :is(#rh-view-toggle, #rh-view-list, #rh-mobile-view,
+  #navigation-runner, #discovery-target, #av-overlays, #av-people, #rh-map-tools label, .av-north) { display:none !important; }
+html[data-render-mode="2d"] #av-visited button.av-on-map {
+  visibility: visible;
+  transform: translate(var(--flat-x), var(--flat-y)) translate(-50%, -50%);
+}
+html[data-render-mode="2d"] #av-visited button:not(.av-on-map) { visibility:hidden; }
+html[data-render-mode="2d"] #av-visited button::after { display:none; }
+html[data-render-mode="2d"] #av-visited .av-landmark span {
+  --margin: min(112px, 30vw);
+  top: 100%;
+  left: calc(50% + clamp(var(--margin) - var(--flat-x), 0px, 100vw - var(--margin) - var(--flat-x)));
+  transform: translateX(-50%);
+  visibility: inherit;
+}
+html[data-render-mode="2d"] #av-visited[data-wide] .av-landmark:not(:hover,:focus-visible) span { display:none; }
+@media (max-width: 380px) and (max-height: 640px) {
+  html[data-render-mode="2d"] body[data-mobile] > #av-tutorial[data-mode="playing"] {
+    padding: 2px 6px;
+    & p { margin: 2px 0; }
+    & button[data-lesson] { min-height: 38px; padding-inline: 4px; font-size: 12px; }
+    & button[data-lesson="fold"] { font-size: 20px; }
+  }
+}
+
 #av-visited {
   position: fixed;
   inset: 0;

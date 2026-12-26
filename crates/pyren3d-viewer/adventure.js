@@ -10,6 +10,7 @@ import { adventureProgress, analyticsEnabled } from "./analytics.js";
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
+import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
@@ -1527,7 +1528,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
   const placesLayer = document.createElement("div");
   pins.append(players, placesLayer);
   document.body.append(pins);
-  const explorer = exploration(command, () => load("map", ""), () => { delete pins.dataset.rev; });
+  const flat = fallbackMap(command, name => feed.announce({ kind: "context", name }), () => tutorial.event("map-pan"));
+  const explorer = exploration(flat.control, () => load("map", ""), () => { delete pins.dataset.rev; });
   const placeCard = document.createElement("dialog");
   placeCard.id = "av-place";
   placeCard.setAttribute("aria-labelledby", "av-place-title");
@@ -1650,7 +1652,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       problem.hidden = false;
     }
   };
-  let sacsPin, rockPins = [];
+  let sacsPin, rockPins = [], mapPlaces = [];
   placesLayer.addEventListener("click", e => {
     const id = e.target.closest("button")?.dataset.id;
     if (!id) return;
@@ -1707,7 +1709,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       else load("map", "");
     }
   }
-  const compass = navigation(command, toggleMap);
+  const compass = navigation(flat.control, toggleMap);
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-score-category]") && gear.scores) {
       gear.scores.category = target.value;
@@ -1871,17 +1873,17 @@ export function adventureDesk(stopWalk, showControls, offer) {
     updateIdle(s);
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
+    if (s?.adventure) s.map2d = document.documentElement.dataset.renderMode === "2d";
     tutorial.tick(s, page);
     feed.move(dialog.open && page === "report" ? dialog :
       s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
     onTrail(s);
     if (changeSession) sleepingSkills = sleepForm = null;
     if (!s?.adventure || s.journal?.room) starter = false;
-    compass.update(s);
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
     const explored = explorer.sync(overview, s?.journal);
     if (!overview && placeCard.open) placeCard.close();
-    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
+    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev) || pins.hasAttribute("data-flat") !== s.map2d)) {
       const places = [...(explored || command("visited").places)];
       const { xy, name, routes = [] } = command("sacs-map");
       rockPins = routes.map(r => ({ ...r, kind: "rock" }));
@@ -1891,6 +1893,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
         places.push(sacsPin);
       }
       pins.dataset.rev = String(s.journal.rev);
+      pins.toggleAttribute("data-flat", s.map2d);
+      mapPlaces = places;
       placesLayer.replaceChildren(...places.map(place => {
         const pin = document.createElement("button");
         pin.id = "av-visit-" + place.id;
@@ -1899,7 +1903,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         const landmark = place.kind === "refuge" || place.legendary;
         if ((explored || landmark) && !place.visited) pin.classList.add("av-identified");
         pin.append(placeIcon(place.kind));
-        if (landmark) {
+        if (landmark || s.map2d) {
           pin.classList.add("av-landmark", "av-" + place.kind);
           pin.setAttribute("aria-label", place.name);
           const label = document.createElement("span");
@@ -1910,6 +1914,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
         return pin;
       }));
     }
+    const scale = flat.update(s, placesLayer, mapPlaces);
+    if (scale) s.journal.mapScale = scale;
+    compass.update(s);
     pins.toggleAttribute("data-wide", !!overview && s.journal.mapScale * 94 >= 1000);
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
