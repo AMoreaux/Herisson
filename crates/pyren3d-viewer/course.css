@@ -852,7 +852,16 @@ body.course-mode #profil-dialog {
 #course .rc-decision { margin: 6px 0 12px; }
 #course .rc-verdict:not(:empty) { margin-bottom: 10px; color: #ffbf97; }
 #course .rc-verdict span { display: block; font-size: 13px; line-height: 1.4; }
-#course .rc-verdict:not(:empty) + .rc-summary { display: none; }
+#course .rc-verdict:not(:empty):not(:has([data-do="demo"])) + .rc-summary { display: none; }
+#course .rc-verdict:has([data-do="demo"]) { margin: 0; text-align: center; }
+#course [data-do="demo"], #course .rc-demo button {
+  min-height: 44px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#course .rc-demo { margin-bottom: 10px; font-size: 14px; line-height: 1.4; }
+#course .rc-demo button { display: block; }
 #course .rc-actions:has(.rc-anyway) { flex-wrap: wrap; row-gap: 2px; }
 #course .rc-actions .rc-anyway { flex: 1; }
 #course .rc-actions .rc-primary + .rc-anyway { flex: 0 0 100%; height: 44px; border: 0; color: #d7e0e7; }

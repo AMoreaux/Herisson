@@ -51,7 +51,7 @@ export function advance(p, s, event = "") {
   if (p.step === 7 && s.intensity !== p.intensity) p.step++;
   if (p.step === 8 && event === "book") p.step++;
   if (p.step === 9 && distance(s) >= 1000 && event === "feats") p.step++;
-  if (p.step === 10 && j.room && event === "outings") p.step++;
+  if (p.step === 10 && j.room && event === "outings" && !j.recording) p.step++;
   if (p.step > 10) {
     p.step = 10;
     p.mode = event === "skip" ? "finished" : "choice";
@@ -64,7 +64,39 @@ const badge = '<img src="assets/app/mark.png" alt="" width="32" height="32">';
 const book = '#av-quick [data-av="book"]';
 const close = '[data-av="close"]';
 
-export function lesson(p, s, page, touch) {
+const loopDetail = '.av-quest-detail[data-target^="hospice-"]';
+
+// Follow the preparation actions on the selected loop. Never point to an
+// override, a suggested alternative or a route on another card.
+function departureLesson(detail, recording) {
+  const action = detail?.querySelector('[data-av="light"], .av-depart > .av-launch > .av-primary')?.dataset.av;
+  const target = loopDetail + ' .av-depart > .av-launch > .av-primary';
+  switch (action) {
+    case "light":
+      return ["Éclaire le chemin", "Règle la frontale pour la partie de nuit. Vérifie son autonomie avant de partir.", loopDetail + ' [data-av="light"]'];
+    case "quest-pack":
+      return ["Prépare ton sac", "Vérifie ce qui manque. Choisis Préparer mon sac pour compléter tes provisions ou ton équipement.", target];
+    case "quest-ready":
+      if (detail.querySelector('[data-av="fill"]'))
+        return ["Refais le plein", "Remplis tes flasques avant le départ.", loopDetail + ' [data-av="fill"]'];
+      if (detail.querySelector('.av-provisioning :is(.av-quick-item, [data-av="prepare"])'))
+        return ["Complète ton sac", "Vérifie les quantités et le coût avant de choisir tes provisions et ton matériel.", loopDetail + ' .av-provisioning :is(.av-quick-item, [data-av="prepare"])'];
+      if (detail.querySelector(".av-short"))
+        return ["Vérifie le matériel", "Ouvre Équipement pour corriger les éléments signalés avant le départ.", loopDetail + ' [data-av="pack"]'];
+      return ["Vérifie ton équipement", "Contrôle le matériel conseillé, puis choisis Retour à l’expédition pour revoir le trajet.", target];
+    case "dorm":
+      return ["Repose-toi", "Récupère au dortoir avant d’entreprendre la boucle.", target];
+    case "gps":
+      return ["Choisis ton départ", recording?.paused
+        ? "Ton enregistrement est en pause. Reprends-le au départ ou garde la pause pendant le guidage."
+        : recording ? "Ton enregistrement continue. Choisis Sortir et suivre l’itinéraire."
+        : "Choisis Suivre et enregistrer pour garder un bilan dès le premier pas, ou Suivre seulement pour le guidage seul.", target];
+    default:
+      return ["Prépare ton départ", "Consulte la boucle du refuge et vérifie les conditions de départ.", '[data-av="quest"][data-id^="hospice-"]'];
+  }
+}
+
+export function lesson(p, s, page, touch, detail) {
   const j = s.journal;
   const km = distance(s) >= 1000;
   const moving = s.walkRemaining != null;
@@ -76,20 +108,32 @@ export function lesson(p, s, page, touch) {
       return ["Regarde autour de toi", (touch ? "Glisse sur le paysage pour tourner. Pince pour zoomer." : "Fais glisser le paysage pour tourner. Zoome avec la molette.") +
         " Tu peux aussi changer de vue" + (touch ? "." : " avec C."), touch ? "#rh-mobile-view" : "#rh-view-toggle"];
     case 3:
+      if (j.goal && moving && s.walkName !== "À vue")
+        return ["Trouve le refuge", "Choisis Arrêter le guidage, puis Rejoindre pour te diriger vers le refuge.", '[data-h="stop-walk"]'];
+      if (j.goal && s.suspendedWalk && !moving)
+        return ["Trouve le refuge", "Annule l’itinéraire en attente pour rejoindre le refuge.", "#rh-cancel-route"];
       return ["Trouve le refuge", j.goal ? "La boussole ouvre la carte. La flèche orange indique le cap. Choisis Rejoindre pour marcher automatiquement." : "Approche d’un refuge gardé en suivant un sentier. Tu peux aussi choisir un lieu sur ta carte.", j.goal ? "#av-goal" : "#rh-view-toggle"];
     case 4:
       return ["Entre au refuge", j.door?.ready ? "Entre pour recevoir ton kit. Le gardien propose des trajets, la cuisine des repas et le dortoir une nuit de repos." :
         moving ? "Le guidage te mène au refuge. Une direction manuelle l’interrompt. À l’arrivée, rejoins la porte pour entrer." :
         "Suis la flèche orange. Utilise Rejoindre ou Vers la porte, puis Entrer au refuge.", "#av-goal"];
     case 5:
-      if (page === "pack") return p.drank
-        ? ["Refais le plein", "Reviens à la liste et choisis Remplir d’eau. Le plein est gratuit au refuge.", '[data-av="fill"], .av-sheet-close']
-        : ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", '[data-av="drink"], [data-tutorial-bottle]'];
-      return ["Découvre ton kit", "Vérifie ta tenue et ta flasque. Garde un encas en poche pour le prendre en marchant.", '[data-av="pack"]', button("pack", "Mon équipement")];
+      if (page === "pack") {
+        if (!p.drank) return ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", '[data-av="drink"], [data-tutorial-bottle]'];
+        if (detail?.querySelector('[data-av="fill"]'))
+          return ["Refais le plein", "Choisis Remplir gratuitement pour faire le plein de toutes tes flasques.", '.av-detail [data-av="fill"]'];
+        return ["Refais le plein", "Dans la liste, choisis Remplir d’eau. Le plein est gratuit au refuge.", '[data-av="fill"], .av-sheet-close'];
+      }
+      return ["Découvre ton kit", "Vérifie ta tenue et ta flasque. Garde un encas en poche pour le prendre en marchant.",
+        detail ? '.hut-gift [data-av="pack"]' : null, detail ? "" : button("pack", "Voir mon kit")];
     case 6: {
       const loop = km ? "Boucle des prairies" : "Boucle de l’Hospice";
-      if (page === "board" || page === "advice") return ["Prépare ton départ", "Vérifie durée, dénivelé et provisions. Choisis Sortir et suivre l’itinéraire, puis confirme le changement de trajet si demandé.", '[data-av="gps"][data-id^="hospice-"]'];
-      if (page) return ["Ton sac est prêt", "Ferme ce panneau pour choisir ta première boucle au refuge.", close];
+      if (page === "board" || page === "advice") {
+        if (!detail && j.room === firstHut)
+          return ["Choisis ta randonnée", "Ouvre la fiche de la boucle pour vérifier la durée et préparer ton sac.", '[data-av="quest"][data-id="' + (km ? "hospice-2" : "hospice-loop") + '"]', button("loop", loop)];
+        return departureLesson(detail, j.recording);
+      }
+      if (page) return ["Prépare ton départ", "Ferme ce panneau pour choisir ta première boucle au refuge.", close];
       return ["Choisis ta randonnée", j.room === firstHut ? "Le gardien propose une boucle sans GPS. Les succès débloquent du matériel, les gouttes paient les provisions." : "Reviens à l’Hospice de France pour préparer la boucle. Si tu explores ailleurs, tu peux passer cette étape.", '[data-av="first-loop"], [data-av="board"]',
         j.room === firstHut ? button("loop", loop) : ""];
     }
@@ -98,9 +142,14 @@ export function lesson(p, s, page, touch) {
     case 8:
       return ["Explore à ton rythme", "Ouvre le Carnet. Dans Collections, retrouve les lieux et les animaux découverts. Chacun rapporte des gouttes.", book];
     case 9:
-      return km ? ["Ton premier kilomètre", "Consulte tes exploits. Au refuge, tu peux retirer un sac de 5 L dans le coffre.", page === "collections" ? '[data-av="feats"]' : '[data-av="collections"]', button("feats", "Exploits")] :
-        ["Cap sur 1 km", "Continue à marcher. " + (page ? "Ferme le carnet. Pour garder un bilan, choisis Enregistrer ma sortie dans Activité et guidage." : j.recording ? "Le point orange indique que tu enregistres la sortie. Tu peux suivre son profil dans Activité et guidage." : "Les kilomètres comptent toujours. Pour garder un bilan, choisis Enregistrer ma sortie."), page ? close : '[data-action="start"]'];
+      if (km) return ["1 km cumulé", "Tous tes pas comptent, même hors enregistrement. Ouvre Exploits pour voir le sac de 5 L.", page === "collections" ? '[data-av="feats"]' : '[data-av="collections"]', button("feats", "Exploits")];
+      if (page) return ["Cap sur 1 km", "Ferme le carnet pour retrouver ta marche et l’enregistrement dans Activité et guidage.", close];
+      if (j.recording?.paused) return ["Enregistrement en pause", "Tes pas comptent pour le kilomètre. Choisis Reprendre l’enregistrement pour inclure la suite dans ton bilan.", '[data-action="resume"]'];
+      if (j.recording) return ["Cap sur 1 km", "Le point orange indique que tu enregistres ta sortie. Retrouve son profil dans Activité et guidage."];
+      return ["Cap sur 1 km", "Tes pas comptent toujours. Pour garder un bilan à partir d’ici, choisis Enregistrer ma sortie.", '[data-action="start"]'];
     case 10:
+      if (j.room && page === "outings" && j.recording)
+        return ["Ta sortie " + (j.recording.paused ? "est en pause" : "est en cours"), "Choisis Terminer et voir le bilan pour la sauvegarder. Pour la poursuivre, ferme le Journal.", '[data-av="finish-outing"]'];
       return j.room ? ["Retrouve tes sorties", "Ouvre le Journal pour consulter tes bilans. Seules les sorties enregistrées et terminées y figurent. Une nuit complète applique ta progression.", '[data-av="outings"]', button("outings", "Journal")] :
         ["Retour au refuge", "Suis le chemin jusqu’à la porte et entre. Si tu enregistres une sortie, Terminer ouvre son bilan. Ton expédition peut continuer.", page ? close : "#av-goal"];
   }
@@ -164,11 +213,15 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     }
     return tip;
   }
+  const keepVisible = new ResizeObserver(() => highlighted?.scrollIntoView({ block: "nearest" }));
   function mark(el) {
     if (el === highlighted) return;
+    keepVisible.disconnect();
     highlighted?.removeAttribute("data-lesson-target");
     highlighted = el;
     el?.setAttribute("data-lesson-target", "");
+    if (page === "pack" && el?.matches('[data-av="fill"], [data-av="drink"]'))
+      keepVisible.observe(el.closest(".av-info, .av-list") || dialog);
   }
   function hide() {
     mark(null);
@@ -223,7 +276,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     if (step !== lastStep && host === document.body && step != null) showControls?.(step);
     if (host === document.body || step == null) lastStep = step;
     let html, target;
-    const waiting = p.mode === "playing" && p.step === 9 && !p.small && distance(live) < 1000 && j.recording;
+    const waiting = p.mode === "playing" && p.step === 9 && !p.small && distance(live) < 1000 && j.recording && !j.recording.paused;
     const available = !["playing", "choice", "welcome"].includes(p.mode) || waiting;
     if (available && p.tips && host === document.body && !live.paused && currentTip()) {
       const [title] = advice[tip];
@@ -234,6 +287,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
       html = `<div class="trail-brand">${badge} Mes premiers pas dans les Pyrénées</div>
         <h2>Bienvenue à l’Hospice de France</h2>
         <p>Je suis le gardien du refuge. Rejoins-moi pour récupérer ton équipement, puis pars pour ta première boucle de 1,14 km.</p>
+        <p>Tu peux reprendre le tutoriel dans Carnet › Guide.</p>
         <div>${button("start", "Commencer le tutoriel")}${button("stop", "Explorer librement")}</div>`;
     } else if (p.mode === "choice") {
       html = `<div class="trail-brand">${badge} ${p.departed ? "Bravo, te voilà de retour !" : "Le mot du gardien"}</div>
@@ -241,7 +295,9 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
         <div>${j.room === firstHut ? button("meadow", "Boucle des prairies") : ""}${button("isard", "Observer un isard")}${button("summit", "Choisir un sommet")}${button("free", "Explorer librement")}</div>`;
     } else if (p.mode === "playing") {
       if (page && !["book", "pack", "board", "advice", "collections", "feats", "outings"].includes(page)) return hide();
-      const [title, body, selector, extra = ""] = lesson(p, live, page, touch.matches);
+      const detail = step === 6 && dialog.open ? dialog.querySelector(loopDetail)
+        : step === 5 ? host.querySelector(page === "pack" ? ".av-detail" : ".hut-gift:not([hidden])") : null;
+      const [title, body, selector, extra = ""] = lesson(p, live, page, touch.matches, detail?.getClientRects().length ? detail : null);
       if (!p.small && selector) {
         const matches = [...host.querySelectorAll(selector)].filter(el => el.getClientRects().length);
         target = matches.find(el => el.matches('[data-av="drink"], .av-anchor, [data-av="fill"]')) || matches[0];
@@ -249,9 +305,9 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
       html = `<div class="trail-line"><strong>${p.step}/10 · ${title}</strong>
         <button data-lesson="fold" aria-label="${p.small ? "Développer" : "Réduire"} le tutoriel">${p.small ? "+" : "−"}</button></div>
         ${p.small ? "" : `<progress value="${p.step}" max="10" aria-label="Étape"></progress><p>${body}</p>
-          <div>${extra}${button("skip", touch.matches ? "Passer" : "Passer l’étape")}${button("pause", "Suspendre")}</div>`}`;
+          <div>${extra}${button("skip", touch.matches ? "Passer" : "Passer l’étape")}${button("pause", "Suspendre le guide")}</div>`}`;
     } else return hide();
-    if (target !== highlighted && page === "pack" && target?.matches('[data-av="fill"], [data-av="drink"]'))
+    if (target !== highlighted && step === 6 && target?.closest(loopDetail) && !target.closest(".av-depart"))
       target.scrollIntoView({ block: "nearest" });
     mark(target);
     if (panel.parentElement !== host) {

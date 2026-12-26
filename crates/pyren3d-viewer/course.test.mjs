@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { departureControls, packRows, forecastStop, correctionFor, reserveControl, compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
+import { departureControls, packRows, forecastStop, correctionFor, coldDetails, reserveControl, compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
+import { soloPreview, advice } from "./race-preparation.js";
 import { distances } from "./course-map.js";
 
 test("steep routes check both tools and preserve unrestricted personal gear", () => {
@@ -93,6 +94,24 @@ test("the route filter panel restores combined criteria after a redraw", () => {
   assert.match(html,/filter:water" checked/);
   assert.match(html,/target:col" checked/);
   assert.doesNotMatch(html,/target:lac" checked/);
+});
+
+test("solo cold forecast links to warm layers even without incidents, and shows the effect of wearing one", () => {
+  const projection = {arrived:true, preparation:{cold:true}};
+  const forecast = layers => soloPreview(projection, null, layers, 65, 1);
+  const render = (p, effective) => coldDetails(p, {valid:true, effective, minimum:1}, 2350);
+  const initial = forecast([]);
+  assert.match(advice(initial).join(" "), /Pense à une polaire/);
+  assert.match(render(initial, 0.3), /data-do="fix:layer:warm".*aria-haspopup="dialog".*Revoir les vêtements/);
+  const layer = {type:"polaire", masse_g:240, portee_au_depart:false};
+  const packed = forecast([layer]);
+  assert.doesNotMatch(advice(packed).join(" "), /Pense à une polaire/);
+  assert.match(render(packed, 0.3), /Polaire dans le sac \(240 g\).*Porté au départ.*warn.*Isolation insuffisante.*0,3 clo/);
+  const worn = render(forecast([{...layer, portee_au_depart:true}]), 1.15);
+  assert.match(worn, /Polaire portée au départ.*Minimum d’isolation atteint.*1,15 clo/);
+  assert.doesNotMatch(worn, /warn|dans le sac/);
+  assert.equal(render({...packed, cold:false}, 1), "");
+  assert.doesNotMatch(coldDetails(packed, {valid:false}, 2350), /clo/);
 });
 
 test("comparing forecasts keeps the signs of time, water and reserve differences", () => {

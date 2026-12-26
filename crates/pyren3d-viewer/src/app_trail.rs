@@ -267,6 +267,8 @@ pub(super) struct TrailModeState {
     /// « Partir en Réaliste » (US-27): where the runner enters, `(east,
     /// north, heading)`, read by the next `trail_enter` only.
     pub(super) enter_at: Option<(f64, f64, f64)>,
+    /// Only set while the solo planner initializes a runner. Never a saved athlete.
+    pub(super) launch_profile: Option<pyren3d_terrain::physio::profile::Profile>,
     /// Home requests discovery even when the last activity was a race.
     enter_valley: bool,
 }
@@ -337,6 +339,7 @@ impl TrailModeState {
             drawn: Vec::new(),
             prefs,
             enter_at: None,
+            launch_profile: None,
             enter_valley: false,
         }
     }
@@ -636,7 +639,7 @@ impl App {
         } else if enter_at.is_some() {
             // US-27 « Partir en Réaliste »: the runner on its feet at the
             // route start (the form opens afterwards without a profile).
-            if crate::profil::active_profile().is_some() {
+            if self.trail.launch_profile.is_some() || crate::profil::active_profile().is_some() {
                 SubMode::Realistic
             } else {
                 SubMode::FreeRun
@@ -1076,7 +1079,12 @@ impl App {
     /// A fresh engine and state from the active profile; `false` without
     /// one.
     fn trail_physio_reset(&mut self) -> bool {
-        match crate::profil::active_profile() {
+        match self
+            .trail
+            .launch_profile
+            .clone()
+            .or_else(crate::profil::active_profile)
+        {
             Some(profile) => {
                 self.trail.physio = Some(Physio::new(crate::profil::version(), &profile));
                 true

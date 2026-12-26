@@ -477,6 +477,35 @@ test("le tableau présente les prérequis avant le profil et conserve le départ
   assert.doesNotMatch(page(), /data-av="(quest-start|quest-pack|gps)"/);
 });
 
+test("la boucle propose de régler une frontale utilisable puis d’enregistrer dès le départ", () => {
+  const s = fresh();
+  const id = "hospice-loop";
+  s.status.room = "hut";
+  s.offers = [{ kind: "loop", id, name: "Boucle de l’Hospice", prize: 0 }];
+  const lamp = { id: "lamp", kind: "lamp", slot: "worn", qty: 1, chargePct: 90, remainingRealS: 600 };
+  s.pack.items = [lamp];
+  const supplies = { waterMl: 500, needMl: 250, carbsG: 30, needG: 10 };
+  const page = () => renderBook("board", s, { quest: id }, () => ({ ...route(300), supplies }));
+  assert.doesNotMatch(page(), /data-av="light"/);
+  assert.match(page(), /data-record="start">Suivre et enregistrer.*Suivre seulement/s);
+  s.daylightS = 0;
+  assert.match(page(), /data-av="light" data-id="lamp".*data-mode="1".*Partir quand même.*hidden data-override/s);
+  lamp.chargePct = 0;
+  assert.doesNotMatch(page(), /data-av="light"/);
+  assert.match(page(), /Préparer mon sac.*Partir quand même/s);
+  lamp.chargePct = 90;
+  s.pack.light = 1;
+  assert.doesNotMatch(page(), /Partir quand même|data-av="light"/);
+  supplies.waterMl = 100;
+  assert.match(page(), /Préparer mon sac.*Partir quand même/s);
+  supplies.waterMl = 500;
+  s.status.recording = { paused: true };
+  assert.match(page(), /data-record="resume">Suivre et reprendre.*Suivre en gardant la pause/s);
+  s.status.recording.paused = false;
+  assert.match(page(), /Enregistrement en cours.*Sortir et suivre l’itinéraire/s);
+  assert.doesNotMatch(page(), /data-record=/);
+});
+
 test("préparer sur place privilégie le coffre et exclut les achats inutiles ou impossibles", () => {
   const s = fresh();
   s.status.room = "hut";
