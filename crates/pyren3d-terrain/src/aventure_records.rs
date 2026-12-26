@@ -152,6 +152,8 @@ pub struct Records {
     segment: Option<Leg>,
     climb: Option<Leg>,
     endurance: Option<Leg>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    mixed: bool,
     longest: f64,
     highest: f64,
     cursor: Option<Cursor>,
@@ -330,7 +332,7 @@ impl Records {
                 .cursor
                 .as_ref()
                 .is_some_and(|previous| previous.trip == r.trip && previous.distance == 0.);
-        if self.segment.is_none() && first_step && r.distance > 0. {
+        if !self.mixed && self.segment.is_none() && first_step && r.distance > 0. {
             let Some((id, name)) = r.origin.or_else(|| start_line(r.start)) else {
                 self.cursor = Some(cursor);
                 return;
@@ -397,7 +399,13 @@ impl Records {
         }
     }
 
+    pub(super) fn break_for_flight(&mut self) {
+        self.close(true, 0., 0.);
+        self.mixed = true;
+    }
+
     pub fn close(&mut self, assisted: bool, distance_m: f64, ascent_m: f64) {
+        let mixed = std::mem::take(&mut self.mixed);
         let outing = self.endurance.take();
         if !assisted {
             if let (Some(mut leg), Some(cursor)) = (outing, &self.cursor) {
@@ -420,7 +428,7 @@ impl Records {
         self.segment = None;
         self.climb = None;
         self.cursor = None;
-        if !assisted {
+        if !assisted && !mixed {
             self.longest = self.longest.max(distance_m);
             self.highest = self.highest.max(ascent_m);
         }

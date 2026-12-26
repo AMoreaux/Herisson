@@ -221,6 +221,25 @@ impl Track {
 mod tests {
     use super::*;
     #[test]
+    fn paraglider_splits_gps_without_forgetting_the_walk() {
+        let mut book = Book::default();
+        let uphill = vec![[0, 0, 0], [1000, 0, 60]];
+        book.current.points = uphill.clone();
+        book.resume_after_flight();
+        let mut book: Book = serde_json::from_str(&serde_json::to_string(&book).unwrap()).unwrap();
+        assert_eq!(book.current.before_flights, [uphill]);
+        assert!(book.current.follow([100., 0.]).is_none());
+        book.current.points = vec![[5000, 0, 61], [5100, 0, 68]];
+        assert_eq!(
+            book.current.follow([510., 0.]).unwrap(),
+            [[510., 0.], [500., 0.]]
+        );
+        book.resume_after_flight();
+        book.close(false, 70, None, 110., 20.);
+        assert_eq!(book.history[0].before_flights.len(), 2);
+    }
+
+    #[test]
     fn known_route_checks_the_interior_and_short_corner_crossings() {
         let atlas = Atlas {
             cells_wide: 3,

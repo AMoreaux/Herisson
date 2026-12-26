@@ -966,3 +966,31 @@ fn ice_progress_survives_the_real_checkpoint_and_a_pause() {
     let restored: Journey = serde_json::from_value(legacy).unwrap();
     assert!(restored.crossing.empty());
 }
+
+#[test]
+fn paragliding_resumes_walking_at_touchdown_without_credit_for_the_descent() {
+    let mut j = Journey::default();
+    let mut run = new();
+    let stride = |x, h| ManualInput {
+        pos: [x, 0., h],
+        moved_m: 1.,
+        slope: 0.,
+        difficulty: None,
+        surface: Surface::Normal,
+        boost: false,
+    };
+    for x in 1..=10 {
+        j.step(&mut run, stride(f64::from(x), 1900. + f64::from(x)));
+    }
+    let before = j.lifetime_metres();
+    let descent = run.rt.session.descent_m;
+    let drops = j.drops;
+    j.resume_after_flight(&mut run, [1200., 0., 1500.]);
+    let (mut j, mut run) = reload(&j, &run);
+    assert_eq!(j.retreat(), None);
+    assert_eq!(j.drops, drops);
+    assert_eq!(run.samples.last().unwrap().x, 1200.);
+    j.step(&mut run, stride(1201., 1500.));
+    assert_eq!(j.lifetime_metres(), [before[0] + 1., before[1]]);
+    assert_eq!(run.rt.session.descent_m, descent);
+}

@@ -931,6 +931,35 @@ impl Rig {
         }
     }
 
+    /// The pilot keeps running until lift-off. Tuck both legs forward in
+    /// the harness as clearance grows, then lower the feet on final approach.
+    pub fn paraglide(&self, pose: &mut Pose, seated: f32, turn: f32, brake: f32) {
+        if seated > 0. {
+            self.apply_posture(pose, 0., 15. * seated);
+            for leg in self.legs {
+                let g = self.globals(pose);
+                let hip = g[leg.thigh].w_axis.truncate();
+                self.reach_for(
+                    pose,
+                    [leg.thigh, leg.calf, leg.foot],
+                    hip + Vec3::new(0., -0.45, 0.59),
+                    Vec3::Z,
+                    seated,
+                );
+            }
+        }
+        for side in [1_f32, -1.] {
+            // The inside hand pulls its brake line in a coordinated turn.
+            let pull = (brake + (-side * turn).max(0.)).min(1.);
+            self.reach_pocket(
+                pose,
+                side > 0.,
+                Vec3::new(0.31 * side, 1.65 - pull * 0.38, 0.19),
+                1.,
+            );
+        }
+    }
+
     /// Lean away from the face. Keep the brake hand low while paying out
     /// rope with the upper hand, preserving both foot contacts.
     pub fn rappel(&self, pose: &mut Pose, phase: f32, weight: f32) {

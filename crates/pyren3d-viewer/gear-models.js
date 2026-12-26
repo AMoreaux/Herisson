@@ -736,6 +736,30 @@ function folded({ box, line, rod, profile }, item, color, trim, accent) {
   return true;
 }
 
+function paraglider({ loft, rod, body }) {
+  // A miniature for the turntable. Each cell bulges between two seams.
+  const section = (t, bulge) => {
+    const x = .58 * Math.sin(t * 1.24);
+    const y = .56 * Math.cos(t * 1.24);
+    const chord = .28 - .19 * t * t;
+    return [[-.45, 0], [.05, .13], [.42, .1], [.55, .02], [.5, -.055], [.08, -.04]]
+      .map(([z, h]) => [x, y + chord * (h + Math.sign(h) * bulge), z * chord - .12 * t * t]);
+  };
+  for (const side of both) {
+    const riser = [side * .055, -.11, 0];
+    for (let i = 0; i < 12; i++) {
+      const a = section(side * i / 12, 0);
+      const b = section(side * (i + .5) / 12, .028);
+      const c = section(side * (i + 1) / 12, 0);
+      loft([a, b, c], i < 8 ? orange : i === 8 ? snow : "#126478");
+      if (i % 3 === 1) rod(riser, a[5], .004, ink, 5);
+    }
+    rod(riser, [side * .04, -.21, 0], .009, ink);
+  }
+  body(0, -.26, 0, .068, .135, .068, ink, 0, -.04);
+  body(0, -.24, .04, .063, .035, .043, orange);
+}
+
 export function addGear(g, item, worn) {
   const { model, profile, body, box, line, rod, loop } = g;
   const id = item.id || "";
@@ -991,6 +1015,10 @@ export function addGear(g, item, worn) {
       }
       break;
     case "alpine":
+      if (id === "parapente-montagne") {
+        paraglider(g);
+        break;
+      }
       for (const side of both) {
         const x = side * .04;
         if (id === "broches-glace") {
