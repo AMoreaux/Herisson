@@ -1,6 +1,7 @@
 //! Public rendering data only. Remote samples are never authoritative
 //! for inventory, belay constraints, shared summits or records.
 use super::*;
+use crate::adventure_motion::{Motion, Pose, Wing};
 use crate::{outfit::Outfit, project::project_css};
 use glam::{Mat4, Vec3};
 use std::fmt::Write;
@@ -31,38 +32,22 @@ impl People {
     pub(in crate::app) fn map_pins(&self) -> impl Iterator<Item = (String, [f64; 2])> + '_ {
         self.peers
             .iter()
-            .map(|peer| (format!("av-peer-{}", peer.id), peer.to))
+            .map(|peer| (format!("av-peer-{}", peer.id), peer.motion.to.point))
     }
 
     pub(super) fn partners(&self) -> Vec<[f64; 2]> {
         self.peers
             .iter()
             .filter(|peer| peer.partner)
-            .map(|peer| peer.to)
+            .map(|peer| peer.motion.to.point)
             .collect()
     }
 }
 struct Peer {
     id: String,
-    from: [f64; 2],
-    to: [f64; 2],
-    start: f64,
-    duration: f64,
-    heading: f64,
+    motion: Motion,
     look: Outfit,
     partner: bool,
-}
-impl Peer {
-    fn sample(&self, now: f64) -> ([f64; 2], f64) {
-        let t = ((now - self.start) / self.duration).clamp(0., 1.);
-        let xy = std::array::from_fn(|i| self.from[i] + (self.to[i] - self.from[i]) * t);
-        let speed = if t < 1. {
-            distance(self.from, self.to) / self.duration
-        } else {
-            0.
-        };
-        (xy, speed)
-    }
 }
 
 pub(in crate::app) struct Body {
@@ -70,6 +55,7 @@ pub(in crate::app) struct Body {
     pub point: [f64; 2],
     pub heading: f64,
     pub speed: f64,
+    pub wing: Option<Wing>,
     pub look: Option<Outfit>,
     pub partner: bool,
     pub alpha: f64,
@@ -82,12 +68,13 @@ impl Adventure {
             .peers
             .iter()
             .map(|peer| {
-                let (point, speed) = peer.sample(now);
+                let (pose, speed) = peer.motion.sample(now);
                 Body {
                     id: format!("adventure-{}", peer.id),
-                    point,
+                    point: pose.point,
                     speed,
-                    heading: peer.heading,
+                    heading: pose.heading,
+                    wing: pose.wing,
                     look: Some(peer.look),
                     partner: peer.partner,
                     alpha: 1.,
@@ -100,6 +87,7 @@ impl Adventure {
                 point: [x, y],
                 heading,
                 speed,
+                wing: None,
                 look: None,
                 partner: false,
                 alpha: 0.38,
@@ -110,6 +98,23 @@ impl Adventure {
 }
 
 impl App {
+    pub(in crate::app) fn nearby_pilots(&self) -> usize {
+        let [x, h, y] = self.trail.feet;
+        let Some(a) = &self.trail.adventure else {
+            return 0;
+        };
+        a.people
+            .peers
+            .iter()
+            .filter(|peer| {
+                let pose = peer.motion.to;
+                pose.wing.is_some_and(|wing| {
+                    distance([x, y], pose.point).hypot(h - wing.altitude) <= 1000.
+                })
+            })
+            .count()
+    }
+
     fn meet_player(
         &mut self,
         id: String,
@@ -149,19 +154,18 @@ impl App {
             self.stop_walk();
             return;
         };
-        let goal = a
-            .people
-            .peers
-            .iter()
-            .find(|peer| &peer.id == id)
-            .map(|peer| peer.to);
-        if goal == Some(target) {
+        let goal = match a.people.peers.iter().find(|peer| &peer.id == id) {
+            Some(peer) if peer.motion.to.wing.is_some() => {
+                Err("Ce joueur a déplié sa voile. Guidage interrompu.")
+            }
+            Some(peer) => Ok(peer.motion.to.point),
+            None => Err("Ce joueur n’est plus visible."),
+        };
+        if goal == Ok(target) {
             return;
         }
         let id = id.clone();
-        let result = goal
-            .ok_or("Ce joueur n’est plus visible.")
-            .and_then(|goal| self.meet_player(id, goal, false));
+        let result = goal.and_then(|goal| self.meet_player(id, goal, false));
         if let Err(reason) = result {
             self.stop_walk();
             ui::show_pill(reason, 4., true, now_s());
@@ -198,6 +202,11 @@ impl App {
     }
 
     pub(in crate::app) fn adventure_presence(&mut self, v: &Value) -> Reply {
+        let flight = self.paraglider_pose();
+        let brake = self.paraglider_brake();
+        if flight.is_some() && !matches!(v["event"].as_str(), Some("self" | "move")) {
+            return Err("Termine ton vol avant cette action.");
+        }
         let a = self
             .trail
             .adventure
@@ -214,7 +223,10 @@ impl App {
                     .find(|peer| Some(peer.id.as_str()) == v["id"].as_str())
                     .ok_or("Ce joueur n’est plus visible.")?;
                 let id = peer.id.clone();
-                let goal = peer.to;
+                if peer.motion.to.wing.is_some() {
+                    return Err("Attends son atterrissage pour le rejoindre à pied.");
+                }
+                let goal = peer.motion.to.point;
                 if a.book.indoors
                     || a.party.paused()
                     || self.seat.is_some()
@@ -246,8 +258,10 @@ impl App {
                     .people
                     .peers
                     .iter()
-                    .find(|peer| peer.id == id)
-                    .and_then(|peer| crate::adventure_follow::Follow::start(id, p, peer.to))
+                    .find(|peer| peer.id == id && peer.motion.to.wing.is_none())
+                    .and_then(|peer| {
+                        crate::adventure_follow::Follow::start(id, p, peer.motion.to.point)
+                    })
                     .ok_or("Ce joueur n’est plus à proximité.")?;
                 self.interrupt_walk();
                 self.trail.snapper.release();
@@ -271,7 +285,20 @@ impl App {
                     &a.pack,
                 );
                 let mut sample = json!({"id":x.id,"name":x.name,"x":p[0],"y":p[1],"heading":self.trail.free.heading,"look":look.public_look()});
-                if let Some(hut) = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded()) {
+                if let Some(f) = flight {
+                    // The save and private party state remain at launch.
+                    // Only the advisory channel follows the actual pilot.
+                    sample["x"] = json!(f.position[0]);
+                    sample["y"] = json!(f.position[1]);
+                    sample["heading"] = json!(f.heading_deg);
+                    sample["wing"] = json!({
+                        "altitude":f.position[2], "bank":f.bank_deg, "brake":brake,
+                        "seated":pyren3d_terrain::vegetation::smoothstep(0.5, 3., f.clearance_m as f32),
+                        "inflation":if f.reserve { f.reserve_inflation } else { f.inflation },
+                        "reserve":f.reserve, "stalled":f.stalled, "collapse":f.collapse,
+                    });
+                } else if let Some(hut) = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded())
+                {
                     sample["room"] = json!(hut.id);
                 }
                 if v["profile"] == true {
@@ -338,24 +365,29 @@ impl App {
                     if !self.bounds.contains(x, y) || id.len() > 80 || id == a.avatar.id {
                         continue;
                     }
-                    let partner = record["partner"] == true;
-                    let to = [x, y];
-                    let (mut from, mut start, mut duration) =
-                        (to, now, if partner { 0.36 } else { 1.8 });
-                    if let Some(prev) = a.people.peers.iter().find(|peer| peer.id == id) {
-                        if prev.to == to {
-                            (from, start, duration) = (prev.from, prev.start, prev.duration);
-                        } else if distance(prev.to, to) < 60. {
-                            from = prev.sample(now).0;
-                        }
-                    }
+                    let wing = if let Some(data) = record.get("wing") {
+                        let Some(wing) = Wing::read(data) else {
+                            continue;
+                        };
+                        Some(wing)
+                    } else {
+                        None
+                    };
+                    let partner = wing.is_none() && record["partner"] == true;
+                    let to = Pose {
+                        point: [x, y],
+                        heading: heading.rem_euclid(360.),
+                        wing,
+                    };
+                    let prev = a
+                        .people
+                        .peers
+                        .iter()
+                        .find(|peer| peer.id == id)
+                        .map(|p| &p.motion);
                     peers.push(Peer {
                         id: id.to_owned(),
-                        from,
-                        to,
-                        start,
-                        duration,
-                        heading,
+                        motion: Motion::update(prev, to, now, partner),
                         look,
                         partner,
                     });
@@ -371,8 +403,8 @@ impl App {
                 if let Some(follow) = &mut a.follow {
                     let point = peers
                         .iter()
-                        .find(|peer| peer.id == follow.id)
-                        .map(|peer| peer.to);
+                        .find(|peer| peer.id == follow.id && peer.motion.to.wing.is_none())
+                        .map(|peer| peer.motion.to.point);
                     if !follow.observe(point) {
                         a.follow = None;
                     }
@@ -401,16 +433,23 @@ impl App {
         };
         let w = self.canvas.client_width().max(1) as f32;
         let h = self.canvas.client_height().max(1) as f32;
-        let project = |[x, y]: [f64; 2], lift: f32| {
-            let ground = self.ground_at(x as f32, y as f32);
-            project_css(view, Vec3::new(x as f32, ground + lift, y as f32), w, h).filter(
-                |(x, y)| x.is_finite() && y.is_finite() && x.abs() < w * 3. && y.abs() < h * 3.,
-            )
+        let at_height = |[x, y]: [f64; 2], height: f32| {
+            project_css(view, Vec3::new(x as f32, height, y as f32), w, h).filter(|(x, y)| {
+                x.is_finite() && y.is_finite() && x.abs() < w * 3. && y.abs() < h * 3.
+            })
+        };
+        let project = |xy: [f64; 2], lift: f32| {
+            at_height(xy, self.ground_at(xy[0] as f32, xy[1] as f32) + lift)
         };
         for peer in &a.people.peers {
-            let (xy, _) = peer.sample(now);
+            let (pose, _) = peer.motion.sample(now);
             if let Some(label) = doc.get_element_by_id(&format!("av-tag-{}", peer.id)) {
-                let transform = project(xy, 2.1)
+                let visible = if let Some(wing) = pose.wing {
+                    at_height(pose.point, wing.altitude as f32 + 2.5 + 7. * wing.inflation)
+                } else {
+                    project(pose.point, 2.1)
+                };
+                let transform = visible
                     .map(|(x, y)| format!("translate({x:.1} {y:.1})"))
                     .unwrap_or_else(|| "translate(-999 -999)".into());
                 let _ = label.set_attribute("transform", &transform);
@@ -418,13 +457,15 @@ impl App {
         }
         let point = |id: &str| {
             if id == a.avatar.id {
-                Some([self.trail.free.x, self.trail.free.y])
+                a.wing
+                    .is_none()
+                    .then_some([self.trail.free.x, self.trail.free.y])
             } else {
                 a.people
                     .peers
                     .iter()
-                    .find(|p| p.id == id)
-                    .map(|p| p.sample(now).0)
+                    .find(|p| p.id == id && p.motion.to.wing.is_none())
+                    .map(|p| p.motion.sample(now).0.point)
             }
         };
         let mut rope = String::new();

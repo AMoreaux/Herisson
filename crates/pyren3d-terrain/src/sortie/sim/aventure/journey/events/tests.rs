@@ -658,3 +658,21 @@ fn poor_visibility_guidance_follows_actual_movement() {
     assert!(warning.contains("appuis") && warning.contains("relief"));
     assert!(!warning.contains(char::is_numeric));
 }
+
+#[test]
+fn touchdown_uses_persistent_injury_and_rescue_decisions() {
+    let run = runner();
+    for (severity, expected) in [
+        (0., None),
+        (0.25, Some(Fall::Injury)),
+        (0.6, Some(Fall::Slide)),
+    ] {
+        let mut j = Journey::default();
+        j.landing_impact(&run, severity);
+        let mut loaded: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
+        loaded.resume_events();
+        assert_eq!(loaded.fall_at(run.clock_s), expected);
+        assert_eq!(loaded.distress_cause(&run).is_some(), severity >= 0.6);
+        assert_eq!(loaded.stopped(&run), severity > 0.);
+    }
+}

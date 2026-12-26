@@ -357,6 +357,9 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        if view == "flights" {
+            state["hikeAscent"] = json!(self.book.hike_ascent(run.rt.session.ascent_m));
+        }
         if matches!(view, "book" | "athlete") {
             state["journey"]["disciplines"] = self.journey.discipline_rows();
         }
@@ -1192,7 +1195,7 @@ impl App {
                     .min_by(|s, t| distance(s.xy, p).total_cmp(&distance(t.xy, p)));
                 return Ok(
                     json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
-                "verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
+                "flying":a.wing.is_some(),"verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
                 "room":guarded,"quest":a.journey.objective(),"success":a.journey.last_success(),
                 "gate":a.journey.party_gate(&a.physio.run,p),
                 "harness":a.pack.harness_on(),
@@ -1213,6 +1216,20 @@ impl App {
             }
             "info" => {
                 let mut info = a.info(p, v["view"].as_str().unwrap_or(""), id)?;
+                if v["view"] == "flights" {
+                    info["flightLog"] = json!(a.book.flights);
+                    // Project only when viewing the log. Saved fixes stay compact.
+                    for (i, report) in a.book.flights.recent.iter().enumerate() {
+                        info["flightLog"]["recent"][i]["gps"] = json!(report
+                            .track
+                            .iter()
+                            .map(|&[x, y, _, _]| self
+                                .layout
+                                .projection
+                                .to_wgs84(x.into(), y.into()))
+                            .collect::<Vec<_>>());
+                    }
+                }
                 info["weather"] = json!(self
                     .weather
                     .resolved

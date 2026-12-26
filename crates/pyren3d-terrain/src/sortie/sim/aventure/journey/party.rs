@@ -70,6 +70,10 @@ impl Party {
     pub fn belay(&self) -> Option<&str> {
         self.belay.as_deref().filter(|_| self.size() > 1)
     }
+    /// Includes invitations awaiting the other members' confirmation.
+    pub fn in_group(&self) -> bool {
+        !self.members.is_empty()
+    }
     pub fn paused(&self) -> bool {
         self.paused
     }

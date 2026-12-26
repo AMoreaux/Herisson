@@ -3917,12 +3917,14 @@ impl App {
                 .as_ref()
                 .and_then(|a| a.journey.rappel_anchor());
             look.attach_rappel(rappel.is_some());
-            if flight.is_some() {
+            if let Some(f) = flight {
+                use crate::outfit::WingView;
                 look.free_hands();
-                look.paraglider = if st.eye_pitch.is_some() {
-                    crate::outfit::WingView::Pilot
-                } else {
-                    crate::outfit::WingView::External
+                look.paraglider = match (f.reserve, st.eye_pitch.is_some()) {
+                    (true, true) => WingView::ReservePilot,
+                    (true, false) => WingView::Reserve,
+                    (false, true) => WingView::Pilot,
+                    (false, false) => WingView::External,
                 };
             }
             look.diorama = crate::relief::diorama();
@@ -3980,6 +3982,13 @@ impl App {
                     0.
                 };
                 crate::outfit::Wardrobe::raise_wing(&mut joints, f.inflation as f32, slope);
+                crate::outfit::Wardrobe::deflect(
+                    &mut joints,
+                    f.collapse as f32,
+                    f.stalled,
+                    f.reserve,
+                    f.reserve_inflation as f32,
+                );
             }
             if let Some(mesh) = mesh {
                 self.gpu.dress_runner(&mesh);

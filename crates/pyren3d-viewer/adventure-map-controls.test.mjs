@@ -37,6 +37,13 @@ test("la carte propose de rejoindre un joueur sans interpréter son nom comme du
   assert.doesNotMatch(html, /<test>|Suivre/);
 });
 
+test("la carte donne l’altitude du pilote sans proposer de le rejoindre à pied", () => {
+  const html = mapPlayer({ name: "Vic <test>", distance: 94, altitude: 2683.6 });
+  assert.match(html, /Vic &lt;test&gt;/);
+  assert.match(html, /Parapente à 2684 m/);
+  assert.doesNotMatch(html, /av-pin-go|<test>/);
+});
+
 test("La préparation affiche le matériel et réserve les deux trajets au GPS", () => {
   const plan = { length: 31, gain: 23, seconds: 650, equipped: false, closure: "<gel>" };
   assert.doesNotMatch(wallPlan(plan, false), /button|<gel>/);

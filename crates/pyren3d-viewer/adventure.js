@@ -133,9 +133,12 @@ export function wallPlan(plan, gps) {
 }
 
 export function mapPlayer(peer) {
-  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
+  const heading = '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
     esc(metres(peer.distance)) + ' à vol d’oiseau</small><h2 id="av-place-title">' +
-    esc(peer.name) + '</h2><p role="status">Le trajet s’adapte à ses déplacements. À moins de 30 m, tu le suis automatiquement.</p>' +
+    esc(peer.name) + '</h2>';
+  if (Number.isFinite(peer.altitude))
+    return heading + '<p>Parapente à ' + Math.round(peer.altitude) + ' m d’altitude. Tu pourras le rejoindre après son atterrissage.</p>';
+  return heading + '<p role="status">Le trajet s’adapte à ses déplacements. À moins de 30 m, tu le suis automatiquement.</p>' +
     '<button class="av-pin-go">Rejoindre</button>';
 }
 
@@ -518,7 +521,12 @@ export function adventureDesk(stopWalk, showControls, offer) {
   wing.textContent = "Parapente";
   wing.hidden = true;
   controls.append(wing);
-  const paraglider = mountParaglider(command);
+  let partyUI;
+  const paraglider = mountParaglider((op, data) => {
+    if (data.command === "launch" && partyUI?.partyRequestPending())
+      throw Error("Vérification du groupe en cours. Réessaie dans un instant.");
+    return command(op, data);
+  });
   const progress = analyticsEnabled ? adventureProgress : null;
   const feed = mountFeed(controls, progress);
   const onTrail = trailEvents(feed.announce, progress);
@@ -528,7 +536,6 @@ export function adventureDesk(stopWalk, showControls, offer) {
     onTrail(null);
     returning = !e.detail.created;
   });
-  let partyUI;
   const warning = () => partyUI?.abandonWarning() || "";
   const updateActivity = mountActivity(load, command, notice, warning, id => partyUI?.sharedObjective(id) || "");
   let sleepingSkills, sleepForm;
@@ -1641,11 +1648,12 @@ export function adventureDesk(stopWalk, showControls, offer) {
         players.append(pin);
         playerPins.set(peer.id, pin);
       }
-      setText(pin.lastChild, peer.name);
+      setText(pin.lastChild, peer.altitude == null ? peer.name : peer.name + " · " + Math.round(peer.altitude) + " m");
       pin.onclick = () => {
         placeCard.innerHTML = mapPlayer(peer);
         placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
-        placeCard.querySelector(".av-pin-go").onclick = () => {
+        const go = placeCard.querySelector(".av-pin-go");
+        if (go) go.onclick = () => {
           try {
             command("presence", { event: "rendezvous", id: peer.id });
             placeCard.close();
@@ -2086,7 +2094,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
       (j.goal?.guarded && label.startsWith("Rejoindre ·"));
     goal.lastElementChild.toggleAttribute("hidden", !!j.quest || !refuge);
     setText(controls.querySelector("b"), j.guide ? "∞" : String(j.drops));
+    if (paraglider.opened && j.incident && !j.distress) return;
     if (j.distress) {
+      if (paraglider.opened) paraglider.close();
       if (!dialog.open || !at(".av-distress")) load("rescue", "");
       const timer = at(".av-distress");
       if (timer) {

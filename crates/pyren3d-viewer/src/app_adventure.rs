@@ -132,6 +132,7 @@ type SavedWalk = (Vec<[f64; 2]>, String);
 pub(in crate::app) struct Adventure {
     wing: Option<paraglider::Pilot>,
     flight_result: Option<String>,
+    flight_summary: bool,
     climb_order: Option<aventure::ClimbOrder>,
     // Local control only. Reloading always restores the ordinary pitch at
     // the simulated position, never a hand placement or a frozen interface.
@@ -413,6 +414,7 @@ impl App {
         self.trail.adventure = Some(Adventure {
             wing: None,
             flight_result: None,
+            flight_summary: false,
             climb_order: None,
             manual_pitch: None,
             climbing_trial: None,

@@ -2648,6 +2648,12 @@ body[data-mobile] #av-quick:has(#av-celebration > div) #av-feed { visibility: hi
 #av-wing button:focus-visible { outline: 2px solid white; }
 #av-wing button:disabled { opacity: .46; cursor: default; }
 #av-wing .wing-check, #av-wing .wing-done { display: grid; gap: 12px; }
+.wing-strip, .wing-launch, .wing-instruments, .wing-air {
+  display: grid;
+  align-content: start;
+  gap: inherit;
+}
+#av-wing :is([data-wind], [data-air], [data-alert]) { text-wrap: balance; }
 #av-wing header, .wing-bearing, .wing-metrics, #av-wing [data-pilot] {
   display: flex;
   align-items: center;
@@ -2661,12 +2667,23 @@ body[data-mobile] #av-quick:has(#av-celebration > div) #av-feed { visibility: hi
 }
 #av-wing header strong { margin-right: auto; }
 #av-wing [role=status] { color: #76e8bc; }
-#av-wing .wing-check:has(:disabled) [role=status] { color: #ffb79b; }
-#av-wing small, .wing-bearing span, .wing-metrics span, #av-wing [data-course] {
+#av-wing .wing-check:has(:disabled) [role=status], #av-wing .wing-injury { color: #ffb79b; }
+#av-wing small, .wing-bearing span, .wing-metrics span, .wing-summary span, #av-wing [data-course] {
   font-size: 12px;
   color: #b6cede;
 }
 .wing-bearing { padding: 10px; background: #132d41; border-radius: 14px; text-align: center; }
+#av-wing summary { cursor: pointer; color: #83e9ff; }
+#av-wing details p { margin-top: 6px; font-size: 13px; }
+#av-wing [data-air] { color: #b4e8f7; font-size: 13px; }
+.wing-summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  background: #132d41;
+  padding: 14px;
+  border-radius: 14px;
+}
 #av-wing b { display: block; font-size: 16px; color: white; }
 body:has(#av-wing[open][data-mode=flight]) :is(
   #race-hud, #av-quick, #mode-switch, #labels, #leaders, #refuge-markers,
@@ -2692,19 +2709,36 @@ body:has(#av-wing[open][data-mode=flight]) :is(
   justify-content: space-between;
   box-sizing: border-box;
   height: 100%;
-  padding: max(10px, env(safe-area-inset-top)) 8px max(16px, env(safe-area-inset-bottom));
+  padding: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) calc(var(--credits-h, 36px) + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
 .wing-readings {
   box-sizing: border-box;
   display: grid;
   gap: 6px;
-  width: min(400px, 100%);
+  width: min(416px, 100%);
   border: 1px solid #ffffff32;
   background: #071b2cf0;
-  padding: 8px 12px;
+  padding: 8px 12px 10px;
   border-radius: 18px;
+  box-shadow: 0 4px 16px #04182c33;
 }
 .wing-readings header strong { color: #ffa865; }
+#av-wing [data-do=sound] { display: grid; place-items: center; padding: 0; }
+#av-wing [aria-pressed=true] .wing-off, #av-wing [aria-pressed=false] .wing-on { display: none; }
+#av-wing [data-do=sound][aria-pressed=true] { color: #83e9ff; }
+.wing-metrics { padding-block: 4px; border-block: 1px solid #ffffff26; }
+.wing-metrics b { white-space: nowrap; }
+#av-wing b.rising { color: #76e8bc; }
+#av-wing b.sinking { color: #ffa58d; }
+#av-wing [data-course] { display: flex; align-items: center; gap: 5px; }
+#av-wing [data-course] svg { margin-left: auto; }
+#av-wing [data-alert] {
+  color: #ffdebb;
+  background: #73301fc9;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
 #av-wing .wing-pilot button {
   padding: 12px 24px;
   min-height: 56px;
@@ -2713,16 +2747,34 @@ body:has(#av-wing[open][data-mode=flight]) :is(
   touch-action: none;
 }
 #av-wing .wing-pilot button.held { background: #ff9957; }
-@media (max-width: 390px) {
+#av-wing .wing-pilot [data-do=reserve] {
+  display: grid;
+  justify-items: center;
+  margin-left: 18px;
+  padding: 6px 14px;
+  font-size: 13px;
+  background: #842d2aed;
+  border-color: #ffad94;
+}
+@media (min-width: 820px) {
+  .wing-readings { align-self: flex-start; margin: 8px; }
+}
+@media (max-width: 420px), (max-height: 560px) {
+  .wing-readings { padding: 6px 8px 8px; gap: 4px; font-size: 13px; }
   #av-wing .wing-readings button { padding: 6px; font-size: 12px; }
   #av-wing .wing-readings b { font-size: 14px; }
-  #av-wing .wing-pilot button { padding: 10px 16px; }
+  #av-wing .wing-readings [data-air] { font-size: 12px; }
+  #av-wing .wing-pilot button { padding: 10px 15px; font-size: 16px; }
+  #av-wing .wing-pilot [data-do=reserve] { margin-left: 10px; padding-inline: 9px; }
+}
+@media (max-width: 350px) {
+  #av-wing .wing-pilot button { padding-inline: 10px; }
+  #av-wing .wing-readings b { font-size: 13px; }
+  .wing-bearing { padding-inline: 4px; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
-  .wing-flight { padding-inline: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); }
-  .wing-readings { align-self: flex-start; width: min(340px, 47vw); }
-  #av-wing .wing-readings button { padding: 4px; font-size: 12px; }
-  #av-wing .wing-readings b { font-size: 13px; }
+  .wing-flight { padding-block: max(6px, env(safe-area-inset-top)) calc(var(--credits-h, 36px) + env(safe-area-inset-bottom)); }
+  .wing-readings { align-self: flex-start; width: min(340px, 100%); margin: 0; }
   .wing-pilot { align-self: flex-end; }
 }
 .wing-bearing svg { display: block; margin: 0 auto 4px; }
@@ -2731,3 +2783,61 @@ body:has(#av-wing[open][data-mode=flight]) :is(
   .wing-bearing svg { display: none; }
   #av-wing .wing-check { gap: 6px; }
 }
+@media (min-width: 550px) and (max-height: 480px) {
+  #av-wing[data-mode=check], #av-wing[data-mode=done] {
+    width: min(680px, 100vw - 24px);
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  #av-wing .wing-check { grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  #av-wing .wing-check header { grid-column: span 2; }
+  .wing-bearing svg { display: block; width: 60px; height: 60px; }
+  .wing-summary { grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px; }
+  .wing-readings {
+    align-self: center;
+    width: min(720px, 100%);
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+  }
+  #av-wing .wing-readings b { font-size: 13px; }
+  #av-wing .wing-readings button { padding: 4px; }
+  #av-wing [data-alert] { font-size: 12px; padding: 4px 6px; }
+}
+
+/* Hike & fly journal */
+.av-air-log ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  margin: 0;
+  padding: 0;
+  gap: 12px;
+}
+.av-air-log li {
+  list-style: none;
+  border-inline-start: 2px solid var(--av-blue);
+  padding: 2px 12px;
+}
+.av-air-log strong { color: var(--av-blue); margin-left: 8px; }
+.av-air-log small { display: block; color: var(--av-muted); margin: 4px 0; }
+.av-air-log progress { width: 100%; accent-color: var(--av-gold); }
+.av-air-log details { border-top: 1px solid var(--av-line); }
+.av-air-log summary { padding: 14px 0; cursor: pointer; }
+.av-air-log summary b { color: var(--av-blue); margin-left: 8px; }
+.av-air-log a { display: inline-block; padding: 14px 0; color: var(--av-blue); }
+.av-air-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.av-air-charts figure { margin: 0; min-width: 0; text-align: center; }
+.av-air-charts svg {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  background: #05131e8f;
+  color: var(--av-blue);
+}
+.av-air-charts text { font-size: 11px; fill: var(--av-muted); }
+.av-air-charts figcaption { margin-top: 4px; font-size: 12px; color: var(--av-muted); }
+.av-air-charts b { color: var(--av-gold); }
