@@ -588,9 +588,12 @@ mod tests {
             assert!(s.clearance.footprint.overlaps([3.6, 0.], 0.));
             // Same tree outside the pegs, first on level ground with
             // low branches through the roof, then above the roof.
-            assert!(s.clearance.hides(0, [3.6, 1600., 2.5], 8.));
-            assert!(!s.clearance.hides(0, [3.6, 1602., 2.5], 8.));
-            assert!(!s.clearance.hides(0, [3.6, 1600., 2.5], 24.));
+            assert!(s.clearance.hides(0, [3.6, 1600., 2.5], 8., 0.));
+            assert!(!s.clearance.hides(0, [3.6, 1602., 2.5], 8., 0.));
+            assert!(!s.clearance.hides(0, [3.6, 1600., 2.5], 24., 0.));
+            assert!(!s.clearance.hides(0, [3.6, 1600., 2.5], 8., 1.));
+            assert!(s.clearance.hides(0, [3.6, 1600., 2.5], 8., 6.));
+            assert!(!s.clearance.hides(0, [3.6, 1602., 2.5], 8., 6.));
             assert!(s.clearance.footprint.overlaps([1.55, 0.68], 0.));
             assert!(!s.clearance.footprint.overlaps([0., 0.], 0.));
             assert!(
