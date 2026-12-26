@@ -217,7 +217,13 @@ impl Motion {
         let reach = ease(0., 0.18, arc);
         // The camp pose reaches down to a tent peg. Keep the face clear
         // of a raised lid, especially on the expedition model.
-        rig.apply_posture(pose, 0., (6. + height * 12.) * down);
+        // Come upright to swallow, then lean back over the pocket to zip it.
+        let rise = if self.action.consuming {
+            18. * lift
+        } else {
+            0.
+        };
+        rig.apply_posture(pose, 0., (6. + height * 12.) * down + rise);
         rig.pack_shelter(pose, 0.88 * down, reach, |back| {
             let bag = self.destination(back, height, ground);
             let rim = bag.transform_point3(match self.action.slot {

@@ -197,3 +197,44 @@ fn the_dose_is_held_above_the_selected_bottle_in_the_opposite_hand() {
         dose.distance(joints[wardrobe.hands[1]].transform_point3(Rig::grip_anchor(false))) < 0.001
     );
 }
+
+#[test]
+fn the_hand_follows_the_bar_between_the_pack_and_the_short_pocket() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let mut run = run();
+    let mut pack = Pack::default();
+    let id = "clif-bar-chocolate-chip";
+    change(&mut pack, &mut run, "buy", "sac-rando-20", "worn");
+    change(&mut pack, &mut run, "buy", "short-trail", "worn");
+    change(&mut pack, &mut run, "buy", id, "bag");
+    let pelvis = rig.names.iter().position(|n| n == "pelvis").unwrap();
+    for slot in ["shortleft", "bag"] {
+        pack.apply(
+            &mut run,
+            &mut 0,
+            None,
+            false,
+            &json!({"op":"move","id":id,"slot":slot}),
+        )
+        .unwrap();
+        let action = pack.access_action().unwrap();
+        let until = if action.stowing {
+            action.handling + 1
+        } else {
+            action.total - action.handling - 1
+        };
+        for _ in 0..until {
+            pack.tick(&mut run);
+        }
+        let motion = StorageClock::default().sample(&pack).unwrap();
+        let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+        let (_, joints) = sample(&rig, &mut wardrobe, look, motion, 0.);
+        let at = joints[pelvis].transform_point3(Vec3::new(0.187, 0.927, 0.046));
+        let distance = at.distance(joints[ITEM].w_axis.truncate());
+        assert!(distance < 0.035, "{action:?} {distance}");
+        for _ in 0..pack.busy_s() {
+            pack.tick(&mut run);
+        }
+    }
+}

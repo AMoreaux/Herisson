@@ -171,6 +171,31 @@ impl Motion {
         }
     }
 
+    // A transfer between the open bag and clothing is one-way. Mirror the
+    // path for packing, keeping the fingers at the fabric through release.
+    fn transfer(self) -> Option<(&'static str, f32)> {
+        let act = self.action;
+        if self.quick() || act.gesture != Act::Move {
+            return None;
+        }
+        let (slot, time) = if act.stowing {
+            (act.source, self.inside())
+        } else {
+            (act.target, self.remaining())
+        };
+        matches!(
+            slot,
+            "coatleft"
+                | "coatright"
+                | "shortleft"
+                | "shortright"
+                | "shortback"
+                | "jacket"
+                | "waist"
+        )
+        .then_some((slot, time))
+    }
+
     fn weight(self) -> f32 {
         let t = self.progress();
         if self.quick() {
@@ -179,6 +204,9 @@ impl Motion {
             } else {
                 ease(0., 0.19, t) - ease(0.84, 1., t)
             }
+        } else if let Some((_, time)) = self.transfer() {
+            self.lift()
+                .max(ease(0.30, 0.93, time) - ease(1.25, 1.8, time))
         } else {
             self.lift()
         }
@@ -206,7 +234,9 @@ impl Motion {
         let details = self.details(&look);
         let item = details.item;
         let pitch = match act.gesture {
-            Act::Drink | Act::Cup => 0.13 + 0.12 * self.swallow(),
+            Act::Drink | Act::Cup => {
+                0.13 + 0.12 * self.swallow() + if self.quick() { 0. } else { 0.22 }
+            }
             Act::Eat => -0.06 + 0.09 * self.swallow(),
             Act::Light | Act::Battery => -0.09,
             Act::Sight => 0.,
@@ -269,6 +299,9 @@ impl Motion {
                 0.364 + (t * 22.).sin() * 0.055,
             ),
             Act::Fill => chest(s * 0.22, 0.932, 0.336),
+            Act::Move if act.source == "hand" && act.target == "hand" => {
+                chest(s * 0.042, 1.22, 0.327)
+            }
             Act::Move => match article(act.id).kind {
                 "lamp" => head(s * 0.052, 1.698, 0.13),
                 "jacket" | "top" | "middle" | "bag" => chest(s * 0.138, 1.414, 0.138),
@@ -297,7 +330,12 @@ impl Motion {
             v(s * 0.09, 0.021, 0.07)
         };
         let target = from.lerp(to, ease(0.45, 0.62, t)).lerp(prop, lift) + arc * middle;
-        let end = if (act.source == "hand" && act.gesture != Act::Move) || !self.quick() {
+        let end = if let Some((slot, time)) = self.transfer() {
+            let at = pocket(slot);
+            let across = ease(1.04, 1.94, time);
+            let out = (std::f32::consts::PI * across).sin();
+            at.lerp(prop, across) + v(at.x.signum() * 0.11, 0.05, 0.08) * out
+        } else if (act.source == "hand" && act.gesture != Act::Move) || !self.quick() {
             prop + arc * middle
         } else {
             target
@@ -350,7 +388,10 @@ impl Motion {
             } else {
                 ease(0.58, 0.89, self.remaining())
             };
-            take * replace
+            let contact = self
+                .transfer()
+                .map_or(1., |(_, time)| ease(0.88, 1.06, time));
+            take * replace * contact
         }
     }
 
