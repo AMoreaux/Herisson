@@ -495,3 +495,13 @@
   .runner-id .pf-label .runner-source { display: block; margin: 0; }
   .runner .ath-adjust .runner-source { display: block; margin: 2px 0; }
 }
+
+.runner-analytics {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-block: 16px 32px;
+  cursor: pointer;
+}
+.runner-analytics input { width: 18px; height: 18px; margin: 0; accent-color: var(--orange); }
+.runner-analytics small { display: block; max-width: 90ch; margin-top: 6px; line-height: 1.5; }

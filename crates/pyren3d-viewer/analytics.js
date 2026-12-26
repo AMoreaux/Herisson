@@ -72,46 +72,36 @@ const sessionChoices = new Map();
 function preference(owner) {
   const key = preferenceKey(owner);
   if (sessionChoices.has(key)) return sessionChoices.get(key);
-  try { return localStorage.getItem(key); } catch { return null; }
+  try { return localStorage.getItem(key) ?? "yes"; } catch { return "yes"; }
 }
 
-// Keep the choice on this device, separately for every signed-in player.
-// The game remains available without answering or after declining.
-export function mountAnalyticsChoice(hero, client, owner) {
-  if (!analyticsEnabled || !hero || !client || !owner || inExpedition()) return;
-  const details = document.createElement("details");
-  details.className = "hm-analytics-choice";
-  details.innerHTML = `<summary></summary>
-    <div><p>Pour améliorer Hérisson, le créateur peut mesurer ton temps de jeu, ta progression et les chargements 3D.
-    Il peut aussi compter les demandes de reprise sur un autre appareil et les alertes affichées.
-    Il voit ton pseudo quand tu joues. Les chiffres quotidiens sont conservés 30 jours et les cumuls jusqu’à la suppression du compte.
-    Tu peux modifier ce choix ici sur cet appareil.</p>
-    <div><button type="button" value="no">Refuser</button><button type="button" value="yes">Accepter</button></div></div>`;
-  const summary = details.querySelector("summary");
-  function display(choice) {
-    const answered = choice === "yes" || choice === "no";
-    summary.textContent = answered
-      ? "Statistiques de jeu · " + (choice === "yes" ? "Acceptées" : "Refusées")
-      : "Participer aux statistiques de jeu ?";
-    details.open = !answered;
-    if (answered) hero.after(details);
-    else hero.before(details);
-  }
-  for (const button of details.querySelectorAll("button")) {
-    button.onclick = () => {
-      const key = preferenceKey(owner);
-      try {
-        localStorage.setItem(key, button.value);
-        sessionChoices.delete(key);
-      } catch { sessionChoices.set(key, button.value); }
-      if (button.value === "yes") startAnalytics(client, owner);
-      else stopActive?.();
-      display(button.value);
-      summary.focus({ preventScroll: true });
-    };
-  }
-  display(preference(owner));
+export function mountAnalyticsChoice(main, client, owner, signal) {
+  if (!analyticsEnabled || !client || !owner || inExpedition()) return;
+  const key = preferenceKey(owner);
+  const label = document.createElement("label");
+  label.className = "runner-analytics";
+  label.innerHTML = `<input type="checkbox">
+    <span>Participer aux statistiques de jeu sur cet appareil
+    <small>Le créateur voit ton pseudo en ligne et mesure ton temps de jeu, ta progression,
+    les chargements 3D, les demandes de reprise et les alertes affichées.
+    Les chiffres quotidiens sont conservés 30 jours et les cumuls jusqu’à la suppression du compte.</small></span>`;
+  const input = label.querySelector("input");
+  input.checked = preference(owner) === "yes";
+  input.onchange = () => {
+    const value = input.checked ? "yes" : "no";
+    try {
+      localStorage.setItem(key, value);
+      sessionChoices.delete(key);
+    } catch { sessionChoices.set(key, value); }
+    if (input.checked) startAnalytics(client, owner);
+    else stopActive?.();
+  };
+  window.addEventListener("storage", event => {
+    if (event.key === key || event.key === null) input.checked = preference(owner) === "yes";
+  }, { signal });
+  main.append(label);
 }
+
 export function adventureProgress(delta) {
   if (!active) return;
   active.progress(delta);
@@ -129,7 +119,7 @@ export function startAnalytics(client, owner) {
   const handoff = event => state.handoff(event.detail?.alert);
   let pending, sampled, busy = false, allowed = false, timer;
   function stop() {
-    // A reply from a previous opt-in must not detach the new stop handler.
+    // A reply from a previous session must not detach the new stop handler.
     if (signal.aborted) return;
     controller.abort();
     clearInterval(timer);
