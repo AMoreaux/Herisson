@@ -1966,7 +1966,7 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 
 [data-inventory] [data-mixed] .av-meta { color: #ffb36b; }
 .av-walker button[data-mixed] { border-color: #ffb36b; }
-[data-inventory] :is([data-av=pick], [data-av=tablet-pick]) {
+[data-inventory] :is([data-av=pick], [data-av=tablet-pick], [data-av=stow]) {
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
@@ -2257,6 +2257,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
   font-style: normal;
 }
 .av-storage em { color: #f4c593; }
+.av-storage [data-av=stow] { touch-action: pan-y; }
 .av-storage .av-list canvas.av-art {
   width: 48px;
   height: 48px;

@@ -157,11 +157,14 @@ impl Pack {
             "snackCapacity": self.worn("jacket").map_or(0, Product::snack_capacity)})
     }
 
-    fn moves(&self, p: &Product, run: &Sortie, hut: bool) -> Vec<Value> {
+    fn moves(&self, p: &Product, run: &Sortie, hut: bool, from: Option<Slot>) -> Vec<Value> {
         let h = &self.stock[p.id];
         p.slots()
             .iter()
             .filter(|&&slot| {
+                if let Some(source) = from {
+                    return slot != source && self.zone(slot).is_some();
+                }
                 (!slot.small() && slot != Slot::FlaskRight || self.zone(slot).is_some())
                     && (slot != h.slot || (hut && h.carried > 0 && h.total > h.carried))
                     && (hut || (h.carried > 0 && slot != Slot::Reserve))
@@ -171,7 +174,11 @@ impl Pack {
                 // Keep load totals on the pack and saved plans, not every pocket.
                 let mut row = json!({"slot": slot});
                 let mut next = self.clone();
-                if let Err(error) = next.relocate(p, slot, hut).and_then(|_| next.check(run)) {
+                let result = match from {
+                    Some(source) => next.move_portion(p, source, slot),
+                    None => next.relocate(p, slot, hut),
+                };
+                if let Err(error) = result.and_then(|_| next.check(run)) {
                     row["error"] = json!(error);
                     let load = next.load();
                     if load.used > load.carrier.ml {
@@ -310,6 +317,12 @@ impl Pack {
                 }
                 h.supply_info(p, &mut row);
                 row["qty"] = json!(h.carried);
+                if p.kind == "food" && !p.powder() && h.carried > 1 && h.slot.owner().is_some() {
+                    row["portions"] = h.portions().map(|(slot,qty)| json!({
+                        "slot":slot, "qty":qty,
+                        "moves": if previews {self.moves(p,run,hut.is_some(),Some(slot))} else {Vec::new()}
+                    })).collect();
+                }
                 row["reserve"] = json!(h.total - h.carried);
                 row["waterMl"] = json!(h.water_ml);
                 if let Some(&dose) = run.rt.fuel.drinks.get(id) {
@@ -323,7 +336,7 @@ impl Pack {
                 }
                 row["untreated"] = json!(h.untreated);
                 row["moves"] = Value::Array(if previews {
-                    self.moves(p, run, hut.is_some())
+                    self.moves(p, run, hut.is_some(), None)
                 } else {
                     Vec::new()
                 });
@@ -374,7 +387,7 @@ impl Pack {
             .map(|(name, layout)| {
                 let missing: Vec<_> = layout
                     .iter()
-                    .filter_map(|(id, (_, n))| {
+                    .filter_map(|(id, super::Placement(_, n, _))| {
                         let need = n.saturating_sub(self.stock.get(id).map_or(0, |h| h.total));
                         (need > 0).then(
                             || json!({"id":id, "name":product(id).map(|p| &p.name), "qty":need}),
