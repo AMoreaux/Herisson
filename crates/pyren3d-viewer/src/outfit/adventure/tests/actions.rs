@@ -238,3 +238,50 @@ fn the_hand_follows_the_bar_between_the_pack_and_the_short_pocket() {
         }
     }
 }
+
+#[test]
+fn public_gestures_keep_the_lip_contact_and_do_not_export_the_private_inventory() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let flask = "hydrapak-softflask-speed-500";
+    change(&mut pack, &mut run, "buy", "salomon-adv-skin-5", "worn");
+    change(&mut pack, &mut run, "buy", flask, "pocket");
+    change(&mut pack, &mut run, "buy", "clif-bar-chocolate-chip", "bag");
+    let mut clock = StorageClock::default();
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let public = Outfit::remote_look(&look.public_look()).unwrap();
+    assert!(clock.public_handling(&pack, &run, look, false).is_none());
+    let mut wardrobe = model();
+    let rig = rig();
+    let cmd = json!({"op":"drink","id":flask});
+    clock.start(Some(pack.quick_action(&cmd).unwrap()));
+    let mut wire = clock.public_handling(&pack, &run, look, false).unwrap();
+    assert_eq!(wire, json!([1, 1, 1, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0]));
+    wire[10] = json!(510);
+    let sip = RemoteHandling::update(None, &wire, public, 1, 0.)
+        .unwrap()
+        .sample(0.)
+        .unwrap();
+    let mut dressed = public;
+    sip.prepare(&mut dressed);
+    assert_eq!(dressed.handling.unwrap().item.id, flask);
+    let (mouth, joints) = sample(&rig, &mut wardrobe, public, sip, 0.3);
+    assert!(mouth.distance(joints[ITEM].transform_point3(Vec3::Y * 0.121)) < 0.003);
+
+    let cmd = json!({"op":"eat","id":"clif-bar-chocolate-chip"});
+    pack.apply(&mut run, &mut 0, None, false, &cmd).unwrap();
+    clock.start(None);
+    for _ in 0..6 {
+        pack.tick(&mut run);
+    }
+    let before = json!(pack);
+    let wire = clock.public_handling(&pack, &run, look, true).unwrap();
+    assert_eq!(wire, json!([2, 2, 2, 1, 1, 0, 1, 0, 12, 4, 500, 1, 0]));
+    let chew = RemoteHandling::update(None, &wire, public, 2, 0.)
+        .unwrap()
+        .sample(2.)
+        .unwrap();
+    let (mouth, joints) = sample(&rig, &mut wardrobe, public, chew, 0.3);
+    assert!(mouth.distance(joints[ITEM].transform_point3(-Vec3::X * 0.066)) < 0.003);
+    assert_eq!(json!(pack), before);
+}

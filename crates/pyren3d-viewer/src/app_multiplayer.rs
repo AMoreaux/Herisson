@@ -240,6 +240,25 @@ impl App {
             .map_or(f64::from(self.elevation_min), f64::from)
     }
 
+    // Visual contact only, for the two nearby adventure meshes. Boots,
+    // backpack and tools must all rest on the same displayed surface.
+    pub(super) fn mp_footing(&self, x: f32, z: f32, fallback: f32) -> f32 {
+        let at = glam::vec2(x, z);
+        let terrain = self
+            .relief
+            .contact_height(at)
+            .or_else(|| self.trail_surface(x.into(), z.into()))
+            .unwrap_or(fallback);
+        let paved = self
+            .gpu
+            .as_ref()
+            .and_then(|gpu| gpu.buildings.pavement())
+            .and_then(|p| p.height(at))
+            .map_or(terrain, |h| h.max(terrain));
+        self.refuge_state
+            .surface(super::app_refuges::sites(self.gpu.as_ref()), x, z, paved)
+    }
+
     /// The local position as broadcast, per mode (no height).
     fn mp_local_sample(&self) -> LocalSample {
         let cam = self.camera.position;
@@ -752,6 +771,7 @@ impl App {
         let offline = self.mp.roster.offline_since.is_some();
         struct Candidate {
             outfit: Option<crate::outfit::Outfit>,
+            handling: Option<crate::outfit::Handling>,
             wing: Option<crate::adventure_motion::Wing>,
             id: String,
             feet: Vec3d,
@@ -774,6 +794,7 @@ impl App {
                     speed: h.speed,
                     heading: h.heading,
                     look: Some(crate::outfit::Outfit::ascent(h.coat)),
+                    handling: None,
                     wing: None,
                     partner: false,
                     alpha: h.alpha,
@@ -831,10 +852,13 @@ impl App {
                     swimming: false,
                     desat: body.look.is_none(),
                     outfit: body.look,
+                    handling: body.handling.filter(|_| {
+                        body.wing.is_none() && body.look.is_some() && !self.weather.reduced
+                    }),
                 });
             }
         } else if let Some(race) = &self.race {
-            for rider in &race.riders {
+            for (index, rider) in race.riders.iter().enumerate() {
                 let x = f64::from(rider.x);
                 let z = f64::from(rider.z);
                 let feet = [
@@ -860,8 +884,18 @@ impl App {
                     fast: false,
                     previous,
                 });
+                let focus = index == 0;
+                let outfit = focus
+                    .then(|| crate::outfit::Outfit::race(rider.jacket, rider.poles, rider.flasks));
+                let handling = rider
+                    .gesture
+                    .as_ref()
+                    .filter(|_| focus && !self.weather.reduced && !race.ceremony && !race.eyes)
+                    .and_then(|gesture| crate::trail_actions::race_gesture(gesture, rider.flasks))
+                    .map(crate::outfit::Handling::from_event);
                 candidates.push(Candidate {
-                    outfit: None,
+                    outfit,
+                    handling,
                     wing: None,
                     id,
                     feet,
@@ -888,6 +922,7 @@ impl App {
                 });
                 candidates.push(Candidate {
                     outfit: None,
+                    handling: None,
                     wing: None,
                     id: p.id.clone(),
                     feet,
@@ -1016,11 +1051,14 @@ impl App {
                         };
                         rig.foot_ik(&mut pose, &ground, &|_, _| Vec3::Y, 1.);
                     }
-                    let mut joints = [[0.0f32; 16]; MAX_JOINTS];
-                    for (j, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
-                        *j = m;
+                    let walker = self.trail.adventure.is_some()
+                        && c.outfit.is_some()
+                        && c.wing.is_none()
+                        && visitor.is_none();
+                    let mut feet = Vec3::from_array(c.feet.map(|x| x as f32));
+                    if walker {
+                        feet.y = self.mp_footing(feet.x, feet.z, feet.y);
                     }
-                    let feet = Vec3::new(c.feet[0] as f32, c.feet[1] as f32, c.feet[2] as f32);
                     let model = Mat4::from_translation(feet)
                         * Mat4::from_rotation_y(c.heading.to_radians() as f32)
                         * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
@@ -1032,6 +1070,30 @@ impl App {
                     } else {
                         model
                     };
+                    // Use the rendered transform, including the mirrored X axis.
+                    // The hand and prop passes run either side of the GPU slot update.
+                    let support = |app: &App, x, z| {
+                        let at = model.transform_point3(Vec3::new(x, 0., z));
+                        (app.mp_footing(at.x, at.z, feet.y) - feet.y).clamp(-0.5, 0.5)
+                    };
+                    let action = c.handling.zip(c.outfit);
+                    if walker {
+                        let ground = |x, z| support(self, x, z);
+                        if let Some((motion, look)) = action {
+                            if !motion.quick() {
+                                motion.pose(rig, &mut pose, look, ground(0.035, 0.615));
+                            }
+                        }
+                        let normal = |x, z| crate::lidar::surface_normal(x, z, 0.12, ground);
+                        rig.foot_ik(&mut pose, &ground, &normal, 1.);
+                    }
+                    if let Some((motion, look)) = action {
+                        motion.contact(rig, &mut pose, look);
+                    }
+                    let mut joints = [[0.0f32; 16]; MAX_JOINTS];
+                    for (j, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
+                        *j = m;
+                    }
                     let shadow_on = *lod == BodyLod::Mesh0
                         && light.casts_shadows
                         && !c.swimming
@@ -1056,16 +1118,13 @@ impl App {
                     } else {
                         0.
                     };
+                    let mut outfit = c.outfit;
                     if let (Some(gpu), Some(wardrobe)) =
                         (&mut self.gpu, self.trail.wardrobe.as_mut())
                     {
-                        let mut outfit = focus.map_or(c.outfit, |rider| {
-                            Some(crate::outfit::Outfit::race(
-                                rider.jacket,
-                                rider.poles,
-                                rider.flasks,
-                            ))
-                        });
+                        if let (Some(motion), Some(look)) = (c.handling, &mut outfit) {
+                            motion.prepare(look);
+                        }
                         // Style is a local preference, never a network field.
                         // Keep the shared lightweight mesh for distant unoutfitted players.
                         if let (Some(wing), Some(look)) = (c.wing, &mut outfit) {
@@ -1110,6 +1169,13 @@ impl App {
                                 model * Mat4::from_cols_array(&joints[wardrobe.head as usize]),
                             );
                         }
+                    }
+                    // dress_other_runner refreshes the virtual joints even when
+                    // the slot already has the right mesh.
+                    if let (Some(motion), Some(look), Some(wardrobe)) =
+                        (c.handling, outfit, self.trail.wardrobe.as_ref())
+                    {
+                        motion.equipment(wardrobe, look, &mut joints, |x, z| support(self, x, z));
                     }
                     let uniform = RunnerUniform {
                         model: model.to_cols_array(),

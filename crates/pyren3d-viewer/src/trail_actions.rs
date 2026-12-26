@@ -1,4 +1,4 @@
-//! Local gestures for a live Course run. Read the simulation's successful
+//! Local gestures for live Course runs and race broadcasts. Read successful
 //! events once, regardless of which control or automatic policy caused them.
 use pyren3d_terrain::{
     aventure::pack::{Pack, StorageAction, StorageGesture},
@@ -250,6 +250,123 @@ const FLASK: &str = "salomon-soft-flask-500-42";
 const RESERVOIR: &str = "hydrapak-contour-2l";
 const BAR: &str = "clif-bar-chocolate-chip";
 
+/// Only the local results screen has the typed event log. Journal keys also
+/// cover questions (e.g. "Boire ?"), so they cannot confirm consumption.
+/// Reuse the live resolver for the cup, portion form and dilution.
+pub(crate) fn replay_cues(run: &Sortie) -> Vec<(u32, &'static str)> {
+    let actions = TrailActions::default();
+    let water = flask_levels(run);
+    run.events
+        .iter()
+        .enumerate()
+        .filter_map(|(i, event)| {
+            // The final pack cannot establish when a purchase was eaten.
+            if event.t_s > run.clock_s || matches!(event.kind, EventKind::RefugeSupply { .. }) {
+                return None;
+            }
+            let cue = actions.action(run, i, water)?;
+            let kind = match cue.gesture {
+                Drink => "drink",
+                Cup => "cup",
+                Mix => "mix",
+                Fill => "fill",
+                Eat if cue.id == BAR => "bar",
+                Eat if cue.id == "banane" => "banana",
+                Eat if cue.id == "baouw-puree-energetique-mangue-passion-gingembre" => "puree",
+                Eat => "eat",
+                Move => match event.kind {
+                    EventKind::Gesture { gesture, .. } => match gesture {
+                        Gesture::Chausser => "spikes",
+                        Gesture::Dechausser => "stow-spikes",
+                        Gesture::SortirPiolet => "axe",
+                        Gesture::RangerPiolet { .. } => "stow-axe",
+                        Gesture::SortirBatons => "poles",
+                        Gesture::RangerBatons => "stow-poles",
+                    },
+                    EventKind::Layer { index, worn, .. } => {
+                        let layer = run.rt.thermal.as_ref()?.layers.get(index)?;
+                        use pyren3d_terrain::physio::thermique::TypeCouche;
+                        if !matches!(
+                            layer.type_couche,
+                            TypeCouche::Veste | TypeCouche::VesteIsolante
+                        ) {
+                            return None;
+                        }
+                        if worn {
+                            "jacket"
+                        } else {
+                            "stow-jacket"
+                        }
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            Some((event.t_s, kind))
+        })
+        .collect()
+}
+
+/// The broadcast sends only a visual cue for the followed bib. Never
+/// deserialize equipment IDs, private journal entries or inventory here.
+pub(crate) fn race_gesture(
+    value: &serde_json::Value,
+    flasks: usize,
+) -> Option<(StorageAction, f32)> {
+    let kind = value["kind"].as_str()?;
+    let progress = value["progress"].as_f64()? as f32;
+    if !(0. ..1.).contains(&progress) {
+        return None;
+    }
+    let container = if flasks > 0 { FLASK } else { RESERVOIR };
+    let cue = match kind {
+        "drink" if flasks == 0 => action(Drink, RESERVOIR, "hose", None),
+        "drink" => action(Drink, FLASK, "flaskright", Some(1)),
+        "cup" => action(Cup, "", "cup", Some(1)),
+        "fill" => action(
+            Fill,
+            container,
+            if flasks > 0 { "flaskright" } else { "bag" },
+            Some(1),
+        ),
+        "banana" => action(Eat, "banane", "cup", Some(0)),
+        "eat" => action(Eat, "maurten-gel-100", "shortleft", Some(0)),
+        "bar" => action(Eat, BAR, "shortleft", Some(0)),
+        "puree" => action(
+            Eat,
+            "baouw-puree-energetique-mangue-passion-gingembre",
+            "shortleft",
+            Some(0),
+        ),
+        "mix" => StorageAction {
+            target: container,
+            ..action(Mix, "maurten-drink-mix-160", "shortleft", Some(0))
+        },
+        "light" => action(Light, "", "worn", Some(1)),
+        "poles" | "stow-poles" => transfer(
+            "black-diamond-distance-carbon-z-120",
+            "strap",
+            "hand",
+            kind == "stow-poles",
+        ),
+        "axe" | "stow-axe" => transfer("petzl-ride-45", "strap", "hand", kind == "stow-axe"),
+        "spikes" | "stow-spikes" => transfer(
+            "petzl-leopard-flexlock",
+            "strap",
+            "worn",
+            kind == "stow-spikes",
+        ),
+        "jacket" | "stow-jacket" => transfer(
+            "patagonia-houdini-homme",
+            "jacket",
+            "worn",
+            kind == "stow-jacket",
+        ),
+        _ => return None,
+    };
+    Some((cue, progress))
+}
+
 fn flask_levels(run: &Sortie) -> [Option<f64>; 2] {
     let mut levels = run
         .rt
@@ -308,6 +425,23 @@ mod tests {
         sortie::sim::{realiste_for_with, Event},
     };
 
+    #[test]
+    fn broadcast_uses_visual_models_and_rejects_bad_cues() {
+        let sample = |kind: &str, progress: f32, flasks: usize| {
+            let cue = serde_json::json!({ "kind":kind, "progress":progress });
+            race_gesture(&cue, flasks).map(|p| p.0)
+        };
+        assert_eq!(sample("drink", 0.5, 1).unwrap().id, FLASK);
+        assert_eq!(sample("drink", 0.5, 0).unwrap().slot, "hose");
+        assert_eq!(sample("mix", 0.4, 2).unwrap().target, FLASK);
+        assert_eq!(sample("fill", 0., 1).unwrap().gesture, Fill);
+        assert_eq!(sample("banana", 0., 1).unwrap().id, "banane");
+        assert!(sample("stow-poles", 0., 1).unwrap().stowing);
+        assert!(sample("drink", -0.01, 1).is_none());
+        assert!(sample("drink", 1., 1).is_none());
+        assert!(sample("missed", 0.4, 1).is_none());
+    }
+
     fn live() -> (Sortie, TrailActions) {
         let profile = Profile::from_local_json(r#"{"mass_kg":68.0,"vo2max":52.0,"hr_max":186.0,"hr_rest":50.0,"age":null,"threshold_hr":null,"threshold_pace_s_per_km":null,"carbs":"normal","carb_stock_g":null,"vo2max_estimated":false,"hr_max_estimated":false,"v":1}"#).unwrap();
         let sac = Sac::from_local_json(r#"{"version":1,
@@ -326,6 +460,33 @@ mod tests {
         let mut actions = TrailActions::default();
         assert_eq!(actions.sample(&run, 0., true), None);
         (run, actions)
+    }
+
+    #[test]
+    fn replay_ignores_questions_and_distinguishes_cup_food_and_dilution() {
+        use pyren3d_terrain::sortie::sim::AlertKind;
+        let (mut run, _) = live();
+        for alert in [
+            AlertKind::AskDrink,
+            AlertKind::AskEat { item: 0 },
+            AlertKind::AskRefill { water: 0 },
+        ] {
+            run.note(EventKind::Alert(alert));
+        }
+        assert!(replay_cues(&run).is_empty());
+        run.clock_s = 5;
+        run.drink_unit(0).unwrap();
+        run.eat_by_hand(0).unwrap();
+        run.clock_s = 12;
+        run.drink_at_station(0.2);
+        run.note(EventKind::Station("Arrêt au ravito · 10 s".into()));
+        run.note(EventKind::Station("Banane · 20 g de glucides".into()));
+        assert_eq!(
+            replay_cues(&run),
+            vec![(5, "drink"), (5, "eat"), (12, "cup"), (12, "banana")]
+        );
+        run.rt.fuel.stock[0].portion.dilution_l = 0.5;
+        assert_eq!(replay_cues(&run)[1], (5, "mix"));
     }
 
     #[test]

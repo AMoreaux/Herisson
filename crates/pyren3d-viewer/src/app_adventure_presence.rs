@@ -2,7 +2,10 @@
 //! for inventory, belay constraints, shared summits or records.
 use super::*;
 use crate::adventure_motion::{Motion, Pose, Wing};
-use crate::{outfit::Outfit, project::project_css};
+use crate::{
+    outfit::{Handling, Outfit, RemoteHandling},
+    project::project_css,
+};
 use glam::{Mat4, Vec3};
 use std::fmt::Write;
 
@@ -46,6 +49,7 @@ impl People {
 struct Peer {
     id: String,
     motion: Motion,
+    handling: Option<RemoteHandling>,
     look: Outfit,
     partner: bool,
 }
@@ -57,6 +61,7 @@ pub(in crate::app) struct Body {
     pub speed: f64,
     pub wing: Option<Wing>,
     pub look: Option<Outfit>,
+    pub handling: Option<Handling>,
     pub partner: bool,
     pub alpha: f64,
 }
@@ -76,6 +81,7 @@ impl Adventure {
                     heading: pose.heading,
                     wing: pose.wing,
                     look: Some(peer.look),
+                    handling: peer.handling.and_then(|clip| clip.sample(now)),
                     partner: peer.partner,
                     alpha: 1.,
                 }
@@ -89,6 +95,7 @@ impl Adventure {
                 speed,
                 wing: None,
                 look: None,
+                handling: None,
                 partner: false,
                 alpha: 0.38,
             });
@@ -300,6 +307,32 @@ impl App {
                 } else if let Some(hut) = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded())
                 {
                     sample["room"] = json!(hut.id);
+                } else if !a.book.indoors
+                    && !self.trail.free.swimming
+                    && self.trail.swim.blend <= 0.1
+                    && self.seat.is_none()
+                    && self.dawn.is_none()
+                    && a.fall.is_none()
+                    && a.scramble.support(look.pole_length().is_some()) <= 0.
+                    && a.wake.is_none()
+                    && a.evening.is_none()
+                    && a.departure.is_none()
+                    && a.ridge.is_none()
+                    && !a.journey.resting()
+                    && !a.journey.on_climb()
+                    && !a.gestures.balance.recovering()
+                {
+                    let paused = a.playback.paused() || a.journey.waiting() || a.waiting_for_move();
+                    if let Some(packet) =
+                        a.storage
+                            .public_handling(&a.pack, &a.physio.run, look, paused)
+                    {
+                        sample["handling"] = packet;
+                    }
+                } else {
+                    // Cancel an unsent short clip on entering water, a climb,
+                    // or another incompatible activity. Never sent on the wire.
+                    sample["handling"] = Value::Null;
                 }
                 if v["profile"] == true {
                     let count = a
@@ -379,15 +412,22 @@ impl App {
                         heading: heading.rem_euclid(360.),
                         wing,
                     };
-                    let prev = a
-                        .people
-                        .peers
-                        .iter()
-                        .find(|peer| peer.id == id)
-                        .map(|p| &p.motion);
+                    let prev = a.people.peers.iter().find(|peer| peer.id == id);
+                    let handling = if wing.is_none() && record["room"].is_null() {
+                        RemoteHandling::update(
+                            prev.and_then(|p| p.handling),
+                            &record["handling"],
+                            look,
+                            record["handlingSeq"].as_u64().unwrap_or_default(),
+                            now,
+                        )
+                    } else {
+                        None
+                    };
                     peers.push(Peer {
                         id: id.to_owned(),
-                        motion: Motion::update(prev, to, now, partner),
+                        motion: Motion::update(prev.map(|p| &p.motion), to, now, partner),
+                        handling,
                         look,
                         partner,
                     });
@@ -439,7 +479,8 @@ impl App {
             })
         };
         let project = |xy: [f64; 2], lift: f32| {
-            at_height(xy, self.ground_at(xy[0] as f32, xy[1] as f32) + lift)
+            let [x, z] = xy.map(|v| v as f32);
+            at_height(xy, self.mp_footing(x, z, self.ground_at(x, z)) + lift)
         };
         for peer in &a.people.peers {
             let (pose, _) = peer.motion.sample(now);

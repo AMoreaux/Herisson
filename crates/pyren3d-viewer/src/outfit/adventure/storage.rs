@@ -13,9 +13,12 @@ use pyren3d_terrain::{
 };
 
 mod handling;
+mod presence;
+pub(crate) use presence::RemoteHandling;
 
 #[derive(Default)]
 pub(crate) struct StorageClock {
+    serial: u16,
     quick: Option<(StorageAction, f32)>,
     fraction: f32,
     start_fraction: f32,
@@ -33,6 +36,7 @@ fn duration(action: StorageAction) -> f32 {
 }
 impl StorageClock {
     pub fn start(&mut self, action: Option<StorageAction>) {
+        self.serial = self.serial.wrapping_add(1);
         self.start_fraction = self.fraction;
         self.quick = action.map(|a| (a, 0.));
     }

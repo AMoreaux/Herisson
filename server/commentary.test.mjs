@@ -21,6 +21,29 @@ test("no start before the simulation, one collective start even at second zero",
   assert.deepEqual(personal, [[], []]);
 });
 
+test("the public stand event confirms a refill independently of other stops and keeps their details private", () => {
+  const states = [
+    { stop: 10, refill: true, cup: true, aidRefilled: false },
+    { stop: 120, refill: true, rest: true, aidRefilled: false },
+    { stop: 30, refill: true, cup: true, aidRefilled: true },
+    { stop: 0, refill: true, aidRefilled: false },
+    // Historical snapshots have no receipt. Preserve only unambiguous fills.
+    { stop: 20, refill: true },
+    { stop: 30, refill: true, banana: true },
+    { stop: 10, refill: true, cup: true },
+    { stop: 120, refill: true, rest: true },
+    { stop: 10 },
+  ];
+  const players = states.map(s => runner([0, 100], { aid: 15, ...s }));
+  const { feed } = raceJournal(players, [], course);
+  const events = feed.filter(e => ["skip", "stop", "refill"].includes(e.kind));
+  assert.deepEqual(events.map(e => e.kind), [
+    "stop", "stop", "refill", "skip", "refill", "stop", "stop", "stop", "stop",
+  ]);
+  assert.ok(events.every(e => e.at === 15 && e.m === course.aid));
+  assert.doesNotMatch(JSON.stringify(feed), /cup|rest|banana|aidRefilled/);
+});
+
 test("rank ties, pass direction, and the original leader survive reconstruction", () => {
   const traces = [[0, 40, 65, 90], [0, 34, 65, 100], [0, 30, 50, 80]];
   const journal = (n) => raceJournal(traces.map((t) => runner(t.slice(0, n))));

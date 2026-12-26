@@ -2,6 +2,7 @@ import { loadFoley, playFoley } from "./foley.js";
 import { audioOutput } from "./master-audio.js";
 import { mobileFrameDue } from "./mobile.js";
 import { courses } from "./race-catalog.js";
+import { raceFlasks, raceFood, raceLayer } from "./race-props.js";
 import { isCircuit } from "./itineraries.js";
 
 function segment(dist, x) {
@@ -110,6 +111,41 @@ export function replayAt(row, t) {
   const seconds = Math.max(1, Math.min(15, row.time - i * 15));
   const v = (next - row.trace[i]) / seconds;
   return { m: row.trace[i] + v * (t - 15 * i), speed: v * 3.6 };
+}
+
+// Only completed actions have a cue. Neither plans, aggregate volumes nor a
+// stop near the stand say what someone actually took from their vest.
+function gesturesFor(race, rider) {
+  const cues = [];
+  function add(id, at, kind) {
+    if (Number.isFinite(at) && at >= 0 && at <= rider.time) cues.push({ id, at, kind });
+  }
+  for (const e of race.feed ?? []) {
+    if (e.bib === rider.bib && e.kind === "refill") add(e.id, e.at, "fill");
+  }
+  if (rider.me) {
+    const { state, plan } = race.me ?? {};
+    const gear = { "Bâtons": "poles", Piolet: "axe", Crampons: "spikes" };
+    for (const e of state?.feed ?? []) {
+      if (e.bib !== rider.bib) continue;
+      if (e.kind === "drink" && e.ml > 0) {
+        add(e.id, e.at, state.cup && state.aid === e.at && e.ml === 200 ? "cup" : "drink");
+      } else if (e.kind === "eat" && e.carbsG > 0) {
+        add(e.id, e.at, raceFood(plan, e.name));
+      } else if (e.kind === "mix" && e.ml > 0) {
+        add(e.id, e.at, "mix");
+      } else if (e.kind === "lampMode" || (e.kind === "equipment" && e.name === "Frontale")) {
+        add(e.id, e.at, "light");
+      } else if (e.kind === "equipment" && typeof e.on === "boolean") {
+        const part = Object.hasOwn(gear, e.name) ? gear[e.name] : raceLayer(plan, e.name);
+        if (part) add(e.id, e.at, (e.on ? "" : "stow-") + part);
+      }
+    }
+    if (race.solo) {
+      for (const [at, kind] of race.gestures ?? []) add(cues.length, at, kind);
+    }
+  }
+  return cues.sort((a, b) => a.at - b.at);
 }
 
 const liveCameras = [
@@ -286,6 +322,74 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     cameraHeading;
   const positions = new Map();
   const lanes = new Map();
+  let cues = [], nextCue = 0, gesture, flasks = 0;
+  const pending = [];
+  // Only the owner's journal can rebuild these two pieces of race kit.
+  // Infer the starting state from the first recorded change, then apply
+  // changes up to the replay cursor, including while seeking backwards.
+  const replayKit = {};
+  function applyGear(kind, initial = false) {
+    const on = !kind.startsWith("stow-");
+    const part = on ? kind : kind.slice(5);
+    if (part !== "jacket" && part !== "poles") return;
+    if (initial) replayKit[part] ??= !on;
+    else replayKit[part] = on;
+  }
+  function resetGestures(at) {
+    pending.length = 0;
+    gesture = undefined;
+    nextCue = 0;
+    replayKit.jacket = replayKit.poles = undefined;
+    for (const cue of cues) applyGear(cue.kind, true);
+    if (at != null) while (cues[nextCue]?.at <= at) applyGear(cues[nextCue++].kind);
+  }
+  function enqueue(kind) {
+    // Keep a short burst (e.g. refill, cup and banana), never a backlog at ×180.
+    if (pending.length === 4) pending.shift();
+    pending.push(kind);
+  }
+  function refreshGestures(row, previous) {
+    flasks = raceFlasks(race.me?.plan);
+    const prior = previous?.rows.find(p => p.bib === row.bib);
+    const same = prior && previous.id === race.id && prior.me === row.me;
+    if (same && replay !== null && previous.phase === "finished") return;
+    const known = new Set(cues.map(e => e.id));
+    cues = gesturesFor(race, row);
+    if (same && previous.phase === "live" && race.phase === "live" &&
+        race.now >= previous.now && race.now - previous.now <= 20000) {
+      for (const e of cues) {
+        if (e.at >= prior.time && e.id != null && !known.has(e.id)) enqueue(e.kind);
+      }
+    } else {
+      resetGestures(replay);
+    }
+  }
+  function sampleGesture(dt, visible) {
+    if (replay !== null) {
+      while (cues[nextCue]?.at <= replay) {
+        const { kind } = cues[nextCue++];
+        applyGear(kind);
+        enqueue(kind);
+      }
+    }
+    if (!visible || document.hidden || reduced.matches || camera === "eyes") {
+      pending.length = 0;
+      gesture = undefined;
+      return;
+    }
+    // Race time selects the event. The hands move in viewing seconds,
+    // including at high multipliers, and freeze with a paused replay.
+    if (replay !== null && !playing) return gesture;
+    if (gesture) {
+      const { kind } = gesture;
+      const seconds = kind === "drink" || kind === "cup" ? 1.85 :
+        ["eat", "bar", "banana", "puree"].includes(kind) ? 1.65 : 2.15;
+      gesture.progress += Math.max(0, dt) / seconds;
+      if (gesture.progress >= 1) gesture = undefined;
+    }
+    if (!gesture && pending.length) gesture = { kind: pending.shift(), progress: 0 };
+    return gesture;
+  }
   let countdown, finishAt, film = false;
   const in3d = () => (mobile3d || (!mobile && !small.matches)) && camera !== "map" && !failed && !mapOnly;
 
@@ -362,6 +466,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     const mine = r.rows.find((x) => x.me);
     follow ??= mine?.bib ?? r.rows[0].bib;
     const row = r.rows.find((p) => p.bib === follow);
+    refreshGestures(row, previous);
     if (previous?.phase !== r.phase) {
       lastBoard = -Infinity;
       if (previous?.phase === "waiting") positions.clear();
@@ -474,6 +579,9 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         ? "Podium · La Renclusa"
         : focus.name + " · " + (focus.m / 1000).toFixed(2).replace(".", ",") + " km";
     }
+    const active = replay === null ? race.phase === "live" && focus.status === "running" &&
+      !rejoining && now - arrivedAt <= 10000 : t < focus.time;
+    const handling = sampleGesture(dt, active && film && in3d() && !special && !ceremony);
     if (!film) return;
     let gate;
     if (!race.solo && !ceremony && Math.min(focus.m, course.m - focus.m) <= 100) {
@@ -517,15 +625,17 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         const delta = turn(cameraHeading, pos.cameraHeading);
         cameraHeading = (cameraHeading + delta * (1 - Math.exp(-dt * 3)) + 360) % 360;
       }
+      const kit = p === focus && p.me && replay !== null ? replayKit : undefined;
       return {
         x: pos.x + lateral * Math.cos(heading) + ahead * Math.sin(heading),
         z: pos.z - lateral * Math.sin(heading) + ahead * Math.cos(heading),
         heading: pos.heading,
         bib: p.bib,
         speed: p.speed / 3.6,
-        jacket: !!p.gear?.jacket,
-        poles: !!p.gear?.poles,
-        flasks: p.me ? race.me.plan.flasks : 2,
+        jacket: kit?.jacket ?? !!p.gear?.jacket,
+        poles: kit?.poles ?? !!p.gear?.poles,
+        flasks: p.me ? flasks : 2,
+        gesture: p === focus ? handling : undefined,
       };
     });
     canvas.dataset.aneto = JSON.stringify({
@@ -559,6 +669,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       if (race.phase === "finished" && camera === "auto") camera = "chase";
       audio.stop();
       follow = Number(b.dataset.follow);
+      refreshGestures(race.rows.find(p => p.bib === follow));
       resetView();
       showCamera();
       if (replay === null) highlight(3600);
@@ -569,6 +680,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       if (replay === null || replay >= duration) {
         resetView();
         replay = 0;
+        resetGestures();
         shotSeconds = 0;
       }
       audio.stop();
@@ -594,6 +706,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       if (replay === null) shotSeconds = 0;
       audio.stop();
       replay = Math.min(n, duration);
+      resetGestures(replay);
       playing = false;
       q("[data-replay]").textContent = "Reprendre";
     },
