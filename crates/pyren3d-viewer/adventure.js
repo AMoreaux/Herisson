@@ -1759,7 +1759,10 @@ export function adventureDesk(stopWalk, showControls, offer) {
   function readKit() {
     return Object.fromEntries([...dialog.querySelectorAll(".av-kit-choice input:checked")].map(box => {
       const row = box.closest("[data-kit-id]");
-      return [row.dataset.kitId, [row.querySelector("select").value, row.querySelector("input[type=number]")?.valueAsNumber ?? 1]];
+      const slot = row.querySelector("select").value;
+      const qty = row.querySelector("input[type=number]")?.valueAsNumber ?? 1;
+      const split = row.dataset.split && JSON.parse(row.dataset.split);
+      return [row.dataset.kitId, split && split[0] === slot && split[1] === qty ? split : [slot, qty]];
     }));
   }
 

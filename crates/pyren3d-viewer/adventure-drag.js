@@ -8,10 +8,16 @@ export const storageLabels = {
   coatleft:"Veste gauche", coatright:"Veste droite", shortleft:"Short gauche",
   shortright:"Short droit", shortback:"Dos du short",
 };
-const labels = { ...storageLabels, worn: "Sur moi", left: "Main gauche", right: "Main droite", pocket: "Poche", strap: "Fixation", bag: "Sac" };
+const labels = { ...storageLabels, worn: "Sur moi", left: "Main gauche", right: "Main droite", pocket: "Porte-flasque", strap: "Fixation", bag: "Sac" };
 
 // Both the visible character and the temporary targets use the same commands
 // as the detail panel. Only the simulator changes the inventory.
+export function storageItems(pack) {
+  return pack.items.flatMap(item => item.portions?.map(part => ({
+    ...item, ...part, fromSlot: part.slot,
+  })) ?? [item]);
+}
+
 export function dropAction(item, target, bottle) {
   const id = item.id;
   const ml = dilution(item);
@@ -29,10 +35,32 @@ export function dropAction(item, target, bottle) {
   const slot = side ? "hand" : target;
   if (!Object.hasOwn(labels, target) || (slot === item.slot && (!side || item.side === side))) return;
   const move = item.moves?.find(m => m.slot === slot);
+  if (!move && ["pocket", "flaskright"].includes(slot) && !item.slots?.includes(slot))
+    return { error: "Réservé aux flasques de 500 ml maximum." };
   if (!move && (!item.slots?.includes(slot) || (item.moves && !side))) return;
   if (move?.error && (!side || item.slot !== "hand")) return { error: move.error };
-  return { op: "move", data: side ? { id, slot, side } : { id, slot },
-    message: item.name + " · " + labels[target] + (move?.seconds ? " · " + move.seconds + " s" : "") };
+  const data = { id, slot };
+  if (side) data.side = side;
+  if (item.fromSlot) data.fromSlot = item.fromSlot;
+  const name = item.name + (item.fromSlot ? " ×1" : "");
+  return { op: "move", data,
+    message: name + " · " + labels[target] + (move?.seconds ? " · " + move.seconds + " s" : "") };
+}
+
+// Use the projected pins so the drop area follows rotation and resizing.
+// Include incompatible pockets to avoid snapping past one into a neighbour.
+export function nearbyPocket(view, x, y) {
+  let nearest;
+  let distance = Math.max(26, Math.min(view.clientWidth, view.clientHeight) * .12);
+  for (const pin of view.querySelectorAll("[data-zone]:not([hidden])")) {
+    const rect = pin.getBoundingClientRect();
+    const d = Math.hypot(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2);
+    if (d < distance) {
+      nearest = pin;
+      distance = d;
+    }
+  }
+  return nearest;
 }
 
 export function inventoryDrag(dialog, getPack, commit, notice) {
@@ -85,7 +113,7 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
       const tray = document.createElement("div");
       tray.className = "av-drop-tray";
       for (const [key, label] of Object.entries(labels)) {
-        if (key in storageLabels) continue;
+        if (key in storageLabels || (key === "pocket" && !item.slots?.includes(key))) continue;
         const result = to(key);
         if (!result) continue;
         const el = document.createElement("span");
@@ -108,7 +136,8 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     const pack = getPack();
     if (!pack || pack.busyS) return;
     const id = source.dataset.id;
-    const item = id === tablet ? { id, name: "Pastille" } : pack.items.find(i => i.id === id && i.qty);
+    const items = source.dataset.from ? storageItems(pack) : pack.items;
+    const item = id === tablet ? { id, name: "Pastille" } : items.find(i => i.id === id && i.qty && i.fromSlot === source.dataset.from);
     if (!item) return;
     drag = { source, root, item, pack, pointer: e.pointerId, x: e.clientX, y: e.clientY };
     source.setPointerCapture(e.pointerId);
@@ -124,6 +153,8 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
   }
   function under(e) {
     let el = document.elementFromPoint(e.clientX, e.clientY);
+    if (el?.matches(".av-turn canvas") && drag.root.contains(el))
+      return nearbyPocket(el.parentElement, e.clientX, e.clientY);
     while (el && !drag.map.has(el)) el = el.parentElement;
     return el;
   }

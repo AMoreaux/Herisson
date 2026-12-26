@@ -1784,3 +1784,39 @@ test("la barre suit le sens de progression et les fermetures", () => {
   assert.match(passageInfo(null, null, true).detail, /Mains occupées/);
   assert.equal(passageInfo(null, null, false), null);
 });
+
+test("le dépôt vise la poche visible la plus proche et ignore le fond du sac", async () => {
+  const { nearbyPocket } = await import("./adventure-drag.js");
+  const pin = left => ({ getBoundingClientRect: () => ({ left, top: 83, width: 34, height: 34 }) });
+  const first = pin(83), blocked = pin(143);
+  const view = {
+    clientWidth: 450, clientHeight: 400,
+    querySelectorAll(selector) {
+      assert.equal(selector, "[data-zone]:not([hidden])");
+      return [first, blocked];
+    },
+  };
+  assert.equal(nearbyPocket(view, 100, 134), first);
+  assert.equal(nearbyPocket(view, 135, 100), blocked);
+  assert.equal(nearbyPocket(view, 220, 220), undefined);
+});
+
+test("le rangement déplace une portion depuis la bonne poche et explique les porte-flasques", async () => {
+  const { storageItems, dropAction } = await import("./adventure-drag.js");
+  const { storagePanel } = await import("./adventure-storage.js");
+  const bag = { id:"sac", name:"Sac", slot:"worn", qty:1 };
+  const fruit = { id:"puree", name:"Purée", slot:"waist", qty:3, volumeMl:120, portions:[
+    { slot:"waist", qty:1, moves:[{slot:"bag"}] },
+    { slot:"bag", qty:2, moves:[{slot:"shortleft", seconds:12}] },
+  ] };
+  const model = { id:"sac", zones:["pocket","flaskright","waist"].map(slot => ({slot,label:slot,ml:500})) };
+  const pack = {items:[bag,fruit], storage:[model]};
+  const [, belt, main] = storageItems(pack);
+  assert.deepEqual(dropAction(main,"shortleft").data,{id:"puree",fromSlot:"bag",slot:"shortleft"});
+  assert.deepEqual(dropAction(belt,"bag").data,{id:"puree",fromSlot:"waist",slot:"bag"});
+  assert.match(dropAction(main,"pocket").error,/flasques/);
+  const html = storagePanel(pack,model,()=>"");
+  assert.match(html,/data-from="waist"/);
+  assert.match(html,/Purée ×2/);
+  assert.match(html,/Flasque uniquement/);
+});

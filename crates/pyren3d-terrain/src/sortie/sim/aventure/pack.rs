@@ -101,6 +101,9 @@ struct Holding {
     total: u32,
     carried: u32,
     slot: Slot,
+    // carried includes every portion. The primary slot holds the remainder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extra: Vec<(Slot, u32)>,
     water_ml: u32,
     #[serde(default)]
     untreated: bool,
@@ -125,7 +128,14 @@ fn is_zero(v: &u32) -> bool {
     *v == 0
 }
 
-type Layout = BTreeMap<String, (Slot, u32)>;
+// Preserve the two-element representation of unsplit kits and pending gestures.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+struct Placement(
+    Slot,
+    u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] Vec<(Slot, u32)>,
+);
+type Layout = BTreeMap<String, Placement>;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Pack {
@@ -324,7 +334,7 @@ impl Pack {
         };
         for (id, h) in &self.stock {
             let from = h.slot;
-            let to = target.get(id).map_or(Slot::Reserve, |&(slot, _)| slot);
+            let to = target.get(id).map_or(Slot::Reserve, |entry| entry.0);
             if from == to {
                 continue;
             }
@@ -363,6 +373,14 @@ impl Pack {
         for (p, h) in self.carried() {
             load.grams += h.packed_g(p) + h.water_ml;
             load.water += h.water_ml;
+            if !h.extra.is_empty() {
+                for (slot, qty) in h.portions() {
+                    if slot.owner() == Some("bag") {
+                        load.used += p.ml * qty;
+                    }
+                }
+                continue;
+            }
             match h.slot {
                 Slot::Worn if p.kind == "bag" => load.carrier = p.carrier(),
                 Slot::Bag
@@ -398,6 +416,7 @@ impl Pack {
         }
         for (id, h) in &self.stock {
             let p = product(id).ok_or(UNKNOWN)?;
+            h.validate_portions(p)?;
             if h.total == 0
                 || h.carried > h.total
                 || (!p.consumable() && h.total != 1)
@@ -485,19 +504,20 @@ impl Pack {
 
     fn layout(&self) -> Layout {
         self.carried()
-            .map(|(p, h)| (p.id.into(), (h.slot, h.carried)))
+            .map(|(p, h)| (p.id.into(), Placement(h.slot, h.carried, h.extra.clone())))
             .collect()
     }
 
     fn set_layout(&mut self, layout: &Layout) -> Result<()> {
-        for (id, &(slot, n)) in layout {
+        for (id, entry) in layout {
+            let (slot, n) = (entry.0, entry.1);
             if n == 0 || slot == Slot::Reserve || self.stock.get(id).is_none_or(|h| h.total < n) {
                 return Err(MISSING);
             }
         }
         let old_lamp = self.worn("lamp").map(|p| p.id);
         for (id, h) in &mut self.stock {
-            (h.slot, h.carried) = layout.get(id).copied().unwrap_or_default();
+            Placement(h.slot, h.carried, h.extra) = layout.get(id).cloned().unwrap_or_default();
         }
         self.split_legacy_flasks();
         if old_lamp != self.worn("lamp").map(|p| p.id) {
@@ -523,7 +543,7 @@ impl Pack {
                 return Err(HUT);
             }
             if slot == Slot::Reserve {
-                h.carried = h.carried.checked_sub(1).ok_or(NOT_CARRIED)?;
+                h.take_portion()?;
             } else if h.carried == h.total {
                 return Err("Cet article est déjà ici.");
             } else {
@@ -533,6 +553,9 @@ impl Pack {
         if p.kind == "lamp" && h.slot == Slot::Worn && slot != Slot::Worn {
             self.light = 0;
         }
+        if slot != Slot::Reserve && slot != h.slot {
+            h.extra.clear();
+        }
         if h.carried == 0 || slot != Slot::Reserve {
             h.slot = slot;
         }
@@ -541,12 +564,21 @@ impl Pack {
             && self.worn(p.kind).is_none()
         {
             // The final load check rejects the entire move if the bag is full.
-            for held in self
-                .stock
-                .values_mut()
-                .filter(|h| h.slot.owner() == Some(p.kind))
-            {
-                held.slot = Slot::Bag;
+            let bag = self.worn("bag").map(Product::zones).unwrap_or_default();
+            for held in self.stock.values_mut() {
+                if held.extra.is_empty() {
+                    if held.slot.owner() == Some(p.kind) {
+                        held.slot = Slot::Bag;
+                    }
+                } else {
+                    let slots: Vec<_> = held
+                        .portions()
+                        .filter(|(slot, _)| slot.owner() == Some(p.kind))
+                        .collect();
+                    for (from, qty) in slots {
+                        held.transfer(from, Slot::Bag, qty, &bag)?;
+                    }
+                }
             }
         }
         // Swap packs at a hut in a single transaction, checking all existing
@@ -637,7 +669,7 @@ impl Pack {
 
     fn remove_one(&mut self, id: &str) {
         let h = self.stock.get_mut(id).expect("carried item");
-        h.carried -= 1;
+        h.take_portion().expect("carried item");
         h.total -= 1;
         if h.total == 0 {
             self.stock.remove(id);
@@ -855,6 +887,10 @@ impl Pack {
                     }
                     next.relocate(p, dest, true)?;
                 }
+            }
+            Some("move") if cmd.get("fromSlot").is_some() => {
+                let from = serde_json::from_value(cmd["fromSlot"].clone()).map_err(|_| INVALID)?;
+                next.move_portion(product(id).ok_or(UNKNOWN)?, from, selected(cmd)?)?;
             }
             Some("move") if cmd["slot"] == "hand" && cmd.get("side").is_some() => {
                 next.take_in_hand(id, cmd["side"].as_str().ok_or(INVALID)?)?;

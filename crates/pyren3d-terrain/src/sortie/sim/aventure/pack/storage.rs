@@ -136,7 +136,83 @@ impl Slot {
     }
 }
 
+impl Holding {
+    pub(super) fn portions(&self) -> impl Iterator<Item = (Slot, u32)> + '_ {
+        let primary = self
+            .extra
+            .iter()
+            .fold(self.carried, |n, (_, qty)| n.saturating_sub(*qty));
+        std::iter::once((self.slot, primary)).chain(self.extra.iter().copied())
+    }
+
+    pub(super) fn validate_portions(&self, p: &Product) -> Result<()> {
+        if self.extra.is_empty() {
+            return Ok(());
+        }
+        if p.kind != "food" || p.powder() {
+            return Err(INVALID);
+        }
+        let mut seen = Vec::new();
+        for (slot, qty) in self.portions() {
+            if qty == 0
+                || slot.owner().is_none()
+                || !p.slots().contains(&slot)
+                || seen.contains(&slot)
+            {
+                return Err(INVALID);
+            }
+            seen.push(slot);
+        }
+        Ok(())
+    }
+
+    pub(super) fn take_portion(&mut self) -> Result<()> {
+        if !self.extra.is_empty() && self.portions().next().unwrap().1 == 1 {
+            self.slot = self.extra.remove(0).0;
+        }
+        self.carried = self.carried.checked_sub(1).ok_or(NOT_CARRIED)?;
+        Ok(())
+    }
+
+    pub(super) fn transfer(&mut self, from: Slot, to: Slot, qty: u32, bag: &[Zone]) -> Result<()> {
+        let mut parts: Vec<_> = self.portions().collect();
+        let (_, available) = parts
+            .iter_mut()
+            .find(|(slot, _)| *slot == from)
+            .ok_or(NOT_CARRIED)?;
+        *available = available.checked_sub(qty).ok_or(NOT_CARRIED)?;
+        parts.retain(|(_, n)| *n > 0);
+        if let Some((_, n)) = parts.iter_mut().find(|(slot, _)| *slot == to) {
+            *n += qty;
+        } else {
+            parts.push((to, qty));
+        }
+        // Keep immediately accessible portions first for the existing eat action.
+        parts.sort_by_key(|(slot, _)| bag.iter().any(|z| z.slot == *slot && !z.quick));
+        self.slot = parts.remove(0).0;
+        self.extra = parts;
+        Ok(())
+    }
+}
+
 impl Pack {
+    pub(super) fn move_portion(&mut self, p: &Product, from: Slot, to: Slot) -> Result<()> {
+        if p.kind != "food"
+            || p.powder()
+            || from == to
+            || from.owner().is_none()
+            || !p.slots().contains(&to)
+            || self.zone(to).is_none()
+        {
+            return Err(INVALID);
+        }
+        let bag = self.worn("bag").map(Product::zones).unwrap_or_default();
+        self.stock
+            .get_mut(p.id)
+            .ok_or(NOT_CARRIED)?
+            .transfer(from, to, 1, &bag)
+    }
+
     pub(super) fn zone(&self, slot: Slot) -> Option<Zone> {
         self.worn(slot.owner()?)?
             .zones()
@@ -158,20 +234,20 @@ impl Pack {
     pub(super) fn storage_check(&self) -> Result<()> {
         let mut occupied = Vec::new();
         for (p, h) in self.carried() {
-            if !h.slot.small() && h.slot != Slot::FlaskRight {
-                continue;
-            }
-            let z = self
-                .zone(h.slot)
-                .ok_or("Poche absente de la tenue actuelle.")?;
-            if occupied.contains(&z.slot) {
-                return Err("Poche occupée. Range d’abord son contenu.");
-            }
-            occupied.push(z.slot);
-            if p.ml.saturating_mul(h.carried) > z.ml
-                || (h.slot == Slot::Jacket && h.carried > z.ml / 120)
-            {
-                return Err("Cet article ou cette pile dépasse la capacité de la poche.");
+            for (slot, qty) in h.portions() {
+                if !slot.small() && slot != Slot::FlaskRight {
+                    continue;
+                }
+                let z = self
+                    .zone(slot)
+                    .ok_or("Poche absente de la tenue actuelle.")?;
+                if occupied.contains(&z.slot) {
+                    return Err("Poche occupée. Range d’abord son contenu.");
+                }
+                occupied.push(z.slot);
+                if p.ml.saturating_mul(qty) > z.ml || (slot == Slot::Jacket && qty > z.ml / 120) {
+                    return Err("Cet article ou cette pile dépasse la capacité de la poche.");
+                }
             }
         }
         Ok(())
@@ -206,11 +282,30 @@ impl Pack {
     pub(super) fn buried(&self, slot: Slot) -> bool {
         slot.owner() == Some("bag") && self.zone(slot).is_some_and(|z| !z.quick)
     }
+    // A transfer can change the quantity in a buried pocket while both
+    // primary slots stay unchanged. Use the same delta for timing and animation.
+    fn buried_change(&self, before: &Holding, after: &Holding) -> Option<(Slot, bool)> {
+        if before.slot == after.slot
+            && before.extra == after.extra
+            && before.carried == after.carried
+        {
+            return None;
+        }
+        for (src, dst, stowing) in [(before, after, false), (after, before, true)] {
+            for (slot, qty) in src.portions() {
+                if self.buried(slot) && !dst.portions().any(|(other, n)| other == slot && n >= qty)
+                {
+                    return Some((slot, stowing));
+                }
+            }
+        }
+        None
+    }
     pub(super) fn move_access(&self, next: &Self) -> u32 {
         if self.carried().any(|(p, h)| {
             next.stock
                 .get(p.id)
-                .is_some_and(|n| h.slot != n.slot && (self.buried(h.slot) || next.buried(n.slot)))
+                .is_some_and(|n| self.buried_change(h, n).is_some())
         }) {
             self.access_seconds()
         } else {
@@ -296,7 +391,11 @@ pub struct StorageAction {
 
 impl Pack {
     fn storage_item(&self, id: &str, cmd: &Value) -> Option<StorageAction> {
-        let slot = self.stock.get(id)?.slot;
+        let slot = if let Some(from) = cmd.get("fromSlot") {
+            serde_json::from_value(from.clone()).ok()?
+        } else {
+            self.stock.get(id)?.slot
+        };
         Some(StorageAction {
             id: product(id)?.id,
             slot: slot.name(),
@@ -337,18 +436,17 @@ impl Pack {
         } else {
             let layout = self.target.as_ref()?;
             self.carried().find_map(|(p, h)| {
-                let to = layout.get(p.id)?.0;
-                if to == h.slot {
-                    return None;
-                }
+                let dest = layout.get(p.id)?;
+                let after = Holding {
+                    slot: dest.0,
+                    carried: dest.1,
+                    extra: dest.2.clone(),
+                    ..Default::default()
+                };
+                let (slot, stowing) = self.buried_change(h, &after)?;
                 let mut item = self.storage_item(p.id, &Value::Null)?;
-                if !self.buried(h.slot) {
-                    if !self.buried(to) {
-                        return None;
-                    }
-                    item.slot = to.name();
-                    item.stowing = true;
-                }
+                item.slot = slot.name();
+                item.stowing = stowing;
                 Some(item)
             })?
         };

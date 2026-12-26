@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { litres } from "./adventure-ui.js";
-import { dropAction } from "./adventure-drag.js";
+import { dropAction, storageItems } from "./adventure-drag.js";
 
 const kinds = { bag: "Sac", jacket: "Veste", shorts: "Short" };
 export function storageTabs(pack, active) {
@@ -13,13 +13,13 @@ export function storageTabs(pack, active) {
 
 export function storagePanel(pack, model, art) {
   const carrier = pack.items.find(i => i.id === model.id);
-  const items = pack.items.filter(i => i.qty && i.slot !== "worn");
+  const items = storageItems(pack).filter(i => i.qty && i.slot !== "worn");
   const locations = pack.storage.flatMap(m => m.zones);
   const sources = items.map(i => {
     const location = locations.find(z => z.slot === i.slot);
     const label = i.hose ? "Tuyau" : location?.label || "En main";
-    return `<button data-av="stow" data-id="${esc(i.id)}" aria-pressed="false">${art(i)}
-      <span>${esc(i.name)}${i.qty > 1 ? " ×" + i.qty : ""}<small>${esc(label)} · ${litres(i.volumeMl * i.qty).replace(" ", " ")}</small></span></button>`;
+    return `<button data-av="stow" ${i.fromSlot ? `data-from="${esc(i.fromSlot)}"` : ""} data-id="${esc(i.id)}" aria-pressed="false">${art(i)}
+      <span>${esc(i.name)}${i.qty > 1 ? " ×" + i.qty : ""}<small>${esc(label)} · ${i.fromSlot && i.qty > 1 ? "1 portion par geste · " : ""}${litres(i.volumeMl * i.qty).replace(" ", " ")}</small></span></button>`;
   }).join("");
   const pins = [], rows = [];
   for (const [index, z] of model.zones.entries()) {
@@ -27,10 +27,11 @@ export function storagePanel(pack, model, art) {
     const used = z.slot === "bag" ? pack.usedMl : stocked.reduce((n, i) => n + i.volumeMl * i.qty, 0);
     const detail = stocked.map(i => i.name + (i.qty > 1 ? " ×" + i.qty : "")).join(", ");
     const free = stocked.length && !["bag","strap"].includes(z.slot) ? "Occupé" : z.ml ? litres(Math.max(0, z.ml - used)) + " libre" : carrier.straps.map(s => ({poles:"Bâtons", axe:"Piolet", crampons:"Crampons"})[s]).join(", ");
+    const restriction = ["pocket", "flaskright"].includes(z.slot) ? "Flasque uniquement · 500 ml max" : "";
     const hint = z.quick ? "En marche" : z.seconds ? "Arrêt " + z.seconds + " s" : "Sac retiré";
-    const attrs = `data-zone="${z.slot}" data-quick="${z.quick}" title="${esc([z.label, detail, free, hint].filter(Boolean).join(" · "))}"`;
+    const attrs = `data-zone="${z.slot}" data-quick="${z.quick}" title="${esc([z.label, restriction, detail, free, hint].filter(Boolean).join(" · "))}"`;
     pins.push(`<button hidden ${attrs} aria-label="${esc(z.label)}">${index + 1}</button>`);
-    rows.push(`<button ${attrs}><b>${index + 1}</b><span>${esc(z.label)}<small>${esc(free)} · ${hint}</small>
+    rows.push(`<button ${attrs}><b>${index + 1}</b><span>${esc(z.label)}<small>${restriction || esc(free)} · ${hint}</small>
       ${detail ? `<em>${esc(detail)}</em>` : ""}</span></button>`);
   }
   return `<section class="av-storage" data-inventory>
@@ -65,6 +66,7 @@ let storageObserver;
 export async function mountStorage(root, pack, ui, commit, notice) {
   const item = pack.items.find(i => i.id === ui.storage);
   const canvas = root.querySelector(".av-turn canvas");
+  const items = storageItems(pack);
   const targets = root.querySelectorAll("[data-zone]");
   storageObserver?.disconnect();
   const resize = new ResizeObserver(() => {
@@ -78,13 +80,13 @@ export async function mountStorage(root, pack, ui, commit, notice) {
   });
   let render, source;
   function select(button) {
-    source = pack.items.find(i => i.id === button.dataset.id);
+    source = items.find(i => i.id === button.dataset.id && i.fromSlot === button.dataset.from);
     for (const b of root.querySelectorAll("[data-av=stow]")) b.setAttribute("aria-pressed", String(b === button));
     for (const el of targets) {
       const result = dropAction(source, el.dataset.zone);
       el.dataset.drop = result && !result.error ? "ready" : "blocked";
     }
-    root.querySelector("[aria-live]").textContent = source.name + (root.querySelector("[data-drop=ready]") ?
+    root.querySelector("[aria-live]").textContent = source.name + (source.fromSlot ? " ×1" : "") + (root.querySelector("[data-drop=ready]") ?
       " · Choisis un emplacement éclairé." : " · Aucune place compatible ici.");
   }
   root.addEventListener("click", e => {
@@ -108,7 +110,7 @@ export async function mountStorage(root, pack, ui, commit, notice) {
   for (const pin of pins) {
     const slot = pin.dataset.zone;
     const [x,y,z] = points[slot];
-    const held = pack.items.find(i => i.qty && i.slot === slot);
+    const held = items.find(i => i.qty && i.slot === slot);
     if (slot === "hose") {
       line([[-.092, .995+item.capacityMl/158000+.32, -.18], [-.137, 1.482, -.052], [-.112, 1.411, .152], [-.09,1.323,.172]], .008, held ? "#5bd9ee" : "#7092a5");
     } else if (slot === "pocket" || slot === "flaskright") {
