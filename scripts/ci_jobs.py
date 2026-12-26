@@ -3,7 +3,8 @@ import json
 import os
 import subprocess
 
-ALL = {"tests", "benchmarks", "competition", "site"}
+SITE_JOBS = {"site", "adventure"}
+ALL = {"tests", "benchmarks", "competition"} | SITE_JOBS
 VIEWER = "crates/pyren3d-viewer/"
 # Also copied into the competition function by scripts/pack-vercel.mjs.
 SHARED = {"project.js", "race-avatar.js", "race-catalog.js", "race-routes.js",
@@ -18,18 +19,18 @@ def jobs_for(path):
     if path.startswith("scripts/validation/"):
         return {"benchmarks"}
     if path.startswith("server/"):
-        return {"tests", "competition", "site"}
+        return {"tests", "competition"} | SITE_JOBS
     if path.startswith(VIEWER):
         name = path[len(VIEWER):]
         if "/" not in name:
             if name.endswith(".test.mjs"):
                 return {"tests"}
             if name in SHARED:
-                return {"tests", "competition", "site"}
+                return {"tests", "competition"} | SITE_JOBS
             if name.endswith((".css", ".html", ".js")):
-                return {"tests", "site"}
+                return {"tests"} | SITE_JOBS
         if name.startswith("src/") and name.endswith(".rs"):
-            return {"tests", "site"}
+            return {"tests"} | SITE_JOBS
     # Includes terrain, shared data, dependencies, workflow changes and new paths.
     return ALL
 
