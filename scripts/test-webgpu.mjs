@@ -32,19 +32,21 @@ async function routes(route) {
   return route.fulfill({ path: file });
 }
 
-const browser = await chromium.launch({ args: [
+const softwareGpu = [
   "--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader",
   "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader",
-  "--disable-gpu-watchdog",
-] });
-try {
-  for (const loss of [false, true]) {
+  "--disable-gpu-watchdog", "--disable-accelerated-2d-canvas",
+];
+for (const loss of [false, true]) {
+  const browser = await chromium.launch({ args: loss ? softwareGpu : ["--disable-gpu"] });
+  try {
     const page = await browser.newPage({
-      viewport: loss ? { width: 900, height: 680 } : { width: 375, height: 667 },
+      viewport: loss ? { width: 680, height: 520 } : { width: 375, height: 667 },
       isMobile: !loss, hasTouch: !loss, serviceWorkers: "block", locale: "fr-FR",
     });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
+    page.on("crash", () => errors.push("Chromium crashed"));
     page.setDefaultTimeout(180000);
     await page.route("**/*", routes);
     await page.addInitScript(testLoss => {
@@ -67,6 +69,7 @@ try {
     await page.goto(origin + "/?qualite=eco#course/venasque");
     const button = name => page.getByRole("button", { name, exact: true });
     await button("Mon sac").first().click();
+    console.log("Planner ready", await page.locator("#viewport").getAttribute("data-backend"));
     await page.getByText("Kit léger", { exact: true }).first().click();
     await button("Essayer avec un profil fictif").click();
     await page.locator("#course [data-do=launch]:enabled").click();
@@ -75,7 +78,9 @@ try {
     const before = await page.evaluate(hud);
     if (loss) {
       assert.equal(await page.locator("#viewport").getAttribute("data-backend"), "webgpu");
+      await page.waitForFunction(() => window.focusMapped !== undefined);
       assert.equal(await page.evaluate(() => window.focusMapped), false);
+      console.log("Destroying WebGPU device during the run");
       await page.evaluate(() => window.testDevice.destroy());
     }
     await page.locator('html[data-render-mode="2d"] #solo-live .race-map').waitFor();
@@ -87,8 +92,7 @@ try {
     assert.equal(await page.locator("#map-alternative").isVisible(), false);
     assert.deepEqual(errors, []);
     console.log(loss ? "WebGPU to 2D during a run OK" : "2D without WebGPU OK");
-    await page.close();
+  } finally {
+    await browser.close();
   }
-} finally {
-  await browser.close();
 }
