@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import canopy_es
+import forest_stands
 import laspy
 import numpy as np
 import rasterio
@@ -91,18 +92,35 @@ class CanopyTests(unittest.TestCase):
 
     def test_coordinates_are_local_to_each_tile_and_north_is_positive(self):
         pts = np.array([[0, 0, 23, IGN], [-1, -257, 12, SATELLITE], [-256, 511, 8, 3]])
-        data = pack(pts)
-        offsets = np.frombuffer(data, "<u4", 6401)
+        taxa = np.array([192, 3, 66], dtype="u1")
+        widths = np.array([25, 148, 14], dtype="u1")
+        data = pack(pts, taxa, widths)
+        self.assertEqual(data[:4], b"CHM2")
+        self.assertEqual(data[4], len(forest_stands.TAXA))
+        header = 5 + len(forest_stands.palette())
+        self.assertEqual(data[5:header], forest_stands.palette())
+        offsets = np.frombuffer(data, "<u4", 6401, offset=header)
         self.assertEqual(offsets[-1], 3)
-        records = np.frombuffer(data, "u1", offset=offsets.nbytes).reshape(-1, 3)
-        for x, y, height, source in pts:
+        records = np.frombuffer(data, "u1", offset=header + offsets.nbytes).reshape(
+            -1, 5
+        )
+        for k, (x, y, height, source) in enumerate(pts):
             i = (y // 256 + 40) * 80 + x // 256 + 40
             self.assertEqual(offsets[i + 1] - offsets[i], 1)
             np.testing.assert_array_equal(
-                records[offsets[i]], [x % 256, y % 256, height + 64 * source]
+                records[offsets[i]],
+                [x % 256, y % 256, height + 64 * source, taxa[k], widths[k]],
             )
         with self.assertRaises(ValueError):
-            pack(np.vstack((pts, pts[0])))
+            pack(
+                np.vstack((pts, pts[0])),
+                np.append(taxa, taxa[0]),
+                np.append(widths, widths[0]),
+            )
+        with self.assertRaises(ValueError):
+            pack(pts, taxa, widths & 127)  # satellite recorded as measured
+        with self.assertRaises(ValueError):
+            pack(pts, taxa | 63, widths)
 
 
 if __name__ == "__main__":
