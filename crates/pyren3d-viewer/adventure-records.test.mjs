@@ -209,6 +209,29 @@ async function panel(t) {
   };
 }
 
+test("background and failed board polls spare the database without delaying recovery", async (t) => {
+  const { server, poll } = await panel(t);
+  let now = 0, calls = 0;
+  t.mock.method(performance, "now", () => now);
+  server.list = () => {
+    if (++calls === 1) throw Error("offline");
+    return { board: [], mine: [] };
+  };
+  document.hidden = true;
+  await poll();
+  assert.equal(calls, 0);
+  document.hidden = false;
+  await poll();
+  now += 12000;
+  await poll();
+  assert.equal(calls, 1);
+  now += 12000;
+  await poll();
+  now += 12000;
+  await poll();
+  assert.equal(calls, 3);
+});
+
 test("a late failed check cannot cancel the timer of the next shared ghost", async (t) => {
   const { server, timers, choose, a, b, active, poll } = await panel(t);
   const blocked = Promise.withResolvers();

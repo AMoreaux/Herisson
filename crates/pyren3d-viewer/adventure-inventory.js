@@ -14,6 +14,12 @@ export const slotNames = {
   pocket: "Porte-flasque",
   jacket: "Poche de veste",
 };
+function portionLocations(item) {
+  return item.portions?.length > 1
+    ? item.portions.map(part => part.qty + " × " + slotNames[part.slot]).join(" · ")
+    : slotNames[item.slot];
+}
+
 const departments = {
   water: ["bottle", "tablet"],
   food: ["food", "meal"],
@@ -773,12 +779,13 @@ function tile(group, selected, section, sort, balance) {
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
   const locked = i.reason;
   const slot = section === "reserve" ? "reserve" : i.slot;
+  const location = slot === "reserve" ? slotNames.reserve : portionLocations(i);
   const short = i.price > balance;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" ${short ? "data-short" : ""} aria-label="${drops(i.price)}${short ? ", solde insuffisant" : ""}">${drop}${num(i.price)}</span>`;
   return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
-    <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(slotNames[slot])}</span>`}
+    <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(location)}</span>`}
       <span>${unit}</span></span>
     ${locked ? `<small>${esc(locked)}</small>` : ""}
     ${group.length > 1 ? `<b>${group.length} goûts</b>` : qty > 1 ? `<b>×${qty}</b>` : ""}
@@ -842,6 +849,7 @@ function useItem(i, s, reserve) {
         button("light", label, i.id, `data-mode="${mode}" aria-pressed="${s.pack.light === mode}"`)));
     }
   }
+  if (!reserve && i.portions) ops.push(note("Ces boutons déplacent toute la pile. Pour déplacer une portion, utilise les onglets de rangement."));
   const blocked = new Set();
   for (const move of i.moves || []) {
     const take = move.slot === i.slot || !i.qty;
@@ -921,7 +929,7 @@ function describe(i, s, ui, group) {
   const shop = ui.section === "shop" || i.offer;
   const reserve = ui.section === "reserve";
   const stock = s.pack.items?.find(a => a.id === i.id);
-  const owned = [stock?.qty && (stock.qty > 1 ? stock.qty + " · " : "") + slotNames[stock.slot],
+  const owned = [stock?.qty && (stock.qty > 1 && !(stock.portions?.length > 1) ? stock.qty + " · " : "") + portionLocations(stock),
     s.here?.guarded && stock?.reserve && stock.reserve + " dans le coffre"].filter(Boolean).join(" / ");
   const manage = shop && stock && !s.store && !s.pack.busyS
     ? button("manage", stock.qty ? "Voir dans l’équipement" : "Voir dans le coffre", i.id,
@@ -970,16 +978,17 @@ function kitEditor(items, kit, plan) {
     const slots = (i.slots || [chosen?.[0], i.slot]).filter(slot => slot && slot !== "reserve");
     const preferred = slots[0] === "pocket" && slots.includes("hand") ? "hand" : slots[0];
     const slot = chosen?.[0] || (i.qty ? i.slot : preferred);
+    const split = chosen?.[2] ?? (i.portions?.length > 1 && !chosen ? i.portions.slice(1).map(p => [p.slot,p.qty]) : null);
     const name = esc(fullName(i));
-    const location = [i.qty && slotNames[i.slot], i.reserve && "Coffre"].filter(Boolean).join(" · ");
-    return `<div class="av-kit-choice" data-kit-id="${esc(i.id)}">
+    const location = [i.qty && portionLocations(i), i.reserve && "Coffre"].filter(Boolean).join(" · ");
+    return `<div class="av-kit-choice" data-kit-id="${esc(i.id)}" ${split ? `data-split="${esc(JSON.stringify([slot, chosen?.[1] ?? i.qty, split]))}"` : ""}>
       <label><input type="checkbox" ${chosen ? "checked" : ""}>${art(i)}
         <span>${name}<small>${location}</small></span></label>
       <div ${chosen ? "" : "hidden"}>
         <select aria-label="Emplacement de ${name}" ${slots.length === 1 ? "disabled" : ""}>
           ${slots.map(s => `<option value="${s}" ${slot === s ? "selected" : ""}>${slotNames[s]}</option>`).join("")}
         </select>
-        ${total > 1 ? `<input type="number" required aria-label="Quantité de ${name}" min="1" max="${total}" value="${chosen?.[1] ?? 1}" inputmode="numeric"> / ${total}` : ""}
+        ${total > 1 ? `<input type="number" required aria-label="Quantité de ${name}" min="1" max="${total}" value="${chosen?.[1] ?? (split ? i.qty : 1)}" inputmode="numeric"> / ${total}` : ""}
       </div>
     </div>`;
   }).join("");
@@ -1001,12 +1010,15 @@ function kitPanel(s, plan) {
   const guarded = s.here?.guarded;
   const current = items.filter(i => i.qty);
   const same = Object.keys(plan.items).length === current.length &&
-    current.every(i => plan.items[i.id]?.[0] === i.slot && plan.items[i.id][1] === i.qty);
+    current.every(i => plan.items[i.id]?.[0] === i.slot && plan.items[i.id][1] === i.qty &&
+      JSON.stringify(plan.items[i.id][2] ?? []) === JSON.stringify(i.portions?.slice(1).map(p => [p.slot,p.qty]) ?? []));
   const layout = Object.entries(plan.items);
-  const rows = layout.map(([id, [slot, qty]]) => {
+  const rows = layout.map(([id, [slot, qty, extra = []]]) => {
     const item = items.find(i => i.id === id);
     if (!item) return "";
-    return `<div>${art(item)}<span>${qty > 1 ? qty + " × " : ""}${esc(item.name)}</span><small>${slotNames[slot]}</small></div>`;
+    const primary = qty - extra.reduce((sum, [,n]) => sum + n, 0);
+    const location = portionLocations({slot, portions:[[slot, primary], ...extra].map(([slot,qty]) => ({slot,qty}))});
+    return `<div>${art(item)}<span>${qty > 1 ? qty + " × " : ""}${esc(item.name)}</span><small>${location}</small></div>`;
   }).join("");
   const picker = plans.length ? `<div class="av-kit-picker">
     <select aria-label="Kit" data-kit-picker>

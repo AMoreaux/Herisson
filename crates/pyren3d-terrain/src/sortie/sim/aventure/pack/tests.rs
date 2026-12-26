@@ -656,7 +656,7 @@ fn kit_selection_saves_without_moving_stock_and_checks_before_replacing() {
     p.ok(save);
     let saved = p.pack.configs["Court"].clone();
     assert_eq!(saved.len(), 1);
-    assert_eq!(saved[FLASK], (Slot::Hand, 1));
+    assert_eq!(saved[FLASK], Placement(Slot::Hand, 1, vec![]));
     for layout in [
         json!({}),
         json!({(FLASK):["hand",2]}),
@@ -3269,4 +3269,49 @@ fn alpine_accessories_use_pack_space_only_when_carried() {
         assert_eq!(p.pack.count(id), 0);
         assert_eq!(p.pack.mass_g(), 650);
     }
+}
+
+#[test]
+fn split_fruit_puree_between_pockets_and_eat_quick_portions_first() {
+    const PUREE: &str = "baouw-puree-energetique-mangue-passion-gingembre";
+    let mut p = Player::new();
+    for id in [BAG, "short-trail", PUREE, PUREE, PUREE] {
+        p.buy(id);
+    }
+    let transfer = |from: &str, to: &str| json!({"op":"move","id":PUREE,"fromSlot":from,"slot":to});
+    let mass = p.pack.mass_g();
+    for to in ["pocket", "flaskright"] {
+        assert!(p.at(None, transfer("bag", to)).is_err());
+    }
+    p.at(None, transfer("bag", "waist")).unwrap();
+    assert_eq!(p.pack.busy_s(), 12);
+    p.resume();
+    p.wait();
+    assert!(p.at(None, transfer("bag", "waist")).is_err());
+    p.at(None, transfer("bag", "shortleft")).unwrap();
+    assert_eq!(p.pack.access_action().unwrap().slot, "bag");
+    assert_eq!(p.pack.busy_s(), 12);
+    p.wait();
+    assert_eq!(p.pack.mass_g(), mass);
+    assert_eq!(p.pack.load().used, 240);
+    p.ok(json!({"op":"save","name":"purées"}));
+    p.ok(transfer("shortleft", "bag"));
+    p.ok(transfer("waist", "bag"));
+    assert!(p.pack.stock[PUREE].extra.is_empty());
+    p.ok(json!({"op":"load","name":"purées"}));
+    p.resume();
+    let view = p.pack.snapshot(&p.run, None, false, PackView::Inventory);
+    let row = view["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == PUREE)
+        .unwrap();
+    assert_eq!(row["portions"].as_array().unwrap().len(), 3);
+    for left in [2, 1] {
+        p.at(None, json!({"op":"eat","id":PUREE})).unwrap();
+        assert_eq!(p.pack.busy_s(), 0);
+        assert_eq!(p.pack.count(PUREE), left);
+    }
+    assert_eq!(p.pack.stock[PUREE].slot, Slot::Bag);
 }
