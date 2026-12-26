@@ -34,15 +34,24 @@ function build(t) {
   ])
     file(name, "static");
   const stamp = fileURLToPath(new URL("../../scripts/stamp-version.mjs", import.meta.url));
-  return (terrain) => {
+  return (terrain, analytics = "") => {
     file("index.html", "<head></head>");
     file("terrain-v2.bin", terrain);
     for (const name of ["version.json", "adventure-cache.json"]) rmSync(join(dist, name), { force: true });
-    execFileSync(process.execPath, [stamp, dist]);
+    execFileSync(process.execPath, [stamp, dist], { env: { ...process.env, HERISSON_ANALYTICS: analytics } });
     const read = (path) => readFileSync(join(dist, path.split("?")[0]), "utf8");
     return { data: JSON.parse(read("adventure-cache.json")), read };
   };
 }
+
+test("analytics is opt-in at build time and changes the offline revision", t => {
+  const stamp = build(t);
+  const off = stamp("terrain");
+  assert.doesNotMatch(off.read("index.html"), /herisson-analytics/);
+  const on = stamp("terrain", "1");
+  assert.match(on.read("index.html"), /<meta name="herisson-analytics" content="1">/);
+  assert.notEqual(on.data.version, off.data.version);
+});
 
 function worker() {
   const origin = "https://game.test",

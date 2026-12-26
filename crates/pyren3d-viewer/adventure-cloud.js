@@ -174,5 +174,8 @@ export function endCloud(owner, logout = false) {
       .catch(() => {})
       .finally(() => client.close());
   else client.close();
-  if (client.auth && !logout) void client.auth.startAutoRefresh?.();
+  if (client.auth && !logout) {
+    void client.auth.startAutoRefresh?.();
+    globalThis.window?.dispatchEvent(new Event("adventure-cloud-closed"));
+  }
 }

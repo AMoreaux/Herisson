@@ -42,6 +42,8 @@ mod adventure_spindrift;
 #[cfg(any(target_arch = "wasm32", test))]
 mod bivouac;
 #[cfg(any(target_arch = "wasm32", test))]
+mod blender;
+#[cfg(any(target_arch = "wasm32", test))]
 mod buildings;
 #[cfg(any(target_arch = "wasm32", test))]
 mod celestial;

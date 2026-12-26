@@ -46,6 +46,7 @@ pub struct Model {
     pub doorstep: Option<Vec2>,
     pub entrance: Option<(Vec3, Vec3)>,
     floors: Vec<(Wing, Vec3, Vec3)>,
+    clearance_points: Vec<Vec3>,
     pub wings: Vec<Wing>,
 }
 
@@ -61,8 +62,18 @@ impl Model {
             doorstep: None,
             entrance: None,
             floors: Vec::new(),
+            clearance_points: Vec::new(),
             wings: Vec::new(),
         }
+    }
+
+    /// Keep a level forecourt above coarse or tilted terrain. The marker,
+    /// doorway, collision floors and rendered vertices share this one base.
+    pub fn base_height(&self, ground: f32, sample: impl Fn(Vec2) -> Option<f32>) -> f32 {
+        self.clearance_points
+            .iter()
+            .filter_map(|p| sample(p.xz()).map(|y| y - p.y))
+            .fold(ground, f32::max)
     }
 
     /// Highest walkable tread or landing, relative to the OSM anchor.
@@ -517,10 +528,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tilted_ground_cannot_bury_the_renclusa_forecourt() {
+        let m = model("way/220270171").unwrap();
+        assert_eq!(m.base_height(100., |_| None), 100.);
+        assert_eq!(m.base_height(100., |_| Some(99.)), 100.);
+        let terrain = |p: Vec2| 100. + 0.06 * p.x - 0.1 * p.y;
+        let base = m.base_height(100., |p| Some(terrain(p)));
+        let frame = Wing::new(Vec3::ZERO, 61.5, [1., 1.], 0., 0.);
+        for x in [-12.67, -10.8, -7.5, -4.15, -0.8] {
+            for z in [3., 5.4, 7.4] {
+                let p = frame.rotate(vec3(x, 0., z)).xz();
+                assert!(base + m.floor(p).unwrap() > terrain(p));
+            }
+        }
+        let other = model("way/63820853").unwrap();
+        assert_eq!(other.base_height(100., |_| Some(102.)), 100.);
+    }
+
+    #[test]
+    fn renclusa_forecourt_keeps_the_stair_axis_clear() {
+        let m = model("way/220270171").unwrap();
+        let (door, outward) = m.entrance.unwrap();
+        let right = outward.cross(Vec3::Y);
+        // Follow the centre line from the exterior steps into the recess.
+        // Include shell triangles so a closed porch fails this test.
+        for tri in m.detail.chunks_exact(3).chain(m.shell.chunks_exact(3)) {
+            let outside = |axis: Vec3, limit: f32| {
+                tri.iter()
+                    .all(|v| (Vec3::from(v.position) - door).dot(axis) < limit)
+            };
+            assert!(
+                outside(outward, -1.95)
+                    || outside(-outward, -5.2)
+                    || outside(right, -0.775)
+                    || outside(-right, -0.775)
+                    || outside(Vec3::Y, -1.25)
+                    || outside(-Vec3::Y, -0.8)
+            );
+        }
+    }
+
+    #[test]
     fn renclusa_steps_join_the_forecourt_above_the_terrain() {
         let m = model("way/220270171").unwrap();
         let (door, normal) = m.entrance.unwrap();
         let at = |depth: f32| m.floor((door + normal * (depth - 0.09)).xz()).unwrap();
+        for depth in [-1.85, -1., -0.15] {
+            assert!((at(depth) - 0.24).abs() < 0.001);
+        }
         assert!((at(0.45) - 0.06).abs() < 0.001);
         assert!((at(0.75) + 0.12).abs() < 0.001);
         assert!((at(1.3) + 0.32).abs() < 0.001);

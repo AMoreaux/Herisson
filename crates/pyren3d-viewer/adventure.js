@@ -7,6 +7,7 @@ import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed, trailEvents } from "./adventure-feed.js";
+import { adventureProgress, analyticsEnabled } from "./analytics.js";
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
@@ -510,11 +511,15 @@ export function adventureDesk(stopWalk, showControls, offer) {
   pack.dataset.av = "pack";
   pack.hidden = true;
   controls.append(pack, gap);
-  const feed = mountFeed(controls);
-  const onTrail = trailEvents(feed.announce);
+  const progress = analyticsEnabled ? adventureProgress : null;
+  const feed = mountFeed(controls, progress);
+  const onTrail = trailEvents(feed.announce, progress);
   const passage = document.getElementById("rh-passage");
   let returning = false;
-  window.addEventListener("adventure-joined", e => { returning = !e.detail.created; });
+  window.addEventListener("adventure-joined", e => {
+    onTrail(null);
+    returning = !e.detail.created;
+  });
   let partyUI;
   const warning = () => partyUI?.abandonWarning() || "";
   const updateActivity = mountActivity(load, command, notice, warning, id => partyUI?.sharedObjective(id) || "");

@@ -614,10 +614,11 @@ Pour contrôler dix suivis actifs, lancer `node scripts/test-adventure-online.mj
 
 ## Contrôles de non-régression
 
-La [CI](../.github/workflows/ci.yml) vérifie le catalogue dans le job `tests`. Le job `site` utilise le terrain généré pour rejouer le suivi vérifié et contrôle également les cordées et le sac. Les deux jobs sont obligatoires sur `main`. Pour reproduire ces contrôles, utiliser un compte non privilégié avec les tuiles de la Maladeta, PostgreSQL, ses outils serveur et `libpq` installés. Chaque scénario SQL utilise une base temporaire sur socket Unix avec des comptes fictifs.
+La [CI](../.github/workflows/ci.yml) vérifie le catalogue dans le job `tests`. Le job `adventure` rejoue les bivouacs et le suivi vérifié et contrôle les cordées et le sac. Il s’exécute en parallèle de `site` avec les mêmes tuiles fournies par le job `terrain`. La CI exige les deux jobs sur chaque PR qui construit le site et sur `main`. Pour reproduire ces contrôles, utiliser un compte non privilégié avec les tuiles de la Maladeta, PostgreSQL, ses outils serveur et `libpq` installés. Chaque scénario SQL utilise une base temporaire sur socket Unix avec des comptes fictifs.
 
 ```sh
 npm run catalogue:verifier
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
 bash scripts/test-adventure-party.sh
 python3 -B scripts/bench-adventure-party.py --short
 bash scripts/test-adventure-verified.sh

@@ -108,29 +108,11 @@ jobs:
       - *node
       - *rust
       - *rust-cache
-      - &checkout-aneto-140
-        name: Get pinned Aneto 140 replay sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e
-          path: target/aneto-140-source
-          persist-credentials: false
-      - &checkout-aneto-171
-        name: Get pinned Aneto 171 replay sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: 94be0b1a4dc076a505360effa769354a8acc1b96
-          path: target/aneto-171-source
-          persist-credentials: false
+      - uses: ./.github/actions/aneto-replays
       - name: Private competition tests
-        env:
-          ANETO_140_REPO: target/aneto-140-source
-          ANETO_171_REPO: target/aneto-171-source
         run: |
           npm ci --ignore-scripts
           cargo build --release --bin aneto --bin adventure
-          bash scripts/build-aneto-140.sh
-          bash scripts/build-aneto-171.sh
           node --test server/*.test.mjs scripts/aneto-load/*.test.mjs
           npm ci --prefix multiplayer --ignore-scripts
           (cd multiplayer && node --test competition.test.mjs)
@@ -141,47 +123,68 @@ jobs:
       - name: Check terrain transfers, journal reuse and accelerated reads
         run: node scripts/bench-aneto-reuse.mjs
 
-  site:
+  # Both consumers must use the same tiles, even on a cold cache.
+  terrain:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      cache-hit: ${{ steps.terrain.outputs.cache-hit }}
+      cache-key: ${{ steps.terrain.outputs.cache-primary-key }}
+    steps:
+      - *checkout
+      - name: Look up the terrain cache
+        id: terrain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/tiles/maladeta
+          lookup-only: true
+          key: terrain-v1-${{ hashFiles('scripts/ci-terrain.sh', 'scripts/fetch-mdt05.sh', 'crates/pyren3d-dem/**', 'crates/pyren3d-terrain/src/*tile*.rs', 'crates/pyren3d-terrain/src/quadtree.rs', 'Cargo.lock') }}
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        if: steps.terrain.outputs.cache-hit != 'true'
+        with:
+          toolchain: stable
+      - name: Generate Copernicus and MDT05 tiles
+        if: steps.terrain.outputs.cache-hit != 'true'
+        run: bash scripts/ci-terrain.sh
+      - if: steps.terrain.outputs.cache-hit != 'true'
+        run: tar -cf terrain.tar data/tiles/maladeta
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.terrain.outputs.cache-hit != 'true'
+        with:
+          name: terrain
+          path: terrain.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  adventure:
+    needs: [changes, terrain]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'adventure')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - *checkout
       - *node
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-          targets: wasm32-unknown-unknown, aarch64-unknown-linux-musl
+      - *rust
       - *rust-cache
       - run: npm ci --ignore-scripts
-      - *checkout-aneto-140
-      - *checkout-aneto-171
-      - name: Build standalone Aneto workers for Vercel
-        env:
-          ANETO_140_REPO: target/aneto-140-source
-          ANETO_171_REPO: target/aneto-171-source
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
-        run: |
-          cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto --bin adventure
-          bash scripts/build-aneto-140.sh aarch64-unknown-linux-musl
-          bash scripts/build-aneto-171.sh aarch64-unknown-linux-musl
-      - name: Install Trunk 0.22.2
-        run: |
-          curl -fsSL --retry 3 -o /tmp/trunk.tar.gz \
-            https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz
-          echo "26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f  /tmp/trunk.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/trunk.tar.gz -C "$HOME/.cargo/bin" trunk
-      - name: Restore terrain
-        id: terrain
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &restore-terrain
+        if: needs.terrain.outputs.cache-hit == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: data/tiles/maladeta
-          key: terrain-v1-${{ hashFiles('scripts/ci-terrain.sh', 'scripts/fetch-mdt05.sh', 'crates/pyren3d-dem/**', 'crates/pyren3d-terrain/src/*tile*.rs', 'crates/pyren3d-terrain/src/quadtree.rs', 'Cargo.lock') }}
-      - name: Generate Copernicus and MDT05 tiles
-        if: steps.terrain.outputs.cache-hit != 'true'
-        run: bash scripts/ci-terrain.sh
+          key: ${{ needs.terrain.outputs.cache-key }}
+          fail-on-cache-miss: true
+      - &download-terrain
+        if: needs.terrain.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: terrain
+      - &unpack-terrain
+        if: needs.terrain.outputs.cache-hit != 'true'
+        run: tar -xf terrain.tar
       - name: Replay bivouacs on the Maladeta terrain
         run: |
           cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
@@ -199,10 +202,43 @@ jobs:
         run: bash scripts/test-adventure-verified.sh
       - name: Check adventure inventory budgets
         run: cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
+
+  site:
+    needs: [changes, terrain]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown, aarch64-unknown-linux-musl
+      - *rust-cache
+      - run: npm ci --ignore-scripts
+      - *restore-terrain
+      - *download-terrain
+      - *unpack-terrain
+      - uses: ./.github/actions/aneto-replays
+        with:
+          target: aarch64-unknown-linux-musl
+      - name: Build standalone Aneto workers for Vercel
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto --bin adventure
+      - name: Install Trunk 0.22.2
+        run: |
+          curl -fsSL --retry 3 -o /tmp/trunk.tar.gz \
+            https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz
+          echo "26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f  /tmp/trunk.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/trunk.tar.gz -C "$HOME/.cargo/bin" trunk
       - name: Build the viewer
         env:
           HERISSON_LIDAR: cloudfront
           HERISSON_ASSETS: cloudfront
+          HERISSON_ANALYTICS: ${{ vars.HERISSON_ANALYTICS }}
           HERISSON_EXPEDITIONS: ${{ vars.HERISSON_EXPEDITIONS }}
         working-directory: crates/pyren3d-viewer
         run: |
@@ -223,9 +259,15 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+      - name: Cache new terrain only after package validation
+        if: needs.terrain.outputs.cache-hit != 'true' && needs.terrain.outputs.cache-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/tiles/maladeta
+          key: ${{ needs.terrain.outputs.cache-key }}
 
   check:
-    needs: [changes, tests, benchmarks, competition, site]
+    needs: [changes, tests, benchmarks, competition, adventure, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

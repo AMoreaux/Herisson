@@ -33,6 +33,7 @@ Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [
 - [Compétitions dans la Maladeta](competition-aneto.md)
 - [Moteur d’événements de course](evenements-course.md)
 - [Compte Supabase](supabase-auth.md)
+- [Analytics du créateur et La vie du massif](analytics-herisson.md)
 - [Relier Strava à la fiche athlète](strava.md)
 - [Ajuster son profil avec COROS](coros.md)
 

@@ -416,16 +416,20 @@ Production uses [CloudFront and private S3 storage](docs/massif.md#ressources-pu
 
 GitHub Actions owns delivery to [pyrenees-3d.vercel.app](https://pyrenees-3d.vercel.app). The [CI workflow](.github/workflows/ci.yml) runs JavaScript and Rust checks, builds the viewer, and verifies the terrain before packaging a Vercel Build Output API v3 directory. The terrain cache includes the Copernicus base and the two partial MDT05 levels. The package check requires all 4,501 tiles and the northern extension.
 
-Pushes to `main` run all four jobs and update their Rust caches. On pull requests, [the selector](scripts/ci_jobs.py) compares the merge tree with its base and combines the checks for all changed paths, including both sides of renames. New revisions cancel older runs of the same PR.
+Pushes to `main` run all five checks and update their Rust caches. On pull requests, [the selector](scripts/ci_jobs.py) compares the merge tree with its base and combines the checks for all changed paths, including both sides of renames. New revisions cancel older runs of the same PR.
 
 | Changed files | Jobs selected on a PR |
 | --- | --- |
 | Root project guides and Markdown under `docs/` | Selection and final check only |
 | Viewer `*.test.mjs` at the crate root | Tests |
-| Viewer CSS, HTML, JS at the crate root and Rust under its `src/` | Tests and site packaging |
-| Viewer JS shared with the server, or `server/` | Tests, competition and site packaging |
+| Viewer CSS, HTML, JS at the crate root and Rust under its `src/` | Tests, adventure and site packaging |
+| Viewer JS shared with the server, or `server/` | Tests, competition, adventure and site packaging |
 | `scripts/validation/` | Trail benchmarks |
-| Anything else, including terrain, assets, dependencies and CI | All four |
+| Anything else, including terrain, assets, dependencies and CI | All five |
+
+Whenever `site` is selected, `terrain` looks up the Maladeta tiles. The parallel `adventure` and `site` jobs restore the same cache key. On a miss, `terrain` generates the tiles once and shares an archive with both jobs. Only `site` saves new tiles to the cache after validating the package. If the cache or the three-day archive has expired, rerun the whole workflow.
+
+The [replay action](.github/actions/aneto-replays/action.yml) caches the Aneto 140 and 171 executables separately for native tests and ARM64 deployment. The exact key covers the target, compiler and both build scripts, including their pinned commits and patches. Only pushes to `main` populate this cache. On a miss, the action checks out both revisions and builds them. The current workers are always built from the revision under test.
 
 The final `check` requires successful selection and every selected job to pass. When adding viewer imports to the server, update `SHARED` and run `python3 -B scripts/test_ci_jobs.py`.
 

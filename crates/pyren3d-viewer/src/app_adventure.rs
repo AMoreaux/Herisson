@@ -76,8 +76,8 @@ impl Avatar {
     }
 }
 
-// Publish confirmed actions only. Shop previews, restores and spending never
-// pass through this channel, even if they change the displayed balance.
+// Publish confirmed actions only. Shop previews and restores never pass
+// through this channel, even if they change the displayed balance.
 fn feed(kind: &str, name: &str, amount: u64) {
     publish_feed(json!({"kind":kind,"name":name,"amount":amount}));
 }
@@ -859,8 +859,13 @@ impl App {
                 site.iconic,
                 site.guarded(),
             );
-            if site.family == "sommet" && prize > 0 && !first {
-                feed("descent", &site.name, a.journey.pending_return());
+            // Book already filters repeated frames and party receipts. A new
+            // arrival counts even when today's reward has already been paid.
+            if site.family == "sommet" {
+                publish_feed(json!({"kind":"summit","id":site.id}));
+                if prize > 0 && !first {
+                    feed("descent", &site.name, a.journey.pending_return());
+                }
             }
             let bonus = a.journey.collective(run, &site.id, a.party.partners());
             let label = if reached {

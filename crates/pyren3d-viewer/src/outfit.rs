@@ -572,9 +572,18 @@ impl Kit<'_> {
 
     fn vest(&mut self, look: Outfit) {
         let v = Vec3::new;
-        self.pad(v(0., 1.302, -0.161), v(0.156, 0.222, 0.097), INK);
-        self.pad(v(0., 1.312, -0.213), v(0.133, 0.179, 0.061), SLATE);
-        self.pad(v(0., 1.203, -0.217), v(0.135, 0.098, 0.047), TEAL);
+        // Rigid in bind space. The wardrobe attaches it to the spine or
+        // the existing bouncing bag joint, with the same straps and tools.
+        for ([a, b, c], [r, g, b8, _]) in crate::blender::triangles(crate::blender::PACK) {
+            let normal = (b - a).cross(c - a).normalize();
+            let linear = |v: u8| ((v as f32 / 255. + 0.055) / 1.055).powf(2.4);
+            let color = [linear(r), linear(g), linear(b8), 0.];
+            let start = self.mesh.positions.len() as u32;
+            for p in [a, b, c] {
+                self.vertex(p, normal, color);
+            }
+            self.mesh.indices.extend([start, start + 1, start + 2]);
+        }
         for (pocket, side) in [-1., 1.].into_iter().enumerate() {
             let x = 0.107 * side;
             self.rod(v(x, 1.38, -0.18), v(x, 1.522, -0.046), 0.032, INK);
@@ -591,13 +600,6 @@ impl Kit<'_> {
                 0.031,
                 INK,
             );
-            self.rod(
-                v(x, 1.384, -0.25),
-                v(side * 0.046, 1.327, -0.276),
-                0.009,
-                ICE,
-            );
-            self.rod(v(x, 1.28, -0.257), v(-x, 1.19, -0.264), 0.005, INK);
             if pocket < look.flasks {
                 self.pad(v(x, 1.33, 0.108), v(0.042, 0.096, 0.041), TEAL);
                 self.rod(v(x, 1.38, 0.12), v(x, 1.445, 0.13), 0.023, ICE);
