@@ -2,7 +2,7 @@
 // Restart before each replay. A silent fallback to a full replay must fail.
 import assert from "node:assert/strict";
 import { raceLimitHours } from "../crates/pyren3d-viewer/race-catalog.js";
-import { anetoWorker } from "../server/aneto-worker.mjs";
+import { competitionWorker } from "../server/competition-worker.mjs";
 import { raceProfile } from "../server/sectors.mjs";
 import { simulationFor } from "../server/simulation.mjs";
 
@@ -20,7 +20,7 @@ async function measure(route, hours) {
   };
   const at = hours * 3600;
   async function fresh(request, warm = false) {
-    const worker = anetoWorker(simulation.engine);
+    const worker = competitionWorker(simulation.engine);
     try {
       await worker.run({ entry: { ...entry, id: "terrain" }, elapsed: 0, commands: [] }, rows);
       if (warm) await worker.run({ entry, elapsed: at, commands }, rows);

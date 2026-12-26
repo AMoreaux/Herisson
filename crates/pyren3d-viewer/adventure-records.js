@@ -1,3 +1,4 @@
+import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Only the server can introduce a result into the public board. Personal
 // records stay on the device until the ordinary private save is synchronized.
 import { accountId } from "./access.js";
@@ -8,6 +9,13 @@ import { actions, boards, button, choose, duration, esc, number } from "./advent
 export { leaderboard, totals } from "./adventure-records-board.js";
 
 async function remote(owner, body = {}) {
+  const cloud = cloudSession(owner);
+  if (cloud) {
+    const result = await cloud.call("records", body);
+    if (accountId() !== owner || cloud !== cloudSession(owner)) throw Error("La session a changé.");
+    return result;
+  }
+  if (cloudEnabled()) throw Error("Session de jeu interrompue.");
   const auth = currentClient()?.auth;
   if (!auth || !owner) throw new Error("Compte requis.");
   const { data, error } = await auth.getSession();

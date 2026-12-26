@@ -1,6 +1,7 @@
 // The browser sends ordinary movement orders. Only this process can
 // submit the resulting state and proof to the private journal.
-import { randomUUID } from "node:crypto";
+import { admission, internalReplay, replayOrder } from "./adventure-cloud.mjs";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { adventurePool } from "./adventure-worker.mjs";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
@@ -10,10 +11,35 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../crates/pyren3d-viewer
 
 export const { run: simulate } = adventurePool();
 
-async function journal(authorization, args) {
+// Cache only server checkpoints. Every read still goes through PostgreSQL,
+// including retries and duplicate nonces. Hold the candidate across await so
+// concurrent requests can never substitute a newer checkpoint into an older row.
+export function checkpointJournal(exchange) {
+  const cache = new Map();
+  return async (token, args) => {
+    const { p_owner, p_avatar, p_write } = args;
+    const key = p_owner + ":" + p_avatar;
+    const known = !p_write && cache.get(key);
+    const row = await exchange(token, known ? { p_owner, p_avatar, p_known: known.hash } : args);
+    if (!row || row.error) return row;
+    if (row.previousSha256 !== undefined) {
+      if (!known || known.hash !== row.previousSha256 || row.previous !== undefined) throw Error();
+      return { ...row, previous: known.previous };
+    }
+    const previous = p_write ? p_write.previous : row.previous;
+    if (typeof previous === "string" && previous.length && previous.length <= 512 * 1024) {
+      cache.delete(key);
+      if (cache.size >= 32) cache.delete(cache.keys().next().value);
+      cache.set(key, { previous, hash: createHash("sha256").update(previous).digest("hex") });
+    } else cache.delete(key);
+    return row;
+  };
+}
+
+const journal = checkpointJournal(async (authorization, args) => {
   const secret = process.env.AVENTURE_SECRET;
   if (!/^[a-f0-9]{64}$/.test(secret)) throw Error();
-  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/adventure_verified", {
+  const send = (method, fields) => fetch(SUPABASE_URL + "/rest/v1/rpc/" + method, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(8000),
@@ -23,11 +49,14 @@ async function journal(authorization, args) {
       "x-adventure-secret": secret,
       "content-type": "application/json",
     },
-    body: JSON.stringify(args),
+    body: JSON.stringify(fields),
   });
+  let response = await send(args.p_known ? "adventure_verified_read" : "adventure_verified", args);
+  if (args.p_known && response.status === 404 && (await response.json()).code === "PGRST202")
+    response = await send("adventure_verified", { p_owner: args.p_owner, p_avatar: args.p_avatar, p_write: null });
   if (!response.ok) throw Error();
   return response.json();
-}
+});
 
 class Refused extends Error {}
 const ensure = (ok, message = "Commande de vérification invalide.") => {
@@ -201,13 +230,18 @@ export async function adventure(req, res, processOrder = verify) {
         req.headers["content-type"] === "application/json" &&
         (!req.headers.origin || new URL(req.headers.origin).host === req.headers.host),
     );
+    const internal = internalReplay(req.headers["x-herisson-replay"]);
+    ensure(internal || req.headers["x-herisson-replay"] === undefined);
     req.setEncoding("utf8");
     let text = "";
     for await (const part of req) {
       text += part;
-      ensure(text.length <= 24576);
+      ensure(text.length <= (internal ? 4000000 : 24576));
     }
-    const data = await processOrder(req.headers.authorization, JSON.parse(text));
+    const body = JSON.parse(text);
+    const data = internal ? await replayOrder(verification, body)
+      : body?.op === "cloud" ? await admission(req.headers.authorization, body.owner, { readVerified: journal })
+      : await processOrder(req.headers.authorization, body);
     res.end(JSON.stringify(data));
   } catch (e) {
     res.statusCode =
@@ -227,7 +261,9 @@ export async function adventure(req, res, processOrder = verify) {
 
 // The standalone beta has no competition journal or Web Push credentials.
 export default function handle(req, res) {
-  if (req.headers["x-aventure"] !== "1" || !/^[a-f0-9]{64}$/.test(process.env.AVENTURE_SECRET ?? "")) {
+  const configured = [process.env.AVENTURE_SECRET, process.env.AVENTURE_EDGE_SECRET]
+    .some(secret => /^[a-f0-9]{64}$/.test(secret ?? ""));
+  if (req.headers["x-aventure"] !== "1" || !configured) {
     res.setHeader("Cache-Control", "no-store");
     res.statusCode = req.headers["x-aventure"] === "1" ? 503 : 404;
     return res.end();

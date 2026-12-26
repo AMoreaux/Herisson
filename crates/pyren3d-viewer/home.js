@@ -554,7 +554,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
         import("./competition.js").then(({ competitionAccess }) => competitionAccess(controller.signal))
           .then(showCompetition).catch(() => showCompetition(false));
       }
-      if (calendar && document.querySelector('meta[name="aneto-server"]')) {
+      if (calendar && document.querySelector('meta[name="competition-server"]')) {
         import("./competition.js").then(({ upcomingCount }) => upcomingCount(controller.signal))
           .then(count => {
             if (current === revision) calendar.textContent = count + " à venir";

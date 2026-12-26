@@ -506,9 +506,7 @@ impl App {
         let allowed = |line: &[[f64; 2]]| {
             line.iter().all(|&[x, y]| self.bounds.contains(x, y))
                 && a.atlas.known_line(&cells, line)
-                && line
-                    .windows(2)
-                    .all(|w| a.journey.blocked(&a.physio.run, w[0], w[1]).is_none())
+                && a.journey.blocked_path(line).is_none()
         };
         let mut line = self
             .dest

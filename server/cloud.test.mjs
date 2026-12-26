@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { simulationFor } from "./simulation.mjs";
-import { exchange, production } from "./cloud.mjs";
+import { competitionSettings, exchange, production } from "./cloud.mjs";
 
 test("the journal receives a dedicated capability and no account token", async () => {
   const rpc = exchange("example", async (url, options) => {
@@ -244,4 +244,15 @@ test("only the signed simulation callback may claim a batch and publish one fram
   assert.equal(published[1].shared.timeScale, 60);
   assert.equal(published[1].personal[players[0].owner].me.state.time, 360);
   assert.equal(alertChecks, 1);
+});
+
+test("competition cutover reuses only VAPID from the protected production configuration", () => {
+  const prior = { secret: "original", vapid: { privateKey: "keep", publicKey: "stable" } };
+  const env = { ANETO_CONFIG: JSON.stringify(prior) };
+  assert.deepEqual(competitionSettings(env), prior);
+  env.COMPETITION_CONFIG = "{}";
+  assert.throws(() => competitionSettings(env), /Cloudflare/);
+  const next = { endpoint: "https://competition.fixture.workers.dev", secret: "new" };
+  env.COMPETITION_CONFIG = JSON.stringify(next);
+  assert.deepEqual(competitionSettings(env), { ...next, vapid: prior.vapid });
 });

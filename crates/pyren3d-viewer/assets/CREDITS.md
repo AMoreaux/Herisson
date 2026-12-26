@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | `renclusa/*.bin` | Resampled elevations and land cover, La Besurta to La Renclusa | Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es, MDT50cm © IGN/CNIG. Land cover © OpenStreetMap contributors | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for terrain, [ODbL](https://www.openstreetmap.org/copyright) for land cover |
 | `app/` | The Hérisson mountain logo was adapted with OpenAI ImageGen from the supplied artwork. The compact mark and installed icons use the illustration above the wordmark. Run `sh tools/render-app.sh` from the repository root to regenerate the web assets, icons and launch screens from `tools/brand/herisson-logo.png` and `app/dawn.svg`. | Hérisson | Project assets |
-| `athlete-cretes.webp`, `athlete-sommet.webp`, `cretes-panorama.webp`, `route-*.webp` (except `route-aneto.webp`, see Accueil) | Original illustrated portraits and landscapes for the game menus, generated with OpenAI ImageGen. Route charts and maps use the terrain data separately. | Hérisson | Project assets |
+| `athlete-cretes.webp`, `athlete-sommet.webp` | Original illustrated portraits for the game menus, generated with OpenAI ImageGen. Route charts and maps use the terrain data separately. | Hérisson | Project assets |
 | `runner.glb` | « Universal Animation Library » (Standard), `Unreal-Godot/UAL1_Standard.glb`, trimmed by `tools/build_runner_glb.mjs`, which also adds a cap and bakes the trail outfit's vertex colours (authored in the script, no other asset) — <https://quaternius.itch.io/universal-animation-library>, <https://quaternius.com/packs/universalanimationlibrary.html> | Quaternius | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
 | `waterways.json` (built by `tools/extract_waterways.py`), `trails.geojson`, `osm-areas.geojson`, `discover-places.geojson` (built by `tools/extract_discover_places.py`), `water-points.geojson` (US-29, built by `tools/extract_water_points.py`) | OpenStreetMap | © les contributeurs OpenStreetMap | ODbL 1.0 |
 | `style-realiste.webp` | Capture du moteur Hérisson, versant espagnol de la Maladeta. Obra derivada de PNOA y MDT05 © Instituto Geográfico Nacional / CNIG. Relief Copernicus et données OpenStreetMap comme ci-dessus. | IGN / CNIG, Copernicus, contributeurs OpenStreetMap | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), crédits du relief dans `tiles/index.json`, ODbL 1.0 |
@@ -33,7 +33,7 @@ Enregistrements de Wikimedia Commons, convertis en MP3 mono avec filtre passe-ha
 
 ## Accueil
 
-- `home-desktop.webp`, `home-mobile.webp`, `route-aneto.webp`, `maladeta.webp` et `tempestades.webp` sont des illustrations de Valentin générées avec Midjourney pour Hérisson.
+- `home-desktop.webp`, `home-mobile.webp`, `cretes-panorama.webp`, `route-*.webp`, `maladeta.webp` et `tempestades.webp` sont des illustrations de Valentin générées avec Midjourney pour Hérisson.
 - `navigation.svg` reprend des icônes Tabler 3.35.0 © Paweł Kuna ([licence MIT](Tabler-LICENSE.txt)).
 - `home-routes.json`, `itineraries.json`, `race-trails.json` et `race-archive.json` sont calculés avec les sentiers OpenStreetMap et le relief IGN / CNIG et Copernicus crédités ci-dessus.
 

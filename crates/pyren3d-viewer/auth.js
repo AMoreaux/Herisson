@@ -1,3 +1,4 @@
+import { inExpedition } from "./adventure-cloud.js";
 // Thin bridge between the wasm viewer and Supabase (US-13).
 //
 
@@ -75,6 +76,12 @@ async function load(url, key) {
   if (!loading) {
     loading = import(SUPABASE_JS_URL).then(({ createClient }) => {
       client = createClient(url, key, {
+        global: {
+          fetch(...args) {
+            if (inExpedition()) return Promise.reject(new Error("Compte en pause pendant l’aventure."));
+            return fetch(...args);
+          },
+        },
         auth: {
           persistSession: true,
           storage: sessionStorageAdapter(),
@@ -125,6 +132,7 @@ export function useClientForTests(fake) {
 export const backend = {
   /** Loads the client. */
   async init(url, key) {
+    if (inExpedition()) return fail(new Error("Compte en pause."));
     try {
       await load(url, key);
       return ok(true);
@@ -208,6 +216,7 @@ export const backend = {
 
   /** Is the project answering? Any HTTP answer counts; a failed fetch does not. */
   async ping(url, key) {
+    if (inExpedition()) return ok(false);
     try {
       const response = await fetch(`${url}/auth/v1/health`, { headers: { apikey: key } });
       return response.status >= 500 ? fail(new Error(`HTTP ${response.status}`), response.status) : ok(true);

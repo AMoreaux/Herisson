@@ -150,6 +150,23 @@ fn extended_wall_benchmark() {
             let initial = run.rt.visible_fatigue();
             let actual = traverse(&mut j, &mut run, &mut pack, up);
             let f = run.rt.visible_fatigue();
+            if case == "standard" {
+                use crate::aventure::Discipline::*;
+                let (primary, other) = if ice {
+                    (Alpinism, Climbing)
+                } else {
+                    (Climbing, Alpinism)
+                };
+                let gain = j.discipline_progress(primary).xp;
+                let rate = f64::from(gain) * 3600. / f64::from(actual);
+                eprintln!("XP {id} {gain} in {actual}s = {rate:.1}/h");
+                assert!((130. ..=280.).contains(&rate), "{id} {rate} XP/h");
+                assert_eq!(j.discipline_progress(other).xp, 0);
+                assert_eq!(
+                    j.discipline_progress(Trek).xp + j.discipline_progress(Trail).xp,
+                    0
+                );
+            }
             times.insert(case, actual);
             assert!(!j.waiting());
             assert!((0. ..=1.).contains(&f.arms) && (0. ..=1.).contains(&f.legs));

@@ -57,7 +57,8 @@
 }
 .av-dish b { font-size: 15px; }
 .av-dish small { display: block; margin-top: 2px; }
-.av-dish .av-short { color: #ffbf8d; }
+.av-service .av-short { color: #ffbf8d; }
+.av-hut-main p.av-short { margin: 4px 0 2px; font-size: 14px; text-align: center; }
 .av-dish .av-prize { flex: none; }
 .av-dialog .av-dish .av-art { width: 52px; height: 52px; flex: none; }
 .av-dialog .av-dish input {
@@ -78,7 +79,7 @@
 .av-dish:has(:checked) { background: #1b3548; border-color: var(--av-gold); }
 .av-dish:has(:focus-visible) { outline: 2px solid #fff; outline-offset: -3px; }
 .av-order { margin-top: 12px; }
-.av-order button:disabled { opacity: 1; background: #112534; color: var(--av-muted); }
+.av-service button:disabled { opacity: 1; background: #112534; color: var(--av-muted); }
 .av-service .av-hut-main .av-note { margin: 8px 0; }
 @media (max-width: 720px) {
   .av-dialog[data-service][open] {
@@ -121,7 +122,7 @@
   .av-dialog[data-service] .av-scroll { scroll-padding-bottom: 84px; }
 }
 
-.av-sleep { margin: 18px 0 8px; }
+.av-sleep { margin: 0 var(--room-pad) var(--room-pad); }
 .av-sleep label { display: block; font-weight: 700; }
 .av-sleep output { display: block; margin-top: 5px; color: #ffb476; font-variant-numeric: tabular-nums; }
 #av-dialog .av-sleep input {
@@ -129,4 +130,15 @@
   display: block; width: 100%; height: 44px; margin: 0; padding: 0;
   accent-color: #ff9a54; cursor: pointer; touch-action: pan-y;
 }
+#av-dialog .av-sleep input:disabled { cursor: default; }
+.av-sleep:has(:disabled) output { color: var(--av-muted); }
 .av-sleep > div { display: flex; justify-content: space-between; color: #afc5d5; font-size: .85rem; }
+@media (max-height: 700px) {
+  .av-service:has(.av-sleep) .av-rest-effects { display: none; }
+}
+@media (max-height: 510px) and (min-width: 600px) {
+  .av-dialog[data-service]:has(.av-sleep) { width: calc(100vw - 16px); max-width: 840px; }
+  .av-service:has(.av-sleep) { grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); }
+  .av-service:has(.av-sleep) :is(.av-hut-scene, .av-hut-heading) { display: none; }
+  .av-service:has(.av-sleep) .av-hut-readings { padding-block: 10px; }
+}

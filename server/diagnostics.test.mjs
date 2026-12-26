@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { createHmac } from "node:crypto";
 import { diagnostics, startDiagnostics } from "./diagnostics.mjs";
 import { exchange, production } from "./cloud.mjs";
-import { anetoWorker } from "./aneto-worker.mjs";
+import { competitionWorker } from "./competition-worker.mjs";
 import { raceProfile } from "./sectors.mjs";
 import { simulationFor } from "./simulation.mjs";
 
@@ -67,7 +67,7 @@ test("bounded samples flush before the timer and a failed sink cannot fail a req
 
 test("the actual worker strips diagnostics and reports warm steps, fallback and IPC bytes", async t => {
   const lines = capture(t);
-  const worker = anetoWorker(180);
+  const worker = competitionWorker(180);
   t.after(() => worker.close());
   const { rows } = raceProfile();
   const request = { profileKey: simulationFor().profile, entry: { id: sentinel, route: "aneto", plan }, commands: [] };

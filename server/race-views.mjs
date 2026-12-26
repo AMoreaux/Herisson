@@ -137,6 +137,6 @@ export function project({ shared, personal }, key, realtime) {
     timeScale: shared.timeScale ?? 1,
     rows: shared.rows.map((row) => ({ ...row, me: row.bib === own?.bib })),
     me: own?.me,
-    stream: realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
+    stream: typeof realtime === "function" ? realtime(shared.id, own ? key : undefined) : realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
   };
 }

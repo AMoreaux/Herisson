@@ -4,7 +4,7 @@ struct Camera {
     previous: mat4x4<f32>,
     light: mat4x4<f32>,
     sun: vec4<f32>,
-    controls: vec4<f32>,
+    controls: vec4<f32>, // valid history, focus ramp, stationary camera, unused
 }
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var depth: texture_depth_2d;
@@ -69,15 +69,29 @@ fn resolve(@builtin(position) pos:vec4<f32>)->@location(0) vec4<f32>{
     }
     let focus=length(point(size/2,size));
     let blur=camera.controls.y*0.36*smoothstep(0.09,0.42,abs(1./max(dist,0.1)-1./max(0.1,focus)));
-    var rgb=mix(original,sum/8.,blur);
     let old=camera.previous*vec4<f32>(eye,1.);
-    let uv=old.xy/max(old.w,0.0001)*vec2<f32>(0.5,-0.5)+0.5;
+    let projected=old.xy/max(old.w,0.0001)*vec2<f32>(0.5,-0.5)+0.5;
+    // At rest use the exact texel centre, including for distant silhouettes.
+    let uv=select(projected,pos.xy/vec2<f32>(size),camera.controls.z>0.);
+    let motion=length(uv*vec2<f32>(size)-pos.xy);
+
+    // Reuse the 3x3 neighbourhood for thin high-contrast features. A straight
+    // edge has at most three opposite neighbours, an isolated pixel has eight.
+    let luma=vec3<f32>(0.2126,0.7152,0.0722);
+    let span=dot(hi-lo,luma);
+    let mean=sum/8.;
+    let isolated=smoothstep(0.40,0.85,abs(dot(original-mean,luma))/max(span,0.001));
+    let contrast=smoothstep(0.04,0.28,span/max(dot(hi,luma),0.065));
+    let aa=isolated*contrast*mix(0.12,0.36,smoothstep(0.,1.5,motion));
+    // Apply occlusion once to the current sample, never repeatedly to history.
+    let shade=1.-min(0.32,ao*0.087);
+    var rgb=mix(original,mean,max(blur,aa))*shade;
     if camera.controls.x>0. && old.w>0. && all(uv>vec2<f32>(0.)) && all(uv<vec2<f32>(1.)) {
         let prior=textureSampleLevel(history,linear_filter,uv,0.);
         let valid=1.-smoothstep(0.025,0.09,abs(prior.a-log2(1.+dist)));
-        rgb=mix(rgb,clamp(prior.rgb,lo,hi),0.74*valid);
+        rgb=mix(rgb,clamp(prior.rgb,lo*shade,hi*shade),0.74*valid);
     }
-    return vec4<f32>(rgb*(1.-min(0.32,ao*0.087)),log2(1.+dist));
+    return vec4<f32>(rgb,log2(1.+dist));
 }
 
 // Exponential adaptation using a sparse centre-weighted scene measurement.

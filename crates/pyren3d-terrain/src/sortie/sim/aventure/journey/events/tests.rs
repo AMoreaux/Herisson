@@ -388,14 +388,14 @@ fn a_fall_freezes_progress_and_accepts_a_single_call_before_the_deadline() {
     assert_eq!(j.history()[0]["cause"], "chute");
     assert_eq!(j.history()[0]["died"], false);
     assert!(!j.waiting());
-    assert!(j.resting());
+    assert!(!j.resting());
     assert!(j.distress(&run).is_null());
     assert!(!j.advance_distress(&run, 60.));
     assert!(!j.rescue(&mut run, pos, false));
 }
 
 #[test]
-fn a_carried_first_aid_kit_shortens_recovery_only_on_request_after_a_fall() {
+fn rescue_after_a_fall_is_immediate_and_preserves_the_kit() {
     let mut run = runner();
     let mut j = Journey::default();
     let mut pack = Pack::default();
@@ -409,14 +409,12 @@ fn a_carried_first_aid_kit_shortens_recovery_only_on_request_after_a_fall() {
     )
     .unwrap();
     let pos = [0., 0., 1900.];
-    assert!(j.rescue_with_kit(&mut run, pos, &mut pack, false).is_err());
     assert_eq!(pack.count("trousse"), 1);
     j.events.open(Incident::Fall, run.clock_s);
     assert_eq!(j.incident()["choices"], json!([]));
-    j.rescue_with_kit(&mut run, pos, &mut pack, false).unwrap();
-    assert_eq!(pack.count("trousse"), 0);
-    assert_eq!(j.rest_info()["remaining"], 10.);
-    assert!(j.rest_frame(&mut run, 10.));
+    assert!(j.rescue(&mut run, pos, false));
+    assert_eq!(pack.count("trousse"), 1);
+    assert!(!j.resting());
 }
 
 #[test]
@@ -427,7 +425,7 @@ fn slope_traverse_ice_darkness_and_wind_change_exposure() {
     let steep = Footing { cross: 0.8, ..flat };
     assert!(flat.hazard(-0.5, env, 0., 0.9).is_none());
     let tired = flat.hazard(-0.5, env, 0.8, 0.9).unwrap();
-    assert!(tired.explain().contains("Fais une pause"));
+    assert!(tired.explain().contains("jambes fatiguées"));
     assert!(flat.hazard(-0.5, env, 0.8, 1.5).unwrap().factor > tired.factor);
     assert!(flat.hazard(0.7, env, 0., 1.5).is_some());
     let calm = steep.hazard(0., env, 0., 1.).unwrap();
@@ -437,7 +435,10 @@ fn slope_traverse_ice_darkness_and_wind_change_exposure() {
     };
     assert!(ice.hazard(0., env, 0., 0.6).is_some());
     assert!(Footing {
-        spikes: true,
+        gear: Equip {
+            crampons: true,
+            ..Default::default()
+        },
         ..ice
     }
     .hazard(0., env, 0., 0.6)
@@ -505,7 +506,9 @@ fn one_draw_selects_one_level_and_never_awards_a_second_fall_at_rest() {
         let restored: Journey = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
         let reason = restored.events.fall_reason.as_ref().unwrap();
         assert!(
-            reason.contains("80 %") && reason.contains("3,6 km/h") && reason.contains("Vise moins")
+            reason.contains("Descente raide")
+                && reason.contains("pour mieux contrôler")
+                && !reason.contains(char::is_numeric)
         );
         if kind != Fall::Stumble {
             assert_eq!(restored.incident()["fallReason"], *reason);
@@ -529,7 +532,9 @@ fn grace_period_keeps_guidance_without_triggering_a_slide() {
     let mut env = Environment::default();
     env.visibility = 1.;
     j.events.observe(&run, env, 1., -0.8, 0., 2000., 1.);
-    assert!(j.footing_warning().unwrap().contains("2,7 km/h"));
+    let warning = j.footing_warning().unwrap();
+    assert!(warning.contains("pour mieux contrôler"));
+    assert!(!warning.contains(char::is_numeric));
     assert_eq!(j.fall_at(45), None);
     j.events.observe(&run, env, 0.5, -0.8, 0., 2000., 1.);
     assert_eq!(j.footing_warning(), None);
@@ -579,7 +584,77 @@ fn occupied_hands_do_not_spend_care_or_block_rescue() {
         .to_owned();
     j.decide(&mut run, &mut pack, &answer).unwrap();
     j.events.open(Incident::Fall, run.clock_s);
-    j.rescue_with_kit(&mut run, [0., 0., 1900.], &mut pack, false)
-        .unwrap();
-    assert_eq!(pack.count("trousse"), 0);
+    assert!(j.rescue(&mut run, [0., 0., 1900.], false));
+    assert_eq!(pack.count("trousse"), 1);
+}
+
+#[test]
+fn glacier_grip_follows_crampon_usage_independently_of_the_axe() {
+    let mut env = Environment::default();
+    env.visibility = 1.;
+    let mut ice = Footing {
+        surface: Surface::Glacier,
+        cross: 0.8,
+        ..Default::default()
+    };
+    let bare = ice.hazard(0., env, 0., 0.6).unwrap();
+    ice.gear.crampons = true;
+    ice.gear.piolet = true;
+    ice.gear.usages.crampons.pente_raide = false;
+    let wrong = ice.hazard(0., env, 0., 0.6).unwrap();
+    assert_eq!(wrong.factor, bare.factor);
+    assert_eq!(wrong.severity, bare.severity);
+    assert!(wrong.explain().contains("Crampons inadaptés"));
+    assert!(ice.has_grip(0.3));
+    ice.gear.usages.crampons.pente_raide = true;
+    ice.gear.piolet = false;
+    assert!(ice.hazard(0., env, 0., 0.6).is_none());
+    ice.gear.usages.crampons.glacier = false;
+    assert!(!ice.has_grip(0.3));
+    assert!(ice.hazard(0., env, 0., 0.6).is_some());
+}
+
+#[test]
+fn alpine_decisions_survive_reload_and_apply_once() {
+    for kind in [
+        Incident::Strap,
+        Incident::Skid,
+        Incident::Bridge,
+        Incident::Crevasse,
+        Incident::AxeDrop,
+        Incident::Fog,
+        Incident::Squall,
+    ] {
+        for index in 0..2 {
+            let mut j = Journey::default();
+            let mut run = runner();
+            j.events.open(kind, run.clock_s);
+            let pending = j.incident();
+            let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
+            assert_eq!(j.incident(), pending);
+            let id = pending["choices"][index]["id"].as_str().unwrap();
+            let mut pack = Pack::default();
+            j.decide(&mut run, &mut pack, id).unwrap();
+            assert!(j.decide(&mut run, &mut pack, id).is_err());
+            assert_eq!(
+                j.events.cap(run.clock_s),
+                Some(if index == 0 { 0. } else { 0.25 })
+            );
+            assert_eq!(j.events.log.len(), 1);
+            assert_eq!(j.events.cap(run.clock_s + 311), None);
+        }
+    }
+}
+
+#[test]
+fn poor_visibility_guidance_follows_actual_movement() {
+    let mut env = Environment::default();
+    env.visibility = 0.;
+    let ground = Footing::default();
+    for speed in [0., 0.11] {
+        assert!(ground.hazard(0.88, env, 0.25, speed).is_none());
+    }
+    let warning = ground.hazard(0.88, env, 0.25, 1.).unwrap().warning();
+    assert!(warning.contains("appuis") && warning.contains("relief"));
+    assert!(!warning.contains(char::is_numeric));
 }

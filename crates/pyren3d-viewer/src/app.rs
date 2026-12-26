@@ -893,9 +893,22 @@ fn listen(state: &Rc<RefCell<App>>) {
     }
     activity.forget();
 
-    // A mobile background transition suspends frames, not the player's
-    // controls. Never toggle Play here: a decision or a manual pause can
-    // still be active, including after a page-cache restore.
+    // Animation frames stop in hidden tabs, including offline adventures
+    // where the multiplayer timer isn't installed.
+    let background = state.clone();
+    let tick = Closure::<dyn FnMut()>::new(move || {
+        if let Ok(mut app) = background.try_borrow_mut() {
+            if app.backgrounded && app.trail.adventure.is_some() {
+                app.advance_background_walk(true);
+            }
+        }
+    });
+    let _ = window.set_interval_with_callback_and_timeout_and_arguments_0(
+        tick.as_ref().unchecked_ref(),
+        1_000,
+    );
+    tick.forget();
+
     let playback = state.clone();
     let visibility = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
         let Ok(mut app) = playback.try_borrow_mut() else {
@@ -905,23 +918,27 @@ fn listen(state: &Rc<RefCell<App>>) {
         if app.backgrounded == hidden {
             return;
         }
+        let now = now_ms();
+        if !hidden && app.trail.adventure.is_some() {
+            app.advance_background_walk(false);
+        }
         app.backgrounded = hidden;
         let mobile = app.mobile.is_some();
         if hidden {
             app.keys.clear();
+            let moving = app.trail.free.speed > 0.;
             if let Some(adventure) = app.trail.adventure.as_mut() {
-                if mobile {
-                    adventure.playback.activity();
-                } else if !adventure.playback.paused() {
-                    adventure.playback = crate::adventure_playback::Playback::Paused;
+                adventure.playback.background(mobile, moving);
+                if moving && !adventure.playback.paused() {
+                    adventure.background_walk.start(js_sys::Date::now());
                 }
                 app.save_adventure();
             } else {
                 // A hidden page may not get another frame before it returns.
                 app.suspend_exploration();
             }
-        } else if mobile {
-            app.last_time = now_ms();
+        } else if mobile || app.trail.adventure.is_some() {
+            app.last_time = now;
         }
     });
     let callback = visibility.as_ref().unchecked_ref();
@@ -1189,6 +1206,9 @@ fn listen(state: &Rc<RefCell<App>>) {
 
 impl App {
     fn frame(&mut self, time_ms: f64) {
+        if self.backgrounded && self.trail.adventure.is_some() {
+            return;
+        }
         if self.mobile.is_some() && (self.backgrounded || !mobile_frame_due(time_ms)) {
             return;
         }
@@ -1715,61 +1735,44 @@ impl App {
                 let from = [self.trail.free.x, self.trail.free.y];
                 let width = self.canvas.client_width() as f32;
                 let height = self.canvas.client_height() as f32;
-                let mut pins = Vec::new();
-                let mut used = crate::adventure_labels::obstacles(&doc);
+                use crate::adventure_labels::{self, Tier};
                 self.nav.layers.draw(view_proj, width, height);
                 let exploring = !self.nav.layers.is_empty();
-                let sites = a
-                    .atlas
-                    .sites
-                    .iter()
-                    .filter(|s| a.journey.visited(&s.id) || (exploring && a.visible(&s.id)))
-                    .map(|s| (format!("av-visit-{}", s.id), s.target(from)));
-                let sources = self
-                    .water
-                    .local
-                    .iter()
-                    .zip(&self.water.points)
-                    .take(if exploring { usize::MAX } else { 0 })
-                    .map(|(xy, s)| (format!("eau:{}", s.id), xy))
-                    .filter(|(id, _)| a.book.known.contains(id))
-                    .map(|(id, xy)| (format!("av-visit-{id}"), *xy));
-                let sacs = (
-                    "av-visit-sacs".to_owned(),
-                    pyren3d_terrain::aventure::Journey::SACS_START,
-                );
-                for (id, point) in a
+                let mut targets: Vec<_> = a
                     .people
                     .map_pins()
-                    .chain([sacs])
-                    .chain(pyren3d_terrain::aventure::Journey::rock_pins())
-                    .chain(sites)
-                    .chain(sources)
-                {
-                    let Some(pin) = doc.get_element_by_id(&id) else {
-                        continue;
-                    };
-                    let [x, y] = point.map(|v| v as f32);
-                    let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
-                    let style = project_css(view_proj, world, width, height)
-                        .filter(|&(x, y)| (0.0..width).contains(&x) && (0.0..height).contains(&y))
-                        .and_then(|(x,y)| {
-                            let rect=pin.get_bounding_client_rect();
-                            let r=crate::adventure_labels::place([x,y],[rect.width() as f32,rect.height() as f32],[width,height],&used)?;
-                            used.push(r);
-                            let start=if y<r.y {0.} else {r.h};
-                            let dx=x-r.x-r.w/2.;
-                            let dy=y-r.y-start;
-                            Some(format!("--pin-x:{:.1}px;--pin-y:{:.1}px;--start:{start}px;--length:{:.1}px;--angle:{:.4}rad;visibility:visible",r.x,r.y,dx.hypot(dy),dy.atan2(dx)))
-                        }).unwrap_or_default();
-                    pins.push((pin, style));
-                }
-                // Batch DOM writes after all measurements.
-                for (pin, style) in pins {
-                    if pin.get_attribute("style").as_deref() != Some(style.as_str()) {
-                        let _ = pin.set_attribute("style", &style);
+                    .map(|(id, point)| (Tier::Active, id, point))
+                    .collect();
+                for site in &a.atlas.sites {
+                    let tier = Tier::site(site, a.journey.objective());
+                    if tier == Tier::Landmark
+                        || a.journey.visited(&site.id)
+                        || (exploring && a.visible(&site.id))
+                    {
+                        targets.push((tier, format!("av-visit-{}", site.id), site.target(from)));
                     }
                 }
+                if exploring {
+                    for (xy, source) in self.water.local.iter().zip(&self.water.points) {
+                        let id = format!("eau:{}", source.id);
+                        if a.book.known.contains(&id) {
+                            targets.push((Tier::Detail, format!("av-visit-{id}"), *xy));
+                        }
+                    }
+                }
+                use pyren3d_terrain::aventure::Journey;
+                targets.push((
+                    Tier::Detail,
+                    "av-visit-sacs".to_owned(),
+                    Journey::SACS_START,
+                ));
+                targets.extend(Journey::rock_pins().map(|(id, point)| (Tier::Detail, id, point)));
+                let scale = self.map_metres_per_pixel().unwrap_or(f64::INFINITY);
+                adventure_labels::draw(&doc, [width, height], scale, targets, |point| {
+                    let [x, y] = point.map(|v| v as f32);
+                    let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
+                    project_css(view_proj, world, width, height)
+                });
             }
         }
         self.gpu.exploration(

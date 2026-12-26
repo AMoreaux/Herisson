@@ -1,11 +1,11 @@
 //! Contact correction after the walking, climbing and recovery clips have
 //! been combined. All points here are in metres in the runner's frame.
 use super::{
-    footholds::{sole_tilt, Boot},
+    footholds::{lower_step, sole_tilt, Boot, TOE},
     Footholds, Pose, Rig,
 };
 use crate::vegetation::smoothstep;
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat3, Mat4, Quat, Vec3};
 
 /// One ascending stride, in the same phase as the climbing clip.
 #[derive(Clone, Copy)]
@@ -13,6 +13,22 @@ pub struct ClimbStep {
     pub phase: f32,
     pub weight: f32,
     pub focus: Option<(Vec3, f32)>,
+}
+
+impl ClimbStep {
+    // Reserve the end of the swing for testing the hold. The next pull
+    // starts at the phase wrap, after a short interval of stillness.
+    pub const TOUCH: f32 = 0.885;
+
+    fn probe(self, hand: usize) -> (f32, f32) {
+        let t = (self.phase + if hand == 0 { 0.5 } else { 0. }).fract();
+        // Brush the near edge, feel outwards, then centre on the chosen lip.
+        let outward = smoothstep(0.71, 0.79, t);
+        let inward = smoothstep(0.63, 0.71, t) - outward;
+        let sweep = outward - smoothstep(0.79, Self::TOUCH, t) - 0.68 * inward;
+        let press = smoothstep(Self::TOUCH, 0.925, t) - smoothstep(0.925, 0.97, t);
+        (sweep * self.weight, press * self.weight)
+    }
 }
 
 impl Rig {
@@ -100,6 +116,20 @@ impl Rig {
         step: Option<ClimbStep>,
         contacts: Option<(&mut Footholds, Mat4)>,
     ) -> Vec3 {
+        self.clear_slope_with_grips(pose, ground, support, step, contacts, None)
+    }
+
+    /// Keep the requested palm contacts through the hip and shoulder turn.
+    /// The first arm solve may have stopped short before the body moved.
+    pub fn clear_slope_with_grips(
+        &self,
+        pose: &mut Pose,
+        ground: impl Fn(f32, f32) -> f32,
+        support: f32,
+        step: Option<ClimbStep>,
+        contacts: Option<(&mut Footholds, Mat4)>,
+        wrists: Option<[Vec3; 2]>,
+    ) -> Vec3 {
         let gradient = |p: Vec3, r: f32| {
             Vec3::new(
                 ground(p.x + r, p.z) - ground(p.x - r, p.z),
@@ -109,7 +139,14 @@ impl Rig {
         };
         let hill = gradient(Vec3::ZERO, 0.4);
         let steep = smoothstep(0.22, 0.68, hill.length());
-        let contacts = contacts.and_then(|(feet, model)| {
+        // Keep the ankle aligned while pausing to breathe or free a hand,
+        // even when the climbing stride and its anchors are inactive.
+        let brace = if contacts.is_some() {
+            support * smoothstep(0.35, 0.68, hill.z)
+        } else {
+            0.
+        };
+        let mut contacts = contacts.and_then(|(feet, model)| {
             if let Some(step) = step.filter(|_| steep > 0.) {
                 Some((feet, model, step))
             } else {
@@ -124,10 +161,10 @@ impl Rig {
         let before = self.globals(pose);
         let at = |i: usize| before[i].w_axis.truncate();
 
-        let boots = contacts.map(|(feet, model, step)| {
+        let mut boots = contacts.as_mut().map(|(feet, model, step)| {
             feet.place(
-                step,
-                model,
+                *step,
+                *model,
                 self.legs.map(|leg| at(leg.foot)),
                 &ground,
                 gradient,
@@ -162,12 +199,29 @@ impl Rig {
             }
             turned = Some(self.globals(pose));
         }
+        let body = turned.as_deref().unwrap_or(&before);
+        let lengths = self.legs.map(|leg| {
+            let knee = at(leg.calf);
+            [at(leg.thigh).distance(knee), knee.distance(at(leg.foot))]
+        });
+        let reach = lengths.map(|[a, b]| 0.985 * (a + b));
+        if let (Some(boots), Some((feet, _, step))) = (&mut boots, contacts) {
+            // Soften the knees at each handover. Both toes can be planted
+            // together, so apply the stricter height limit to the whole rig.
+            let t = (step.phase * 2.).fract();
+            let settle = 1. - smoothstep(0., 0.32, t) + smoothstep(0.65, 1., t);
+            let mut drop = 0.03 * settle * step.weight;
+            for (i, boot) in boots.iter_mut().enumerate() {
+                let hip = body[self.legs[i].thigh].w_axis.truncate() + shift + transfer;
+                drop = drop.max(boot.hip_drop(hip, reach[i]));
+            }
+            transfer.y -= feet.settle(drop, step.weight) * steep;
+        }
         let shift = shift + transfer;
         pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
 
         // Test the skull, not the neck pivot. Uncurl the spine before
         // resolving the arms so an extended palm can stay on its hold.
-        let body = turned.as_deref().unwrap_or(&before);
         let head_frame = body[self.head];
         let skull = (head_frame * self.inverse_bind[self.head])
             .transform_vector3(Vec3::new(0., 0.14, 0.04));
@@ -192,21 +246,39 @@ impl Rig {
             // and keep both the heel and toe on the visible side of the mesh.
             let boot = boots.map(|b| b[i]);
             let lock = boot.map_or(0., |b| b.lock);
-            let lift = (lifts[i] - planted).min(0.12) * (1. - lock);
+            // Finish the horizontal search slightly above the hold,
+            // then settle vertically without scuffing the toe.
+            let swing = (lifts[i] - planted).min(0.12) * (1. - lock);
+            let lift = swing.max(boot.map_or(0., |b| b.lift));
             let sole = |ankle: Vec3, tilt: Quat| {
                 let mut height = f32::NEG_INFINITY;
-                for z in [-0.065, 0.07, 0.235] {
-                    let p = ankle + tilt * Vec3::new(0., -0.10, z);
+                let sole_y = -0.10 + (TOE.y + 0.10) * lock;
+                for z in [-0.065, 0.07, TOE.z] {
+                    let p = ankle + tilt * Vec3::new(0., sole_y, z);
                     height = height.max(ground(p.x, p.z) + ankle.y - p.y);
                 }
-                Vec3::new(ankle.x, height + lift + 0.006 * lock, ankle.z)
+                Vec3::new(ankle.x, height + lift + 0.003 * lock, ankle.z)
             };
             let mut tilt = boot.map_or_else(|| sole_tilt(gradient(ankle, 0.09)), |b| b.tilt);
             let mut target = sole(boot.map_or(ankle, |b| b.ankle), tilt);
-            // Shorten an unreachable stride along the slope before the knee locks.
             let hip = body[leg.thigh].w_axis.truncate() + shift;
-            let knee = at(leg.calf);
-            let reach = 0.985 * (at(leg.thigh).distance(knee) + knee.distance(ankle));
+            // Open the knee as the climbing pose takes over from walking.
+            let weight = brace.max(step.filter(|_| boot.is_some()).map_or(0., |s| s.weight));
+            let spread = side * (0.26 + 0.86 * weight + boot.map_or(0., |b| b.knee_spread));
+            if weight > 0. {
+                let mut toe = target + tilt * TOE;
+                if boot.is_none() {
+                    toe = toe.lerp(lower_step(toe, &ground), weight);
+                    toe.y = ground(toe.x, toe.z) + lift;
+                }
+                let pitch = boot.map_or(0., |b| b.pitch);
+                let roll = ankle_roll(hip, toe, tilt, pitch, spread, lengths[i]);
+                let angle = toe_box_limit(toe, tilt, roll * weight, side, &ground);
+                tilt *= Quat::from_rotation_x(angle);
+                target = sole(toe - tilt * TOE, tilt);
+            }
+            // Shorten an unreachable stride along the slope before the knee locks.
+            let reach = reach[i];
             if hip.distance(target) > reach {
                 let closer = shorten_step(hip, target, tilt * Vec3::Y, reach);
                 if boot.is_none() {
@@ -215,10 +287,7 @@ impl Rig {
                 target = sole(closer, tilt);
             }
             // Bend in the direction of the toes even when the pelvis shifts sideways.
-            let axis = (target - hip).normalize_or(-Vec3::Y);
-            let forward = axis.cross(Vec3::X).normalize_or(Vec3::Z);
-            let outward = forward.cross(axis) * side;
-            let pole = forward + 0.26 * outward;
+            let pole = knee_pole(hip, target, spread);
             self.reach_for(pose, [leg.thigh, leg.calf, leg.foot], target, pole, steep);
             let mut g = self.globals(pose);
             let rotation = knee_clearance(
@@ -248,10 +317,36 @@ impl Rig {
                 continue;
             };
             let side = if i == 0 { 1. } else { -1. };
-            let mut wrist = at(hand);
+            let load = wrists.map_or(0., |_| steep * support);
+            let mut wrist = wrists.map_or(at(hand), |targets| at(hand).lerp(targets[i], load));
+            let (sweep, press) = step.map_or((0., 0.), |s| s.probe(i));
+            // Feel along the lip without changing either world anchor.
+            // Sample the rock at the displaced hand before fitting the palm.
+            wrist.x += side * 0.038 * sweep * load;
             let normal = (Vec3::Y - gradient(wrist, 0.09)).normalize();
             let gap = (wrist.y - ground(wrist.x, wrist.z)) * normal.y;
             wrist += normal * (0.084 - gap).clamp(0., 0.26);
+            // Rock back on the fingertips, then settle the heel of the
+            // hand against the wall before putting weight on it.
+            wrist += normal * (0.024 * press * load);
+            if load > 0. {
+                // Roll the shoulder towards a distant hold, then leave a
+                // little bend in the elbow even at the limit of reach.
+                let g = self.globals(pose);
+                let mut shoulder = g[upper].w_axis.truncate();
+                let span = at(upper).distance(at(lower)) + at(lower).distance(at(hand));
+                if let Some(clavicle) = self.parent[upper] {
+                    let reach = wrist - shoulder;
+                    let roll = smoothstep(0.82, 1.08, reach.length() / span) * load;
+                    let bone = shoulder - g[clavicle].w_axis.truncate();
+                    let follow = bone + reach.normalize_or_zero() * (0.055 * roll);
+                    let turn = Quat::from_rotation_arc(bone.normalize(), follow.normalize());
+                    self.rotate_global(pose, &g, clavicle, turn);
+                    shoulder += turn * bone - bone;
+                }
+                let delta = wrist - shoulder;
+                wrist = wrist.lerp(shoulder + delta.clamp_length_max(0.985 * span), load);
+            }
             self.reach_for(
                 pose,
                 [upper, lower, hand],
@@ -265,6 +360,20 @@ impl Rig {
             let palm = g[hand].w_axis.truncate();
             let skin = g[hand] * self.inverse_bind[hand];
             let mut turn = Quat::IDENTITY;
+            if load > 0. {
+                // Fit the whole palm to the wall before testing individual
+                // fingers. In bind space the fingers point along +/-X.
+                let tangent = Vec3::new(side * (0.16 + 0.18 * sweep), 0., 1.);
+                let across = tangent.cross(normal).normalize() * side;
+                let basis = Mat3::from_cols(normal.cross(across), normal, across);
+                let rock = Quat::from_axis_angle(across, -side * 0.18 * press);
+                let align =
+                    rock * Quat::from_mat3(&basis) * Quat::from_mat4(&skin).normalize().inverse();
+                turn = Quat::IDENTITY.slerp(align, load);
+            }
+            // The fitted palm needs less clearance than a loose wrist.
+            // Retain the full safety margin when folding or releasing.
+            let margin = 0.068 - 0.044 * smoothstep(0.85, 1., load);
             for offset in [
                 Vec3::new(0.233 * side, 0., 0.),
                 Vec3::new(0.125 * side, -0.09, 0.09),
@@ -272,7 +381,7 @@ impl Rig {
             ] {
                 let finger = turn * skin.transform_vector3(offset);
                 let tip = palm + finger;
-                let depth = ground(tip.x, tip.z) + 0.068 - tip.y;
+                let depth = ground(tip.x, tip.z) + margin - tip.y;
                 if depth > 0. {
                     let axis = finger.cross(normal).normalize_or_zero();
                     if axis != Vec3::ZERO {
@@ -291,6 +400,80 @@ impl Rig {
         }
         transfer
     }
+}
+
+/// Keep the sole close to level before the heel presses or lifts. On a
+/// high step the shin can still fold against the boot. Predict the knee
+/// with the same two-bone solve as the final pose, pivoting only about
+/// the toe until the shin makes at least 59 degrees with the sole.
+fn ankle_roll(
+    hip: Vec3,
+    toe: Vec3,
+    base: Quat,
+    gesture: f32,
+    spread: f32,
+    lengths: [f32; 2],
+) -> f32 {
+    let fits = |roll: f32| {
+        let tilt = base * Quat::from_rotation_x(roll);
+        let ankle = toe - tilt * TOE;
+        let pole = knee_pole(hip, ankle, spread);
+        let knee = Rig::joint_target(hip, ankle, pole, lengths);
+        (knee - ankle).normalize_or(Vec3::Y).dot(tilt * Vec3::Z) <= 0.54_f32.sin()
+    };
+    let pitch = (base * Vec3::Z).y.clamp(-1., 1.).asin();
+    let mut lo = (pitch + gesture - 0.08).max(0.);
+    if fits(lo) {
+        return lo;
+    }
+    let mut hi = (pitch + 0.85).max(lo);
+    for _ in 0..8 {
+        let mid = 0.5 * (lo + hi);
+        if fits(mid) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    hi
+}
+
+/// The rounded toe box extends beyond the sole. Stop the heel before
+/// the inner edge of the shoe on runner.glb crosses a steep lip.
+fn toe_box_limit(
+    toe: Vec3,
+    tilt: Quat,
+    roll: f32,
+    side: f32,
+    ground: &impl Fn(f32, f32) -> f32,
+) -> f32 {
+    let cap = Vec3::new(-side * 0.018, -0.067, 0.247) - TOE;
+    let clears = |angle| {
+        let p = toe + tilt * (Quat::from_rotation_x(angle) * cap);
+        p.y >= ground(p.x, p.z)
+    };
+    if clears(roll) {
+        return roll;
+    }
+    let (mut lo, mut hi) = (0., roll);
+    for _ in 0..7 {
+        let mid = 0.5 * (lo + hi);
+        if clears(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+fn knee_pole(hip: Vec3, target: Vec3, spread: f32) -> Vec3 {
+    let axis = (target - hip).normalize_or(-Vec3::Y);
+    let forward = axis.cross(Vec3::X).normalize_or(Vec3::Z);
+    let space = smoothstep(0.14, 0.32, hip.distance(target));
+    let spread = spread.clamp(-0.4, 0.4) * (1. - space) + spread * space;
+    let outward = forward.cross(axis) * spread;
+    forward + outward
 }
 
 /// Project the reachable part of the leg onto the local shoe plane.
@@ -312,8 +495,11 @@ fn knee_clearance(
     side: f32,
     ground: &impl Fn(f32, f32) -> f32,
 ) -> Option<Quat> {
-    let clear = |p: Vec3| p.y - ground(p.x, p.z) >= 0.16;
-    if clear(knee) {
+    // On a concave ledge even a full turn may not clear the rock. Ease
+    // into the correction instead of snapping through 60 degrees at once.
+    let gap = |p: Vec3| p.y - ground(p.x, p.z);
+    let weight = 1. - smoothstep(0.15, 0.18, gap(knee));
+    if weight == 0. {
         return None;
     }
     let axis = (ankle - hip).try_normalize()?;
@@ -321,11 +507,11 @@ fn knee_clearance(
     let (mut lo, mut hi) = (0., std::f32::consts::FRAC_PI_3);
     for _ in 0..6 {
         let mid = 0.5 * (lo + hi);
-        if clear(hip + turn(mid) * (knee - hip)) {
+        if gap(hip + turn(mid) * (knee - hip)) >= 0.18 {
             hi = mid;
         } else {
             lo = mid;
         }
     }
-    Some(turn(hi))
+    Some(turn(hi * weight))
 }

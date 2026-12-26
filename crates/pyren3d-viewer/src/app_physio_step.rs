@@ -292,9 +292,15 @@ impl App {
                     if hi.missing != Some(missing) {
                         use pyren3d_terrain::physio::materiel::Missing;
                         let advice = match missing {
-                            Missing::Crampons => "Crampons conseillés",
-                            Missing::Piolet => "Piolet conseillé",
-                            Missing::Both => "Crampons et piolet conseillés",
+                            Missing::Crampons => {
+                                "Chausse des crampons adaptés pour limiter les glissades."
+                            }
+                            Missing::Piolet => {
+                                "Prends un piolet adapté pour stabiliser tes appuis."
+                            }
+                            Missing::Both => {
+                                "Utilise crampons et piolet pour garder tes appuis sur la pente."
+                            }
                         };
                         ui::show_pill(advice, 5., true, now_s());
                     }
@@ -395,9 +401,7 @@ impl App {
                     known
                         .as_ref()
                         .is_none_or(|cells| a.atlas.known_line(cells, line))
-                        && line
-                            .windows(2)
-                            .all(|w| a.journey.blocked(&a.physio.run, w[0], w[1]).is_none())
+                        && a.journey.blocked_path(line).is_none()
                 };
                 if let Some(line) = crate::adventure_route::reroute(
                     &world,

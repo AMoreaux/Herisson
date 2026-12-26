@@ -11,7 +11,7 @@ export class WorkerTimeout extends SimulationUnavailable {
 
 // One JSON line at a time. Only the next request may restart a failed
 // process: a command must never be resubmitted outside the journal.
-export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } = {}) {
+export function competitionWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } = {}) {
   const path = fileURLToPath(binaryFor(engine));
   let child, pending, loadedRoute;
   let retained = new Set();

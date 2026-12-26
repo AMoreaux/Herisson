@@ -2,7 +2,11 @@
 //! base probabilities. One committed second has one opportunity to trigger,
 //! irrespective of the number of frames, UI refreshes or save attempts.
 use super::{conditions::Environment, *};
-use crate::physio::model::Surface;
+use crate::physio::{
+    materiel::{need_at, Class, Equip, Ground, Winter},
+    model::Surface,
+    params::Params,
+};
 use crate::{
     aventure::pack::Pack,
     race_events::{
@@ -12,6 +16,7 @@ use crate::{
     sun::{solar_position, ANETO_LAT_DEG, ANETO_LON_DEG},
 };
 
+pub(super) mod techniques;
 #[cfg(test)]
 mod tests;
 mod wall;
@@ -24,6 +29,13 @@ const HEAT_SECONDS: u32 = 600;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Incident {
+    Strap,
+    Skid,
+    Bridge,
+    Crevasse,
+    AxeDrop,
+    Fog,
+    Squall,
     Pump,
     Loose,
     Slip,
@@ -46,6 +58,13 @@ enum Incident {
 impl Incident {
     fn detail(self) -> (&'static str, &'static str) {
         match self {
+            Self::Strap => ("Crampon desserré","La fixation prend du jeu."),
+            Self::Skid => ("Glissade sur glace","Le pied dérape sur la glace vive."),
+            Self::Bridge => ("Pont de neige fragile","La neige se fissure sous le premier pas."),
+            Self::Crevasse => ("Crevasse en travers","Une fissure coupe la trace de la cordée."),
+            Self::AxeDrop => ("Piolet échappé","Le piolet glisse et reste à portée."),
+            Self::Fog => ("Brouillard sur le glacier","Les repères disparaissent dans les nuages."),
+            Self::Squall => ("Rafale en altitude","Le vent déséquilibre tes appuis."),
             Self::Pump => ("Avant-bras tétanisés","La fatigue rend la prise suivante difficile."),
             Self::Loose => ("Prise instable","Une prise bouge sous ta main."),
             Self::Slip => ("Glissade en paroi","Tu as perdu un appui. La progression devient délicate."),
@@ -107,7 +126,15 @@ impl Incident {
             Self::Fall | Self::Injury => Some(("trousse", "Utiliser une trousse")),
             // A game bonus limiting subsequent exposure, never a cure.
             Self::Heat => Some(("creme", "Pause et protection solaire pour la suite")),
-            Self::Gut | Self::Altitude => None,
+            Self::Gut
+            | Self::Altitude
+            | Self::Strap
+            | Self::Skid
+            | Self::Bridge
+            | Self::Crevasse
+            | Self::AxeDrop
+            | Self::Fog
+            | Self::Squall => None,
         }
     }
 }
@@ -154,6 +181,38 @@ impl Question {
             duration,
             cap,
         };
+        let ice = match self.kind {
+            Incident::Strap => Some((
+                "Refaire le réglage",
+                "Resserrer et tester les appuis",
+                55,
+                140,
+            )),
+            Incident::Skid => Some(("Reprendre ses appuis", "Progresser à petits pas", 40, 100)),
+            Incident::Bridge => Some(("Examiner le passage", "Sonder chaque appui", 90, 240)),
+            Incident::Crevasse => Some(("Regrouper la cordée", "Contourner lentement", 120, 310)),
+            Incident::AxeDrop => Some((
+                "Reprendre et fixer le piolet",
+                "Récupérer puis vérifier la prise en marchant",
+                35,
+                95,
+            )),
+            Incident::Fog => Some(("Vérifier le cap", "Suivre la trace au ralenti", 75, 210)),
+            Incident::Squall => Some(("Attendre une accalmie", "Réduire le pas", 60, 160)),
+            _ => None,
+        };
+        if let Some((rest, slow, stop, duration)) = ice {
+            return vec![
+                response("rest", format!("{rest} · arrêt {stop} s"), None, stop, 0.),
+                response(
+                    "slow",
+                    format!("{slow} · 0,25 m/s max pendant {duration} s"),
+                    None,
+                    duration,
+                    0.25,
+                ),
+            ];
+        }
         if let Some(plan) = self.kind.wall_response() {
             return vec![
                 response("rest", plan.rest.into(), None, plan.stop, 0.),
@@ -224,6 +283,8 @@ pub(super) struct Record {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct VerifiedQuestion {
+    #[serde(default)]
+    technique: bool,
     episode: String,
     care: bool,
 }
@@ -267,40 +328,45 @@ pub(super) struct Events {
 struct Footing {
     surface: Surface,
     cross: f64,
-    spikes: bool,
+    gear: Equip,
 }
 #[derive(Clone, Copy)]
 struct Danger {
     terrain: &'static str,
-    grade: f64,
-    speed: f64,
     legs: f64,
-    limit: f64,
     advice: &'static str,
     factor: f64,
     severity: f64,
 }
 
 impl Danger {
-    fn target(self) -> String {
-        format!("{:.1}", (self.limit * 36.).floor() / 10.).replace('.', ",")
-    }
     fn warning(self) -> String {
-        format!("{} · Vise moins de {} km/h", self.terrain, self.target())
+        format!("{} · {}", self.terrain, self.advice)
     }
     fn explain(self) -> String {
-        let pace = format!("{:.1}", self.speed * 3.6).replace('.', ",");
-        let legs = (100. * (1. - self.legs)).round();
-        let fatigue = if self.legs >= 0.45 {
-            " Tes jambes fatiguent. Fais une pause."
+        let cause = if self.legs >= 0.45 {
+            "Tes jambes fatiguées ne tenaient plus cette allure."
         } else {
-            ""
+            "Ton allure laissait trop peu de temps pour assurer tes appuis."
         };
-        format!("{} à {:.0} %. Tu avançais à {pace} km/h. Il te restait {legs:.0} % dans les jambes. Vise moins de {} km/h avant le passage. {}{fatigue}",self.terrain,self.grade*100.,self.target(),self.advice)
+        format!("{} · {cause} {}", self.terrain, self.advice)
     }
 }
 
 impl Footing {
+    fn has_grip(self, grade: f64) -> bool {
+        let ground = Ground {
+            winter: Winter::Glacier,
+            theta_deg: grade.atan().to_degrees(),
+        };
+        self.gear.crampons
+            && self
+                .gear
+                .usages
+                .crampons
+                .covers(Class::Glacier, need_at(&Params::v1().materiel, ground))
+    }
+
     // Committed steps last one simulated second. The slider can request a
     // sprint while the terrain holds the player at a crawl.
     fn hazard(self, slope: f64, env: Environment, legs: f64, speed: f64) -> Option<Danger> {
@@ -308,7 +374,7 @@ impl Footing {
         if self.surface == Surface::Water || speed <= 0. {
             return None;
         }
-        let ice = self.surface == Surface::Glacier && !self.spikes;
+        let ice = self.surface == Surface::Glacier && !self.has_grip(grade);
         let gust = env.gust_kmh >= 60.;
         let dark = env.visibility < 0.4;
         let loose = matches!(self.surface, Surface::Scree | Surface::Snow)
@@ -341,24 +407,53 @@ impl Footing {
         if speed <= limit {
             return None;
         }
-        let (terrain, advice) = if ice {
-            ("Glacier sans crampons", "Chausse tes crampons.")
+        let (terrain, advice) = if ice && self.gear.crampons {
+            (
+                "Crampons inadaptés",
+                "Change de modèle pour mieux accrocher sur cette pente glacée.",
+            )
+        } else if ice {
+            (
+                "Glacier sans crampons",
+                "Chausse des crampons adaptés pour accrocher sur la glace.",
+            )
         } else if dark {
-            ("Pente peu visible", "Augmente l’éclairage de ta frontale.")
+            (
+                "Pente peu visible",
+                "Choisis tes appuis avec soin, le relief se distingue mal.",
+            )
         } else if gust {
-            ("Versant exposé aux rafales", "Attends une accalmie.")
+            (
+                "Versant exposé aux rafales",
+                "Attends une accalmie, le vent peut te déséquilibrer.",
+            )
         } else if self.surface == Surface::Scree {
-            ("Pierrier", "Cherche un appui plus stable.")
+            (
+                "Pierrier",
+                "Cherche un bloc stable, les pierres roulent sous le pied.",
+            )
         } else if self.surface == Surface::Snow {
-            ("Pente enneigée", "Contourne le névé.")
+            (
+                "Pente enneigée",
+                "Contourne le névé pour éviter de glisser sur la neige.",
+            )
         } else if env.rain {
-            ("Pente mouillée", "Choisis un passage plus sec.")
+            (
+                "Pente mouillée",
+                "Cherche un passage sec pour retrouver de l’adhérence.",
+            )
         } else if self.cross > slope.abs() + 0.1 {
-            ("Versant en traversée", "Cherche un passage moins exposé.")
+            (
+                "Versant en traversée",
+                "Cherche un replat, le dévers fragilise tes appuis.",
+            )
         } else if slope > 0. {
-            ("Montée raide", "Monte en lacets.")
+            ("Montée raide", "Monte en lacets pour ménager tes jambes.")
         } else {
-            ("Descente raide", "Raccourcis tes foulées.")
+            (
+                "Descente raide",
+                "Fais de petits pas pour mieux contrôler ta descente.",
+            )
         };
         let excess = (speed / limit - 1.).min(2.);
         let steep = ((grade - 0.1) / 0.7).clamp(0., 2.);
@@ -372,10 +467,7 @@ impl Footing {
         };
         Some(Danger {
             terrain,
-            grade,
-            speed,
             legs,
-            limit,
             advice,
             factor,
             severity,
@@ -438,6 +530,7 @@ fn ground_risks(
     Risks {
         danger,
         fall: meters / 250_000.
+            * (1. - rt.adventure_benefit.foothold)
             * danger.map_or(0., |d| d.factor)
             * cold::fall_factor(run)
             * (2. - env.visibility)
@@ -554,7 +647,7 @@ impl Events {
                     cross: run
                         .manual_ground
                         .map_or(0., |g| g.theta_deg.to_radians().tan()),
-                    spikes: run.equip().crampons,
+                    gear: run.equip(),
                 },
             )
         });
@@ -608,6 +701,10 @@ impl Events {
                     });
                     return;
                 }
+            } else if let Some(incident) =
+                env.ice_incident(seed, now.at, meters, run.equip().crampons)
+            {
+                incident
             } else if hit(Kind::Blister, r.blister) {
                 Incident::Blister
             } else if hit(Kind::Cramp, r.cramp) {
@@ -702,9 +799,11 @@ impl Journey {
     pub fn bind_incident(&mut self, trip: &str, pack: &Pack) {
         if let Some(q) = self.events.pending {
             let context = self.hand_context();
+            let technique = self.unlocked(q.kind);
             self.events
                 .verified
                 .get_or_insert_with(|| VerifiedQuestion {
+                    technique,
                     episode: format!("{trip}-{}-{:?}", q.at, q.kind),
                     care: pack.busy_s() == 0
                         && q.care().is_some_and(|(id, _)| {
@@ -748,6 +847,11 @@ impl Journey {
         self.events.open(kind, run.clock_s);
         self.events.verified = Some(VerifiedQuestion {
             episode: episode.to_owned(),
+            technique: incident["choices"].as_array().is_some_and(|choices| {
+                choices
+                    .iter()
+                    .any(|c| c["id"] == format!("{episode}-technique"))
+            }),
             care,
         });
         Ok(None)
@@ -758,7 +862,7 @@ impl Journey {
             return Value::Null;
         };
         let (title, reason) = q.kind.detail();
-        let choices=self.events.choices(q).iter()
+        let choices=self.responses(q).iter()
             .map(|c|json!({"id":c.id,"label":c.label,"item":c.item,"duration":c.duration,"cap":c.cap}))
             .collect::<Vec<_>>();
         let mut view = json!({"kind":q.kind,"title":title,"reason":reason,"choices":choices});
@@ -797,13 +901,13 @@ impl Journey {
             return Err("Appelle les secours.");
         }
         let context = self.hand_context();
-        let ev = &mut self.events;
-        let q = ev
+        let q = self
+            .events
             .pending
             .filter(|q| q.at == run.clock_s)
             .ok_or("Décision déjà prise.")?;
-        let choice = ev
-            .choices(q)
+        let choice = self
+            .responses(q)
             .into_iter()
             .find(|c| c.id == action)
             .ok_or("Réponse inconnue ou expirée.")?;
@@ -811,6 +915,7 @@ impl Journey {
             pack.hand_check(&json!({"op":"care","id":item}), context)?;
             pack.consume(run, item)?;
         }
+        let ev = &mut self.events;
         let until = q.at.saturating_add(choice.duration);
         if q.kind == Incident::Injury {
             ev.limp_until = q.at.saturating_add(choice.limp_seconds());
@@ -848,5 +953,45 @@ impl Journey {
             item: choice.item.map(str::to_owned),
         });
         Ok(())
+    }
+}
+
+impl Environment {
+    fn ice_incident(self, seed: u32, at: u32, meters: f64, spikes: bool) -> Option<Incident> {
+        use crate::vegetation::mix64;
+        use conditions::Snow;
+        let walk = self.walk.filter(|w| w.glacier && meters > 0.)?;
+        // Independent, repeatable draws per committed second and incident.
+        let key = mix64((u64::from(seed) << 32) | u64::from(at));
+        let exposure = meters * (1. - 0.08 * walk.rank);
+        let covered = walk.snow != Snow::Bare;
+        let tools = walk.tools;
+        [
+            (Incident::Strap, spikes, 0.08),
+            (
+                Incident::Skid,
+                !covered || walk.snow == Snow::Refrozen,
+                if tools.screws && !covered { 0.09 } else { 0.15 },
+            ),
+            (
+                Incident::Bridge,
+                covered,
+                if tools.probe { 0.06 } else { 0.12 },
+            ),
+            (
+                Incident::Crevasse,
+                self.party >= 2,
+                if tools.haul { 0.05 } else { 0.09 },
+            ),
+            (Incident::AxeDrop, walk.axe, 0.04),
+            (Incident::Fog, self.clouds > 0.85, 0.10),
+            (Incident::Squall, self.gust_kmh > 55., 0.12),
+        ]
+        .into_iter()
+        .enumerate()
+        .find_map(|(i, (kind, eligible, rate))| {
+            let roll = mix64(key ^ (0x414c_5049_4e45_0000 + i as u64)) as f64 / u64::MAX as f64;
+            (eligible && roll < exposure * rate / 1000.).then_some(kind)
+        })
     }
 }

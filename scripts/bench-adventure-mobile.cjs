@@ -12,7 +12,11 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
   const cableOrders = [], wallOrders = [];
-  let journalReads = 0, schoolKit = false;
+  let journalReads = 0, schoolKit = false, drops = 300;
+  window.setShopBalance = value => {
+    drops = value;
+    dispatchEvent(new Event("adventure-shop-progress"));
+  };
   let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
@@ -53,10 +57,14 @@ async function exercise(samples) {
       return "{}";
     }
     if (op === "visited") {
-      const place = { id: "hut", name: "Hospice", kind: "refuge", distance: 45 };
-      if (id) return JSON.stringify({ place: id === place.id ? place : null });
+      const places = [
+        { id: "hut", name: "Hospice", kind: "refuge", distance: 45, visited: true },
+        { id: "peak", name: "Aneto", kind: "sommet", legendary: true, distance: 7000, referenceOnly: true },
+        { id: "fog", name: "La Rencluse", kind: "refuge", distance: 6000, referenceOnly: true },
+      ];
+      if (id) return JSON.stringify({ place: places.find(p => p.id === id) });
       visits++;
-      return JSON.stringify({ places: [place] });
+      return JSON.stringify({ places });
     }
     if (view === "passport") {
       journalReads++;
@@ -66,7 +74,7 @@ async function exercise(samples) {
     }
     if (view === "map") throw Error("Unexpected full map request");
     return JSON.stringify({
-      avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300, schoolKit },
+      avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops, schoolKit }, offers: [],
       here: { guarded: true, name: "Hospice de France" }, pack: samples[view],
     });
   };
@@ -75,7 +83,7 @@ async function exercise(samples) {
   const at = selector => document.querySelector(selector);
   const controls = at("#av-quick");
   controls.hidden = false;
-  controls.insertAdjacentHTML("beforeend", '<button data-av="shop">Boutique</button><button data-av="pack">Sac</button>');
+  controls.insertAdjacentHTML("beforeend", '<button data-av="shop">Boutique</button><button data-av="pack">Sac</button><button data-av="advice">Gardien</button>');
   const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   async function settle() {
     await frame();
@@ -157,6 +165,15 @@ async function exercise(samples) {
   journal.rev++;
   tick(live);
   if (visits !== 2) throw Error("Unexpected pin refresh count");
+  for (const id of ["peak", "fog"]) {
+    const pin = at("#av-visit-" + id);
+    if (!pin.matches(".av-landmark.av-identified") || pin.getAttribute("aria-label") !== pin.textContent)
+      throw Error("Missing landmark name in fog");
+    pin.click();
+    if (!at("#av-place").open || !at("#av-place-title").textContent.includes(pin.textContent) ||
+        at("#av-place").querySelector(".av-pin-go")) throw Error("Unexpected route through fog");
+    at("#av-place .av-pin-close").click();
+  }
   at(".av-north").click();
   if (north !== 1) throw Error("Missing north command");
   for (const [id, kit] of [["prairie", "1 longueur ·"], ["ecole", "40 m"], ["eperon", "60 m"], ["orgues", "Glace raide"]]) {
@@ -261,13 +278,16 @@ async function exercise(samples) {
       !log.textContent.includes("Désescalade") || log.scrollWidth > log.clientWidth + 1)
     throw Error("Climbing journal did not refresh once or overflowed");
   at('#av-dialog [data-av=close]').click();
-  at("#av-quick [data-av=shop]").click();
+  at("#av-quick [data-av=advice]").click();
   for (const reserve of [true, false]) {
     at(".av-school summary").click();
     at("[data-av=school-kit]").click();
     if (schoolKit !== reserve || at(".av-school summary").textContent.includes("Kit réservé") !== reserve)
       throw Error("School loan did not refresh");
   }
+  at('#av-dialog [data-av=close]').click();
+  at("#av-quick [data-av=shop]").click();
+  if (at(".av-school")) throw Error("The loan belongs with the guardian");
   return metrics;
 }
 
@@ -374,7 +394,7 @@ async function exerciseBelay(page) {
         window.expectedRelay = "dalles:" + section;
         window.refreshWall({section, relay:window.expectedRelay});
       }, section);
-      await page.locator("#av-goal").click();
+      await page.locator("#av-goal").tap();
       if (section < 2) {
         const confirmation = page.locator("[data-ascent-belay]");
         await page.evaluate(() => window.refreshWall({belayedAscent:true}));
@@ -382,11 +402,11 @@ async function exerciseBelay(page) {
         await page.evaluate(() => window.refreshWall({belayedAscent:false}));
         assert.ok(await confirmation.isHidden());
       }
-      await page.getByRole("button", {name:"Assurer Camille"}).click();
+      await page.getByRole("button", {name:"Assurer Camille"}).tap();
       await page.evaluate(() => window.refreshWall());
       assert.ok((await page.locator("#av-goal").textContent()).includes(label + " · Assurage en cours"));
-      await page.locator("#av-goal").click();
-      await page.getByRole("button", {name:"Arrêter d’assurer"}).click();
+      await page.locator("#av-goal").tap();
+      await page.getByRole("button", {name:"Arrêter d’assurer"}).tap();
       assert.equal(await page.evaluate(() => window.assuring), "");
     }
   }
@@ -468,13 +488,21 @@ async function run(engine, device) {
     await search.fill("pansement");
     await page.locator('.av-grid button[data-id="pansement"]').tap();
     await page.locator('[data-av="pay"]:enabled').waitFor();
-    await page.evaluate(() => dispatchEvent(new Event("adventure-shop-progress")));
-    await page.locator('[data-av="pay"]:enabled').waitFor();
+    const checkBalance = async () => {
+      await page.evaluate(() => window.setShopBalance(0));
+      await page.locator('[data-av="pay"]:disabled').waitFor();
+      assert.match(await page.locator("[data-destination]").innerText(), /Il te manque [1-9]/);
+      assert.equal(await page.locator('.av-grid [data-id="pansement"] [data-short]').count(), 1);
+      await page.evaluate(() => window.setShopBalance(300));
+      await page.locator('[data-av="pay"]:enabled').waitFor();
+    };
+    await checkBalance();
     await page.locator('#av-dialog [data-av="back"]').tap();
     assert.equal(await search.inputValue(), "pansement");
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 1100, height: 850 });
     await page.locator('.av-detail[data-item="pansement"]').waitFor();
+    await checkBalance();
     await page.setViewportSize(viewport);
     await page.locator(".av-detail").waitFor({ state: "detached" });
     await page.reload();

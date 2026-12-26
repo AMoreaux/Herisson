@@ -158,13 +158,13 @@ fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
         assert_eq!(j.rescue_cost(&run), fee);
         assert_eq!(j.drops, balance);
         assert!(j.rescue(&mut run, START, false));
-        assert_eq!(run.rt.fatigue.legs, 0.6);
+        assert!(!j.resting());
         assert_eq!(j.drops, balance - fee);
         let (mut j, mut run) = reload(&j, &run);
         assert!(!j.rescue(&mut run, START, false));
         assert_eq!(j.rescues, 1);
         assert_eq!(j.ui(&run)["last"]["fee"], fee);
-        assert!(j.rest_frame(&mut run, 120.));
+        assert!(!j.resting());
         assert_eq!(j.drops, balance - fee);
         assert_eq!(j.rescue_cost(&run), (balance - fee).min(100));
         assert_eq!(run.rt.fatigue.sum(), 0.);
@@ -175,6 +175,17 @@ fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
         assert_eq!(j.rescue_destination(), FIRST_HUT);
         assert!(!j.visited(FIRST_HUT));
     }
+}
+
+#[test]
+fn legacy_rescue_finishes_on_the_first_frame_without_advancing_time() {
+    let mut j = Journey::default();
+    let mut run = new();
+    j.rest = Some(serde_json::from_value(json!({"kind":"recovery","remaining":95.})).unwrap());
+    let before = run.scene_unix_s();
+    assert!(j.rest_frame(&mut run, 0.016));
+    assert!(!j.resting());
+    assert_eq!(run.scene_unix_s(), before);
 }
 
 #[test]
@@ -248,6 +259,7 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert!(water > 0. && water < 0.5);
     j.experience.add([500., 0., 0., 0., 0., 0., 0., 0., 0.]);
     j.active_s = 3600;
+    j.credit_discipline(Discipline::Trek, 1234);
     run.rt.fatigue.legs = 0.8;
     run.rt.state.glycogen_g = 122.;
     j.credit(DROP / 2);
@@ -259,6 +271,7 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert!(j.rest_frame(&mut run, 60.));
     assert!(!j.rest_frame(&mut run, 120.));
     let (mut j, run) = reload(&j, &run);
+    assert_eq!(j.discipline_progress(Discipline::Trek).xp, 1234);
     assert_eq!(j.completed, 1);
     assert_eq!(j.history.len(), 1);
     let gains = &j.history()[0]["progress"];
@@ -805,14 +818,14 @@ fn statuses_follow_unique_known_badges_without_changing_skills() {
         .iter()
         .flat_map(|(_, names)| names.iter());
     for (count, name) in [
-        (0, "Promeneur"),
-        (3, "Randonneur"),
-        (6, "Trailer"),
+        (0, "Novice"),
+        (3, "Explorateur"),
+        (6, "Aventurier"),
         (10, "Montagnard"),
-        (15, "Alpiniste"),
+        (15, "Confirmé"),
         (21, "Expert"),
-        (26, "Élite"),
-        (30, "Guide du Hérisson"),
+        (26, "Vétéran"),
+        (30, "Légende"),
     ] {
         while j.guide_progress() < count {
             j.achievements.insert((*badges.next().unwrap()).into());
@@ -917,4 +930,39 @@ fn continuous_expedition_across_manual_recordings_and_rests() {
     assert!(j.rescue(&mut run, START, false));
     assert_eq!(j.recordings()[2]["end"], "Secours");
     assert_eq!(j.objective(), "");
+}
+
+#[test]
+fn ice_progress_survives_the_real_checkpoint_and_a_pause() {
+    let mut run = start([3200., -2400., 3020.], 1_798_675_200., SimWeather::None);
+    let mut j = Journey::default();
+    j.prepare(&mut run, 2, 2);
+    let walk = |x, moved_m| ManualInput {
+        pos: [x, -2400., 3020.],
+        moved_m,
+        slope: 0.,
+        difficulty: None,
+        surface: Surface::Glacier,
+        boost: false,
+    };
+    j.step(&mut run, walk(3201., 1.));
+    j.step(&mut run, walk(3202., 1.));
+    let earned = json!(&j.practice);
+    assert!(earned[1].as_f64().unwrap() > 0.);
+    j.step(&mut run, walk(3202., 0.));
+    let (mut j, mut run) = reload(&j, &run);
+    j.prepare(&mut run, 2, 2);
+    assert_eq!(json!(&j.practice), earned);
+    j.step(&mut run, walk(3203., 1.));
+    let after = json!(&j.practice);
+    assert!((0.125..=0.5).contains(&(after[1].as_f64().unwrap() - earned[1].as_f64().unwrap())));
+    let gps = j.route_info(&run, &[[3203., -2400.], [3204., -2400.]]);
+    assert_eq!(gps["crossingM"], 1.);
+    assert_eq!(gps["longestIceM"], 4.);
+    assert_eq!(gps["iceDoneM"], 3.);
+    assert_eq!(json!(&j.practice), after);
+    let mut legacy = json!(&j);
+    legacy.as_object_mut().unwrap().remove("crossing");
+    let restored: Journey = serde_json::from_value(legacy).unwrap();
+    assert!(restored.crossing.empty());
 }

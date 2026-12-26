@@ -368,7 +368,11 @@ impl Split {
     }
 
     pub fn bias_pct(self) -> Option<f64> {
-        (self.recorded_s > 0.).then(|| 100. * (self.simulated_s / self.recorded_s - 1.))
+        if self.recorded_s > 0. {
+            Some(100. * (self.simulated_s / self.recorded_s - 1.))
+        } else {
+            None
+        }
     }
 }
 
@@ -457,7 +461,13 @@ pub fn comparison(run: &[Crumb], track: &RefTrack, m: &Match) -> Comparison {
         (Some(a), Some(b)) => Some((b - a).abs()),
         _ => None,
     };
-    let pace = |t: f64, d: f64| (d > 0.0 && t > 0.0).then(|| t / d * 1_000.0);
+    let pace = |t: f64, d: f64| {
+        if d > 0.0 && t > 0.0 {
+            Some(t / d * 1_000.0)
+        } else {
+            None
+        }
+    };
     // Run D+ on its crumbs; track D+ on its points of the section, in the
     // run's direction of travel.
     let run_h: Vec<f64> = run.iter().map(|c| c.h).collect();

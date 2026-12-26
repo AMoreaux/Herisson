@@ -11,6 +11,20 @@ export function setText(element, value) {
 }
 export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
 export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " m");
+export function iceDistance(gate) {
+  if (!gate?.crossingM && !gate?.iceDoneM) return "";
+  const parts = [];
+  if (gate.iceSurface) {
+    const where = gate.firstIceM > 0 ? " à " + metres(gate.firstIceM) : "";
+    parts.push("Surface estimée" + where + " · " + gate.iceSurface);
+  }
+  if (gate.iceDoneM) parts.push(metres(gate.iceDoneM) + " déjà parcourus sur ce glacier");
+  if (gate.crossingM) parts.push(metres(gate.crossingM) + " sur les emprises de glace à venir");
+  if (gate.longestIceM && (gate.iceDoneM || gate.longestIceM !== gate.crossingM))
+    parts.push("Plus longue traversée continue · " + metres(gate.longestIceM));
+  return note(parts.join(". ") + ".");
+}
+
 export const clock = (s) =>
   [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
     .slice(s >= 3600 ? 0 : 1)
@@ -97,7 +111,27 @@ export function conditionsSource(p, compact = false) {
   );
 }
 
-export function questArt(kind) {
-  const id = ["refuge", "col", "lac", "isard", "dplus1500"].includes(kind) ? kind : "sommet";
+const refugeArt = new Map([
+  ["refuge:way/220270171", "renclusa"],
+  ["refuge:way/390374444", "llauset"],
+  ["refuge:way/1190012180", "venasque"],
+  ["refuge:way/326817179", "portillon"],
+  ["refuge:way/188469292", "artiga"],
+  ["refuge:way/850069362", "besurta"],
+  ["refuge:way/374407667", "coronas"],
+  ["refuge:way/188485906", "molieres"],
+  ["refuge:way/390798950", "lliterola"],
+  ["refuge:way/192747802", "santa-ana"],
+  ["refuge:way/701745128", "ardones"],
+  ["refuge:way/569386142", "anglios"],
+  ["refuge:way/983797423", "pomero"],
+  ["refuge:way/390281738", "cap-vall"],
+  ["refuge:way/63820853", "hospice"],
+  ["refuge:node/11190742937", "maupas"],
+]);
+
+export function questArt(kind, siteId) {
+  const fallback = ["refuge", "col", "lac", "isard", "ours", "marmotte", "gypaete", "vautour", "mouton", "vache", "dplus1500"].includes(kind) ? kind : "sommet";
+  const id = refugeArt.get(siteId) ?? fallback;
   return `<svg aria-hidden="true" viewBox="0 0 80 68"><use href="assets/refuge-quests.svg#${id}"/></svg>`;
 }

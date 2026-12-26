@@ -22,9 +22,11 @@ Pour expliquer un écart entre prévision et simulation, fixer le parcours, le p
 
 ## Du navigateur au serveur de compétition
 
+Le [journal de compétition sur Cloudflare](docs/competition.md) prend en charge les échéances et le direct après bascule. Le moteur Rust reste sur Vercel.
+
 Le client [competition.js](crates/pyren3d-viewer/competition.js) présente les courses. En local, [serve.mjs](server/serve.mjs) sert le site et l’API. Suivre [api.mjs](server/api.mjs) pour les requêtes et [races.mjs](server/races.mjs) pour l’ordre des opérations. Ce dernier maintient une file par course, contrôle les révisions et coordonne les publications. Voir [le traitement d’une commande](docs/competition-aneto.md#traitement-dune-commande) pour suivre une requête jusqu’à la sauvegarde et à la réponse.
 
-Le [sélecteur de simulation](server/simulation.mjs) associe chaque course à un moteur, aux règles et aux données attendues. Pour chaque version, [aneto](crates/pyren3d-terrain/src/bin/aneto.rs), [aneto-171](scripts/build-aneto-171.sh) ou [aneto-140](scripts/build-aneto-140.sh), le serveur réserve [une file au direct et une à la préparation](server/simulation-queue.mjs). Chaque file démarre son [processus Rust](server/aneto-worker.mjs) à la première demande. Après une éviction ou un redémarrage, le direct peut repartir du [dernier point de reprise privé](crates/pyren3d-terrain/src/bin/aneto/checkpoint.rs) validé avec le journal du dossard. Voir [la procédure de reprise et de compilation](docs/competition-aneto.md#version-de-simulation-et-reprise-des-décisions) avant de modifier le moteur.
+Le [sélecteur de simulation](server/simulation.mjs) associe chaque course à un moteur, aux règles et aux données attendues. Pour chaque version, [aneto](crates/pyren3d-terrain/src/bin/aneto.rs), [aneto-171](scripts/build-aneto-171.sh) ou [aneto-140](scripts/build-aneto-140.sh), le serveur réserve [une file au direct et une à la préparation](server/simulation-queue.mjs). Chaque file démarre son [processus Rust](server/competition-worker.mjs) à la première demande. Après une éviction ou un redémarrage, le direct peut repartir du [dernier point de reprise privé](crates/pyren3d-terrain/src/bin/aneto/checkpoint.rs) validé avec le journal du dossard. Voir [la procédure de reprise et de compilation](docs/competition-aneto.md#version-de-simulation-et-reprise-des-décisions) avant de modifier le moteur.
 
 Le [contrat Node.js](server/worker-contract.mjs) construit les requêtes et contrôle les réponses du [protocole Rust](crates/pyren3d-terrain/src/bin/aneto/protocol.rs). Voir [les règles de compatibilité et le déroulement d’une seconde](docs/competition-aneto.md#échanges-entre-nodejs-et-rust) pour modifier une décision, un champ du direct ou une prévision.
 
@@ -36,11 +38,13 @@ Le serveur convertit le temps écoulé selon la vitesse commune de la compétiti
 
 ## Réseau en Aventure
 
-Le [relais Cloudflare](docs/aventure-relais.md) est optionnel. [La présence](crates/pyren3d-viewer/adventure-presence.js) sélectionne le transport à partir de la réservation de place, puis [la cordée](crates/pyren3d-viewer/adventure-party.js) distingue les positions à afficher des confirmations SQL. Une migration sans configuration conserve le canal Supabase Realtime.
+Avec `HERISSON_EXPEDITIONS=cloudflare`, [l'admission](server/adventure-cloud.mjs) vérifie le compte avant l'entrée en jeu et importe la sauvegarde courante au premier accès. Le [journal SQLite](multiplayer/session.mjs) centralise ensuite les écritures, la cordée et le classement. [La session du navigateur](crates/pyren3d-viewer/adventure-cloud.js) peut se reconnecter directement au Worker. Le moteur Rust reste sur Vercel. Voir [les conditions de bascule et les limites](docs/aventure-relais.md).
+
+Dans le mode historique, le [relais Cloudflare](docs/aventure-relais.md) est optionnel. [La présence](crates/pyren3d-viewer/adventure-presence.js) sélectionne le transport à partir de la réservation de place, puis [la cordée](crates/pyren3d-viewer/adventure-party.js) distingue les positions à afficher des confirmations SQL. Une migration sans configuration conserve le canal Supabase Realtime.
 
 ## Suivi vérifié en Aventure
 
-Le [service Aventure](server/adventure.mjs) relit le journal privé pour chaque lot. Une [file locale](server/adventure-worker.mjs) alimente au plus deux processus [Rust](crates/pyren3d-terrain/src/bin/adventure/main.rs) par instance Node. Chacun charge le relief et les données géographiques une fois. Le personnage, les décisions et le sac sont reconstruits à chaque commande. Un joueur peut donc changer de processus entre deux envois.
+Le [service Aventure](server/adventure.mjs) reçoit le point de reprise privé du Worker pour chaque lot ou le lit dans PostgreSQL en mode historique. Une [file locale](server/adventure-worker.mjs) alimente au plus deux processus [Rust](crates/pyren3d-terrain/src/bin/adventure/main.rs) par instance Node. Chacun charge le relief et les données géographiques une fois. Le personnage, les décisions et le sac sont reconstruits à chaque commande. Un joueur peut donc changer de processus entre deux envois.
 
 Avec `--worker`, le binaire numérote les réponses à partir de 1, refus compris. Le serveur n’envoie qu’une commande à la fois par processus. Il vérifie le numéro puis le [contenu de la réponse](server/adventure-protocol.mjs) avant de libérer le processus. Un refus de jeu laisse le moteur disponible. Une rupture du canal, une réponse inattendue ou un dépassement de délai interrompt le calcul sans renvoyer automatiquement la commande. Le lot suivant peut lancer un nouveau processus. Sans cette option, le binaire conserve son format initial.
 

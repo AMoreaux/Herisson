@@ -71,10 +71,16 @@ impl Motion {
     }
 
     pub fn apply(self, rig: &Rig, pose: &mut Pose) {
+        self.apply_weighted(rig, pose, 1.);
+    }
+
+    /// Yield to a handhold without dropping a gesture in a single frame.
+    pub fn apply_weighted(self, rig: &Rig, pose: &mut Pose, strength: f32) {
         use Gesture::*;
         let t = self.seconds;
-        let weight =
-            ramp(t, 0., 0.62) - ramp(t, self.gesture.duration() - 0.63, self.gesture.duration());
+        let weight = strength
+            * (ramp(t, 0., 0.62)
+                - ramp(t, self.gesture.duration() - 0.63, self.gesture.duration()));
         if weight <= 0. {
             return;
         }

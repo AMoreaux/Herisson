@@ -60,7 +60,9 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
       if (registering && uid && (!name || name !== body.name))
         throw new RaceError("Vérifie ton pseudo dans la fiche Athlète avant de t’inscrire.");
       const id = body?.id;
-      const cookie = "__Secure-aneto-" + id;
+      const legacy = req.url?.split("?")[0] === "/api/aneto" ||
+        (resume && (req.headers.cookie ?? "").includes("__Secure-aneto-" + id + "="));
+      const cookie = (legacy ? "__Secure-aneto-" : "__Secure-competition-") + id;
       const remember = (until) => {
         const age = Math.max(0, Math.min(86400, Math.floor((until - Date.now()) / 1000)));
         res.setHeader(
@@ -70,7 +72,7 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
             (age ? phone : "") +
             "; Max-Age=" +
             age +
-            "; Path=/api/aneto; Secure; HttpOnly; SameSite=Strict",
+            "; Path=" + (legacy ? "/api/aneto" : "/api/competition") + "; Secure; HttpOnly; SameSite=Strict",
         );
       };
       if (resume) {

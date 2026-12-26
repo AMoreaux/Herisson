@@ -44,15 +44,15 @@ impl Journey {
         let (label, effect) = stage(cold);
         let remaining = self.events.blanket_until.saturating_sub(run.clock_s);
         let advice = if self.sleeping_outside() {
-            "Au bivouac, la protection dépend du couchage et de la météo."
+            "Vérifie ton couchage pour limiter le refroidissement pendant la nuit."
         } else if sheltered && cold == 0. {
             "À l’abri, ta température est à l’équilibre."
         } else if sheltered || self.resting() {
-            "À l’abri, tu te réchauffes progressivement."
+            "Prolonge ta pause pour te réchauffer progressivement."
         } else if remaining > 0 {
             "La couverture te protège. Profite de ce répit pour rejoindre un refuge."
         } else if cold >= COLD {
-            "Ajoute une couche, protège-toi du vent ou rejoins un refuge."
+            "Rejoins un abri pour limiter les pertes de chaleur."
         } else {
             ""
         };
@@ -184,8 +184,7 @@ mod tests {
             assert!(j.rescue(&mut run, POS, true));
             assert!(!j.rescue(&mut run, POS, true));
             assert_eq!(j.ui(&run)["last"]["cause"], "hypothermie sévère");
-            assert_eq!(j.recovery_cause(), Some("hypothermie sévère"));
-            assert!(j.rest_frame(&mut run, 120.));
+            assert!(!j.resting());
             assert_eq!(j.recovery_cause(), None);
             assert_eq!(load(&run), 0.);
             assert_eq!(j.distance_m, 0.);

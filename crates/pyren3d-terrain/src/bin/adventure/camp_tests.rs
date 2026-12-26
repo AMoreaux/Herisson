@@ -269,6 +269,7 @@ fn sacs_replay_only_accepts_direction_and_effort_from_the_cable() {
             sacs: true,
             effort: 65,
         },
+        2,
         &["longe-ferrata"],
         |now| (now, SimWeather::None),
     );
@@ -294,6 +295,7 @@ fn rock_replay_uses_the_mapped_entry_and_server_gear() {
                 rock: aventure::RockAction::Climb,
                 effort: 65,
             },
+            2,
             &[
                 "assureur-descendeur",
                 "mousquetons-vis",
@@ -323,6 +325,7 @@ fn ice_replay_uses_the_winter_scene_and_ice_gear() {
                 rock: aventure::RockAction::Climb,
                 effort: 65,
             },
+            3,
             &["petzl-summit-evo-52", "simond-makalu-12-auto"],
             |_| {
                 // January 1, 2026 at 04:00 UTC in the game's seasonal calendar.
@@ -337,6 +340,7 @@ fn replay_pitch(
     entry: Point,
     altitude: f64,
     advance: impl Fn() -> Input,
+    xp_slot: usize,
     kit: &[&str],
     conditions: impl Fn(f64) -> (f64, SimWeather),
 ) {
@@ -415,6 +419,17 @@ fn replay_pitch(
         vec![advance(), advance()],
     )
     .unwrap();
+    // Every pitch starts with sub-point gains. Splitting the replay must
+    // preserve them and never count the horizontal projection as hiking.
+    let fractions = |reply: &Value| {
+        let checkpoint: Value = serde_json::from_str(&state(reply)).unwrap();
+        checkpoint["journey"]["discipline_fractions"].clone()
+    };
+    let gains = fractions(&next);
+    assert_eq!(gains, fractions(&direct));
+    for slot in 0..4 {
+        assert_eq!(gains[slot].as_u64().unwrap() > 0, slot == xp_slot);
+    }
     // Turn back after two ticks, checkpointing every step. A refused
     // walk and the extra save boundaries must not create another passage.
     let mut reversed = next.clone();

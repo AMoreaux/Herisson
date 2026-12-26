@@ -2,7 +2,7 @@ use super::*;
 use pyren3d_terrain::{aventure::Party, Difficulty};
 use pyren3d_terrain::{
     physio::thermique::ThermalWeather,
-    trail_mode::speed::{free_step_with, FreeRunner, RunKeys},
+    trail_mode::speed::{free_step_with, Blocked, FreeRunner, RunKeys},
 };
 
 impl State {
@@ -16,6 +16,7 @@ impl State {
         aim: Point,
         effort: u8,
         boost: bool,
+        advancing: bool,
     ) -> Result<(), String> {
         if self.journey.resting()
             || effort > 100
@@ -79,7 +80,8 @@ impl State {
         let parts = (1. / Params::v1().sortie.image_max_s).ceil() as u32;
         let dt = 1. / f64::from(parts);
         let effort = run.rt.effort(boost).0;
-        for _ in 0..parts {
+        let mut course = heading;
+        for part in 0..parts {
             let remaining = len - moved_m;
             if remaining < 1e-6
                 || self.journey.stopped(run)
@@ -88,31 +90,73 @@ impl State {
             {
                 break;
             }
-            moved_m += free_step_with(
-                &mut runner,
-                RunKeys {
-                    forward: true,
-                    run: boost,
-                    ..Default::default()
-                },
-                heading,
-                None,
-                dt,
-                w,
-                |slope, _, _, _| {
-                    run.rt
-                        .speed(
-                            effort,
-                            Conditions {
-                                slope,
-                                altitude_m: h,
-                                moving: true,
-                                m_tech: movement_tech,
-                            },
-                        )
-                        .min(remaining / dt)
-                },
-            );
+            let advance = |candidate: &mut FreeRunner, direction| {
+                free_step_with(
+                    candidate,
+                    RunKeys {
+                        forward: true,
+                        run: boost,
+                        ..Default::default()
+                    },
+                    direction,
+                    None,
+                    dt,
+                    w,
+                    |slope, _, _, _| {
+                        run.rt
+                            .speed(
+                                effort,
+                                Conditions {
+                                    slope,
+                                    altitude_m: h,
+                                    moving: true,
+                                    m_tech: movement_tech,
+                                },
+                            )
+                            .min(remaining / dt)
+                    },
+                )
+            };
+            // A straight chord between successive fixes can cut a switchback.
+            // Try one traversable bearing for this tick, never combine speeds
+            // or grant distance for rejected probes.
+            let before = runner;
+            let mut step = advance(&mut runner, course);
+            if matches!(runner.blocked, Some(Blocked::Slope(_))) {
+                if part != 0 || !advancing || len < 0.5 {
+                    break;
+                }
+                let mut best = len;
+                for angle in [15., 30., 45., 60., 75.] {
+                    for side in [-1., 1.] {
+                        let direction = heading + angle * side;
+                        let mut probe = before;
+                        let moved = advance(&mut probe, direction);
+                        let pos = [probe.x, probe.y];
+                        let gap = distance(pos, aim);
+                        if probe.blocked.is_none()
+                            && gap < best
+                            && self.journey.strict_segment(run, here, pos).is_ok()
+                        {
+                            best = gap;
+                            runner = probe;
+                            step = moved;
+                            course = direction;
+                        }
+                    }
+                    if best < len {
+                        break;
+                    }
+                }
+                if best >= len {
+                    break;
+                }
+            }
+            if distance([runner.x, runner.y], aim) > distance([before.x, before.y], aim) {
+                runner = before;
+                break;
+            }
+            moved_m += step;
             if runner.blocked.is_some() {
                 return Err("Pente ou limite du massif.".into());
             }

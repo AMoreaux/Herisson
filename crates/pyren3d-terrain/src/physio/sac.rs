@@ -552,7 +552,11 @@ pub fn key_toggles_sac(
 /// Planned intake, g/h, with a known duration and packed carbohydrates.
 pub fn planned_g_per_h(carbs_g: f64, duration_h: Option<f64>) -> Option<f64> {
     let h = duration_h.filter(|h| *h > 0.0 && h.is_finite())?;
-    (carbs_g > 0.0).then(|| carbs_g / h)
+    if carbs_g > 0.0 {
+        Some(carbs_g / h)
+    } else {
+        None
+    }
 }
 
 /// Passe réalisme: the intake the autoplay and the ghost aim at, g/h, for

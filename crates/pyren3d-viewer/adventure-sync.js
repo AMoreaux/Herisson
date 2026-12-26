@@ -1,3 +1,4 @@
+import { cloudEnabled, cloudSession, startCloud, endCloud } from "./adventure-cloud.js";
 // The engine owns the checkpoint. Never parse and re-serialize it for storage:
 // JavaScript would round the 64-bit simulation seeds. The small receipt next
 // to it describes the last server acknowledgement, not another save slot.
@@ -59,6 +60,9 @@ export function summary(raw, date) {
 // A fixed owner and bearer for each request. The server independently checks
 // the subject. Neither an auth refresh nor a sign-out can redirect an upload.
 export async function exchange(owner, fields, signal, auth = currentClient()?.auth, request = fetch) {
+  const cloud = cloudSession(owner);
+  if (cloud) return cloud.call("sync", fields, signal);
+  if (cloudEnabled() && fields.p_session) throw new Error(inactive);
   if (!owner || owner === visitor || !auth) throw new Error(inactive);
   const { data, error } = await auth.getSession();
   const session = data?.session;
@@ -70,7 +74,8 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
     signal.aborted
   )
     throw new Error(inactive);
-  const response = await request(SUPABASE_URL + "/rest/v1/rpc/adventure_sync", {
+  const compact = !!(fields.p_session && fields.p_write && typeof fields.p_payload === "string");
+  const send = (method) => request(SUPABASE_URL + "/rest/v1/rpc/" + method, {
     method: "POST",
     cache: "no-store",
     credentials: "omit",
@@ -83,8 +88,20 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
     },
     body: JSON.stringify({ ...fields, p_owner: owner }),
   });
+  let response = await send(compact ? "adventure_save" : "adventure_sync");
+  // Only retry a missing RPC. An ambiguous write is reconciled by SaveReplica.
+  if (compact && response.status === 404 && (await response.json()).code === "PGRST202")
+    response = await send("adventure_sync");
   if (!response.ok) throw new Error("Le serveur n’a pas confirmé la sauvegarde.");
   const row = await response.json();
+  if (compact && row?.payloadSha256 !== undefined) {
+    if (row.conflict !== false || row.write !== fields.p_write || row.id !== fields.p_adventure ||
+        row.revision !== fields.p_revision + 1 || row.payload !== undefined ||
+        row.payloadSha256 !== await digest(fields.p_payload))
+      throw new Error("Envoi non confirmé.");
+    // Use the bytes sent by this call, even if a newer local save already exists.
+    row.payload = fields.p_payload;
+  }
   if (
     signal.aborted ||
     !Number.isSafeInteger(row?.revision) ||
@@ -384,6 +401,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     if (label) label.textContent = visibleStatus();
   }
   const token = random();
+  let cloud;
   const sessionKey = keyOf(owner, "session");
   const occupied = "Session active sur un autre appareil";
   let held = false, heartbeat, displaced = false;
@@ -424,11 +442,14 @@ export async function startAdventure(createAvatar, valid = () => true) {
 
   function stop() {
     clearInterval(heartbeat);
-    if (held && navigator.onLine && active()) {
-      held = false;
-      void exchange(owner, { p_session: token, p_action: "release" }, new AbortController().signal)
-        .catch(() => {}); // The lease expires independently of the browser.
-    }
+    const closingCloud = cloud;
+    const finished = held && navigator.onLine && active()
+      ? exchange(owner, { p_session: token, p_action: "release" }, new AbortController().signal)
+      : Promise.resolve();
+    held = false;
+    void finished.catch(() => {}).finally(() => {
+      if (closingCloud?.session === token) endCloud(owner);
+    });
     clearTimeout(timer);
     lifetime.abort();
     if (current?.close === close) current = null;
@@ -821,6 +842,8 @@ export async function startAdventure(createAvatar, valid = () => true) {
 
   try {
     check();
+    if (remote && (navigator.onLine || cloudSession(owner))) cloud = await startCloud(owner, token, currentClient()?.auth);
+    check();
     replica = new SaveReplica(owner, localStorage, sessionRequest, active);
     window.addEventListener("adventure-locked", stop, { signal });
     // Back can be pressed before the router has received a session to close.
@@ -900,6 +923,16 @@ export async function startAdventure(createAvatar, valid = () => true) {
       { signal },
     );
     join(avatar);
+    // A player can open Records before the first delayed autosave. Register
+    // the avatar immediately so the initial verified read sees its owner.
+    if (cloud && held && (avatar || !JSON.parse(raw)?.avatar?.id)) {
+      try {
+        command("save-adventure");
+        cloud.registration = upload();
+      } catch {
+        update(local, retryMessage);
+      }
+    }
     document.body.dataset.adventure = "";
     if (remote) {
       window.addEventListener("visibilitychange", () => {

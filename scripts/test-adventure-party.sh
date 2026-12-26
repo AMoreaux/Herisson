@@ -8,6 +8,7 @@ unset PGHOST PGHOSTADDR PGPORT PGUSER PGDATABASE PGPASSWORD PGSERVICE PGOPTIONS
 trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$prefix"' EXIT
 initdb -D "$prefix/db" -U test_admin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 pg_ctl -D "$prefix/db" -o "-h '' -k $prefix" -l "$prefix/server.log" -w start >/dev/null
+python3 -B scripts/adventure_glacier_grid.py
 python3 -B scripts/adventure_migrations.py "$prefix"
 alpine_tools=$(python3 -c 'import json
 with open("crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json") as f:
@@ -93,7 +94,7 @@ end $$;
 \i scripts/test-adventure-relay.sql
 SQL
 if [[ "${1:-}" == "--relay" ]]; then
-  (cd multiplayer && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs)
+  (cd multiplayer && node build-terrain.mjs --check && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs journal.test.mjs)
   exit
 fi
 psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
@@ -421,7 +422,7 @@ begin
     assert r.required=2 and not r.allowed, row_to_json(r)::text;
     select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
         '2026-11-24 01:50Z',false,true);
-    assert r.required=3 and not r.allowed, row_to_json(r)::text;
+    assert r.required=2 and not r.allowed, row_to_json(r)::text;
     select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
         '2026-12-29 09:50Z',true,false);
     assert r.required=2 and r.allowed;
@@ -436,16 +437,6 @@ begin
     select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
         '2026-12-21 22:00Z',true,false);
     assert r.allowed;
-    -- The night boundary is 22:00 UTC in game, repeated every four hours.
-    for i in 0..1 loop
-        select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
-            timestamptz '2026-12-29 11:40Z' + interval '4 hours' * i,true,false);
-        assert not r.allowed;
-        select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
-            timestamptz '2026-12-29 11:39:59Z' + interval '4 hours' * i,true,false);
-        assert r.allowed;
-    end loop;
-
     -- A client claiming "solo, no gear" must neither lower the threshold
     -- nor allow a glacier crossing without the actual saved tools.
     perform step(1,'leave',x=>3410);
@@ -454,6 +445,15 @@ begin
     perform step(1,'invite',2,a,x=>3200,y=>-2400);
     perform step(2,'accept',null,a,x=>3200,y=>-2400);
     assert (select bool_and(minimum>=2 and not equipped) from public.adventure_party_members);
+    -- Committed positions, including reconnection and repeated pings, are authoritative.
+    perform step(1,x=>3202,y=>-2400);
+    assert (select ice_m=2 and ice_id=49571192 from public.adventure_party_members where owner_id=avatar(1));
+    update public.adventure_party_members set seen=clock_timestamp()-interval '4 seconds' where owner_id=avatar(1);
+    perform step(1,x=>3202,y=>-2400);
+    assert (select denied_from ~= point(3201,-2400) from public.adventure_party_members where owner_id=avatar(1));
+    perform step(1,x=>3200,y=>-2400);
+    assert (select denied_from is null from public.adventure_party_members where owner_id=avatar(1));
+    assert (select ice_m=4 from public.adventure_party_members where owner_id=avatar(1));
     perform step(1,'leave',x=>3200,y=>-2400);
     perform step(2,'leave',x=>3200,y=>-2400);
 

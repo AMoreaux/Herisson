@@ -37,7 +37,7 @@ test("une arrivée groupée conserve les rencontres et succès sans dépasser tr
 test("celebrate each rank and announce sponsorship only at the threshold", () => {
   const badge = count => highlight({ kind: "badge", name: "Premier lac", count, target: 30 });
   assert.match(badge(29)[2], /29 \/ 30/);
-  assert.match(badge(30).join(" "), /Guide.*Premier lac.*Hérisson.*illimitées/);
+  assert.match(badge(30).join(" "), /Légende.*Premier lac.*Hérisson.*illimitées/);
   assert.equal(badge(31)[0], "Succès débloqué");
   assert.equal(highlight({ kind: "skill", name: "Montée · 3" })[1], "Montée · 3");
   assert.match(highlight({ kind: "rank", name: "Montée · 3" })[2], /sommeil/);
@@ -45,8 +45,8 @@ test("celebrate each rank and announce sponsorship only at the threshold", () =>
 });
 
 test("promotions and returns distinguish promised and received rewards", () => {
-  const title = highlight({ kind: "badge", name: "3 km", count: 3, target: 30, promotion: "Randonneur" });
-  assert.deepEqual(title, ["Nouveau statut · 3 succès", "Randonneur", "3 km"]);
+  const title = highlight({ kind: "badge", name: "3 km", count: 3, target: 30, promotion: "Explorateur" });
+  assert.deepEqual(title, ["Nouveau statut · 3 succès", "Explorateur", "3 km"]);
   assert.match(highlight({ kind: "descent", amount: 47 })[2], /47 gouttes.*sans secours/);
   assert.match(highlight({ kind: "homecoming", amount: 47 })[2], /47 gouttes de prime/);
 });
@@ -81,11 +81,12 @@ test("context reacts to the GPS and supplies only while walking, with a cooldown
   move(1, { paused: true });
   move(1);
   assert.equal(events.length, 0);
-  move(2);
-  assert.match(events[0], /coucher/);
+  move(2, { quick: { equipment: { light: 2 } } });
+  assert.match(events[0], /coucher.*batterie/);
   for (let m = 3; m <= 95; m++) move(m, { quick: { fill: { allowed: true } } });
   assert.equal(events.length, 2);
-  assert.match(events[1], /eau/);
+  assert.match(events[1], /eau.*plein/);
+  assert.doesNotMatch(events.join(" "), /\d/);
   move(96, { weather: { label: "Pluie" } });
   assert.equal(events.length, 2);
 });

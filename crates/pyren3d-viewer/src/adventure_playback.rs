@@ -2,6 +2,45 @@
 //! inactivity. Frame timestamps are monotonic and independent of game speed.
 const IDLE_MS: f64 = 180_000.;
 
+/// Wall time survives device sleep. Keep the unprocessed interval across
+/// callbacks, including when a hidden tab becomes visible again.
+#[derive(Default, Debug)]
+pub(crate) struct BackgroundWalk {
+    cursor_ms: Option<f64>,
+}
+
+impl BackgroundWalk {
+    pub fn start(&mut self, now_ms: f64) {
+        self.cursor_ms.get_or_insert(now_ms);
+    }
+
+    pub fn stop(&mut self) {
+        self.cursor_ms = None;
+    }
+
+    pub fn pending(&self) -> bool {
+        self.cursor_ms.is_some()
+    }
+
+    /// Bound work per callback, never the total duration of the walk.
+    pub fn batch(
+        &mut self,
+        now_ms: f64,
+        hidden: bool,
+        max_step_s: f64,
+    ) -> impl Iterator<Item = (f64, f64)> {
+        let start = self.cursor_ms.unwrap_or(now_ms);
+        let elapsed = (now_ms - start).clamp(0., 10_000.);
+        let end = start + elapsed;
+        self.cursor_ms = (hidden || end < now_ms).then_some(end.min(now_ms));
+        let steps = (elapsed / (1000. * max_step_s)).ceil() as u32;
+        (1..=steps).map(move |i| {
+            let dt = elapsed / 1000. / f64::from(steps);
+            (dt, start / 1000. + f64::from(i) * dt)
+        })
+    }
+}
+
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Playback {
     #[default]
@@ -31,6 +70,14 @@ impl Playback {
         }
     }
 
+    pub fn background(&mut self, mobile: bool, moving: bool) {
+        if mobile || moving {
+            self.activity();
+        } else if !self.paused() {
+            *self = Self::Paused;
+        }
+    }
+
     /// True only when entering idle pause, so we save once at the boundary.
     pub fn check_idle(&mut self, now_ms: f64, suspended: bool) -> bool {
         if suspended {
@@ -54,6 +101,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn catch_up_keeps_all_elapsed_time_across_visibility_changes() {
+        let mut walk = BackgroundWalk::default();
+        walk.start(1000.);
+        let mut total = 0.;
+        let mut advance = |walk: &mut BackgroundWalk, now, hidden| {
+            for (dt, time) in walk.batch(now, hidden, 0.1) {
+                assert!(dt > 0. && dt <= 0.1);
+                total += dt;
+                assert!((time - 1. - total).abs() < 1e-6);
+            }
+        };
+        advance(&mut walk, 1260., true);
+        advance(&mut walk, 361_000., true);
+        advance(&mut walk, 361_000., false);
+        assert!(walk.pending());
+        walk.start(362_000.);
+        while walk.pending() {
+            advance(&mut walk, 7_201_123., false);
+        }
+        assert!((total - 7200.123).abs() < 1e-6);
+    }
+
+    #[test]
+    fn stopped_walk_does_not_transfer_backlog_to_the_next_route() {
+        let mut walk = BackgroundWalk::default();
+        walk.start(0.);
+        assert_eq!(walk.batch(360_000., false, 0.1).count(), 100);
+        walk.stop();
+        assert!(!walk.pending());
+        walk.start(400_000.);
+        assert_eq!(walk.batch(400_200., false, 0.1).count(), 2);
+        assert!(!walk.pending());
+    }
+
+    #[test]
     fn idle_pauses_once_after_three_real_minutes_until_explicit_resume() {
         let mut play = Playback::default();
         assert!(!play.check_idle(600_000., false));
@@ -67,6 +149,24 @@ mod tests {
         assert!(!play.paused());
         assert!(!play.check_idle(990_001., false));
         assert!(play.check_idle(1_170_001., false));
+    }
+
+    #[test]
+    fn background_preserves_motion_and_existing_pauses() {
+        let mut play = Playback::Still(0.);
+        play.background(false, true);
+        assert!(!play.check_idle(900_000., false));
+        assert!(play.check_idle(1_080_000., false));
+        play.background(false, true);
+        assert_eq!(play, Playback::Idle);
+
+        play.toggle();
+        play.background(true, false);
+        assert_eq!(play, Playback::Active);
+        play.background(false, false);
+        assert_eq!(play, Playback::Paused);
+        play.background(false, true);
+        assert_eq!(play, Playback::Paused);
     }
 
     #[test]

@@ -3247,3 +3247,26 @@ fn hand_plan_previews_then_replays_real_moves() {
     assert!(p.pack.hand_plan(&p.run, &eat, Walking).is_none());
     p.at(None, eat).unwrap();
 }
+
+#[test]
+fn alpine_accessories_use_pack_space_only_when_carried() {
+    for id in [
+        "broches-glace",
+        "sonde-neige",
+        "kit-mouflage",
+        "raquettes-neige",
+        "guetres-neige",
+    ] {
+        let mut p = Player::new();
+        p.buy("sac-rando-20");
+        p.buy(id);
+        p.resume();
+        let item = product(id).unwrap();
+        assert_eq!(p.pack.mass_g(), 650 + item.g);
+        assert_eq!(p.pack.load().used, item.ml);
+        assert_eq!(p.pack.count(id), 1);
+        p.ok(json!({"op":"move","id":id,"slot":"reserve"}));
+        assert_eq!(p.pack.count(id), 0);
+        assert_eq!(p.pack.mass_g(), 650);
+    }
+}

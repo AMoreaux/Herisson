@@ -1,3 +1,4 @@
+import { competitionFetch } from "./competition-api.js";
 import { needsInstallation } from "./pwa.js";
 import { accountToken, accountId } from "./access.js";
 const levels = {
@@ -75,7 +76,7 @@ export function wireAlerts(root, r, signal, phone) {
     panel.querySelector("[data-detail]").textContent = levels[saved][1];
   }
   async function call(op, fields = {}) {
-    const response = await fetch("/api/aneto", {
+    const response = await competitionFetch({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

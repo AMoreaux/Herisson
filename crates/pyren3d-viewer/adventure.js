@@ -1,3 +1,4 @@
+import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
@@ -50,19 +51,21 @@ export function mapPlace(place, route, enter = false) {
   const metrics = enter ? ["Sur place"] : route
     ? [metres(route.metres), "D+ " + num(route.up) + " m", "≈ " + clock(route.seconds)]
     : [metres(place.distance) + " à vol d’oiseau"];
+  const info = '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
+    '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
+    '</strong>';
+  if (place.referenceOnly && !enter) return info;
   const services = place.ice
     ? `Cascade fictive · ${Number(place.total)} longueurs. En hiver, le gel doit atteindre le pied de la voie. Vérifie le kit Glace raide dans ton sac. Retour en désescalade uniquement.`
     : place.school
-    ? `Initiation · ${Number(place.total)} longueur${place.total === 1 ? "" : "s"} · Corde de ${Number(place.rope)} m dans le jeu. Prêt gratuit en boutique au refuge gardé.`
+    ? `Initiation · ${Number(place.total)} longueur${place.total === 1 ? "" : "s"} · Corde de ${Number(place.rope)} m dans le jeu. Kit gratuit auprès du gardien.`
     : place.kind === "rock"
     ? `${Number(place.total)} longueurs · Corde de ${Number(place.rope)} m minimum dans le jeu. Vérifie le kit Voie équipée dans ton sac. Rejoins le pied à vue. Arrêt à chaque relais.`
     : place.kind === "ferrata"
     ? "Dans le jeu, équipe le casque et le baudrier, garde la longe de via ferrata dans le sac et libère tes mains. Rejoins le départ à pied pour grimper."
     : place.kind === "eau" ? (place.potable ? "Eau potable dans le jeu" : "Eau non garantie") : place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
   const warning = route?.access?.firstBlock?.reason || route?.access?.reason;
-  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
-    '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
-    '</strong>' + (services ? "<p>" + services + "</p>" : "") +
+  return info + (services ? "<p>" + services + "</p>" : "") +
     (warning ? '<p role="status">' + esc(warning) + '</p>' : "") +
     '<button class="av-pin-go">' + (enter ? "Entrer au refuge" : warning ? "Approcher" : "Rejoindre") + '</button>';
 }
@@ -146,7 +149,7 @@ export function nextStep(j, gps) {
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
     return "Rejoindre · " + (j.goal.name || "Hospice de France") + " · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
-  return "";
+  return j.snow ? j.snow + " · " + j.technique : "";
 }
 
 // Blocked sectors can be inspected. Only the engine can authorise setup.
@@ -623,7 +626,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
     page = view;
     remote = id;
-    if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
+    if (page === "kitchen" || page === "dorm") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
       state.canPropose = partyUI?.canPropose();
       state.preparingGoal = partyUI?.preparingGoal();
@@ -759,7 +762,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const questButton = keep && questPage() && ["pin", "identify"].includes(active?.dataset.av)
       ? at('[data-av="' + active.dataset.av + '"]') : null;
     const serviceFocus = keep && serviceView(page) && active?.closest(".av-service")
-      ? active.name === "meal" ? at('input[name="meal"]:checked') : at('[data-av="' + active.dataset.av + '"]')
+      ? active.id === "sleep-hours" ? at("#sleep-hours")
+        : active.name === "meal" ? at('input[name="meal"]:checked') : at('[data-av="' + active.dataset.av + '"]')
       : null;
     const target = restore || questButton || serviceFocus || (focus && at(focus));
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
@@ -869,7 +873,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
       if (destination) destination.textContent = item.kind === "meal" ? "Sur place" : slotNames[replace ? "worn" : item.defaultSlot];
       if (pay) {
         pay.disabled = true;
-        if (balance < 0) destination.textContent += " · Il manque " + drops(-balance);
+        destination.toggleAttribute("data-short", balance < 0);
+        if (balance < 0) destination.textContent = "Il te manque " + drops(-balance);
       }
       try {
         // Consumables already carry their delivery slot and mass delta in the offer.
@@ -1368,7 +1373,6 @@ export function adventureDesk(stopWalk, showControls, offer) {
       if (av === "call") {
         command("rescue", {
           trip: state.trip, fee: state.journey.rescueCost, destination: state.journey.destination.id,
-          kit: !!at("[data-first-aid]")?.checked,
         });
         return dialog.close();
       }
@@ -1627,7 +1631,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     let route;
     const enter = live.journal.door?.id === id && goal.classList.contains("av-enter");
     const direct = ["eau", "ferrata", "rock"].includes(place.kind);
-    if (!direct && !enter && (live.journal.gps || live.journal.door?.ready)) {
+    if (!place.referenceOnly && !direct && !enter && (live.journal.gps || live.journal.door?.ready)) {
       try { route = command("preview", { id }); } catch { /* Distance directe si le calcul est indisponible. */ }
     }
     if (direct) {
@@ -1637,7 +1641,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
     placeCard.innerHTML = mapPlace(place, route, enter);
     placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
     const go = placeCard.querySelector(".av-pin-go");
-    const bearing = known && !known.visited && (!live.journal.gps || direct);
+    if (!go) return placeCard.showModal();
+    const bearing = !enter && known && !known.visited && (!live.journal.gps || direct);
     if (bearing) go.textContent = "Indiquer le cap";
     go.onclick = () => {
       placeCard.close();
@@ -1771,6 +1776,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       return;
     }
     if (e.target.id === "sleep-hours") {
+      gear.sleepHours = e.target.valueAsNumber;
       const label = sleepLabel(e.target.valueAsNumber);
       at(".av-sleep output").value = label;
       e.target.setAttribute("aria-valuetext", label);
@@ -1858,12 +1864,21 @@ export function adventureDesk(stopWalk, showControls, offer) {
         pin.id = "av-visit-" + place.id;
         pin.setAttribute("aria-haspopup", "dialog");
         pin.dataset.id = place.id;
-        if (explored && !place.visited) pin.classList.add("av-identified");
-        pin.append(placeIcon(place.kind), place.name);
+        const landmark = place.kind === "refuge" || place.legendary;
+        if ((explored || landmark) && !place.visited) pin.classList.add("av-identified");
+        pin.append(placeIcon(place.kind));
+        if (landmark) {
+          pin.classList.add("av-landmark", "av-" + place.kind);
+          pin.setAttribute("aria-label", place.name);
+          const label = document.createElement("span");
+          label.textContent = place.name;
+          pin.append(label);
+        } else pin.append(place.name);
         pin.title = "Voir la fiche de " + place.name;
         return pin;
       }));
     }
+    pins.toggleAttribute("data-wide", !!overview && s.journal.mapScale * 94 >= 1000);
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     else syncParty?.(s);
@@ -1931,7 +1946,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (dialog.open && at(".av-distress")) {
       // The room opens above the distress prompt. Put the result on top.
       dialog.close();
-      if (j.room && !j.rest) load("report", "");
+      if (j.room && !j.rest) {
+        const destination = state.journey.destination.name;
+        load("report", "");
+        if (state.journey.last?.died) showReturnFlight(dialog, destination);
+      }
       return;
     }
     if (j.incident && !lastIncident) load("incident", "");
@@ -2030,9 +2049,16 @@ export function adventureDesk(stopWalk, showControls, offer) {
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
       const questChanged = questPage() && (!!state.status.busy !== !!j.busy || state.status.size !== j.size || state.status.waiting !== j.waiting ||
         !!state.status.rest !== !!j.rest || state.status.guarded !== j.guarded);
+      const minute = Math.floor((s.scene || 0) / 60);
+      let menuChanged = page === "kitchen" && gear.minute !== minute;
+      // Ne pas recréer le curseur en pleine manipulation à chaque minute de jeu.
+      if (page === "dorm" && gear.minute !== minute && state.here?.guarded) {
+        gear.minute = minute;
+        menuChanged = state.here.meal !== command("info", { view: "dorm" }).here?.meal;
+      }
       const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
-        state.journey.guide !== j.guide || state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
+        state.journey.guide !== j.guide || state.journey.drops !== j.drops || menuChanged);
       // The passport can be restored before lake and pass labels finish loading.
       const planChanged = page === "autonomy" && (state.status.planStep !== j.planStep ||
         state.status.rev !== j.rev && state.stages.saved.names.includes(null));

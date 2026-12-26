@@ -572,13 +572,13 @@ fn debrief(b: &StoredBilan) -> String {
     let advice = if a.withdrawal.is_some() {
         "La récupération n’a pas suffi pour poursuivre. Revois le départ et les ravitaillements du parcours."
     } else if a.blocked.is_some() {
-        "Vérifie le matériel requis sur ce passage avant de repartir."
+        "Vérifie le matériel requis pour éviter un nouveau blocage sur ce passage."
     } else if b.souffle_empties > 0 {
         "Pour retrouver de la réserve, baisse l’intensité après les passages exigeants."
     } else if n.low_s > 0 {
         "Compare les apports prévus et absorbés avant de revoir ton ravitaillement."
     } else if z5 >= 30. {
-        "Essaie un départ plus progressif pour limiter le temps passé en Z5."
+        "Essaie un départ plus progressif pour limiter le temps passé à intensité maximale."
     } else {
         ""
     };

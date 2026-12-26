@@ -1,3 +1,4 @@
+import { modules } from "./fixture.mjs";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
@@ -21,7 +22,7 @@ function ticket(seat, group = null, until = Date.now() + (group ? 3000 : 30000))
 
 async function start(t, site = origin) {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules: true, scriptPath: config.main, compatibilityDate: config.compatibility_date,
+    modules, compatibilityDate: config.compatibility_date,
     durableObjects: { MASSIF: { className: "Massif", useSQLite: true } },
     bindings: { ORIGIN: site, RELAY_SECRET: secret.toString("hex") },
   }));
@@ -81,14 +82,33 @@ test("seats, private rooms, replay, targeted invites, revocation and expiry in w
   assert.equal(c.positions().length, 0);
   assert.equal(c.messages.filter(m => m.type === "public").length, 0);
   assert.equal(b.messages.filter(m => m.type === "public").length, 1);
+  // Independent sockets have no cross-sender ordering. A public marker on
+  // the same socket follows the synchronous revoke or position handler.
+  async function marker(sender, recipient, seat, seq) {
+    const { id, epoch } = sender.roster().find(p => p.seat === seat);
+    sender.send({ type: "public", packet: { from: id, v: 1, epoch, seq, kind: "board" } });
+    await until(() => recipient.messages.some(m => m.type === "public" && m.packet.from === id && m.packet.seq === seq));
+  }
   b.send({ type: "party", ticket: null });
-  await wait(50);
-  a.send(point);
-  b.send({ type: "party", ticket: ticket(1, room, Date.now() + 150) });
-  await wait(230);
-  a.send(point);
-  await wait(40);
-  assert.equal(b.positions().length, 1);
+  await marker(b, a, 1, 1);
+  a.send({ ...point, x: 121 });
+  await marker(a, b, 0, 2);
+  assert.deepEqual(b.positions().map(p => p.x), [120], "revoked");
+
+  const expiry = Date.now() + 500;
+  b.send({ type: "party", ticket: ticket(1, room, expiry) });
+  // Verify that the short-lived grant took effect before testing expiry.
+  for (let i = 0; i < 6 && !a.positions().length; i++) {
+    b.send({ ...point, x: 122 });
+    await wait(25);
+  }
+  assert.equal(a.positions()[0]?.x, 122, "temporary grant active");
+  a.send({ ...point, x: 122 });
+  await until(() => b.positions().some(p => p.x === 122));
+  await wait(Math.max(0, expiry - Date.now()) + 10);
+  a.send({ ...point, x: 123 });
+  await marker(a, b, 0, 3);
+  assert.deepEqual(b.positions().map(p => p.x), [120, 122], "expired");
   c.send({ type: "party", ticket: ticket(0, room) });
   await until(() => a.roster()?.length === 2);
   const reconnected = await join(mf, ticket(1));
@@ -214,7 +234,7 @@ test("Chromium desktop and mobile WebKit share PostgreSQL-authorized positions a
     }
     res.setHeader("Content-Type", "text/javascript");
     if (Object.hasOwn(mocks, path)) return res.end(mocks[path]);
-    if (/^\/(adventure-(relay|presence|party)|project)\.js$/.test(path))
+    if (/^\/(adventure-(relay|presence|party|cloud)|project)\.js$/.test(path))
       return res.end(readFileSync("../crates/pyren3d-viewer" + path));
     res.writeHead(404).end();
   });

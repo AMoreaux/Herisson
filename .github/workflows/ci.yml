@@ -132,6 +132,8 @@ jobs:
           bash scripts/build-aneto-140.sh
           bash scripts/build-aneto-171.sh
           node --test server/*.test.mjs scripts/aneto-load/*.test.mjs
+          npm ci --prefix multiplayer --ignore-scripts
+          (cd multiplayer && node --test competition.test.mjs)
       - name: Measure live commands during an ultra forecast
         run: node scripts/bench-aneto-latency.mjs
       - name: Compare cold checkpoints with full race replays
@@ -201,6 +203,7 @@ jobs:
         env:
           HERISSON_LIDAR: cloudfront
           HERISSON_ASSETS: cloudfront
+          HERISSON_EXPEDITIONS: ${{ vars.HERISSON_EXPEDITIONS }}
         working-directory: crates/pyren3d-viewer
         run: |
           trunk build --release
@@ -209,8 +212,8 @@ jobs:
           fi
       - name: Validate and package the site and competition API
         run: |
-          ANETO_CLOUD=1 node scripts/pack-vercel.mjs crates/pyren3d-viewer/dist .vercel/output public-assets
-          node -e "import('./.vercel/output/functions/api/aneto.func/server/cloud.mjs')"
+          COMPETITION_CLOUD=1 node scripts/pack-vercel.mjs crates/pyren3d-viewer/dist .vercel/output public-assets
+          node -e "import('./.vercel/output/functions/api/competition.func/server/cloud.mjs')"
           tar -czf site.tar.gz .vercel/output public-assets scripts/publish-assets.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -343,7 +346,7 @@ jobs:
               sleep 3
             done
           done
-          code=$(curl -sS --max-time 25 -o /tmp/aneto-response -w '%{http_code}' \
-            -H 'Content-Type: application/json' --data '{"op":"read"}' "$base/api/aneto")
+          code=$(curl -sS --max-time 25 -o /tmp/competition-response -w '%{http_code}' \
+            -H 'Content-Type: application/json' --data '{"op":"read"}' "$base/api/competition")
           test "$code" = 401
-          grep -q 'Connecte-toi' /tmp/aneto-response
+          grep -q 'Connecte-toi' /tmp/competition-response

@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import { checkReply } from "./adventure-protocol.mjs";
-import { verification, adventure } from "./adventure.mjs";
+import { verification, adventure, checkpointJournal } from "./adventure.mjs";
 
 const owner = randomUUID(),
   avatar = randomUUID();
@@ -128,6 +128,8 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
     { protocol: 1 },
     { simulation: version },
     { previous: "false" },
+    { previousSha256: "a".repeat(64) },
+    { p_known: "a".repeat(64) },
     { team: 2 },
     { belay: { anchor: "dalles:1", since: 0 } },
     { weather: {} },
@@ -592,4 +594,94 @@ test("le suivi accepte l’indice zéro au pied d’une voie et refuse les indic
     if (["ecole:0", "ecole:1", "ecole:2"].includes(relay)) assert.equal((await advance).display.relay, relay);
     else await assert.rejects(advance);
   }
+});
+
+test("chaque reprise attend la validation du journal, même pendant une écriture concurrente", async () => {
+  const read = { p_owner: owner, p_avatar: avatar, p_write: null };
+  let release, calls = 0;
+  const journal = checkpointJournal(async (token, args) => {
+    calls++;
+    if (token !== "authorized") throw Error("denied");
+    if (args.p_write) return { revision: 2 };
+    if (args.p_avatar !== avatar || args.p_owner !== owner) {
+      assert.equal(args.p_known, undefined);
+      return { error: "avatar" };
+    }
+    if (!args.p_known) return { previous: "first" };
+    return new Promise(resolve => {
+      release = () => resolve({ previousSha256: args.p_known, now: 22, inventory: { food: 0 }, ticket: "new" });
+    });
+  });
+  assert.equal((await journal("authorized", read)).previous, "first");
+  const pending = journal("authorized", read);
+  await journal("authorized", { ...read, p_write: { previous: "next" } });
+  assert.equal((await journal("authorized", { ...read, p_owner: randomUUID() })).error, "avatar");
+  assert.equal((await journal("authorized", { ...read, p_avatar: randomUUID() })).error, "avatar");
+  await assert.rejects(journal("expired", read), /denied/);
+  release();
+  const response = await pending;
+  assert.equal(response.previous, "first");
+  assert.equal(response.now, 22);
+  assert.deepEqual(response.inventory, { food: 0 });
+  assert.equal(response.ticket, "new");
+  assert.equal(calls, 6);
+});
+
+test("une empreinte différente ne permet jamais de réutiliser un état privé", async () => {
+  const read = { p_owner: owner, p_avatar: avatar, p_write: null };
+  const journal = checkpointJournal(async (_, args) =>
+    args.p_known ? { previousSha256: "wrong" } : { previous: "original" });
+  await journal("valid", read);
+  await assert.rejects(journal("valid", read));
+});
+
+test("le rejeu vérifie les quatre totaux privés et refuse les gains impossibles", () => {
+  const batch = { protocol: 1, inputs: [{ aim: [1, 2] }], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  const xp = { trail: 1, trek: 0, climbing: 0, alpinism: 0 };
+  state.journey.disciplines = xp;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+  reply.display.disciplines = xp;
+  checkReply(batch, reply);
+  assert.throws(() => checkReply({ ...batch, inputs: [{ rest: 1 }] }, reply));
+  batch.previous = reply.saved;
+  for (const invalid of [{ trail: 0 }, { trek: 33 }, { climbing: -1 }, { level: 50 }, { alpinism: 0.1 }]) {
+    state.journey.disciplines = reply.display.disciplines = { ...xp, ...invalid };
+    reply.saved = JSON.stringify(state);
+    assert.throws(() => checkReply(batch, reply));
+  }
+  const empty = { ...batch, inputs: [] };
+  const resumed = replyFor(empty);
+  state.journey.disciplines = resumed.display.disciplines = { ...xp, trek: 1 };
+  const restored = JSON.parse(resumed.saved);
+  restored.journey = state.journey;
+  resumed.saved = JSON.stringify(restored);
+  assert.throws(() => checkReply(empty, resumed));
+});
+
+test("le rattrapage utilise les anciens compteurs privés une seule fois", () => {
+  const batch = { protocol: 1, inputs: [], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  Object.assign(state.journey, {
+    distance_m: 12500, ascent_m: 1250, descent_m: 1250, practice: [400, 250, 300, 500],
+    disciplines: { trail: 30, trek: 10, climbing: 20, alpinism: 105 },
+  });
+  batch.previous = JSON.stringify(state);
+  state.journey.historical_xp = { trail: 147, trek: 147, climbing: 280, alpinism: 0 };
+  state.journey.disciplines = reply.display.disciplines = { trail: 177, trek: 157, climbing: 300, alpinism: 105 };
+  reply.saved = JSON.stringify(state);
+  checkReply(batch, reply);
+  const migrated = reply.saved;
+  state.journey.historical_xp.trail++;
+  state.journey.disciplines.trail++;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+  batch.previous = migrated;
+  assert.throws(() => checkReply(batch, reply));
+  state.journey.historical_xp.trail--;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
 });

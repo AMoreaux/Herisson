@@ -33,7 +33,7 @@ test("l’assise garde les alertes visibles sans afficher les mesures ordinaires
   const trip = { adventure: true, capacity: 2, water: 1, journal: { lamp: true, lampPct: 90 } };
   assert.equal(seatWarning(trip), "");
   const journal = { cold: { alert: true, label: "Froid" }, lampPct: 0, effect: { title: "Entorse" } };
-  assert.equal(seatWarning({ ...trip, water: 0, journal }), "Froid · Frontale vide · Plus d’eau · Entorse");
+  assert.equal(seatWarning({ ...trip, water: 0, journal }), "Froid · Frontale vide · Plus d’eau · Repère un point d’eau pour pouvoir boire en chemin. · Entorse");
   assert.equal(seatWarning({ ...trip, adventure: false, water: 0, journal }), "");
 });
 
@@ -342,17 +342,18 @@ test("Trail only surfaces urgent reserves and clears them after recovery", () =>
   assert.match(resourceWarning({ ...fine, breath: 0.3 }), /Réserve intense/);
   assert.match(resourceWarning({ ...fine, energy: 0.25 }), /Énergie/);
   assert.match(resourceWarning({ ...fine, water: 0.3 }), /Eau/);
-  assert.equal(resourceWarning({ ...fine, water: 0 }), "Plus d’eau");
+  assert.match(resourceWarning({ ...fine, water: 0 }), /Plus d’eau.*Repère/);
   assert.equal(resourceWarning(fine), "");
 });
 
 test("Aventure uses only the model's real-time GPS estimate and shares the pause state", () => {
-  const trip = { discovery: true, adventure: true, walkRemaining: 1500, walkProfile: [48.3, 184] };
+  const trip = { discovery: true, adventure: true, walkRemaining: 1500, walkProfile: [48.3, 184, 137.8] };
+  assert.equal(gpsSummary({ ...trip, walkProfile: [48, 184, 0] }), "1,5 km · D+ 48 m · D− 0 m");
   assert.equal(trailView(trip), "adventure");
-  assert.equal(gpsSummary(trip), "1,5 km · D+ 48 m");
-  assert.equal(gpsSummary({ ...trip, adventureEtaS: null }), "1,5 km · D+ 48 m");
-  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, speed: 5 }), "1,5 km · D+ 48 m · ≈ 6 min 22 s");
-  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, walkPaused: true }), "1,5 km · D+ 48 m · En pause");
+  assert.equal(gpsSummary(trip), "1,5 km · D+ 48 m · D− 138 m");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: null }), "1,5 km · D+ 48 m · D− 138 m");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, speed: 5 }), "1,5 km · D+ 48 m · D− 138 m · ≈ 6 min 22 s");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, walkPaused: true }), "1,5 km · D+ 48 m · D− 138 m · En pause");
   assert.equal(gpsSummary({ ...trip, walkRemaining: null }), "");
 });
 
@@ -557,13 +558,14 @@ test("Aventure conserve les options de remplissage", () => {
 test("fringale warns through digestion, forced rest and imminent withdrawal", () => {
   const hunger = { level: 1 };
   const state = { vitals: { hunger } };
-  assert.match(hungerWarning(state), /Ralentis et mange/);
+  assert.match(hungerWarning(state), /encas pour reconstituer/);
   state.vitals.digestingG = 12;
   assert.match(hungerWarning(state), /Digestion/);
   hunger.critical = true;
   assert.match(hungerWarning(state), /Abandon/);
   hunger.rest = 90;
-  assert.match(hungerWarning(state), /90 s/);
+  assert.match(hungerWarning(state), /repos imposé/);
+  assert.doesNotMatch(hungerWarning(state), /\d/);
   delete state.vitals.hunger;
   assert.equal(hungerWarning(state), "");
 });

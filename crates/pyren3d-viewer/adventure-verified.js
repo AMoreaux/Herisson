@@ -1,3 +1,4 @@
+import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // A verification belongs to the active avatar and outlives the records
 // dialog. Never upload an offline backlog or an untrusted local checkpoint.
 import { accountId } from "./access.js";
@@ -6,6 +7,12 @@ import { member } from "./project.js";
 import { duration, number } from "./adventure-records-board.js";
 
 async function order(body) {
+  const cloud = cloudSession(body.owner);
+  if (cloud && accountId() === body.owner) {
+    await cloud.registration;
+    return cloud.call("verify", body);
+  }
+  if (cloudEnabled()) throw Error("Session de jeu interrompue.");
   const auth = currentClient()?.auth;
   const session = (await auth?.getSession())?.data?.session;
   if (accountId() !== body.owner || session?.user?.id !== body.owner || !member(session.user))
@@ -122,16 +129,46 @@ export function tracking({
       pending.unshift(...pending.splice(index, 1));
       waiting = false;
     }
-    if (!pending.length) return;
-    const reply = await send("walk", { inputs: pending });
+    // Confirm the approach before crossing. While the verified walker is
+    // outside, spend only real walking ticks recorded at the doorway. Keep
+    // purchases, rest and departure queued behind the entry.
+    while (pending.length && active && generation()) {
+      const door = pending[0].door;
+      if (door && gap(row.display.position, door) > 1.65) {
+        let n = 0, departed = false;
+        for (let i = 1; i < pending.length; i++) {
+          const input = pending[i];
+          if (input.door || "rock" in input || "sacs" in input) break;
+          if (input.action?.op === "exit") departed = true;
+          if (!input.aim) continue;
+          // A quick visit can end before the first indoor tick. In that
+          // case spend one departure tick, then recheck before taking more.
+          if (departed ? n > 0 : gap(input.aim, door) > 1.65) break;
+          pending.splice(i, 1);
+          pending.splice(n++, 0, { ...input, aim: door });
+        }
+        if (!n) return;
+      }
+      // Sleep may have accumulated across several flushes at the door.
+      // Keep those frames separate to respect the replay time budget.
+      const next = pending.findIndex((input, i) => i > 0 &&
+        (input.door || pending[i - 1].rest != null));
+      const inputs = pending.slice(0, next < 0 ? pending.length : next);
+      if (inputs[0].door) inputs[0] = { action: inputs[0].action };
+      await commit(inputs);
+      if (waiting || row.display.incident) return;
+    }
+  };
+  async function commit(inputs) {
+    const reply = await send("walk", { inputs });
     if (!generation() || !active) return;
     const { incident, consumed } = reply.display;
-    if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > pending.length))
+    if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > inputs.length))
       throw Error("Progression vérifiée invalide.");
-    const sent = incident ? pending.slice(0, consumed) : pending;
+    const sent = incident ? inputs.slice(0, consumed) : inputs;
     const order = sent.findLast(input => ["traverse-start", "traverse-clear"].includes(input.action?.op))?.action;
     const priorTeam = row.display.traverseTeam;
-    pending = incident ? pending.slice(consumed) : [];
+    pending = pending.slice(sent.length);
     const changedGoals = JSON.stringify(row.display.achievements) !== JSON.stringify(reply.display.achievements);
     row = reply;
     if (changedGoals) {
@@ -148,7 +185,7 @@ export function tracking({
         ? "Arrivée vérifiée. Après l’arrivée de tous, consulte Mes partages dans le Carnet."
         : "Cordée modifiée ou suivi interrompu. La traversée reste personnelle.");
     else if (reply.accepted) notify("Résultat vérifié et privé. Retrouve-le dans le carnet.");
-  };
+  }
   return {
     owner,
     avatar,
@@ -250,6 +287,11 @@ export async function installVerified(host, { owner, command, notice, visible, r
     detail.textContent = active
       ? "Le serveur rejoue la marche, les arrêts et le sac. En cas d’imprévu, le suivi attend ta décision. Les secours arrêtent le suivi."
       : "Le serveur reçoit tes commandes et recalcule la sortie depuis un départ sans matériel. Les primes d’observation restent personnelles. Tout partage demande ton accord.";
+    if (d?.disciplines) {
+      const xp = d.disciplines;
+      detail.textContent += " XP vérifiés · Trail " + number(xp.trail) + " · Trek " + number(xp.trek)
+        + " · Escalade " + number(xp.climbing) + " · Alpinisme " + number(xp.alpinism) + ".";
+    }
     actions.replaceChildren();
     function add(label, fn) {
       const b = document.createElement("button");

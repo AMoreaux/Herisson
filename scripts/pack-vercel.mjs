@@ -47,6 +47,7 @@ for (const file of [
   "adventure-hud.js",
   "adventure-feed.js",
   "adventure-carnet.js",
+  "adventure-flight.js",
   "adventure-navigation.js",
   "adventure-exploration.js",
   "adventure-measures.js",
@@ -59,6 +60,7 @@ for (const file of [
   "adventure-services.js",
   "assets/refuge-services.svg",
   "adventure-sync.js",
+  "adventure-cloud.js",
   "adventure-cache.json",
   "adventure-party.js",
   "adventure-relay.js",
@@ -92,6 +94,7 @@ for (const file of [
   "donnees/catalogue-equipements.v1.json",
   "race-timeline.js",
   "race-preparation.js",
+  "competition-api.js",
   "race-stream.js",
   "race-comparison.js",
   "race-journal.js",
@@ -274,12 +277,15 @@ if (lidar?.startsWith("api/lidar?") || lidar === cdnBase) {
     maxDuration: 12,
   }));
 }
-const competition = process.env.ANETO_CLOUD === "1";
+const competition = (process.env.COMPETITION_CLOUD ?? process.env.ANETO_CLOUD) === "1";
+if (html.includes('<meta name="aventure-cloud"'))
+  assert(competition || process.env.AVENTURE_CLOUD === "1", "Missing expedition API");
 if (competition || process.env.AVENTURE_CLOUD === "1") {
   for (const file of ["qrcode.js", "qr-scanner.min.js", "qr-scanner-worker.min.js", "qr-scanner-license.txt"]) {
     assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
   }
-  const fn = join(output, "functions/api/aneto.func");
+  routes.unshift({ src: "^/api/aneto$", dest: "/api/competition" });
+  const fn = join(output, "functions/api/competition.func");
   for (const name of competition ? ["aneto", "aneto-140", "aneto-171", "adventure"] : ["adventure"]) {
     const binary = join("target/aarch64-unknown-linux-musl/release", name);
     const elf = readFileSync(binary);
@@ -313,6 +319,7 @@ if (competition || process.env.AVENTURE_CLOUD === "1") {
   );
   for (const path of [
     "server/adventure.mjs",
+    "server/adventure-cloud.mjs",
     "server/adventure-protocol.mjs",
     "server/adventure-worker.mjs",
     "server/session.mjs",
@@ -328,6 +335,7 @@ function packageCompetition(fn) {
     "api",
     "alerts",
     "cloud",
+    "competition-cloud",
     "commentary",
     "diagnostics",
     "qualification",
@@ -342,7 +350,7 @@ function packageCompetition(fn) {
     "races",
     "sectors",
     "simulation",
-    "aneto-worker",
+    "competition-worker",
     "worker-contract",
     "simulation-queue",
   ]) {
@@ -369,7 +377,7 @@ function packageCompetition(fn) {
       });
   }
   assert(html.includes("<head>"));
-  const page = html.replace("<head>", '<head><meta name="aneto-server" content="1">');
+  const page = html.replace("<head>", '<head><meta name="competition-server" content="1">');
   writeFileSync(join(output, "static/index.html"), page);
   // Trunk stamps the offline manifest before we add the competition flag.
   const path = join(output, "static/adventure-cache.json");

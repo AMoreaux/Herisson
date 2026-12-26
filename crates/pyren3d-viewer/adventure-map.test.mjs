@@ -88,7 +88,7 @@ test("Les aptitudes en paroi sont distinctes des rangs acquis au réveil", () =>
   assert.doesNotMatch(renderBook("athlete", { journey }), /En paroi/);
   journey.mountainSkills = [{ name: "Escalade", detail: "Bras", value: 105, unit: "m", rank: 2, active: 2, next: 350 }];
   const html = renderBook("athlete", { journey });
-  assert.match(html, /En paroi.*Escalade.*Rang 2 .*350 m/);
+  assert.match(html, /En paroi et sur glacier.*8 m de marche.*Escalade.*Rang 2 .*350 m/);
   assert.doesNotMatch(html, /Rang actif/);
 });
 
@@ -117,4 +117,52 @@ test("Le personnage ne présente que les objets portés ou tenus", () => {
   assert.match(html,/Gauche · Canne/);
   assert.match(html,/Chapeau/);
   assert.doesNotMatch(html,/Botte/);
+});
+
+test("Expérience personnelle, progression dans le niveau et bilan de sortie", () => {
+  const disciplines = [
+    { name:"Trek", grade:"Initié", level:10, xp:4650, start:4500, next:5500 },
+    { name:"Alpinisme", grade:"Maître", level:50, xp:122500, start:122500, next:null },
+  ];
+  const html = renderBook("athlete", { journey:{ skills:[], activeS:0, disciplines } });
+  assert.match(html,/Trek.*Initié · Niv. 10.*max="1000" value="150".*Encore 850 XP/s);
+  assert.match(html,/Alpinisme.*Niveau maximum/s);
+  const history = [{ ...state.history[0], xp:{ trek:17, trail:0, alpinism:2 } }];
+  const report = renderBook("report", { ...state, history });
+  assert.match(report,/Expérience gagnée.*Trek.*\+17 XP.*Alpinisme.*\+2 XP/s);
+  assert.doesNotMatch(report,/\+0 XP/);
+  assert.doesNotMatch(renderBook("report", state), /Expérience gagnée/);
+});
+
+test("Les techniques acquises se distinguent des futurs niveaux", () => {
+  const techniques = [
+    { level:2, name:"Contrôler les fixations", incident:"Crampon desserré", stop:35 },
+    { level:5, name:"Retrouver les appuis", incident:"Glissade", stop:25 },
+  ];
+  const disciplines = [{ name:"Alpinisme", level:2, grade:"Débutant", xp:120, start:100, next:300, techniques }];
+  const html = renderBook("athlete", { journey:{ disciplines, skills:[] } });
+  assert.match(html,/Techniques · 1 \/ 2.*fixations.*Acquise.*35 s.*appuis.*Niv. 5/s);
+});
+
+test("la condition temporaire distingue entraînement et bonus actif", () => {
+  const conditioning = [{name:"Force",value:0,max:25200},{name:"Acclimatation",value:15000,max:25200}];
+  const html = renderBook("athlete", {journey:{skills:[],conditioning}});
+  assert.match(html,/En préparation/);
+  assert.match(html,/Bonus actif/);
+  assert.match(html,/Dès 2 300 m/);
+  assert.match(html,/value="15000"/);
+});
+
+test("le parcours distingue le statut, le crédit historique et les spécialisations", () => {
+  const skill = {key:"altitude", name:"Acclimatation à l’altitude", detail:"Oxygène", value:300, unit:"min", rank:4, active:4};
+  const discipline = {name:"Alpinisme", level:2, grade:"Débutant", xp:140, historical:125, start:100, next:300, specialties:["altitude"]};
+  const journey = {...state.journey, guideCount:16, guideTarget:30, level:{number:5,title:"Confirmé",next:[21,"Expert"]},
+    disciplines:[discipline], skills:[skill], activeS:0};
+  const s = {...state, avatar:{name:"Anne"}, pack:{}, journey};
+  const character = renderBook("character",s);
+  assert.match(character,/Parcours · Niv. 5 · Confirmé.*Prochain statut · Expert · 16 \/ 21 succès.*Alpinisme.*Niv. 2/s);
+  const html = renderBook("athlete",s);
+  assert.match(html,/Alpinisme.*140 XP.*dont 125 XP estimés.*Spécialisations · 1.*Acclimatation à l’altitude.*Rang 4/s);
+  assert.equal(html.split(skill.name).length,2);
+  assert.doesNotMatch(html,/Neuf aptitudes/);
 });

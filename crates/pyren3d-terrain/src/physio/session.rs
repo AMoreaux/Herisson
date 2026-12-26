@@ -359,8 +359,11 @@ impl Session {
                 self.crumbs.push(last);
             }
         }
-        let pace = (self.distance_m >= 10.0 && self.moving_s > 0.0)
-            .then(|| self.moving_s / self.distance_m * 1_000.0);
+        let pace = if self.distance_m >= 10.0 && self.moving_s > 0.0 {
+            Some(self.moving_s / self.distance_m * 1_000.0)
+        } else {
+            None
+        };
         Some(Bilan {
             total_s: self.total_s,
             moving_s: self.moving_s,
@@ -447,6 +450,10 @@ pub struct Realiste {
     pub(crate) thermal_loads: ThermalLoads,
     pub endurance: super::endurance::Endurance,
     pub last_load: super::performance::Load,
+    #[serde(skip)]
+    pub(crate) adventure_benefit: super::performance::AdventureBenefit,
+    #[serde(skip)]
+    pub(crate) alpine_load: Option<super::performance::ClimbingWork>,
     pub hands_required: bool,
     pub engine: Engine,
     pub state: PhysioState,
@@ -516,6 +523,8 @@ impl Realiste {
             thermal_loads: Default::default(),
             endurance: Default::default(),
             last_load: Default::default(),
+            adventure_benefit: Default::default(),
+            alpine_load: None,
             hands_required: false,
             refuge: None,
         }

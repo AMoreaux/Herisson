@@ -98,27 +98,27 @@ export function advice(p) {
   const tips = [];
   if (p.lighting && p.night > 0 && !p.lamp)
     tips.push("Sans frontale, tu marcheras de nuit. Ajoute une frontale au sac.");
-  if (p.unlitS > 0)
-    tips.push("Prévois " + elapsed(p.unlitS) + " de marche sans éclairage.");
+  else if (p.unlitS > 0 && !p.unplanned)
+    tips.push("Repère les passages de nuit, tu devras marcher sans éclairage sur une partie du trajet.");
   if (p.lamp && p.unplanned > 0)
     tips.push(p.unplanned === p.night
-      ? "Programme l’allumage de la frontale dans « Stratégie »."
-      : "Il reste " + duration(p.unplanned) + " de nuit sans éclairage. Ajuste l’allumage dans « Stratégie ».");
+      ? "Programme l’allumage dans « Stratégie » pour éclairer le trajet de nuit."
+      : "Ajuste l’allumage dans « Stratégie » pour couvrir le reste de la nuit.");
   if (p.light && p.night != null) {
     const { hours, mode, spares, auto } = p.light;
     const perSet = hours[mode] * 3600;
     const need = lightDemand(p);
     const missing = -lightMargin(p);
-    if (p.dayLit) tips.push("L’allumage de jour consomme " + duration(p.dayLit) + " d’autonomie.");
+    if (p.dayLit) tips.push("Évite l’allumage de jour pour préserver ta batterie.");
     if (missing > 0) {
       const count = Math.ceil(missing / perSet);
-      const add = count === 1 ? "Ajoute un jeu de rechange." : "Ajoute " + count + " jeux de rechange.";
+      const add = "Ajoute des piles de rechange.";
       const fallback = mode > 0 ? "Réduis la puissance." : "Prévois de marcher une partie de la nuit.";
       const fix = count + spares <= maxSpares ? add : fallback;
-      tips.push("Il manque " + duration(missing) + " d’autonomie. " + fix);
+      tips.push("Il manque de l’autonomie pour couvrir la nuit. " + fix);
     }
     if (spares && !auto && need > perSet)
-      tips.push("Prévois un changement manuel ou active le remplacement à la panne.");
+      tips.push("Prévois un changement manuel ou active le remplacement automatique pour éviter une coupure.");
   }
   if (p.wet && !p.shell) {
     const forecast = p.possible ? "Averse possible." : "Précipitations prévues.";
@@ -126,9 +126,9 @@ export function advice(p) {
   } else if (p.wind && !p.shell && !p.windproof) tips.push("Vent fort prévu. Pense à un coupe-vent.");
   if (p.cold && !p.warm) tips.push("Froid prévu. Pense à une polaire ou une doudoune.");
   if (p.heat) tips.push(p.water ? "Chaleur prévue. Vérifie tes points d’eau." : "Chaleur prévue. Emporte de l’eau.");
-  if (p.steep) tips.push("Descente à 8 % ou plus. " + (p.pace > 65
-    ? "Effort prévu à " + p.pace + " %. Réduis l’intensité pour limiter le risque de chute."
-    : "La fatigue, la pluie et le manque de lumière augmentent le risque de chute."));
+  if (p.steep) tips.push("Descente raide. " + (p.pace > 65
+    ? "Réduis l’intensité pour limiter le risque de chute."
+    : "Garde cette allure prudente pour limiter le risque de chute."));
   return tips;
 }
 
@@ -150,6 +150,7 @@ export function showPreview(node, preview) {
   if (preview.status === "error") parts.push(preview.error || "Prévision indisponible.");
   if (night == null && lighting && !preview.status) parts.push("Durée de nuit inconnue");
   if (night > 0) parts.push("Nuit estimée à " + (seconds ? duration(night) : elapsed(night)));
+  if (preview.unlitS > 0) parts.push(elapsed(preview.unlitS) + " de marche sans éclairage");
   if (night === 0) parts.push("Trajet de jour estimé");
   if (light && (night || preview.dayLit)) {
     const hours = light.hours[light.mode] * (1 + light.spares);

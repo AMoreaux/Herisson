@@ -104,3 +104,13 @@ test("l’aperçu conserve les contrôles de cordée, du piolet et de la frontal
   assert.doesNotMatch(routePreview({ ...route, seconds: 80 }), /Frontale/);
   assert.doesNotMatch(routePreview({ ...route, metres: 0 }), /Matériel conseillé/);
 });
+
+test("le GPS sépare la glace à venir, la progression et la traversée continue", () => {
+  const view = (access) => routePreview({ access, metres: 800, up: 20, seconds: 900 });
+  const split = view({ crossingM: 452, longestIceM: 254 });
+  assert.match(split, /452 m sur les emprises de glace à venir/);
+  assert.match(split, /traversée continue · 254 m/);
+  assert.match(view({ crossingM: 2, iceDoneM: 349, longestIceM: 351 }),
+    /349 m déjà parcourus.*2 m sur les emprises.*traversée continue · 351 m/);
+  assert.doesNotMatch(view({ crossingM: 4, longestIceM: 4 }), /traversée continue/);
+});

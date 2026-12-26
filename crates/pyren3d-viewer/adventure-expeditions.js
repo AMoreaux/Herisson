@@ -1,7 +1,7 @@
 import { esc } from "./course.js";
-import { accessText, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { accessText, iceDistance, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
-import { art as productArt, climbingLoan, routeKit, supplies, slotNames } from "./adventure-inventory.js";
+import { art as productArt, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
 const specialties = {
   "refuge:way/220270171": [
@@ -10,15 +10,15 @@ const specialties = {
   ],
   "refuge:way/326817179": [
     "sur le versant du Portillon",
-    "Inspecte chaque passage glaciaire et les places disponibles dans ta cordée.",
+    "Vérifie les exigences de chaque glacier pour savoir si ta cordée peut passer.",
   ],
   "refuge:way/390374444": [
     "à Cap de Llauset",
-    "Regarde tes réserves et la digestion en cours avant une longue marche.",
+    "Vérifie ta digestion pour éviter de manger trop tôt avant la marche.",
   ],
   "refuge:way/1190012180": [
     "à Vénasque",
-    "Avant de rejoindre la Rencluse, mange et fais le plein. Emporte des barres pour la traversée si tu arrives après le service chaud.",
+    "Vérifie tes provisions pour la traversée, le service chaud peut être fermé à ton arrivée.",
   ],
   "refuge:node/11190742937": [
     "au Maupas",
@@ -31,16 +31,7 @@ const specialties = {
 };
 // The GPS preview runs the local simulator at the current effort and checks
 // the actual path. A summit may have another open approach besides this one.
-function displaySite(site) {
-  if (site.kind === "sommet" && /^Sommet sans nom · \d+$/.test(site.name)) {
-    const height = site.alt ? (site.estimated ? "≈ " : "") + num(site.alt) + " m" : "";
-    site = { ...site, name: height ? "Sommet · " + height : "Sommet sans nom", alt: null };
-  }
-  return site;
-}
-
-function assessTrip(s, raw, command) {
-  const site = displaySite(raw);
+function assessTrip(s, site, command) {
   let route;
   try {
     route = command?.("preview", { id: site.id, outing: true });
@@ -255,8 +246,13 @@ function questTitle(s, site, label, route) {
 
 const isardHint = "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol.";
 
+function siteAltitude(site) {
+  if (!site.alt || site.name === "Pointe " + Math.round(site.alt)) return "";
+  return (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+}
+
 function siteSummary(site) {
-  const alt = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+  const alt = siteAltitude(site);
   return [kinds[site.kind] || "Objectif", alt].filter(Boolean).join(" · ");
 }
 
@@ -332,14 +328,14 @@ function pause(s) {
   if (s.status.rest) return "Repos en cours. Tu pourras repartir au réveil.";
   if (s.status.busy) return "Action en cours. Attends la fin pour repartir.";
   if (s.status.incident) return "Règle l’imprévu avant de repartir.";
-  return tired(s) ? "Repose-toi avant de repartir." : "";
+  return tired(s) ? "Repose-toi avant de repartir pour récupérer de la fatigue accumulée." : "";
 }
 
 function water(s) {
   const bottles = s.pack.items.filter(i => i.kind === "bottle");
   if (!bottles.some(i => i.qty)) return bottles.some(i => i.reserve)
     ? "Ta flasque est dans le coffre." : "Prends une flasque pour boire en chemin.";
-  return s.pack.waterMl ? "Tu emportes " + num(s.pack.waterMl) + " ml." : "Il reste à remplir ta flasque.";
+  return s.pack.waterMl ? "Vérifie ta réserve d’eau pour couvrir le retour." : "Remplis ta flasque pour pouvoir boire en chemin.";
 }
 
 function gps(s, item) {
@@ -350,9 +346,9 @@ function gps(s, item) {
 function firstLoopAdvice(pack) {
   const worn = id => pack.items.some(item => item.id === id && item.slot === "worn");
   const tip = worn("kiprun-run-100-vent-h") && worn("ceinture-trail-2")
-    ? note("S’il fait chaud, range ton coupe-vent dans ta ceinture avant de partir.") : "";
+    ? note("S’il fait chaud, range ton coupe-vent dans ta ceinture pour éviter de surchauffer.") : "";
   return `<p><b>Premier kilomètre</b> · Le sentier passe par le parking et revient à la porte du refuge.
-    À 1 km cumulé, tu débloques la polaire, le short thermique et le sac 5 L. Rentre pour les retirer gratuitement.</p>${tip}`;
+    Termine la boucle pour débloquer de nouveaux équipements à retirer au refuge.</p>${tip}`;
 }
 
 const canFill = pack => pack.items.some(i => i.kind === "bottle" && i.qty && i.capacityMl > i.waterMl);
@@ -594,7 +590,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   const stop = pause(s);
   const canStart = !held(s) && !s.status.waiting && route && !gate.closed && !site.access?.closed;
   const { checks, kit, short } = item.readiness;
-  const altitude = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+  const altitude = siteAltitude(site);
   const label = [kinds[site.kind], altitude, item.difficulty?.label, route?.forecast?.grade, active && "Objectif actif"].filter(Boolean).join(" · ");
   const fallback = advice && alternative && !stop ? `<section class="av-fallback">
     <strong>Autre trajet possible maintenant</strong>
@@ -661,7 +657,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("La boussole indique le cap vers ton objectif. Équipe un GPS pour lancer le guidage.") : ""}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}
-    ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
+    ${iceDistance(gate)}
     ${advice && !route?.supplies ? note(water(s)) : ""}
     ${supplies(route?.supplies, scope, prepare)}
     ${!atHut || s.journey.pin ? gearLinks : ""}
@@ -673,8 +669,8 @@ function routeDetail(s, item, advice, alternative, stock) {
 function nextStep(s) {
   const has = badge => s.journey.achievements?.includes(badge);
   if (s.here.id === "refuge:way/63820853")
-    return !has("1 km") ? "Fais la boucle de l’Hospice pour débloquer la polaire et le sac 5 L."
-      : !has("3 km") ? "À 3 km cumulés, tu débloques les crampons et la veste de pluie. La boucle des prairies peut t’y amener."
+    return !has("1 km") ? "Fais la boucle de l’Hospice pour débloquer la polaire et le sac de trail."
+      : !has("3 km") ? "Parcours la boucle des prairies pour progresser vers les crampons et la veste de pluie."
       : !has("Premier sommet") ? "Retire tes crampons gratuitement et rejoins Vénasque pour préparer ton premier sommet." : "";
   if (!["refuge:way/1190012180", "refuge:way/220270171"].includes(s.here.id) || has("Premier 3 000")) return "";
   if (!has("Premier sommet"))
@@ -682,15 +678,24 @@ function nextStep(s) {
   return "Avant l’Aneto, pense à retirer corde, baudrier et piolet au refuge. Prévois un repas et une nuit à la Rencluse, puis forme ta cordée.";
 }
 
+function climbingLoan(reserved) {
+  return `<details class="av-school">
+    <summary>Initiation à l’escalade · ${reserved ? "Kit réservé" : "Prêt gratuit"}</summary>
+    <p>Sur la carte, cherche <strong>Le Rocher de la prairie</strong> sur la Boucle de l’Hospice pour ta première longueur, ou <strong>Le Mur école</strong> près de La Besurta pour découvrir le relais.</p>
+    <p>Le matériel t’attend au pied de ces deux voies pour la montée et le rappel. Libère tes deux mains. La réservation prend fin au prochain refuge ou en cas de secours.</p>
+    ${button("school-kit", reserved ? "Annuler la réservation" : "Emprunter le kit gratuitement")}
+  </details>`;
+}
+
 function guardian(s, trips, choice, easy, detail) {
   const step = nextStep(s);
-  const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
+  const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement pour éviter un demi-tour en chemin."];
   const suggestion = pause(s) || (choice?.site.kind === "loop" ? "Commence par une boucle autour de l’Hospice. Je te guide, même sans GPS."
     : !easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
     : !easy ? "Aucun trajet vérifié ne convient pour le moment."
-    : choice.reason ? `Je te conseille plutôt de rejoindre ${easy.site.name}.`
+    : choice.reason ? `Rejoins plutôt ${easy.site.name} pour éviter la difficulté signalée.`
     : s.journey.pin === choice.site.id ? `Tu peux rejoindre ${choice.site.name}.`
-    : choice.route.supplies?.needMl > choice.route.supplies?.waterMl ? "Pense à prendre de l’eau pour l’aller et le retour."
+    : choice.route.supplies?.needMl > choice.route.supplies?.waterMl ? "Complète ta réserve d’eau, elle ne couvre pas le trajet prévu."
     : `Je te propose ${choice.site.name}.`);
   const last = s.journey.last;
   const needParty = choice && minParty(choice) > s.status.size;
@@ -702,7 +707,7 @@ function guardian(s, trips, choice, easy, detail) {
     ${step ? note(step) : ""}
     ${note(daylight(s))}
     ${s.ambition ? actions(button("summit", (s.ambition.done ? "Sommet atteint · " : "Mon sommet · ") + s.ambition.name)) : ""}
-    ${s.status.size > 1 ? note("Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chacun.") : ""}
+    ${s.status.size > 1 ? note("Vérifiez le matériel de chacun pour que toute la cordée puisse passer.") : ""}
     ${trips.length ? `<label class="av-keeper-choice">Destination
       <select data-keeper-destination>${trips.map(({ site }) =>
         `<option value="${esc(site.id)}"${site === choice?.site ? " selected" : ""}>${esc(kinds[site.kind] || "Lieu")} · ${esc(site.name)}</option>`
@@ -804,7 +809,7 @@ export function expeditions(view, s, ui, command) {
     ? `<h3>${title}</h3>${items.map(item => questRow(s, item, !trek && choice === item)).join("")}` : "";
   const objective = s.status.objective;
   const active = pinned ? section("Objectif actif", [pinned])
-    : objective && objective.id === s.journey.pin ? `<h3>Objectif actif</h3><b>${esc(displaySite(objective).name)}</b>${note("Hors des itinéraires de ce refuge.")}` : "";
+    : objective && objective.id === s.journey.pin ? `<h3>Objectif actif</h3><b>${esc(objective.name)}</b>${note("Hors des itinéraires de ce refuge.")}` : "";
   const routes = sortedTrips(s, trips.filter(item => item !== pinned), ui.order);
   const orders = [["ready","Sac prêt d’abord"], ["duration","Durée ↑"], ["difficulty","Difficulté ↑"], ["reward","Gouttes ↓"]];
   const sort = routes.length > 1 ? `<select data-quest-sort aria-label="Trier les expéditions">

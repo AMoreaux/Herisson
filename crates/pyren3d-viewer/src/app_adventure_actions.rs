@@ -125,6 +125,13 @@ impl Adventure {
     pub(super) fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
         self.book.shelter_access(&self.atlas, p)
     }
+    // Map references do not grant discovery, a passport stamp or GPS access.
+    fn map_reference(site: &Site, p: [f64; 2]) -> Value {
+        let goal = site.target(p);
+        json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
+            "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,
+            "guarded":site.guarded(),"distance":distance(goal,p),"referenceOnly":true})
+    }
     fn site_view(&self, site: &Site, p: [f64; 2]) -> Value {
         let goal = site.target(p);
         let direction = (goal[0] - p[0])
@@ -344,6 +351,12 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        if matches!(view, "book" | "athlete") {
+            state["journey"]["disciplines"] = self.journey.discipline_rows();
+        }
+        if view == "athlete" {
+            state["journey"]["conditioning"] = self.journey.conditioning_rows(run.scene_unix_s());
+        }
         let seller = remote.or(guarded).map(|site| site.id.as_str());
         state["pack"] = self.pack.snapshot_for(
             run,
@@ -363,7 +376,7 @@ impl Adventure {
                 .atlas
                 .sites
                 .iter()
-                .filter(|s| s.family == "sommet" && !s.name.starts_with("Sommet sans nom"))
+                .filter(|s| s.family == "sommet" && s.has_toponym)
                 .map(|s| json!({"id":s.id,"name":s.name,"alt":s.altitude}))
                 .collect::<Vec<_>>());
         }
@@ -390,7 +403,9 @@ impl Adventure {
             state["records"] = self.records_view();
         }
         if matches!(view, "board" | "advice" | "passages") {
-            let mut passages = self.journey.passages(run);
+            let mut passages = self
+                .journey
+                .passages(run, |id| self.atlas.get(id).map(|site| site.name.as_str()));
             if let Some(routes) = passages.as_array_mut() {
                 routes.retain(|route| route["target"].as_str().is_some_and(|id| self.visible(id)));
             }
@@ -404,6 +419,8 @@ impl Adventure {
                     .map(|s| {
                         if self.visible(&s.id) {
                             self.site_view(s, p)
+                        } else if view == "map" && crate::adventure_labels::landmark(s) {
+                            Self::map_reference(s, p)
                         } else {
                             let mut hidden=json!({"kind":s.family,"prize":s.prize()});
                             if s.family=="sommet" {
@@ -465,7 +482,7 @@ impl App {
     fn expedition_sketch(
         &self,
         line: &[[f64; 2]],
-        profile: &[[f64; 3]],
+        profile: &[[f64; 4]],
         length: f64,
     ) -> Vec<[i32; 3]> {
         // Sample the same path as the forecast, before the GPS consumes it.
@@ -766,19 +783,28 @@ impl App {
         }
         if op == "visited" {
             if !id.is_empty() {
-                let place = a
-                    .atlas
-                    .get(id)
-                    .filter(|site| a.journey.visited(&site.id))
-                    .map(|site| a.site_view(site, p));
+                let place = a.atlas.get(id).and_then(|site| {
+                    if a.journey.visited(&site.id) {
+                        Some(a.site_view(site, p))
+                    } else if crate::adventure_labels::landmark(site) {
+                        Some(Adventure::map_reference(site, p))
+                    } else {
+                        None
+                    }
+                });
                 return Ok(json!({"place": place}));
             }
             let places: Vec<_> = a
                 .atlas
                 .sites
                 .iter()
-                .filter(|site| a.journey.visited(&site.id))
-                .map(|site| json!({"id":site.id,"name":site.name,"kind":site.family}))
+                .filter(|site| {
+                    crate::adventure_labels::landmark(site) || a.journey.visited(&site.id)
+                })
+                .map(|site| {
+                    json!({"id":site.id,"name":site.name,"kind":site.family,
+                    "legendary":site.iconic,"visited":a.journey.visited(&site.id)})
+                })
                 .collect();
             let mut result = json!({});
             result["places"] = Value::Array(places);
@@ -1037,10 +1063,10 @@ impl App {
                     let (line, _) = self.discovery_path(dest)?;
                     let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
                     let mut journey = a.journey.clone();
-                    journey.prepare(&mut trial, pack.light(), a.party.size());
+                    journey.prepare_with_pack(&mut trial, &pack, a.party.size());
                     let (before, current) = self.nav_profile_for(&line, &a.physio.run);
                     let (after, supplies) = self.nav_profile_for(&line, &trial);
-                    let [metres, up, secs] = *before.last().ok_or(UNKNOWN)?;
+                    let [metres, up, secs, _] = *before.last().ok_or(UNKNOWN)?;
                     out["route"] = json!({"metres":metres,"up":up,
                         "before":secs/aventure::SPEED,"after":after.last().ok_or(UNKNOWN)?[2]/aventure::SPEED,
                         "supplies":supplies.view(&trial),"daylightS":a.clock.daylight_s(self.scene_unix_ms()),
@@ -1385,7 +1411,7 @@ impl App {
                         let back = if round {
                             profile[profile.len() / 2]
                         } else {
-                            [0.; 3]
+                            [0.; 4]
                         };
                         let (level, bonus) = a.journey.expedition_bonus(
                             id,
@@ -1433,11 +1459,7 @@ impl App {
             {
                 return Err("Le coût ou la destination a changé. Vérifie le nouvel appel.");
             }
-            self.adventure_return(if v["kit"] == true {
-                ReturnToHut::CallWithKit
-            } else {
-                ReturnToHut::Call
-            })?;
+            self.adventure_return(ReturnToHut::Call)?;
             return Ok(json!({"ok":true}));
         }
         if a.journey.waiting() && op != "decide" && !hide_ghost {
@@ -1664,7 +1686,13 @@ impl App {
                     | "fill"
             ) {
                 if let Some(orders) = a.orders.as_mut() {
-                    orders.inputs.push(json!({"action":v}));
+                    let mut input = json!({"action":v});
+                    if op == "enter" {
+                        // Local scheduling only. The server checks its own door.
+                        let door = a.book.shelter_at(&a.atlas, p).and_then(|site| site.door());
+                        input["door"] = json!(door);
+                    }
+                    orders.inputs.push(input);
                 }
             }
             if resting {

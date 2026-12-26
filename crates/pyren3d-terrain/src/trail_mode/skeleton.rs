@@ -12,6 +12,8 @@ pub use clearance::ClimbStep;
 mod footholds;
 pub use footholds::Footholds;
 pub mod gesture;
+mod walking;
+pub use walking::{WalkContacts, WalkFrame, WalkMomentum};
 
 use super::anim::AnimWeights;
 use super::glb::{Glb, Track, Trs};
@@ -41,6 +43,7 @@ struct Leg {
     thigh: usize,
     calf: usize,
     foot: usize,
+    toe: Option<usize>,
 }
 
 /// The same stroke clock and entry blend are used by local and remote bodies.
@@ -182,6 +185,7 @@ impl Rig {
                 thigh: find(&format!("thigh_{side}"))?,
                 calf: find(&format!("calf_{side}"))?,
                 foot: find(&format!("foot_{side}"))?,
+                toe: find(&format!("ball_{side}")).ok(),
             })
         };
         let mut clips = Vec::new();
@@ -557,7 +561,18 @@ impl Rig {
     }
 
     pub fn recover_grip(&self, pose: &mut Pose, wrists: [Vec3; 2], shift: f32) {
-        self.scramble_with_knee(pose, wrists, 1., 0., None, shift);
+        self.recover_grip_with_support(pose, wrists, shift, 1.);
+    }
+
+    pub fn recover_grip_with_support(
+        &self,
+        pose: &mut Pose,
+        wrists: [Vec3; 2],
+        shift: f32,
+        support: f32,
+    ) {
+        let shift = shift * support;
+        self.scramble_with_knee(pose, wrists, support, 0., None, shift);
         self.glance(pose, -shift * 0.38, -0.23 * shift.abs());
     }
 
@@ -929,19 +944,23 @@ impl Rig {
         );
     }
 
-    /// The pole points towards the outside of a bent elbow or knee. Solve
-    /// the triangle explicitly for the deep flexion needed near the ground.
-    fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {
-        let g = self.globals(pose);
-        let [a, b, c] = chain.map(|j| g[j].w_axis.truncate());
-        let (upper, lower) = (a.distance(b), b.distance(c));
+    fn joint_target(a: Vec3, target: Vec3, pole: Vec3, [upper, lower]: [f32; 2]) -> Vec3 {
         let axis = (target - a).normalize_or(-Vec3::Y);
         let distance = a
             .distance(target)
             .clamp((upper - lower).abs() + 1e-4, upper + lower);
         let along = (upper * upper - lower * lower + distance * distance) / (2. * distance);
         let outward = (pole - axis * pole.dot(axis)).normalize_or(Vec3::X);
-        let joint = a + axis * along + outward * (upper * upper - along * along).max(0.).sqrt();
+        a + axis * along + outward * (upper * upper - along * along).max(0.).sqrt()
+    }
+
+    /// The pole points towards the outside of a bent elbow or knee. Solve
+    /// the triangle explicitly for the deep flexion needed near the ground.
+    fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {
+        let g = self.globals(pose);
+        let [a, b, c] = chain.map(|j| g[j].w_axis.truncate());
+        let (upper, lower) = (a.distance(b), b.distance(c));
+        let joint = Self::joint_target(a, target, pole, [upper, lower]);
         for (bones, point) in chain.windows(2).zip([joint, target]) {
             let g = self.globals(pose);
             let origin = g[bones[0]].w_axis.truncate();
@@ -1224,6 +1243,45 @@ mod tests {
     }
 
     #[test]
+    fn both_palms_feel_the_edge_then_settle_before_the_pull() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        let holds = [0.23, -0.23].map(|x| Vec3::new(x, ground(x, 0.64) + 0.085, 0.64));
+        let mut start = rig.blend(target_weights(1., 42.), [0.4; 4]);
+        rig.foot_ik_with_lift(&mut start, &ground, &|_, _| normal, 1., 0.08);
+        rig.scramble(&mut start, holds, 1., 0.);
+        for (name, side, offset) in [("hand_l", 1., 0.5), ("hand_r", -1., 0.)] {
+            let hand = rig.names.iter().position(|n| n == name).unwrap();
+            let at = |t: f32| {
+                let mut pose = start.clone();
+                let step = ClimbStep {
+                    phase: (t + offset).fract(),
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_grips(&mut pose, ground, 1., Some(step), None, Some(holds));
+                let wrist = rig.globals(&pose)[hand];
+                let fingers = (wrist * rig.inverse_bind[hand]).transform_vector3(Vec3::X * side);
+                (wrist.w_axis.truncate(), fingers)
+            };
+            let (inner, _) = at(0.71);
+            let (outer, _) = at(0.79);
+            let (contact, flat) = at(ClimbStep::TOUCH);
+            let (test, tipped) = at(0.925);
+            assert!((contact.x - inner.x) * side > 0.015);
+            assert!((outer.x - contact.x) * side > 0.025);
+            assert!((test - contact).dot(normal) > 0.012);
+            assert!((flat - tipped).dot(normal) > 0.12);
+            for t in [0.975, 0.999, 0.04] {
+                let (locked, direction) = at(t);
+                assert!(locked.distance(contact) < 0.001, "{name} at {t}");
+                assert!(direction.distance(flat) < 0.001, "{name} at {t}");
+            }
+        }
+    }
+
+    #[test]
     fn climber_turns_the_near_hip_and_shoulder_only_for_a_long_reach() {
         let (_, rig) = rig();
         let ground = |_: f32, z: f32| 0.96 * z;
@@ -1316,7 +1374,181 @@ mod tests {
             assert!(heights[0] > heights[6] + 0.03);
             assert!(heights[9] > heights[6] + 0.01);
             assert!(heights[15] < heights[9] - 0.01);
-            assert!(heights[43] > heights[30] + 0.06);
+            assert!(
+                heights[43] > heights[30] + 0.06,
+                "heel rise {}",
+                heights[43] - heights[30]
+            );
+        }
+    }
+
+    #[test]
+    fn loaded_knee_drives_towards_the_wall_while_the_free_leg_opens() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        for loaded in 0..2 {
+            let mut feet = Footholds::default();
+            for frame in -10..=25 {
+                let t = frame as f32 * 0.01;
+                let phase = (t + loaded as f32 * 0.5).rem_euclid(1.);
+                let model = Mat4::from_translation(Vec3::new(0., 0.96, 1.) * (t * 0.84));
+                let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.78, 0.72));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    Some(step),
+                    Some((&mut feet, model)),
+                );
+                if frame < 23 {
+                    continue;
+                }
+                let g = rig.globals(&pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let [hip, knee, ankle] =
+                        [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                    let axis = (ankle - hip).normalize();
+                    let forward = axis.cross(Vec3::X).normalize();
+                    let out = forward.cross(axis) * if i == 0 { 1. } else { -1. };
+                    let bend = knee - hip;
+                    let opening = bend.dot(out).atan2(bend.dot(forward)).to_degrees();
+                    assert!(normal.dot(knee) > 0.105, "knee in rock at {phase}");
+                    if i == loaded {
+                        assert!(opening < 41., "support knee at {phase}: {opening}");
+                    } else {
+                        assert!(opening > 52., "free knee at {phase}: {opening}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn steep_footholds_leave_room_for_the_shin_even_when_paused() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 1.45 * z;
+        let normal = Vec3::new(0., 1., -1.45).normalize();
+        for climbing in [true, false] {
+            let mut feet = Footholds::default();
+            for frame in 0..=50 {
+                let t = frame as f32 * 0.02;
+                let phase = t.fract();
+                let model = Mat4::from_translation(Vec3::new(0., 1.45, 1.) * (t * 0.76));
+                let mut pose = rig.blend(target_weights(1., 52.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.95, 0.63));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = climbing.then_some(ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                });
+                rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    step,
+                    Some((&mut feet, model)),
+                );
+                let g = rig.globals(&pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let [hip, knee, ankle] =
+                        [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                    let skin = g[leg.foot] * rig.inverse_bind[leg.foot];
+                    let cap = ankle
+                        + skin.transform_vector3(Vec3::new(
+                            if i == 0 { -0.018 } else { 0.018 },
+                            -0.067,
+                            0.247,
+                        ));
+                    assert!(normal.dot(cap) > -0.007, "cap in rock at {phase}: {cap}");
+                    let shin = knee - ankle;
+                    let angle = shin
+                        .angle_between(skin.transform_vector3(Vec3::Z))
+                        .to_degrees();
+                    assert!(angle > 54., "climbing {climbing} at {phase}, ankle {angle}");
+                    assert!(
+                        hip.y > ankle.y && shin.y > 0.,
+                        "climbing {climbing} at {phase}, hip {hip}, knee {knee}, ankle {ankle}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hips_yield_before_a_long_step_can_drag_the_loaded_toe() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        for i in 0..2 {
+            let mut feet = Footholds::default();
+            let mut anchors = [None; 2];
+            let mut low = 0_f32;
+            let mut last = 0.;
+            for frame in -10..=60 {
+                let t = frame as f32 * 0.01;
+                let phase = (t + i as f32 * 0.5).rem_euclid(1.);
+                let model = Mat4::from_translation(Vec3::new(0., 0.96, 1.) * (t * 1.06));
+                let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.78, 0.72));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                let delta = rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    Some(step),
+                    Some((&mut feet, model)),
+                );
+                let g = rig.globals(&pose);
+                low = low.min(delta.y);
+                if frame > 50 {
+                    assert!(delta.y - last < 0.011, "hips spring up at {phase}");
+                }
+                last = delta.y;
+                for (j, leg) in rig.legs.iter().enumerate() {
+                    let ankle = g[leg.foot].w_axis.truncate();
+                    let skin = g[leg.foot] * rig.inverse_bind[leg.foot];
+                    let toe = model.transform_point3(
+                        ankle + skin.transform_vector3(Vec3::new(0., -0.103, 0.235)),
+                    );
+                    let shin = (g[leg.calf].w_axis.truncate() - ankle).normalize();
+                    let sole = skin.transform_vector3(Vec3::Z).normalize();
+                    let angle = shin.angle_between(sole).to_degrees();
+                    assert!(
+                        (54.0..=135.0).contains(&angle),
+                        "foot {j}, phase {phase}, ankle {angle}"
+                    );
+                    let gap = normal.dot(toe);
+                    if j != i && (37..=44).contains(&frame) {
+                        assert!(gap > 0.015, "search toe scrapes the slab: {gap}");
+                    }
+                    if (i == j && (0..=50).contains(&frame)) || (i != j && frame >= 48) {
+                        let start = *anchors[j].get_or_insert(toe);
+                        assert!(
+                            gap.abs() < 0.005 && toe.distance(start) < 0.004,
+                            "foot {j}, phase {phase}, gap {gap}, drift {}",
+                            toe.distance(start)
+                        );
+                    }
+                }
+            }
+            assert!((-0.14..-0.02).contains(&low), "vertical transfer {low}");
         }
     }
 
@@ -1449,21 +1681,27 @@ mod tests {
                         1.,
                     );
                     rig.scramble(&mut pose, wrists, support, 0.);
-                    rig.clear_slope(&mut pose, ground, support);
-                    let skin = rig
-                        .skin_matrices(&pose)
-                        .iter()
-                        .map(Mat4::from_cols_array)
-                        .collect::<Vec<_>>();
-                    for (side, vertices) in hands.iter().enumerate() {
-                        let gap = vertices
+                    for grips in [None, Some(wrists)] {
+                        let mut pose = pose.clone();
+                        rig.clear_slope_with_grips(&mut pose, ground, support, None, None, grips);
+                        let skin = rig
+                            .skin_matrices(&pose)
                             .iter()
-                            .map(|&i| skinned_vertex(mesh, &skin, i).dot(n))
-                            .fold(f32::INFINITY, f32::min);
-                        assert!(
-                            gap.is_finite() && gap >= 0.,
-                            "hand {side}, cross {cross}, support {support}, frame {frame}: {gap}"
-                        );
+                            .map(Mat4::from_cols_array)
+                            .collect::<Vec<_>>();
+                        for (side, vertices) in hands.iter().enumerate() {
+                            let gap = vertices
+                                .iter()
+                                .map(|&i| skinned_vertex(mesh, &skin, i).dot(n))
+                                .fold(f32::INFINITY, f32::min);
+                            if grips.is_some() && cross == 0. && support == 1. {
+                                assert!(gap < 0.025, "floating palm {side} at {frame}: {gap}");
+                            }
+                            assert!(
+                                gap.is_finite() && gap >= 0.,
+                                "hand {side}, cross {cross}, support {support}, frame {frame}: {gap}"
+                            );
+                        }
                     }
                 }
             }
@@ -1624,6 +1862,13 @@ mod tests {
             pose
         };
         for gesture in [Straps, Brow, Collar, Breath] {
+            let mut loaded = walking.clone();
+            Motion {
+                gesture,
+                seconds: 1.,
+            }
+            .apply_weighted(&rig, &mut loaded, 0.);
+            assert_eq!(loaded, walking);
             assert_eq!(sample(gesture, 0.), walking);
             assert_eq!(sample(gesture, gesture.duration()), walking);
             assert_ne!(sample(gesture, 1.), walking);
@@ -1822,6 +2067,379 @@ mod tests {
                 clearance.iter().all(|h| *h > 0.08),
                 "{speed}: {clearance:?}"
             );
+        }
+    }
+
+    #[test]
+    fn walking_stops_with_both_soles_on_the_cross_slope() {
+        let (_, rig) = rig();
+        for cross in [-0.8, 0., 0.8] {
+            let ground = |x: f32, _: f32| cross * x;
+            let mut walk = WalkContacts::default();
+            let mut resting = [None; 2];
+            for frame in 0..60 {
+                let t = frame as f32 / 60.;
+                let mut pose = rig.blend(AnimWeights::IDLE, [t; 4]);
+                walk.fit_transition(
+                    &rig,
+                    &mut pose,
+                    WalkFrame {
+                        model: Mat4::IDENTITY,
+                        dt: 1. / 60.,
+                        phase: t,
+                        stride: 0.94,
+                    },
+                    (1. - 4. * t).max(0.),
+                    ground,
+                );
+                if frame < 24 {
+                    continue;
+                }
+                let skin = rig.skin_matrices(&pose);
+                let ankles = rig.ankles(&pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let tilt = Mat4::from_cols_array(&skin[leg.foot]);
+                    assert!(tilt.x_axis.y.abs() < 0.22);
+                    let edge = walking::TOE + Vec3::X * (0.05 * cross.signum());
+                    let toe = ankles[i] + tilt.transform_vector3(edge);
+                    assert!(toe.distance(*resting[i].get_or_insert(toe)) < 0.0001);
+                    assert!((toe.y - ground(toe.x, toe.z)).abs() < 0.005);
+                    assert!(ankles[i].y - ground(ankles[i].x, ankles[i].z) < 0.205);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walking_leans_into_bends_without_steering_the_feet_or_the_head() {
+        let (_, rig) = rig();
+        let base = rig.blend(target_weights(1., 0.), [0.25; 4]);
+        let mut straight = WalkMomentum::default();
+        straight.advance(0., 1., 1.);
+        let sample = |momentum: &WalkMomentum| {
+            let mut pose = base.clone();
+            rig.walk_swing_with_momentum(&mut pose, 0.25, 0., 1., false, momentum);
+            assert_eq!(rig.ankles(&pose), rig.ankles(&base));
+            rig.globals(&pose)
+        };
+        let level = sample(&straight);
+        for side in [-1., 1.] {
+            let mut results = Vec::new();
+            for fps in [30, 60, 120] {
+                let mut m = WalkMomentum::default();
+                let mut heading = 0.;
+                for i in 0..=fps {
+                    // Cross north in both directions.
+                    heading = (side * (30. - 80. * i as f64 / fps as f64)).rem_euclid(360.);
+                    m.advance(heading, 1., 1. / fps as f32);
+                }
+                let bend = sample(&m);
+                let lean = bend[rig.neck].w_axis.x - level[rig.neck].w_axis.x;
+                assert!(lean * side as f32 > 0.018);
+                assert!(bend[rig.head]
+                    .z_axis
+                    .abs_diff_eq(level[rig.head].z_axis, 0.00001));
+                results.push(lean);
+                m.advance(heading + 180., 1., 1. / fps as f32);
+                assert_eq!(sample(&m), level);
+            }
+            assert!(results
+                .iter()
+                .all(|lean| (lean - results[0]).abs() < 0.0001));
+        }
+    }
+
+    #[test]
+    fn walking_starts_forward_and_brakes_before_coming_to_rest() {
+        let (_, rig) = rig();
+        let base = rig.blend(target_weights(1., 0.), [0.25; 4]);
+        let impact = |m: &WalkMomentum, weight| {
+            let mut pose = base.clone();
+            rig.walk_swing_with_momentum(&mut pose, 0.25, 0., weight, false, m);
+            rig.globals(&pose)[rig.neck].w_axis.z
+        };
+        let mut m = WalkMomentum::default();
+        m.advance(0., 0.5, 1. / 60.);
+        let launch = impact(&m, 0.5);
+        m.advance(0., 0.5, 1.);
+        let neutral = impact(&m, 0.5);
+        m.advance(0., 1., 1.);
+        m.advance(0., 0.5, 1. / 60.);
+        assert!(launch > neutral + 0.01);
+        assert!(impact(&m, 0.5) < neutral - 0.01);
+        m.advance(0., 0., 1. / 60.);
+        assert_eq!(impact(&m, 0.), rig.globals(&base)[rig.neck].w_axis.z);
+    }
+
+    #[test]
+    fn walking_shoulders_lead_the_free_hands_and_preserve_gaze_and_footing() {
+        let (_, rig) = rig();
+        let hand =
+            ["hand_l", "hand_r"].map(|name| rig.names.iter().position(|n| n == name).unwrap());
+        for slope in [-25., 0., 25.] {
+            let weights = target_weights(1., slope);
+            for frame in 0..60 {
+                let t = frame as f32 / 60.;
+                let mut pose = rig.blend(weights, [t; 4]);
+                let base = pose.clone();
+                let before = rig.globals(&pose);
+                rig.walk_swing(&mut pose, t, slope as f32, 0., false);
+                assert_eq!(pose, base);
+                rig.walk_swing(&mut pose, t, slope as f32, 1., true);
+                for [upper, lower] in rig.arms {
+                    assert_eq!(pose.r[upper], base.r[upper]);
+                    assert_eq!(pose.r[lower], base.r[lower]);
+                }
+                pose = base.clone();
+                rig.walk_swing(&mut pose, t, slope as f32, 1., false);
+                let after = rig.globals(&pose);
+                assert_eq!(rig.ankles(&pose), rig.ankles(&base));
+                assert!(after[rig.head]
+                    .z_axis
+                    .abs_diff_eq(before[rig.head].z_axis, 0.00001));
+                for (i, &wrist) in hand.iter().enumerate() {
+                    let side = if i == 0 { 1. } else { -1. };
+                    let at = after[wrist].w_axis;
+                    assert!(at.x * side > 0.18);
+                    if slope < 0. {
+                        assert!((at.x - before[wrist].w_axis.x) * side > 0.035);
+                    }
+                    if frame == 15 || frame == 45 {
+                        let sign = if frame == 15 { side } else { -side };
+                        let shoulder = rig.arms[i][0];
+                        let lead = after[shoulder].w_axis.z - before[shoulder].w_axis.z;
+                        assert!(lead * sign > 0.004);
+                        let lag = at.z
+                            - after[shoulder].w_axis.z
+                            - (before[wrist].w_axis.z - before[shoulder].w_axis.z);
+                        if slope == 0. {
+                            assert!(lag * sign < -0.012);
+                        }
+                    }
+                    if frame == i * 30 {
+                        assert!(after[hand[1 - i]].w_axis.z > at.z + 0.2);
+                        if slope > 0. {
+                            let other = hand[1 - i];
+                            assert!(after[other].w_axis.z > before[other].w_axis.z + 0.04);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walking_rolls_from_heel_to_toe_without_sliding_or_locking_the_knee() {
+        use super::super::anim::descent_posture;
+        let (asset, rig) = rig();
+        let mesh = &asset.meshes[0];
+        let shoes = mesh
+            .joints
+            .iter()
+            .enumerate()
+            .filter_map(|(i, j)| {
+                let name = &rig.names[j[0] as usize];
+                (name.starts_with("foot_") || name.starts_with("ball_")).then_some(i)
+            })
+            .collect::<Vec<_>>();
+        assert!(!shoes.is_empty());
+        for (slope, cross) in [(0_f64, 0_f32), (25., 0.), (-25., 0.), (0., 25.), (0., -25.)] {
+            // One metre of visible travel per second on the real Aventure clock.
+            let speed = 1. / crate::aventure::SPEED;
+            let (pace, stride) = WalkFrame::pace(&rig, speed, slope, crate::aventure::SPEED);
+            let weights = target_weights(speed, slope);
+            let ground =
+                |x: f32, z: f32| cross.to_radians().tan() * x + slope.to_radians().tan() as f32 * z;
+            let (drop, lean) = descent_posture(slope, true);
+            for fps in [30, 60, 120] {
+                let mut walk = WalkContacts::default();
+                let mut phases = [0.; 4];
+                let mut contact = [None; 2];
+                let mut last = [None; 2];
+                let dt = 1. / fps as f32;
+                for frame in 0..2 * fps {
+                    let z = frame as f32 * dt;
+                    let model = Mat4::from_translation(Vec3::new(0., ground(0., z), z));
+                    let phase = phases[1];
+                    let mut pose = rig.blend(weights, phases);
+                    rig.advance_phases(&mut phases, weights, speed, dt.into(), pace);
+                    rig.apply_posture(&mut pose, drop as f32, lean as f32);
+                    walk.fit(
+                        &rig,
+                        &mut pose,
+                        WalkFrame {
+                            model,
+                            phase,
+                            dt,
+                            stride,
+                        },
+                        ground,
+                    );
+                    let g = rig.globals(&pose);
+                    let skin = rig
+                        .skin_matrices(&pose)
+                        .iter()
+                        .map(Mat4::from_cols_array)
+                        .collect::<Vec<_>>();
+                    let gap = shoes
+                        .iter()
+                        .map(|&i| {
+                            let p = skinned_vertex(mesh, &skin, i);
+                            p.y - ground(p.x, p.z)
+                        })
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(
+                        (-0.005..0.025).contains(&gap),
+                        "sole {gap} at {slope}/{cross}, {phase}"
+                    );
+                    for (i, leg) in rig.legs.iter().enumerate() {
+                        let t = (phase + 0.5 * i as f32).fract();
+                        let [hip, knee, ankle] =
+                            [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                        let tilt = skin[leg.foot];
+                        let flex = (knee - ankle)
+                            .angle_between(tilt.transform_vector3(Vec3::Z))
+                            .to_degrees();
+                        let bend = (hip - knee).angle_between(ankle - knee).to_degrees();
+                        assert!(
+                            (60.0..120.).contains(&flex),
+                            "ankle {flex} at {slope}/{cross}, {t}"
+                        );
+                        assert!(
+                            (72.0..163.).contains(&bend),
+                            "knee {bend} at {slope}/{cross}, {t}"
+                        );
+                        let bank = tilt.transform_vector3(Vec3::X).y.abs();
+                        assert!(bank < 0.212 && (!(0.71..0.77).contains(&t) || bank < 0.05));
+                        if let Some(old) = last[i].replace(knee) {
+                            assert!(
+                                knee.distance(old) < dt * 3.8,
+                                "knee jump at {slope}/{cross}, {t}"
+                            );
+                        }
+                        let pivot = if (0.22..0.49).contains(&t) {
+                            Some(walking::TOE)
+                        } else if slope == 0. && cross == 0. && t < 0.12 {
+                            Some(walking::HEEL)
+                        } else {
+                            None
+                        };
+                        if let Some(point) = pivot {
+                            let planted =
+                                model.transform_point3(ankle + tilt.transform_vector3(point));
+                            let fixed = contact[i].get_or_insert(planted);
+                            assert!(
+                                planted.distance(*fixed) < 0.002,
+                                "drift at {slope}/{cross}, {t}: {}",
+                                planted.distance(*fixed)
+                            );
+                        } else {
+                            contact[i] = None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walking_down_a_steep_ledge_keeps_the_trailing_knee_forward() {
+        let (_, rig) = rig();
+        let (drop, lean) = super::super::anim::descent_posture(-25., true);
+        for side in [-1., 1.] {
+            let mut walk = WalkContacts::default();
+            for frame in 0..72 {
+                let t = frame as f32 / 60.;
+                let phase = (1.75 * t).fract();
+                let mut pose = rig.blend(target_weights(1.3, -25.), [phase; 4]);
+                rig.apply_posture(&mut pose, drop as f32, lean as f32);
+                walk.fit(
+                    &rig,
+                    &mut pose,
+                    WalkFrame {
+                        model: Mat4::from_translation(Vec3::new(0., -4.4 * t, 4. * t)),
+                        phase,
+                        dt: 1. / 60.,
+                        stride: 1.22,
+                    },
+                    |x, z| (0.25 * side * x - 1.1 * z).clamp(-0.5, 0.5),
+                );
+                let g = rig.globals(&pose);
+                for leg in rig.legs {
+                    let [hip, knee, ankle] =
+                        [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                    let angle = (hip - knee).angle_between(ankle - knee).to_degrees();
+                    assert!(angle > 34., "knee {angle} at {phase}");
+                    assert!(knee.z > hip.z.min(ankle.z) - 0.01);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walking_shortens_the_landing_on_a_local_ledge() {
+        let (_, rig) = rig();
+        let mut walk = WalkContacts::default();
+        let mut last = None;
+        // The large-scale trail slope is 25 degrees, but the next shoe
+        // lands on a much steeper patch of the displayed terrain.
+        for frame in 0..96 {
+            let z = frame as f32 / 60.;
+            let phase = (z / 0.94).fract();
+            let model = Mat4::from_translation(Vec3::new(0., z, z));
+            let mut pose = rig.blend(target_weights(1., 25.), [phase; 4]);
+            walk.fit(
+                &rig,
+                &mut pose,
+                WalkFrame {
+                    model,
+                    phase,
+                    dt: 1. / 60.,
+                    stride: 0.94,
+                },
+                |x, z| (z + 0.25 * x).clamp(-0.5, 0.5),
+            );
+            let g = rig.globals(&pose);
+            let leg = rig.legs[0];
+            let [hip, knee, ankle] =
+                [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+            let angle = (hip - knee).angle_between(ankle - knee).to_degrees();
+            assert!(angle > 50., "knee {angle} at {phase}");
+            if let Some(old) = last.replace(ankle) {
+                assert!(ankle.distance(old) < 0.085, "ankle jump at {phase}");
+            }
+            if phase < 0.015 {
+                assert!(ankle.z < 0.15, "overreach {ankle:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn walking_releases_old_contacts_on_a_jump_or_turn() {
+        let (_, rig) = rig();
+        for model in [
+            Mat4::from_translation(Vec3::X * 100.),
+            Mat4::from_rotation_y(1.6),
+        ] {
+            let mut walk = WalkContacts::default();
+            let solve = |walk: &mut WalkContacts, model, phase| {
+                let mut pose = rig.sample(1, phase);
+                walk.fit(
+                    &rig,
+                    &mut pose,
+                    WalkFrame {
+                        model,
+                        phase,
+                        dt: 0.016,
+                        stride: 1.,
+                    },
+                    |x, z| 0.32 * x - 0.28 * z,
+                );
+                pose
+            };
+            solve(&mut walk, Mat4::IDENTITY, 0.2);
+            let fresh = solve(&mut WalkContacts::default(), model, 0.21);
+            assert_eq!(solve(&mut walk, model, 0.21), fresh);
         }
     }
 

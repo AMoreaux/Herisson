@@ -1,3 +1,4 @@
+import { tipText } from "./adventure-guide.js";
 import { drop, drops, num, questArt } from "./adventure-ui.js";
 
 const kinds = {
@@ -84,10 +85,10 @@ export function trailEvents(announce) {
     const late = !s.walkPaused && s.walkRemaining > 0 && Number.isFinite(eta) &&
       Number.isFinite(day) && day > 0 && eta > day;
     const cues = [
-      ["dark", late, () => "Arrivée après le coucher · " + Math.ceil(day / 60) + " min de jour, " + Math.ceil(eta / 60) + " min de trajet"],
-      ["spring", s.quick?.fill?.allowed && !j.guarded, () => "Point d’eau accessible · remplis tes contenants"],
-      ["wind", s.weather?.wind >= 50, () => "Vent fort · " + Math.round(s.weather.wind) + " km/h"],
-      ["light", day > 0 && day <= 300 && !late, () => "Dernières minutes de jour · vérifie ta frontale"],
+      ["dark", late, () => "Arrivée après le coucher du soleil · " + tipText("night", s)],
+      ["spring", s.quick?.fill?.allowed && !j.guarded, () => "Point d’eau · " + tipText("spring", s)],
+      ["wind", s.weather?.wind >= 50, () => "Vent fort · Cherche un passage abrité pour garder ton équilibre."],
+      ["light", day > 0 && day <= 300 && !late, () => "Le jour baisse · " + tipText("night", s)],
     ];
     for (const [key, active, label] of cues) {
       if (!active) seen.delete(key);
@@ -100,7 +101,7 @@ export function trailEvents(announce) {
     previous.weather = s.weather?.label;
     if (previous.weather && before.weather && previous.weather !== before.weather && elapsed - lastCue >= 90000) {
       lastCue = elapsed;
-      announce({ kind: "context", name: "Changement de temps · " + previous.weather });
+      announce({ kind: "context", name: "Le temps change · Vérifie tes couches pour garder une température confortable." });
     }
     if (elapsed - Math.max(0, lastCue) >= 240000) {
       lastCue = elapsed;
@@ -163,9 +164,9 @@ export function highlight({ kind, name, count, target, promotion, amount, family
   if (kind === "skill") return ["Nouveau rang actif", name, "Tes aptitudes ont progressé"];
   if (kind !== "badge") return null;
   if (target && count === target)
-    return ["Niveau Guide atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
+    return ["Niveau Légende atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
   if (promotion) return ["Nouveau statut · " + count + " succès", promotion, name];
-  const progress = count < target ? count + " / " + target + " succès vers le niveau Guide" : "";
+  const progress = count < target ? count + " / " + target + " succès vers le niveau Légende" : "";
   return ["Succès débloqué", name, progress];
 }
 

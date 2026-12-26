@@ -1,6 +1,6 @@
 # Aventure · Recette de la branche
 
-Le [parcours de prise en main](aventure-marche.md) décrit les commandes. Le [plan de livraison](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-livraison.md) fixe les scénarios A à I et distingue les mesures locales des critères d’ouverture. Les essais suivants utilisent uniquement des profils fictifs, des fichiers locaux et des bases jetables.
+Le [parcours de prise en main](aventure-marche.md) décrit les commandes. Le [plan de livraison](aventure-livraison.md) décrit les scénarios initiaux A à I et distingue les mesures locales des critères d’ouverture. Les essais suivants utilisent uniquement des profils fictifs, des fichiers locaux et des bases jetables.
 
 ## Reproduire l’arrivée au refuge
 
@@ -92,7 +92,7 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 
 1. Sur une descente glissante, vérifier que les crampons sont conseillés avec la distance approximative. Partir sans eux, en manuel puis au GPS. Vérifier séparément qu’une cordée trop petite reste bloquée sur un passage obligatoire.
 2. En partie locale, provoquer une défaillance avec une flasque pleine. Mettre le jeu en pause au cours du décompte, quitter et reprendre. Vérifier que le temps restant est conservé. Appeler et contrôler le coût, le retour au dernier refuge et les 500 ml toujours présents.
-3. Rejouer une chute avec une trousse. Vérifier son utilisation facultative et le délai de récupération. Sur une autre sortie, laisser expirer le décompte. Vérifier le décès dans le bilan, le solde nul, les contenants vides, le matériel et les découvertes. Recharger la partie au refuge, remplir la flasque et repartir.
+3. Rejouer une chute avec une trousse. Vérifier que la trousse est conservée et que le départ est immédiat. Sur une autre sortie, laisser expirer le décompte. Vérifier le vol de 10 secondes, le départ sans attente, le décès dans le bilan, le solde nul, les contenants vides, le matériel et les découvertes. Recharger la partie au refuge, remplir la flasque et repartir.
 
 Les temps ci-dessous datent d’avant l’ajout du dernier virage. Pour les reproduire sur la révision historique, sélectionner **Sentier de La Rencluse**. La référence utilise le moteur de `main` à la révision [c58bd09](https://github.com/AMoreaux/Herisson/commit/c58bd09e46874feac821250b14454acca0f61f7c), les règles Aventure 1, le catalogue du 17 décembre 2026 et le terrain Maladeta GLO-30 niveau 4 pour les contrôles de visite. L’activation des détails fins dépend du navigateur. Les deux témoins Chromium utilisent un écran de 1 240 × 780 et une émulation tactile de 390 × 844. Les graines d’imprévu sont respectivement `2412183166` et `1608172851`. Les marches utilisent le scénario de repli Beau froid. La date civile du second témoin est fixée au 14 juillet à 9 h UTC. Un contrôle complémentaire avec Safari 17.0 sur iPhone 15 simulé couvre la création de l’avatar, le départ GPS et l’ouverture des records et des voies. Un téléphone physique reste à tester.
 
@@ -616,7 +616,7 @@ bash scripts/test-adventure-verified.sh
 cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
 ```
 
-Le test du calendrier couvre la frontière de 22 h du jeu sur deux cycles, en SQL et en Rust. Le banc court de dix sessions contrôle les places, les gestes de cordée, la reconnexion après six secondes et la validation collective. Les latences SQL sont indicatives. Le suivi vérifié contrôle notamment les retraits, la reprise, les doublons et les transferts concurrents.
+Le moteur Rust, le Worker et PostgreSQL partagent [32 instants de test](../scripts/adventure-daylight.csv). Pour huit dates dont deux jours consécutifs, les changements d’heure et le 29 février, les échantillons encadrent chaque franchissement de −2° au matin et au soir à une seconde réelle près. Les trois colonnes donnent les secondes Unix du jeu, les secondes Unix réelles et l’obligation de frontale. Vérifier la concordance sur glacier, au col de Coronas, en crête et l’absence d’obligation en vallée. Le banc court de dix sessions contrôle les places, les gestes de cordée, la reconnexion après six secondes et la validation collective. Les latences SQL sont indicatives. Le suivi vérifié contrôle notamment les retraits, la reprise, les doublons et les transferts concurrents.
 
 Le mode `--check` limite les tailles JSON pour 8 et 20 références. Il compare les médianes sur la même machine. Le résumé, la cuisine et l’inventaire doivent chacun prendre moins de la moitié du temps de la vue locale complète. La boutique distante doit rester sous 1,5 fois le temps de la boutique locale. En cas de croissance du catalogue, examiner les données ajoutées avant de modifier les plafonds du banc.
 
@@ -685,6 +685,25 @@ Les médianes et les 95es percentiles incluent les échanges avec le binaire et 
 
 ## Avant ouverture
 
-- Rejouer le [test de charge](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
+- Rejouer le [test de charge](aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
 - Examiner les [262 approches de 101 sommets](aventure-conditions.md), notamment les sept variantes dont la pente demande une vérification manuelle. Pour les 327 autres sommets, le contrôle d’arrivée est local. Il ne garantit pas de liaison depuis le départ. Les contrôles utilisent 19 contours de glaciers archivés et cinq zones finales réservées aux cordées.
 - Appliquer les [sept migrations et la configuration du suivi](supabase-auth.md#10-suivi-vérifié-daventure) sur l’instance de test. Vérifier la reprise et le retrait des consentements entre deux appareils. Les essais locaux laissent toutes les instances distantes intactes.
+
+### Équilibrage des disciplines
+
+Depuis la racine, lancer les deux scénarios de référence avec les mêmes paramètres de jeu.
+
+```sh
+cargo test -p pyren3d-terrain --lib -- --nocapture experience_benchmark extended_wall_benchmark
+```
+
+Le premier test simule dix minutes sur le plat et extrapole les points entiers à une heure de déplacement. Le second mesure la durée de l’ascension standard de chaque voie sans compter l’approche. Ces valeurs servent à comparer les disciplines, pas à prévoir le gain exact d’une sortie.
+
+| Référence | XP par heure avant | XP par heure après |
+| --- | ---: | ---: |
+| Trek à 25 % d’effort | 90 | 186 |
+| Trail à 85 % | 174 | 174 |
+| Via ferrata de Sacs | 101 | 152 |
+| Sept voies de rocher et glace | 146 à 257 | 146 à 257 |
+
+En dix minutes sur le plat, les personnages débutants parcourent 787 m en trek et 1 484 m en trail. Au niveau 50, ils parcourent respectivement 856 et 1 611 m. Le test vérifie un gain de distance inférieur à 12 % et une sollicitation des jambes plus faible à effort identique. Les contrôles de terrain et de matériel restent actifs.

@@ -20,7 +20,7 @@ test("a day start can need night gear even without a scheduled switch", () => {
   assert.equal(p.night, 2 * hour);
   assert.equal(p.unplanned, 2 * hour);
   assert.match(advice(p).join(" "), /allumage/i);
-  assert.match(advice(p).join(" "), /manque 1 h/);
+  assert.match(advice(p).join(" "), /manque de l’autonomie/);
   assert.match(advice(racePreview(race, route, {}, timeline, forecast)).join(" "), /sans frontale/i);
 });
 
@@ -28,7 +28,7 @@ test("daytime use and manual spares count separately from planned coverage", () 
   const kit = [...lamp.kit, { id: "piles-aaa", qty: 1 }];
   const run = dayLit => racePreview(race, route, { ...lamp, kit }, timeline, { ...forecast, dayLit, unplanned: 0 });
   assert.equal(lightMargin(run(hour)), -hour);
-  assert.match(advice(run(hour)).join(" "), /manque 1 h/);
+  assert.match(advice(run(hour)).join(" "), /manque de l’autonomie/);
   const exact = run(0);
   assert.equal(lightMargin(exact), 0);
   assert.doesNotMatch(advice(exact).join(" "), /Il manque|allumage/i);
@@ -59,8 +59,8 @@ test("weather, terrain and effort advice reacts to plan changes", () => {
   const fast = run("kiprun-run-900-wind-h", 80);
   const slow = run("kiprun-run-900-pluie-h", 50);
   assert.match(advice(fast).join(" "), /imperméable/);
-  assert.match(advice(fast).join(" "), /80 %/);
-  assert.doesNotMatch(advice(slow).join(" "), /imperméable|80 %/);
+  assert.match(advice(fast).join(" "), /Réduis l’intensité/);
+  assert.doesNotMatch(advice(slow).join(" "), /imperméable|Réduis l’intensité/);
   assert.equal(fast.seconds, forecast.seconds);
 });
 
@@ -75,10 +75,10 @@ test("solo uses the completed forecast only and respects disabled incidents", ()
   const forecast = { arrived: true, seconds: 10000, preparation: { night: 7200, heat: true, steep: true } };
   const settings = { mode: "aventure", light: { hours: [12, 4, 1], mode: 2, spares: 0 } };
   const run = (result, cfg) => advice(soloPreview(result, cfg, [], 85, 0)).join(" ");
-  assert.match(run(forecast, settings), /manque 1 h/);
+  assert.match(run(forecast, settings), /manque de l’autonomie/);
   assert.match(run(forecast, settings), /eau/);
   assert.doesNotMatch(run(forecast, null), /frontale|chute/);
-  assert.doesNotMatch(run({ ...forecast, arrived: false }, settings), /manque 1 h/);
+  assert.doesNotMatch(run({ ...forecast, arrived: false }, settings), /manque de l’autonomie/);
   assert.doesNotMatch(run(forecast, settings), /allumage/i);
 });
 
@@ -165,14 +165,16 @@ test("manual spares do not conceal projected walking in the dark", () => {
   const projection = { arrived: true, preparation: { night: 4200, unlitS: 600 } };
   const light = { hours: [12, 4, 1], mode: 2, spares: 1, auto: false };
   const tips = advice(soloPreview(projection, { light }, [], 65, 1)).join(" ");
-  assert.match(tips, /10 min de marche sans éclairage/);
+  assert.match(tips, /marcher sans éclairage/);
   assert.match(tips, /manuel/);
   assert.doesNotMatch(tips, /Ajoute/);
 });
 
-test("solo walking time rounds like the finish clock without hiding a short outage", () => {
+test("short and long outages get qualitative advice", () => {
   const tips = unlitS => advice(soloPreview({ arrived: true,
     preparation: { night: unlitS, unlitS } }, {}, [], 65, 1)).join(" ");
-  assert.match(tips(2 * hour + 45 * 60 + 12), /2 h 45 de marche/);
-  assert.match(tips(12), /moins de 1 min de marche/);
+  for (const seconds of [12, 2 * hour + 45 * 60 + 12]) {
+    assert.match(tips(seconds), /sans éclairage|sans frontale/i);
+    assert.doesNotMatch(tips(seconds), /\d/);
+  }
 });

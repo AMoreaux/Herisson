@@ -1,3 +1,4 @@
+import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Invitations go through public presence. Every decision about the group
 // comes back privately from the server with the character and seat pinned.
 import { currentClient } from "./auth.js";
@@ -529,7 +530,9 @@ async function request(action, sample) {
       !belayNeighbors(snapshot).some(m => m.id === belayIntent.target))) belayIntent = null;
   const requested = belayIntent;
   const api = currentClient();
-  if (!api) throw Error("Connexion indisponible.");
+  const cloud = cloudSession(document.body.dataset.account);
+  if (cloudEnabled() && !cloud) throw Error("Session de jeu interrompue.");
+  if (!cloud && !api) throw Error("Connexion indisponible.");
   const trip = snapshot.expedition;
   // A failed local departure must not be replayed as a new recording.
   if (action.op === "ping" && trip?.phase === "live" && trip.states[world.self] === "ready" &&
@@ -564,11 +567,10 @@ async function request(action, sample) {
       !step.relay && !step.summit && !step.gate.reason && !(step.gate.minimum > 1) &&
       !snapshot.belay && !requested && !snapshot.retry &&
       Math.hypot(step.x - heartbeat.x, step.y - heartbeat.y) < 10) return snapshot;
-  const { data, error } = await api
-    .rpc(relay ? "adventure_party_live" : "adventure_party", {
-      p_avatar: world.self, p_session: world.session, p_step: position, p_action: action,
-    })
-    .abortSignal(AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]));
+  const args = { p_avatar: world.self, p_session: world.session, p_step: position, p_action: action };
+  const { data, error } = cloud ? await cloud.rpc("party", args, controller.signal)
+    : await api.rpc(relay ? "adventure_party_live" : "adventure_party", args)
+      .abortSignal(AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]));
   // An old response can arrive while presence is offline with the same
   // avatar and seat. Never let it undo the pause or award a summit.
   if (!stillConnected()) return;
