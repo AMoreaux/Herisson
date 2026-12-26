@@ -18,7 +18,7 @@ pub struct CampClearance {
 }
 
 impl CampClearance {
-    pub fn hides(&self, model: u8, [x, y, z]: [f32; 3], size: f32) -> bool {
+    pub fn hides(&self, model: u8, [x, y, z]: [f32; 3], size: f32, crown_diameter: f32) -> bool {
         let kind = kind_of_model(model);
         let point = [f64::from(x), f64::from(z)];
         if kind == VegKind::Tree {
@@ -30,7 +30,12 @@ impl CampClearance {
                 0.28
             };
             if y + fraction * size <= self.roof {
-                return self.footprint.overlaps(point, f64::from(size * 0.27));
+                let radius = if crown_diameter > 0. {
+                    (0.5 * crown_diameter).max(size * 0.03)
+                } else {
+                    size * 0.27
+                };
+                return self.footprint.overlaps(point, f64::from(radius));
             }
         }
         self.footprint.intersects(kind, point, size)
