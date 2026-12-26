@@ -1,5 +1,3 @@
-// Fixed camera. Paint opaque geometry back to front once, then animate only
-// the hearth. The keeper, equipment and guests share the shop's 3D meshes.
 import { previewMesh } from "./adventure-avatar.js";
 import { renderMesh } from "./gear-render.js";
 import { product } from "./race-catalog.js";
@@ -25,238 +23,249 @@ export function portrait(canvas, look) {
   renderMesh(canvas, previewMesh({ female, skin, hair, style, beard, shorts, cap }, items), -0.5, 0.06);
 }
 
-const fabrics = {
-  "refuge:way/220270171": "#285950",
-  "refuge:way/390374444": "#a64c27",
-  "refuge:way/1190012180": "#316180",
-  "refuge:way/326817179": "#823b36",
-  "refuge:way/63820853": "#3e676c",
-  "refuge:node/11190742937": "#ac3924",
+// Coordinates in metres as in tools/huts.py. One indexed draw per Blender
+// collection, plus the same keeper as in the other Adventure previews.
+const huts = {
+  "refuge:way/63820853": ["hospice", [0.21, 0.41, 0.42]],
+  "refuge:way/220270171": ["renclusa", [0.11, 0.32, 0.26]],
+  "refuge:way/390374444": ["llauset", [0.09, 0.51, 0.55]],
+  "refuge:way/1190012180": ["venasque", [0.17, 0.34, 0.52]],
+  "refuge:way/326817179": ["portillon", [0.53, 0.18, 0.14]],
+  "refuge:node/11190742937": ["maupas", [0.79, 0.12, 0.36]],
 };
 
-export function drawRoom(canvas, room, light, weather) {
-  const c = canvas.getContext("2d");
-  const accent = fabrics[room] || "#285950";
-  const night = light === "night", dusk = light === "dusk";
-  const snow = /neige/i.test(weather), rain = /pluie|averse|orage/i.test(weather);
-  const wood = "#8c4c2b", beam = "#512b20", dark = "#321d1b", cream = "#ffe4ab";
-  let seed = Number(room.split("/").pop()) || 1;
-  const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
-  function poly(color, ...points) {
-    c.fillStyle = color;
-    c.beginPath();
-    for (const [x,y] of points) c.lineTo(x,y);
-    c.closePath();
-    c.fill();
-  }
-  function rect(color,x,y,w,h) {
-    c.fillStyle = color;
-    c.fillRect(x,y,w,h);
-  }
-  function halo(x,y,r,color) {
-    const g = c.createRadialGradient(x,y,0,x,y,r);
-    g.addColorStop(0,color);
-    g.addColorStop(1,color.slice(0,7) + "00");
-    rect(g,x-r,y-r,2*r,2*r);
-  }
-  function project(x,y,z) {
-    const k = 1600 / (1600 - z);
-    return [640 + (x-640)*k, 290 + (y-290)*k];
-  }
-  function block(x,y,z,w,h,d,color) {
-    const face = (a,b,shade) => {
-      const corners = [[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
-      const at = (i,t) => project(...corners[i],t);
-      const points = [at(a,z),at(b,z),at(b,z+d),at(a,z+d)];
-      poly(color,...points);
-      poly(shade,...points);
-    };
-    if (x > 640) face(0,3,"#28120755");
-    if (x+w < 640) face(1,2,"#28120755");
-    if (y > 290) face(0,1,"#ffcc7b66");
-    if (y+h < 290) face(3,2,"#180d0a88");
-    poly(color,project(x,y,z+d),project(x+w,y,z+d),project(x+w,y+h,z+d),project(x,y+h,z+d));
-  }
-  function mesh(x,y,w,h,items,avatar=null,yaw=0.4) {
-    const surface = document.createElement("canvas");
-    surface.width = 2*w;
-    surface.height = 2*h;
-    renderMesh(surface, previewMesh(avatar,items),yaw,0.12);
-    c.drawImage(surface,x,y,w,h);
-  }
-  function frame(x,y,w,h,color) {
-    rect("#150e0b66",x-3,y-3,w+9,h+14);
-    rect(beam,x-6,y-6,w+12,h+12);
-    rect(color,x,y,w,h);
-    block(x-12,y+h,0,w+24,7,12,wood);
-  }
-  function mug(x,y,color) {
-    rect(beam,x+10,y+2,9,10);
-    rect(color,x+11,y+4,6,6);
-    rect(color,x,y,14,15);
-    rect("#fff4d0",x-1,y,16,2);
-    rect("#351c1955",x+10,y+2,4,13);
-  }
+const vertex = `#version 300 es
+layout(location=0) in vec3 mm;
+layout(location=1) in vec4 paint;
+uniform vec3 eye;
+uniform mat3 camera;
+uniform vec2 lens;
+out vec3 p;
+out vec3 tint;
+flat out int surface;
+void main(){
+  p = mm * .001;
+  tint = paint.rgb / 255.;
+  surface = int(paint.a);
+  vec3 q = (p - eye) * camera;
+  gl_Position = vec4(q.xy * lens, q.z * 1.004 - .08, q.z);
+}`;
 
-  rect(dark,0,0,1280,720);
-  for (let y=56;y<500;y+=22) {
-    rect(["#915131","#8a492e","#985637","#86452c"][Math.floor(rand()*4)],0,y,1280,21);
-    for(let i=0;i<28;i++) rect("#3b191525",rand()*1280,y+rand()*19,rand()*128,2);
-  }
-  for(let i=0;i<24;i++) {
-    const x=i*56-32;
-    poly(i%3 ? "#673820" : "#6f4027",project(x,490,0),project(x+55,490,0),project(x+55,490,900),project(x,490,900));
-    block(x,100,0,55,2,900,i%3 ? "#582d1e" : "#643526");
-  }
-  for(const z of [0,270,480,645]) block(-15,94,z,1310,24,32,beam);
-  for(const x of [10,177,433,664,835,1101,1251]) {
-    block(x,96,0,23,403,28,beam);
-    block(x,94,0,23,27,845,wood);
-  }
-  rect("#26151960",0,121,1280,18);
-  // Panoramic window overlooking successive ridges.
-  const sky = c.createLinearGradient(0,168,0,362);
-  sky.addColorStop(0,night ? "#101c39" : dusk ? "#67669a" : snow || rain ? "#7993ab" : "#569ec6");
-  sky.addColorStop(1,night ? "#486184" : dusk ? "#ffb06a" : "#e7f2ef");
-  frame(692,163,138,196,sky);
-  c.save();
-  c.beginPath(); c.rect(692,163,138,196); c.clip();
-  if (night) {
-    for(let i=0;i<30;i++) rect(cream,692+rand()*138,164+rand()*80,1.8,1.8);
-    c.fillStyle = cream; c.beginPath(); c.arc(785,207,14,0,Math.PI*2); c.fill();
-  }
-  for(const [x,y] of [[704,259],[799,246],[746,224]]) {
-    poly("#54677a",[x-80,y+105],[x,y],[x+78,y+100]);
-    poly("#344052",[x-80,y+105],[x,y],[x-10,y+64]);
-    poly(night ? "#90a3b8" : "#fff3e0",[x-35,y+46],[x,y],[x+38,y+49],[x+3,y+29],[x-2,y+41],[x-10,y+29]);
-  }
-  for(let i=0;i<24;i++) {
-    const x=690+i*7, y=302+rand()*37;
-    poly("#15383f",[x-16,365],[x,y],[x+16,365]);
-  }
-  if(snow || rain) for(let i=0;i<90;i++) rect("#f4fcffaf",692+rand()*138,163+rand()*196,snow?3:1,snow?3:11);
-  c.restore();
-  rect(beam,757,163,7,196); rect(beam,692,268,138,7);
-  halo(762,271,180,night ? "#4367b530" : "#ffe7b34d");
+const fragment = `#version 300 es
+precision highp float;
+in vec3 p;
+in vec3 tint;
+flat in int surface;
+uniform sampler2D wood, stone, tile, peaks, shade, print;
+uniform vec3 eye, accent;
+uniform float daylight, storm, time;
+out vec4 color;
 
-  // Entrance, map and expedition notices.
-  frame(1137,176,108,314,accent);
-  for(let x=1141;x<1245;x+=17) rect("#121c2177",x,176,2,314);
-  rect(beam,1154,202,73,93); rect(sky,1160,208,61,81);
-  rect(beam,1188,208,5,81); rect(beam,1160,248,61,5);
-  block(1146,376,0,17,6,8,"#ffc468");
-  frame(865,201,101,110,"#a36b3a");
-  for(let i=0;i<6;i++) {
-    const x=872+(i%3)*29,y=208+Math.floor(i/3)*45+rand()*10;
-    rect(i===1 ? "#91b8bd" : cream,x,y,24,34);
-    rect("#bb4625",x+10,y,4,4);
-    for(let j=0;j<4;j++) rect("#ab8864",x+3,y+7+j*5,10+rand()*9,2);
-  }
-  frame(988,198,103,127,"#e1cf9e");
-  for(let i=0;i<28;i++) {
-    const x=998+rand()*81,y=204+rand()*96;
-    poly("#789376",[x-9,y+13],[x,y],[x+10,y+13]);
-  }
-  c.strokeStyle="#c44524"; c.lineWidth=3; c.setLineDash([6,3]);
-  c.beginPath(); c.moveTo(1001,306); c.bezierCurveTo(1083,283,969,263,1076,214); c.stroke(); c.setLineDash([]);
-  block(871,375,0,207,11,14,beam);
-  for(const [i,kind] of ["rope","axe","poles","crampons"].entries())
-    mesh(864+i*53,376,59,101,[{kind,id:kind}],null,-0.23);
+float light(vec3 normal, vec3 source) {
+  vec3 delta = source - p;
+  return (.16 + .84 * max(0., dot(normal, normalize(delta)))) / (1. + .51 * dot(delta, delta));
+}
 
-  // Bunks, ladder and wool blankets.
-  for(const y of [277,408]) {
-    block(57,y,0,118,22,78,cream);
-    block(57,y-4,0,85,27,80,accent);
-    block(57,y+23,0,118,17,85,wood);
-    block(138,y-15,0,31,16,58,"#fff2cd");
-  }
-  for(const x of [57,139,170]) block(x,202,80,9,295,8,beam);
-  for(let y=284;y<486;y+=32) block(139,y,83,36,6,8,wood);
+// Bake shared by all six huts. Sample the floor, ceiling and walls only.
+float ambient() {
+  vec2 uv;
+  if (abs(p.z) < .001) uv = vec2(p.x+6.,p.y+4.);
+  else if (abs(p.z-3.35) < .001) uv = vec2(p.x+18.,p.y+4.);
+  else if (abs(abs(p.y)-4.) < .001) uv = vec2(p.x+(p.y>0.?6.:18.),8.+p.z);
+  else if (abs(abs(p.x)-6.) < .001) uv = vec2(p.y+(p.x<0.?4.:12.),12.+p.z);
+  else return .82 + .18*smoothstep(0.,.28,p.z);
+  return .27 + .73 * texture(shade,uv/vec2(24,16)).r;
+}
 
-  // Service counter and keeper.
-  for (const y of [200,264,328]) {
-    for (let i=0;i<7;i++) {
-      const x=213+i*19, h=18+Math.floor(rand()*18);
-      const color=[accent,cream,"#d27035","#779698"][i%4];
-      block(x,y-h,0,12,h,6,color); rect("#472429",x-1,y-h,14,5);
-      rect(cream,x,y-h/2,10,5);
+void main(){
+  vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+  vec3 axis = abs(n);
+  vec2 uv = axis.z > .7 ? p.xy : vec2(axis.x > axis.y ? p.y : p.x, p.z);
+  vec3 base = tint;
+  if (surface == 1) {
+    vec3 grain = texture(wood, uv/2.2).rgb;
+    base *= grain * vec3(1.33,1.42,1.53);
+  }
+  if (surface == 2) base *= texture(stone, uv/2.1).rgb;
+  if (surface == 3) {
+    vec3 clay = texture(tile, uv/2.95).rgb;
+    base *= mix(clay, vec3(clay.r), .83) * 1.19;
+  }
+  if (surface == 4) {
+    vec3 ray = normalize(p-eye);
+    vec2 view = vec2(.5 + .55*(axis.x>.5 ? ray.y : ray.x), .49 - .94*ray.z);
+    vec3 sky = texture(peaks,clamp(view,.002,.998)).rgb;
+    sky = mix(sky,vec3(.69,.75,.81),storm*.52);
+    vec3 sunlight = mix(vec3(1.47,.94,.71),vec3(1.49,1.54,1.6),daylight);
+    color = vec4(mix(sky*vec3(.19,.27,.54),sky*sunlight + .13,daylight),1);
+    return;
+  }
+  if (surface == 5) { color = vec4(tint,1); return; }
+  if (surface == 6) {
+    float x = 26.*p.x + 3.*sin(7.*p.z+time);
+    float h = p.z + .052*sin(x+time*2.) + .085*cos(1.7*x-time*3.) + .035*sin(x*3.);
+    color = vec4(1.-smoothstep(.65,.94,h),1.-smoothstep(.39,.73,h),.39*(1.-smoothstep(.36,.6,h)),1);
+    return;
+  }
+  if (surface == 7) {
+    vec2 blur = max(fwidth(uv)*68., vec2(.15));
+    vec2 checks = smoothstep(-blur,blur,sin(uv*109.));
+    base = mix(base,vec3(1.,.96,.89),.5*(checks.x+checks.y));
+  }
+  if (surface == 8) base = mix(vec3(1.),base,smoothstep(.08,.14,length(fract(uv*17.)-.5)));
+  if (surface == 9 && p.z < 1.04+1.66*abs(fract(uv.x*.27)*2.-1.)) base = vec3(.51,.52,.52);
+  if (surface == 10) base = texture(print,vec2((p.x-1.595)/3.38,.25+(2.18-p.z)*.625)).rgb;
+  if (surface == 11) base = texture(print,vec2((p.x+5.585)/4.81,(2.848-p.z)*.665)).rgb;
+  if (surface == 12) base = texture(print,vec2(.5+(p.x+3.8)/2.72,.25+(2.134-p.z)*.677)).rgb;
+  if (surface == 13) base = accent;
+
+  float sun = daylight * (1.-.52*storm);
+  vec3 lit = mix(vec3(.43,.34,.31),vec3(.56,.55,.55),sun) + n.z*.094;
+  float spots = light(n,vec3(-3.2,2.,2.85)) + light(n,vec3(2.,2.,2.85))
+              + light(n,vec3(sign(p.x)*3.95,-2.,2.88)) + light(n,vec3(0.,-2.,2.94));
+  lit += vec3(1.,.78,.53)*spots*(1.1-.31*sun);
+  lit += vec3(.76,.9,1.)*sun*(light(n,vec3(sign(p.x)*5.95, .97,2.1))+
+                                light(n,vec3(sign(p.x)*5.95,-1.6,2.1)))*.95;
+  lit += vec3(1.,.35,.055)*light(n,vec3(-3.95,-2.62,.65))*(1.49+.12*sin(time*4.));
+  // Project the western casements across the aisle, including the sill
+  // and mullions. A softer pool of light remains in overcast weather.
+  vec2 pane = p.yz + (p.x+5.85)*vec2(.28,.334);
+  float distanceToFrame = min(abs(pane.x-.97), abs(pane.x+1.6));
+  float beam = (1.-smoothstep(.71,.83,distanceToFrame))*smoothstep(0.,.11,distanceToFrame)
+             * smoothstep(.96,1.08,pane.y)*(1.-smoothstep(2.54,2.68,pane.y))
+             * smoothstep(.0,.13,abs(pane.y-2.246));
+  float aisle = smoothstep(-2.61,-2.36,p.x);
+  float table = smoothstep(.76,.81,p.z);
+  lit += vec3(.54,.42,.26) * max(0.,n.z) * max(aisle,table) * beam * sun * (1.-storm);
+  color = vec4(base * lit * ambient(),1.);
+}`;
+
+// A single atlas for the hut name, paper map and chalkboard.
+function signs(name, atlas) {
+  const panel = document.createElement("canvas");
+  panel.width = 1024;
+  panel.height = 512;
+  const c = panel.getContext("2d");
+  c.fillStyle = "#183737";
+  c.fillRect(0, 0, 1024, 512);
+  c.textAlign = "center";
+  c.fillStyle = "#ffe6b7";
+  c.font = "bold 63px Georgia, serif";
+  c.fillText(name.toUpperCase(), 512, 87, 947);
+  c.drawImage(atlas, 0, 128, 512, 384);
+  c.fillStyle = "#192a29";
+  c.fillRect(512, 128, 512, 384);
+  c.font = "italic 54px Georgia, serif";
+  c.fillStyle = "#fff6da";
+  c.fillText("À la carte", 768, 218);
+  c.font = "italic 33px Georgia, serif";
+  ["Menu montagnard", "Demi-pension", "Petit-déjeuner"].forEach((label, i) => c.fillText(label, 768, 299 + 61*i));
+  return panel;
+}
+
+async function resource(name, signal) {
+  const response = await fetch("assets/huts/" + name, { signal });
+  if (!response.ok) throw Error(name);
+  if (name.endsWith(".bin")) return response.arrayBuffer();
+  return createImageBitmap(await response.blob());
+}
+
+function keeper() {
+  const mesh = previewMesh({skin:2,hair:0,style:1,beard:true,shorts:1},
+    [{id:"keeper",kind:"jacket",slot:"worn"}]);
+  const data = new ArrayBuffer(2 + mesh.length * 36);
+  const bytes = new DataView(data);
+  bytes.setUint16(0, mesh.length * 3, true);
+  let i = 0;
+  for (const [a,b,c,hex] of mesh) {
+    for (const [x,y,z] of [a,b,c]) {
+      const offset = 2 + i*10;
+      bytes.setInt16(offset, 1000*(x-3.1), true);
+      bytes.setInt16(offset+2, 1000*(3.04-z), true);
+      bytes.setInt16(offset+4, 1020*y, true);
+      bytes.setUint32(offset+6, parseInt(hex.slice(1),16) << 8);
+      bytes.setUint16(2 + mesh.length*30 + i*2, i, true);
+      i++;
     }
-    block(209,y,0,132,9,18,beam);
   }
-  mesh(318,231,124,224,[{id:"keeper",kind:"jacket",slot:"worn"}],
-    {skin:2,hair:0,style:1,beard:true,shorts:1},-0.18);
-  block(230,381,12,217,112,92,wood);
-  for(let x=231;x<440;x+=18) block(x,385,104,16,107,2,"#733c22");
-  block(220,362,0,235,19,126,"#a05a32");
-  for(let i=0;i<3;i++) mug(212+i*25,351,i===1 ? accent : cream);
-  mesh(269,314,42,59,[{id:"kettle",kind:"bottle"}]);
-  halo(320,262,170,"#ffad353b");
+  return data;
+}
 
-  // Stone chimney with an inset firebox and stacked logs.
-  rect("#55423a",466,109,186,387);
-  for(let row=0;row<14;row++) {
-    const w=row%2 ? 46 : 62;
-    for(let x=466;x<650;x+=w)
-      block(x+1,110+row*27,0,w-2,25,9,["#907462","#806453","#725a4e","#9f8875"][Math.floor(rand()*4)]);
+export async function interior(canvas, journal, signal) {
+  const [name, accent] = huts[journal.room] || huts["refuge:way/63820853"];
+  const [common, room, shade, wood, stone, tile, peaks, atlas] = await Promise.all([
+    "common.bin", name + ".bin", "shade.webp", "oak_wood_planks.webp", "rustic_stone_wall.webp",
+    "brown_floor_tiles.webp", "aneto.webp", "map.webp",
+  ].map(file => resource(file, signal)));
+  signal.throwIfAborted();
+  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
+  if (!gl || gl.isContextLost()) throw Error("WebGL 2");
+  const program = gl.createProgram();
+  signal.addEventListener("abort", () => { gl.useProgram(null); gl.deleteProgram(program); });
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
   }
-  block(451,294,0,216,21,32,beam);
-  rect("#301817",490,339,139,149); rect("#160f12",500,349,119,129);
-  block(456,483,0,205,19,91,"#79614d");
-  for(let i=0;i<6;i++) block(508+i*16,458-i%2*8,0,20,19,6,"#733920");
-  halo(561,448,235,"#ff832583");
-  mesh(492,159,134,126,[{kind:"rope",id:"alpine"}]);
-
-  // A woven rug, fireside bench and equipment table.
-  for(const [z,d,color] of [[198,440,accent],[225,380,"#dd9b62"],[234,362,accent]]) {
-    poly(color,project(398,490,z),project(882,490,z),project(882,490,z+d),project(398,490,z+d));
-  }
-  function shadow(x,y,w,h) {
-    c.save();
-    c.translate(x,y);
-    c.scale(w,h);
-    halo(0,0,1,"#170b0ad4");
-    c.restore();
-  }
-  shadow(878,592,262,68);
-  shadow(461,573,183,45);
-  shadow(295,525,206,23);
-  function table(x,y,z,w,d) {
-    for(const a of [x+8,x+w-21]) for(const b of [z,z+d-18]) block(a,y,b,14,492-y,14,beam);
-    block(x,y,z,w,15,d,"#854427");
-    for(let i=0;i<5;i++) block(x,y-4,z+i*d/5,w,5,d/5-2,i%2 ? "#aa6135" : "#9a522a");
-  }
-  table(407,439,372,181,86);
-  table(685,403,390,242,151);
-  shadow(761,456,92,16);
-  mesh(681,360,87,91,[{kind:"bag",id:"pack"}]);
-  mesh(735,394,100,76,[{kind:"shoes",id:"salomon-speedcross-6"}]);
-  mug(925,431,cream);
-  table(706,450,620,194,61);
-  for(const x of [294,925]) {
-    rect(dark,x-2,0,4,105);
-    halo(x,126,126,"#ffc66087");
-    poly(accent,[x-39,130],[x-12,96],[x+12,96],[x+39,130]);
-    rect("#ffdb84",x-32,130,64,6); rect("#fff3c6",x-13,135,26,6);
-  }
-  if (night || dusk) rect(night ? "#120c2550" : "#962c161f",0,0,1280,720);
-  const edge=c.createRadialGradient(625,342,210,625,342,756);
-  edge.addColorStop(0,"#1d0c0b00"); edge.addColorStop(1,"#19090caa");
-  rect(edge,0,0,1280,720);
-
-  const still = c.getImageData(420,285,282,285);
-  function fire() {
-    c.putImageData(still,420,285);
-    halo(560,428,118+rand()*17,"#ff69009b");
-    for(let i=0;i<9;i++) {
-      const x=518+i*10,h=22+rand()*57;
-      poly("#ff7320",[x-8,460],[x+rand()*22-11,451-h],[x+12,460]);
-      poly("#ffdc56",[x-6,461],[x+3,458-h*.68],[x+11,461]);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  gl.enable(gl.DEPTH_TEST);
+  const uniform = key => gl.getUniformLocation(program, key);
+  gl.uniform3fv(uniform("accent"), accent);
+  const images = { wood, stone, tile, peaks, shade, print: signs(journal.at, atlas) };
+  Object.entries(images).forEach(([key, image], i) => {
+    const texture = gl.createTexture();
+    signal.addEventListener("abort", () => gl.deleteTexture(texture));
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.uniform1i(uniform(key), i);
+    image.close?.();
+  });
+  atlas.close();
+  const meshes = [common, room, keeper()].map(data => {
+    const count = new DataView(data).getUint16(0, true);
+    const indices = new Uint16Array(data, 2 + 10*count);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    function buffer(target, array) {
+      const id = gl.createBuffer();
+      gl.bindBuffer(target, id);
+      gl.bufferData(target, array, gl.STATIC_DRAW);
+      signal.addEventListener("abort", () => gl.deleteBuffer(id));
     }
-    halo(559,451,48,"#ffef87e6");
-  }
-  fire();
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const timer=setInterval(() => { if (!document.hidden) fire(); },155);
-    return () => clearInterval(timer);
-  }
+    buffer(gl.ARRAY_BUFFER, new Uint8Array(data, 2, count*10));
+    buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(0, 3, gl.SHORT, false, 10, 0);
+    gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, false, 10, 6);
+    signal.addEventListener("abort", () => gl.deleteVertexArray(vao));
+    return { vao, count: indices.length };
+  });
+  return ({ eye, camera, width, height, focal }, light, storm, time, moving) => {
+    const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt((moving ? 340000 : 1500000)/(width*height)));
+    const w = Math.round(width*ratio), h = Math.round(height*ratio);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0,0,w,h);
+    }
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix3fv(uniform("camera"), false, camera);
+    gl.uniform3fv(uniform("eye"), eye);
+    gl.uniform2f(uniform("lens"), 2*focal/width, 2*focal/height);
+    gl.uniform1f(uniform("daylight"), light);
+    gl.uniform1f(uniform("storm"), storm);
+    gl.uniform1f(uniform("time"), time);
+    for (const { vao, count } of meshes) {
+      gl.bindVertexArray(vao);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+    }
+  };
 }
