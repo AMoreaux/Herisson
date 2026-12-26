@@ -14,6 +14,7 @@
 //! This file holds the shared helpers: the switch and its density, the V
 //! key, smoothstep, the effective altitude and the seeded random numbers.
 
+mod canopy;
 pub mod lod;
 pub mod mesh;
 pub mod photo;

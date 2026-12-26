@@ -27,6 +27,10 @@ struct Landscape<'a> {
 }
 
 impl PlacementEnv for Landscape<'_> {
+    fn maladeta_canopy(&self) -> bool {
+        true
+    }
+
     fn ground(&self, x: f64, y: f64) -> Option<f32> {
         (self.height)([x, y]).map(|z| z as f32)
     }
@@ -95,12 +99,20 @@ impl<'a> CampGround<'a> {
             height,
             field,
         };
+        static PASTURES: std::sync::LazyLock<Vec<crate::fauna::Meadow>> =
+            std::sync::LazyLock::new(|| {
+                crate::fauna::Meadow::for_projection(&LocalProjection::local_equirectangular(
+                    0.615, 42.66,
+                ))
+            });
+        let mut obstacles = solids_near(&env, origin, WINDOW);
+        obstacles.retain(|p| !p.in_pasture(&PASTURES));
         Self {
             origin,
             atlas,
             areas,
             height,
-            obstacles: solids_near(&env, origin, WINDOW),
+            obstacles,
         }
     }
 }
