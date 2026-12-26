@@ -197,19 +197,23 @@ impl App {
     /// while a finer tile or its siblings are still downloading.
     fn refresh_refuge_heights(&mut self) {
         let stride = self.relief.stride();
-        for (i, p) in self.refuge_state.world.iter_mut().enumerate() {
-            if let Some(ground) = drawn_ground(
+        let sample = |at: glam::Vec2| {
+            drawn_ground(
                 &self.layout,
                 &self.heights,
                 &self.trail.drawn,
                 stride,
-                p.x.into(),
-                p.z.into(),
-            ) {
-                let top = self.gpu.buildings.sites[i]
-                    .as_ref()
-                    .map_or(0., |s| s.model.top);
-                let height = ground + top + MARKER_LIFT_M;
+                at.x.into(),
+                at.y.into(),
+            )
+        };
+        for (i, p) in self.refuge_state.world.iter_mut().enumerate() {
+            let at = p.xz();
+            if let Some(ground) = sample(at) {
+                let roof = self.gpu.buildings.sites[i].as_ref().map_or(ground, |s| {
+                    s.model.base_height(ground, |offset| sample(at + offset)) + s.model.top
+                });
+                let height = roof + MARKER_LIFT_M;
                 if p.y != height {
                     p.y = height;
                     self.refuge_state.occluded[i] = None;
