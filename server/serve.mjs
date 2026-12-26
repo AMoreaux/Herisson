@@ -40,6 +40,10 @@ const server = createServer(async (req, res) => {
   try {
     if (!["GET", "HEAD"].includes(req.method)) throw Error();
     const path = decodeURIComponent(new URL(req.url, "http://local").pathname);
+    if (/^\/admin\/analytics\/?$/.test(path)) {
+      res.writeHead(307, { Location: "/?admin=analytics" }).end();
+      return;
+    }
     const file = realpathSync(resolve(root, path === "/" ? "index.html" : "." + path));
     if (!file.startsWith(root + sep) || !statSync(file).isFile()) throw Error();
     res.setHeader("Content-Type", mime[extname(file)] || "application/octet-stream");

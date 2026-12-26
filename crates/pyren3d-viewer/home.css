@@ -492,6 +492,47 @@ main > .hm-loading {
   .entry-or { margin: 10px 0; }
 }
 
+/* Keep the sign-in controls and the four destinations still while totals arrive. */
+.hm-massif {
+  margin: 0 clamp(12px, 1.4vw, 24px) max(20px, env(safe-area-inset-bottom));
+  padding: clamp(18px, 2vw, 32px);
+  border: 1px solid #c9e6f940;
+  border-radius: 18px;
+  background: #0a1c30ed;
+  color: var(--mist);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.hm-massif h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 5px;
+  font-size: 23px;
+  letter-spacing: -.03em;
+}
+.hm-massif svg { color: var(--orange); }
+.hm-massif dl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin: 22px 0 0; }
+.hm-massif dl > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.hm-massif h2, .hm-massif dd { font-weight: 600; color: white; }
+.hm-massif dd { margin: 0; font-size: clamp(19px, 2vw, 26px); font-variant-numeric: tabular-nums; }
+@media (min-width: 971px) and (min-height: 570px) {
+  .hm-access .hm-massif {
+    position: absolute;
+    right: var(--side);
+    bottom: 5vh;
+    width: min(45vw, 500px);
+    margin: 0;
+  }
+}
+@media (min-width: 760px) {
+  .hm-landing .hm-massif dl { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 970px) {
+  #home.hm-access:has(.hm-massif)::before { position: absolute; }
+  .entry.hm-with-massif { min-height: calc(100% - 65px); }
+}
+
 /* The four illustrations are decorative. The graph is drawn from the DEM. */
 #home.hm-collection::before {
   position: absolute;
