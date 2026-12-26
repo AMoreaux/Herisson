@@ -979,6 +979,52 @@ impl Rig {
         );
     }
 
+    /// The point just in front of the runner's lips, after neck and head motion.
+    pub fn mouth(&self, pose: &Pose) -> Vec3 {
+        let head = self.globals(pose)[self.head] * self.inverse_bind[self.head];
+        head.transform_point3(Vec3::new(0., 1.614, 0.115))
+    }
+
+    /// Centre of a handheld item in the runner's bind pose (left is +X).
+    pub fn grip_anchor(left: bool) -> Vec3 {
+        Vec3::new(if left { 0.815 } else { -0.815 }, 1.416, -0.062)
+    }
+
+    /// Place the palm around an item in model space. The thumb follows the
+    /// item's axis (e.g. towards the bottle cap), with the fingers turned
+    /// slightly inwards. Solve for the wrist *after* orienting the grip so
+    /// tipping a bottle does not displace its mouthpiece.
+    pub fn reach_grip(&self, pose: &mut Pose, left: bool, target: Vec3, up: Vec3, weight: f32) {
+        if weight <= 0. {
+            return;
+        }
+        let i = usize::from(!left);
+        let Some(hand) = self.names.iter().position(|n| n == ["hand_l", "hand_r"][i]) else {
+            return;
+        };
+        let side = if left { 1. } else { -1. };
+        let weight = weight.min(1.);
+        let up = up.normalize_or(Vec3::Y);
+        let fingers = Quat::from_axis_angle(up, -0.36 * side)
+            * (side * Vec3::X).cross(up).normalize_or(side * Vec3::Z);
+        let grip = Quat::from_mat3(&glam::Mat3::from_cols(fingers, up.cross(fingers), up));
+        let bind = self.inverse_bind[hand];
+        let turn = grip * Quat::from_mat4(&bind).normalize().inverse();
+        let wrist = target - turn * bind.transform_point3(Self::grip_anchor(left));
+        let [upper, lower] = self.arms[i];
+        self.reach_for(
+            pose,
+            [upper, lower, hand],
+            wrist,
+            Vec3::new(side * 0.68, -1., -0.43),
+            weight,
+        );
+        let parent = self.parent_rotation(&self.globals(pose), hand);
+        pose.r[hand] = pose.r[hand]
+            .slerp(parent.inverse() * turn, weight)
+            .normalize();
+    }
+
     /// Reach with one hand while retaining the current stride and the other arm.
     /// The hand axes in the bind pose point out along +/-X.
     pub fn reach_pocket(&self, pose: &mut Pose, left: bool, palm: Vec3, weight: f32) {
@@ -1303,6 +1349,64 @@ mod tests {
         }
         assert!(q.is_finite());
         q
+    }
+
+    #[test]
+    fn drinking_keeps_the_nozzle_at_the_lips_on_either_side_and_through_the_stride() {
+        let (_, rig) = rig();
+        let hands =
+            ["hand_l", "hand_r"].map(|name| rig.names.iter().position(|n| n == name).unwrap());
+        for (speed, slope) in [(0., 0.), (1.1, 0.), (0.7, 27.), (3.67, -16.)] {
+            for frame in 0..12 {
+                let mut start = rig.blend(target_weights(speed, slope), [frame as f32 / 12.; 4]);
+                rig.glance(&mut start, 0.09, 0.18);
+                let mouth = rig.mouth(&start);
+                for (i, &hand) in hands.iter().enumerate() {
+                    let left = i == 0;
+                    let up = Vec3::new(if left { -0.2 } else { 0.2 }, 0.12, -1.).normalize();
+                    let mut pose = start.clone();
+                    let target = mouth - up * 0.137;
+                    rig.reach_grip(&mut pose, left, target, up, 0.);
+                    assert_eq!(pose, start);
+                    rig.reach_grip(&mut pose, left, target, up, 1.);
+                    let skin = rig.skin_matrices(&pose);
+                    let grip = Mat4::from_cols_array(&skin[hand]);
+                    let cap = grip.transform_point3(Rig::grip_anchor(left) + Vec3::Z * 0.137);
+                    assert!(
+                        mouth.distance(cap) < 0.001,
+                        "speed {speed} frame {frame} hand {i}, {mouth} vs {cap}"
+                    );
+                    assert!(grip.transform_vector3(Vec3::Z).abs_diff_eq(up, 0.001));
+                    assert_eq!(rig.ankles(&pose), rig.ankles(&start));
+                    assert_eq!(rig.mouth(&pose), mouth);
+                    let other = hands[1 - i];
+                    assert_eq!(skin[other], rig.skin_matrices(&start)[other]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grip_reaches_the_open_bag_and_never_stretches_for_inaccessible_targets() {
+        let (_, rig) = rig();
+        let mut pose = rig.sample(0, 0.2);
+        rig.pack_shelter(&mut pose, 0.88, 1., |_| [Vec3::new(0., 0.54, 0.61); 2]);
+        let hand = rig.names.iter().position(|n| n == "hand_r").unwrap();
+        let target = Vec3::new(-0.1, 0.59, 0.57);
+        rig.reach_grip(&mut pose, false, target, Vec3::Y, 1.);
+        let grip = Mat4::from_cols_array(&rig.skin_matrices(&pose)[hand]);
+        let palm = grip.transform_point3(Rig::grip_anchor(false));
+        assert!(palm.distance(target) < 0.001, "{palm} vs {target}");
+
+        for axis in [Vec3::X, Vec3::NEG_X, Vec3::ZERO] {
+            let before = pose.t.clone();
+            rig.reach_grip(&mut pose, false, Vec3::Y * 10., axis, 1.);
+            assert_eq!(pose.t, before);
+            assert!(pose.r.iter().all(|q| q.is_normalized()));
+            let g = rig.globals(&pose);
+            let shoulder = g[rig.arms[1][0]].w_axis.truncate();
+            assert!(shoulder.distance(g[hand].w_axis.truncate()) < 0.55);
+        }
     }
 
     #[test]

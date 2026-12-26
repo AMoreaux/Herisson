@@ -108,6 +108,7 @@ impl Terrain for World<'_> {
 /// run ([`Sortie`]: Prête → En cours → En pause → Terminée), whose single
 /// 1 s step advances the model, by hand as in the autoplay.
 pub(super) struct Physio {
+    pub(super) actions: crate::trail_actions::TrailActions,
     /// `profil::version()` the engine was built from.
     pub(super) version: u64,
     pub(super) run: Sortie,
@@ -139,6 +140,7 @@ impl Physio {
     fn from_run(version: u64, run: Sortie) -> Self {
         Self {
             version,
+            actions: Default::default(),
             run,
             run_id: crate::tracks::new_uuid(),
             readings: Default::default(),
@@ -1592,6 +1594,7 @@ impl App {
             let _ = rt.finish();
             let setup = physio.run.setup.clone();
             physio.run_id = crate::tracks::new_uuid();
+            physio.actions = Default::default();
             physio.run = Sortie::new(rt, None, setup);
             physio.run.rt.control = target;
             physio.frame = None;
@@ -3257,24 +3260,38 @@ impl App {
                 );
             }
         }
-        let storage = st
-            .adventure
-            .as_ref()
-            .filter(|a| {
-                flight.is_none()
-                    && !self.weather.reduced
-                    && !a.book.indoors
-                    && !a.pack.camped()
-                    && a.wake.is_none()
-                    && a.evening.is_none()
-                    && a.departure.is_none()
-                    && !st.free.swimming
-                    && st.swim.blend <= 0.1
-                    && self.seat.is_none()
-                    && a.ridge.is_none()
-                    && self.dawn.is_none()
-            })
-            .and_then(|a| a.storage.sample(&a.pack));
+        let gestures_enabled = flight.is_none()
+            && !self.weather.reduced
+            && !st.free.swimming
+            && st.swim.blend <= 0.1
+            && self.seat.is_none()
+            && exit.is_none()
+            && fall.is_none()
+            && self.dawn.is_none();
+        let storage = if let Some(a) = &st.adventure {
+            a.storage
+                .sample(&a.pack)
+                .filter(|_| {
+                    gestures_enabled
+                        && a.wake.is_none()
+                        && a.evening.is_none()
+                        && a.departure.is_none()
+                        && a.ridge.is_none()
+                        && !a.journey.on_climb()
+                        && !a.gestures.balance.recovering()
+                        && support <= 0.
+                })
+                .map(|mut motion| {
+                    motion.resolve_mix(&a.pack, &a.physio.run);
+                    motion
+                })
+        } else {
+            let enabled = gestures_enabled && st.sub == SubMode::Realistic;
+            st.physio
+                .as_mut()
+                .and_then(|p| p.actions.sample(&p.run, dt as f32, enabled))
+                .map(crate::outfit::Handling::from_event)
+        };
         let mut ledge = 0.;
         let mut wind_brace = 0.;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
@@ -3779,11 +3796,6 @@ impl App {
                 a.poles = Default::default();
             }
         }
-        if let (Some(motion), Some(look)) = (storage, adventure_look) {
-            if motion.quick() {
-                motion.pose(rig, &mut pose, look, 0.);
-            }
-        }
         let n = normal_at(feet.x, feet.z);
         if let Some(a) = st.adventure.as_mut().filter(|_| crossing.inside) {
             a.footprints.soak(glam::Vec2::new(feet.x, feet.z));
@@ -3855,6 +3867,7 @@ impl App {
         // Use the eased descent posture. Adventure already has its own
         // slope gestures, and hands gripping an axe or poles must stay put.
         if st.adventure.is_none()
+            && storage.is_none()
             && !self.weather.reduced
             && !st.free.reversing
             && !st.free.swimming
@@ -3865,6 +3878,9 @@ impl App {
             rig.uphill_push(&mut pose, weights.climb as f32 * (1. - st.swim.blend));
         }
         rig.swim_pose(&mut pose, st.swim);
+        if let (Some(motion), Some(look)) = (storage, outfit) {
+            motion.contact(rig, &mut pose, look);
+        }
         if let Some(f) = flight {
             let seated = pyren3d_terrain::vegetation::smoothstep(0.5, 3., f.clearance_m as f32);
             rig.paraglide(&mut pose, seated, f.bank_deg as f32 / 31., brake);
