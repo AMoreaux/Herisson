@@ -1,5 +1,6 @@
 // Original low-poly illustrations. Dimensions and colours describe the graphics
 // only. The catalogue remains the source of technical data and gameplay effects.
+import { parts } from "./gear-parts.js";
 import { product } from "./race-catalog.js";
 
 const ink = "#182536",
@@ -20,8 +21,36 @@ const unit = (v) => {
   return v.map((x) => x / norm);
 };
 
+// Only decode requested parts. The same millimetre positions and colour
+// roles are used by the wardrobe, the pack turntable and the grip animation.
+const decoded = new Map();
+function partData(key) {
+  if (!decoded.has(key)) {
+    const bytes = Uint8Array.from(atob(parts[key]), c => c.charCodeAt(0));
+    const data = new DataView(bytes.buffer);
+    const count = data.getUint16(0, true);
+    const vertices = Array.from({ length: count }, (_, i) =>
+      [0, 2, 4].map(axis => data.getInt16(2 + 6 * i + axis, true) / 1000));
+    const triangles = [];
+    for (let i = 2 + count * 6; i < bytes.length; i += 10) {
+      const color = "#" + (data.getUint32(i + 6) >>> 8).toString(16).padStart(6, "0");
+      triangles.push([data.getUint16(i, true), data.getUint16(i + 2, true),
+        data.getUint16(i + 4, true), color, bytes[i + 9]]);
+    }
+    decoded.set(key, { vertices, triangles });
+  }
+  return decoded.get(key);
+}
+
 // Connect profiles in any plane, including a shoe section or a tent arch.
 export function geometry(faces) {
+  function model(key, transform, fabric, trim, lens = "#fff9c1") {
+    const { vertices, triangles } = partData(key);
+    const points = vertices.map(transform);
+    const palette = [null, fabric, trim, lens];
+    for (const [a, b, c, color, role] of triangles)
+      faces.push([points[a], points[b], points[c], palette[role] ?? color]);
+  }
   function quad(a, b, c, d, color) {
     faces.push([a, b, c, color], [a, c, d, color]);
   }
@@ -85,7 +114,7 @@ export function geometry(faces) {
       12,
     );
   }
-  return { quad, loft, profile, box, rod, line, loop, body };
+  return { model, quad, loft, profile, box, rod, line, loop, body };
 }
 
 function shoe({ loft, box, profile, line, rod }, x, id, color, accent) {
@@ -240,7 +269,7 @@ function shoe({ loft, box, profile, line, rod }, x, id, color, accent) {
   box(x, 0.118 + cuff / 1000, -0.002, 0.014, 0.005, 0.009, accent);
 }
 
-function camp({ profile, box, rod, line, loop, loft, quad }, id, color, accent) {
+function camp({ model, profile, box, rod, line, loop, loft, quad }, id, color, accent) {
   const [type, variant] = id.split("-");
   const large = ["altitude", "montagne", "camp", "230", "rando"].includes(variant);
   switch (type) {
@@ -346,36 +375,11 @@ function camp({ profile, box, rod, line, loop, loft, quad }, id, color, accent) 
       } else for (const s of both) box(0, thick / 2, s * 0.55, 0.337, thick * 0.54, 0.028, rubber);
       break;
     }
-    case "rechaud":
-      profile(
-        0,
-        0,
-        0,
-        [
-          [0, 0],
-          [0, 0.022],
-          [0.018, 0.022],
-          [0.023, 0.012],
-          [0.059, 0.012],
-          [0.07, 0.035],
-          [0.082, 0.035],
-          [0.082, 0],
-        ],
-        [ink, orange, rubber, steel, rubber, steel, ink],
-      );
-      for (const [x, z] of ellipse(variant === "trek" ? 4 : 3, (u, v) => [u, v]))
-        line(
-          [
-            [0, 0.03, 0],
-            [0.063 * x, 0.043, 0.063 * z],
-            [0.073 * x, 0.102, 0.073 * z],
-            [0.041 * x, 0.102, 0.041 * z],
-          ],
-          0.005,
-          steel,
-        );
-      rod([0, 0.035, 0], [0.06, 0.035, 0], 0.007, orange);
+    case "rechaud": {
+      const scale = variant === "trek" ? .66 : .55;
+      model("burner", p => p.map(n => n * scale), color, accent);
       break;
+    }
     case "gaz": {
       const h = large ? 0.074 : 0.047;
       profile(
@@ -436,25 +440,9 @@ function camp({ profile, box, rod, line, loop, loft, quad }, id, color, accent) 
       rod([-0.005, 0.048, -0.008], [-0.005, 0.048, 0.008], 0.006, ink);
       break;
     case "lanterne": {
-      const h = large ? 0.115 : 0.071;
-      profile(
-        0,
-        0,
-        0,
-        [
-          [0, 0],
-          [0, 0.044],
-          [0.022, 0.044],
-          [0.027, 0.035],
-          [h, 0.035],
-          [h, 0.048],
-          [h + 0.018, 0.04],
-          [h + 0.023, 0],
-        ],
-        [rubber, color, ink, "#fff4bf", rubber, color, ink],
-      );
-      loop(0, h + 0.023, 0, 0.036, 0.046, 0.003, steel);
-      for (const [x, z] of ellipse(5, (u, v) => [u * 0.037, v * 0.037])) rod([x, 0.02, z], [x, h, z], 0.002, rubber);
+      const size = large ? .5 : .37;
+      model("lantern", p => p.map(n => n * size), color, accent);
+      profile(0, 0, 0, [[-.09 * size, .09 * size], [.09 * size, .09 * size]], "#fff4bf");
       break;
     }
   }
@@ -749,7 +737,7 @@ function folded({ box, line, rod, profile }, item, color, trim, accent) {
 }
 
 export function addGear(g, item, worn) {
-  const { profile, body, box, line, rod, loop } = g;
+  const { model, profile, body, box, line, rod, loop } = g;
   const id = item.id || "";
   const seed = Array.from(id).reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 3);
   const color = colorsById[id] || palette[seed % palette.length];
@@ -926,34 +914,11 @@ export function addGear(g, item, worn) {
       }
       break;
     case "crampons":
-      for (const s of worn ? both : [0]) {
-        const x = s * 0.102;
-        box(x, -0.023, 0.03, 0.015, 0.005, 0.102, steel);
-        for (const [z, w, d] of [
-          [-0.052, 0.052, 0.055],
-          [0.119, 0.064, 0.076],
-        ]) {
-          box(x, -0.024, z, w, 0.005, d, steel);
-          box(x, -0.031, z, w * 0.74, 0.004, d * 0.79, color);
-          for (const side of both) {
-            for (const i of [-1, 0, 1]) {
-              const px = x + side * w * 0.91,
-                pz = z + d * i * 0.84;
-              rod([px, -0.024, pz], [px, -0.062, pz + i * 0.015], 0.012, steel, 4, 0.001);
-            }
-            line(
-              [
-                [x + side * w, -0.024, z - d * 0.66],
-                [x + side * w, 0.026, z],
-                [x, 0.067, z + 0.009],
-              ],
-              0.009,
-              accent,
-            );
-          }
-        }
-        for (const side of both)
-          rod([x + side * 0.042, -0.024, 0.168], [x + side * 0.044, -0.043, 0.234], 0.014, steel, 4, 0);
+      for (const side of worn ? both : [0]) {
+        model("spikes", ([x, y, z]) => [x + side * .102, y - .025, z], color, accent);
+        if (id.includes("12") || id.includes("vasak"))
+          for (const s of both) rod([s * .044 + side * .102, -.017, .17],
+            [s * .045 + side * .102, -.035, .239], .012, steel, 4, .002);
       }
       break;
     case "bottle": {
@@ -1012,44 +977,10 @@ export function addGear(g, item, worn) {
         loop(x, y + h + 0.009, z, 0.015, 0.021, 0.004, ink);
         break;
       }
-      if (type === "flasque_filtrante") {
-        profile(
-          x,
-          y + h * 0.88 + 0.044,
-          z,
-          [
-            [0, 0.017],
-            [0.044, 0.017],
-            [0.06, 0.011],
-            [0.06, 0],
-          ],
-          [snow, accent, accent],
-        );
-      }
-      // A shared profile keeps the fabric, marking and neck flush.
-      const lid = id.includes("42") ? orange : color;
-      profile(
-        x,
-        y,
-        z,
-        [
-          [0, 0, 0],
-          [0.025 * h, 0.029, 0.027],
-          [0.15 * h, 0.04, 0.036],
-          [0.49 * h, 0.041, 0.039],
-          [0.535 * h, 0.041, 0.039],
-          [0.83 * h, 0.037, 0.036],
-          [0.88 * h, 0.034, 0.033],
-          [0.88 * h, 0.038, 0.038],
-          [0.88 * h + 0.018, 0.038, 0.038],
-          [0.88 * h + 0.024, 0.03, 0.03],
-          [0.88 * h + 0.025, 0.022, 0.022],
-          [0.88 * h + 0.045, 0.022, 0.022],
-          [0.88 * h + 0.049, 0.017, 0.017],
-          [0.88 * h + 0.049, 0, 0],
-        ],
-        [blue, blue, blue, snow, blue, blue, ink, ink, ink, ink, lid, lid, lid],
-      );
+      const lid = id.includes("42") ? orange : accent;
+      model("flask", ([a, b, c]) => [x + a, y + (b + .1) * h / .237, z + c], color, lid);
+      if (type === "flasque_filtrante")
+        profile(x, y + h - .016, z, [[0, .018], [.048, .018], [.058, .009]], [snow, accent]);
       break;
     }
     case "helmet":
@@ -1158,38 +1089,19 @@ export function addGear(g, item, worn) {
       body(0, 0.88, 0.15, 0.035, 0.097, 0.015, steel);
       break;
     case "poles":
-    case "axe":
-      for (const side of item.kind === "poles" ? both : [1]) {
-        const x = side * (worn ? (back ? 0.173 : 0.254) : 0.105),
-          z = back ? -0.269 : 0.101,
-          y = back ? 0.53 : 0;
-        const h = (spec?.alpinisme?.longueur_cm || (item.kind === "axe" ? 57 : 110)) / 100;
-        const base = y + (worn && !back ? 0.94 - h : 0);
-        rod([x, base, z], [x, base + h, z], 0.012, color, 12, 0.016);
-        rod([x, base, z], [x, base - 0.037, z], 0.011, steel, 6, 0.002);
-        for (let i = 0; i < 3; i++)
-          rod([x, base + h * 0.57 + i * 0.023, z], [x, base + h * 0.57 + i * 0.023 + 0.013, z], 0.015, accent);
-        if (item.kind === "axe") {
-          rod([x, base + 0.03, z], [x, base + 0.19, z], 0.016, rubber);
-          const top = base + h;
-          line(
-            [
-              [x - 0.14, top - 0.054, z],
-              [x - 0.073, top, z],
-              [x + 0.086, top, z],
-            ],
-            0.015,
-            steel,
-          );
-          rod([x + 0.034, top, z], [x + 0.107, top + 0.013, z], 0.014, steel, 5, 0.032);
-          loop(x, top - 0.075, z, 0.04, 0.069, 0.005, accent);
-        } else {
-          rod([x, base + h - 0.19, z], [x, base + h, z], 0.022, rubber);
-          rod([x, base + 0.04, z], [x, base + 0.052, z], 0.035, ink);
-          loop(x + side * 0.043, base + h - 0.091, z, 0.044, 0.095, 0.01, accent);
-        }
+    case "axe": {
+      const axe = item.kind === "axe";
+      const length = (spec?.alpinisme?.longueur_cm || (axe ? 60 : 120)) / 100;
+      for (const side of axe ? [1] : both) {
+        const x = side * (worn ? (back ? .173 : .254) : .105);
+        const z = back ? -.269 : .101;
+        const top = back ? .53 + length : worn ? .94 : length;
+        const scale = axe ? length / .6 : length / 1.2;
+        model(axe ? "axe" : "pole", ([u, v, w]) =>
+          [x + u, top + (v - (axe ? 0 : .08)) * scale, z + w], color, accent);
       }
       break;
+    }
     case "climbingRope":
     case "rope":
       if (worn && item.slot === "hand") {
@@ -1213,61 +1125,20 @@ export function addGear(g, item, worn) {
       }
       break;
     case "watch":
-    case "gps": {
-      const watch = item.kind === "watch";
-      const x = watch ? -.24 : .105, y = watch ? .895 : 1.18, z = watch ? .04 : .17;
-      if (watch) box(x, y, z, .036, .165, .016, rubber);
-      else rod([x + .021,y + .04,z],[x + .021,y + .093,z], .009, rubber);
-      box(x, y, z, .071, watch ? .07 : .126, .032, watch ? ink : orange);
-      box(x, y, z + .017, .062, watch ? .061 : .111, .007, ink);
-      box(x, y, z + .022, .051, watch ? .05 : .076, .004, "#376b73");
-      rod([x - .018, y - .018, z + .025], [x + .004, y + .002, z + .025], .003, gold);
-      rod([x + .004, y + .002, z + .025], [x - .005, y + .02, z + .025], .003, gold);
-      box(x + .036, y + .009, z, .009, .014, .014, steel);
+      model("watch", ([x, y, z]) => [-.24 + x, .895 - z, .04 + y], color, accent);
       break;
-    }
+    case "gps":
+      model("gps", ([x, y, z]) => [.105 + x, 1.18 + y, .17 + z], color, accent);
+      break;
     case "binoculars":
-      for (const side of both) {
-        const x = side * 0.035;
-        const h = 0.1 + (item.zoom || 4) * 0.004;
-        profile(
-          x,
-          1.08,
-          0.157,
-          [
-            [0, 0],
-            [0, 0.03],
-            [0.008, 0.035],
-            [0.023, 0.035],
-            [h * 0.8, 0.033],
-            [h * 0.88, 0.022],
-            [h, 0.022],
-            [h, 0.016],
-            [h - 0.006, 0],
-          ],
-          [blue, steel, ink, rubber, color, ink, steel, blue],
-        );
-      }
-      box(0, 1.158, 0.157, 0.035, 0.024, 0.024, color);
-      rod([0, 1.18, 0.157], [0, 1.2, 0.157], 0.014, ink);
+      model("binoculars", ([x, y, z]) =>
+        [x, 1.22 + y * (1 + (item.zoom || 4) * .03), .157 + z], color, accent);
       break;
     case "lamp":
-      profile(
-        0,
-        1.642,
-        0,
-        [
-          [0, 0.116, 0.13],
-          [0, 0.125, 0.138],
-          [0.043, 0.125, 0.138],
-          [0.043, 0.116, 0.13],
-          [0, 0.116, 0.13],
-        ],
-        [ink, color, ink, rubber],
-      );
-      body(0, 1.638, 0.136, 0.047, 0.061, 0.033, ink);
-      rod([0, 1.668, 0.165], [0, 1.668, 0.18], 0.025, steel, 16);
-      rod([0, 1.668, 0.18], [0, 1.668, 0.183], 0.018, "#fff9c1", 16);
+      profile(0, 1.642, 0, [[0,.116,.13],[0,.125,.138],[.043,.125,.138],
+        [.043,.116,.13],[0,.116,.13]], [ink,color,ink,rubber]);
+      model("lamp", ([x, y, z]) => [x, 1.662 + y, .134 + z], color, accent);
+      if (id === "frontale-endurance") box(0, 1.66, -.14, .045, .031, .021, ink);
       break;
     case "meal":
       if (!worn) meal(g, id, color);
@@ -1305,7 +1176,7 @@ export function gripMesh(id, kind, capacityMl) {
   // out as a collapsed pair, then the walking rig extends the shafts.
   if (kind === "rope" || kind === "climbingRope") grip[1] = hi[1] - .028;
   if (kind === "axe") grip[1] = hi[1] - .077;
-  const scale = { gps: .66, watch: .55, harness: .74, lamp: .63, chart: .68 }[kind] ?? 1;
+  const scale = { gps: 1, watch: 1, harness: .74, lamp: .63, chart: .68 }[kind] ?? 1;
   const data = new Float32Array(faces.length * 10);
   let index = 0;
   for (const [a, b, c, hex] of faces) {

@@ -32,31 +32,6 @@ impl Wardrobe {
                 INK,
             );
             if look.adventure.is_none() {
-                // Broad wraparound lenses and an amber temple on the trail kit.
-                kit.rod(
-                    v(side * 0.004, 1.665, 0.127),
-                    v(side * 0.059, 1.665, 0.11),
-                    0.029,
-                    INK,
-                );
-                kit.rod(
-                    v(side * 0.006, 1.666, 0.132),
-                    v(side * 0.056, 1.666, 0.117),
-                    0.024,
-                    TEAL,
-                );
-                kit.rod(
-                    v(side * 0.053, 1.678, 0.111),
-                    v(side * 0.087, 1.662, 0.008),
-                    0.009,
-                    YELLOW,
-                );
-                kit.rod(
-                    v(0., 1.689, 0.137),
-                    v(side * 0.062, 1.689, 0.112),
-                    0.008,
-                    INK,
-                );
                 let hair = [0.058, 0.027, 0.022, 0.];
                 kit.pad(v(side * 0.045, 1.69, -0.079), v(0.047, 0.058, 0.042), hair);
                 kit.pad(v(side * 0.075, 1.695, -0.026), v(0.023, 0.046, 0.047), hair);
@@ -86,7 +61,7 @@ impl Wardrobe {
                 let bone = format!("{prefix}_{suffix}");
                 self.names.iter().position(|name| name == &bone)
             };
-            if let Some(j) = joint("lowerarm").filter(|_| look.adventure.is_none()) {
+            if let Some(j) = joint("lowerarm").filter(|_| i == 1 && look.adventure.is_none()) {
                 kit.joint = j as u8;
                 kit.rod(
                     v(side * 0.639, 1.44, -0.066),
@@ -94,10 +69,6 @@ impl Wardrobe {
                     0.052,
                     INK,
                 );
-                if i == 0 {
-                    kit.pad(v(0.669, 1.488, -0.062), v(0.035, 0.016, 0.036), YELLOW);
-                    kit.pad(v(0.669, 1.497, -0.062), v(0.027, 0.012, 0.026), INK);
-                }
             }
             let short_sleeve = look.adventure.is_none()
                 && matches!(look.top, None | Some(TypeCouche::MaillotCourt));
@@ -113,16 +84,6 @@ impl Wardrobe {
             if let Some(j) = joint("thigh").filter(|_| mask & 4 != 0) {
                 kit.joint = j as u8;
                 kit.bevel_trim(v(side * 0.091, 0.714, 0.012), v(0.086, 0.057, 0.102), INK);
-            }
-            if mask & 2 != 0 {
-                kit.joint = self.feet[i];
-                let x = 0.096 * side;
-                kit.bevel_trim(v(x, 0.024, -0.008), v(0.062, 0.039, 0.095), INK);
-                kit.pad(v(x, 0.068, -0.084), v(0.043, 0.034, 0.018), YELLOW);
-                if let Some(j) = joint("ball") {
-                    kit.joint = j as u8;
-                    kit.bevel_trim(v(x, 0.023, 0.131), v(0.063, 0.037, 0.069), INK);
-                }
             }
             if look.pack && look.adventure.is_none() {
                 kit.joint = BAG as u8;

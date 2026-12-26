@@ -15,6 +15,7 @@ mod adventure;
 pub(crate) use adventure::storage::StorageClock;
 mod real;
 mod sculpt;
+mod trail;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 enum Place {
@@ -354,6 +355,7 @@ impl Wardrobe {
         }
         if let Some(appearance) = &look.adventure {
             self.dress_adventure(&mut mesh, &look, appearance);
+            self.runner_details(&mut mesh, look);
             // Reuse a free pole joint. Only its transform moves during the rappel.
             if look.rappel {
                 Kit {
@@ -387,6 +389,9 @@ impl Wardrobe {
             );
         }
         self.clothes(&mut mesh, look);
+        if look.pack || look.realistic || look.diorama || look.top.is_some() {
+            self.runner_details(&mut mesh, look);
+        }
         let mut kit = Kit {
             mesh: &mut mesh,
             joint: if look.diorama || look.realistic {
@@ -400,17 +405,17 @@ impl Wardrobe {
         }
         if look.axe == Place::On {
             kit.joint = RIGHT as u8;
-            kit.axe(Vec3::ZERO, false);
+            kit.axe(Vec3::ZERO, false, 0.6, RED);
         }
         for (i, foot) in self.feet.iter().enumerate() {
             let side = if i == 0 { 1. } else { -1. };
             if look.spikes == Place::On {
                 kit.joint = *foot;
-                kit.crampon(side * 0.096);
+                kit.crampon(side * 0.096, YELLOW);
             }
             if look.poles == Place::On {
                 kit.joint = (LEFT + i) as u8;
-                kit.pole();
+                kit.pole(1.12, LIME);
             }
         }
         if look.realistic {
@@ -574,16 +579,7 @@ impl Kit<'_> {
         let v = Vec3::new;
         // Rigid in bind space. The wardrobe attaches it to the spine or
         // the existing bouncing bag joint, with the same straps and tools.
-        for ([a, b, c], [r, g, b8, _]) in crate::blender::triangles(crate::blender::PACK) {
-            let normal = (b - a).cross(c - a).normalize();
-            let linear = |v: u8| ((v as f32 / 255. + 0.055) / 1.055).powf(2.4);
-            let color = [linear(r), linear(g), linear(b8), 0.];
-            let start = self.mesh.positions.len() as u32;
-            for p in [a, b, c] {
-                self.vertex(p, normal, color);
-            }
-            self.mesh.indices.extend([start, start + 1, start + 2]);
-        }
+        self.part(crate::blender::PACK, Vec3::ZERO, Vec3::ONE, [INK; 3]);
         for (pocket, side) in [-1., 1.].into_iter().enumerate() {
             let x = 0.107 * side;
             self.rod(v(x, 1.38, -0.18), v(x, 1.522, -0.046), 0.032, INK);
@@ -601,9 +597,12 @@ impl Kit<'_> {
                 INK,
             );
             if pocket < look.flasks {
-                self.pad(v(x, 1.33, 0.108), v(0.042, 0.096, 0.041), TEAL);
-                self.rod(v(x, 1.38, 0.12), v(x, 1.445, 0.13), 0.023, ICE);
-                self.rod(v(x, 1.445, 0.13), v(x, 1.46, 0.13), 0.016, BLUE);
+                self.part(
+                    crate::blender::FLASK,
+                    v(x, 1.341, 0.13),
+                    Vec3::ONE,
+                    [TEAL, BLUE, ICE],
+                );
             }
         }
         self.rod(v(-0.098, 1.39, 0.136), v(0.098, 1.39, 0.136), 0.009, INK);
@@ -622,60 +621,10 @@ impl Kit<'_> {
             }
         }
         if look.axe == Place::Packed {
-            self.axe(v(-0.105, 1.055, -0.236), true);
+            self.axe(v(-0.105, 1.055, -0.236), true, 0.6, RED);
             for y in [1.20, 1.40] {
                 self.rod(v(-0.147, y, -0.22), v(-0.061, y, -0.26), 0.010, TEAL);
             }
-        }
-    }
-
-    fn pole(&mut self) {
-        let segment = |y| Vec3::Y * y;
-        for (top, base, r, c) in [
-            (0.088, -0.104, 0.021, INK),
-            (-0.104, -0.365, 0.013, LIME),
-            (-0.365, -0.77, 0.011, INK),
-            (-0.77, -1.10, 0.009, STEEL),
-            (-1.10, -1.12, 0.007, INK),
-            (-1.046, -1.06, 0.041, INK),
-        ] {
-            self.rod(segment(top), segment(base), r, c);
-        }
-    }
-
-    fn axe(&mut self, p: Vec3, packed: bool) {
-        let v = |x: f32, y: f32, z| {
-            if packed {
-                Vec3::new(-x, -y, z)
-            } else {
-                Vec3::new(x, y, z)
-            }
-        };
-        self.rod(p, p - v(0., 0.55, 0.), 0.015, RED);
-        self.rod(p - v(0., 0.42, 0.), p - v(0., 0.57, 0.), 0.017, INK);
-        self.rod(p - v(0., 0.57, 0.), p - v(0., 0.60, 0.), 0.01, STEEL);
-        self.rod(p - v(0.103, 0., 0.), p + v(0.09, 0., 0.), 0.019, STEEL);
-        self.rod(p - v(0.103, 0., 0.), p - v(0.174, 0.045, 0.), 0.012, ICE);
-        self.rod(p + v(0.085, 0., 0.), p + v(0.128, 0.019, 0.), 0.024, STEEL);
-    }
-
-    fn crampon(&mut self, x: f32) {
-        let v = Vec3::new;
-        for side in [-1., 1.] {
-            let edge = x + side * 0.052;
-            self.rod(v(edge, 0.014, -0.08), v(edge, 0.014, 0.20), 0.013, YELLOW);
-            self.rod(v(edge, 0.02, -0.065), v(edge, 0.103, 0.012), 0.011, RED);
-            for z in [-0.068, 0.044, 0.125, 0.19] {
-                self.rod(
-                    v(edge, 0.018, z),
-                    v(edge + side * 0.011, -0.021, z + 0.009),
-                    0.008,
-                    STEEL,
-                );
-            }
-        }
-        for (y, z) in [(0.098, 0.009), (0.059, 0.134), (0.062, -0.098)] {
-            self.rod(v(x - 0.058, y, z), v(x + 0.058, y, z), 0.013, YELLOW);
         }
     }
 }

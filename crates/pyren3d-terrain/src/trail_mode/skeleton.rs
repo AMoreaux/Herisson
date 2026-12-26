@@ -386,6 +386,27 @@ impl Rig {
         }
     }
 
+    /// In a steep power hike the hand comes onto the rising thigh.
+    /// Sample the actual knee after terrain adaptation. Keep the planted
+    /// ankle and pelvis untouched and release on the trailing half-stride.
+    pub fn uphill_push(&self, pose: &mut Pose, weight: f32) {
+        if weight <= 0. {
+            return;
+        }
+        let g = self.globals(pose);
+        for (i, leg) in self.legs.iter().enumerate() {
+            let hip = g[leg.thigh].w_axis.truncate();
+            let knee = g[leg.calf].w_axis.truncate();
+            let lead = ((knee.z - hip.z - 0.06) / 0.20).clamp(0., 1.);
+            if lead > 0. {
+                let w = lead * lead * (3. - 2. * lead) * weight.min(1.);
+                let side = if i == 0 { 1. } else { -1. };
+                let target = knee.lerp(hip, 0.32) + Vec3::new(0.035 * side, 0.078, 0.062);
+                self.reach_pocket(pose, i == 0, target, w);
+            }
+        }
+    }
+
     /// Catch a missed footfall. Bend the loaded knee and counterbalance with
     /// the opposite arm. The ground pass plants the support foot afterwards.
     pub fn catch_balance(&self, pose: &mut Pose, weight: f32, side: f32) {
@@ -1253,6 +1274,35 @@ mod tests {
         }
         assert!(q.is_finite());
         q
+    }
+
+    #[test]
+    fn steep_hiking_tracks_alternate_thighs_without_moving_the_feet() {
+        let (_, rig) = rig();
+        let mut reached = [false; 2];
+        for frame in 0..24 {
+            let mut pose = rig.blend(target_weights(0.8, 27.), [frame as f32 / 24.; 4]);
+            let feet = rig.ankles(&pose);
+            let start = rig.skin_matrices(&pose);
+            rig.uphill_push(&mut pose, 0.);
+            assert_eq!(start, rig.skin_matrices(&pose));
+            let g = rig.globals(&pose);
+            let palms = [0, 1].map(|i| rig.palm(&pose, i).unwrap());
+            rig.uphill_push(&mut pose, 1.);
+            assert_eq!(feet, rig.ankles(&pose));
+            for (i, leg) in rig.legs.iter().enumerate() {
+                let knee = g[leg.calf].w_axis.truncate();
+                let hip = g[leg.thigh].w_axis.truncate();
+                let palm = rig.palm(&pose, i).unwrap();
+                assert!(palm.is_finite());
+                if knee.z <= hip.z + 0.06 {
+                    assert_eq!(palm, palms[i]);
+                } else if palm.distance(knee) < palms[i].distance(knee) - 0.02 {
+                    reached[i] = true;
+                }
+            }
+        }
+        assert_eq!(reached, [true, true]);
     }
 
     #[test]

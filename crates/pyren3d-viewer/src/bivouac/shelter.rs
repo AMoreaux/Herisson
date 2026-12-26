@@ -218,17 +218,8 @@ impl Shelter {
             if let Some((at, scale)) = self.lantern() {
                 let y = Vec3::Y * scale;
                 mesh.ball(at - y * 0.145, v(0.13, 0.012, 0.13) * scale, 0, 2.);
-                mesh.ball(at - y * 0.112, v(0.108, 0.045, 0.108) * scale, 0x263244, 0.);
-                mesh.ball(at, v(0.094, 0.122, 0.094) * scale, 0xffe6ac, 7.);
-                mesh.ball(at + y * 0.11, v(0.108, 0.038, 0.108) * scale, 0xe57927, 0.);
-                for side in [-1., 1.] {
-                    mesh.rod(
-                        at + y * 0.13 + Vec3::X * (side * scale * 0.073),
-                        at + y * 0.218,
-                        0.009 * scale,
-                        0x263244,
-                    );
-                }
+                mesh.ball(at, Vec3::splat(scale), 0xe57927, super::LANTERN);
+                mesh.ball(at, v(0.096, 0.144, 0.096) * scale, 0xffe6ac, 7.);
             }
             if self.kit.cooking {
                 let at = self.axes.transpose() * (self.stove - self.base);
@@ -293,17 +284,13 @@ impl Shelter {
     pub(super) fn burner(mesh: &mut Mesh, base: Vec3) {
         let at = |h| base + Vec3::Y * h;
         mesh.ball(at(0.012), v(0.18, 0.012, 0.18), 0, 2.);
-        mesh.ball(at(0.076), v(0.096, 0.084, 0.096), 0xeb581c, 0.);
-        mesh.rod(at(0.14), at(0.22), 0.036, 0x303743);
+        mesh.ball(base, Vec3::ONE, 0xeb581c, super::BURNER);
     }
 
     fn pan(mesh: &mut Mesh, base: Vec3) {
         let at = |h| base + Vec3::Y * h;
         mesh.ball(at(0.216), v(0.082, 0.018, 0.082), 0x48ceff, 0.);
-        mesh.ball(at(0.296), v(0.14, 0.09, 0.14), 0x687a86, 0.);
-        mesh.rod(at(0.32), at(0.34) - Vec3::X * 0.28, 0.018, 0x252535);
-        mesh.ball(at(0.357), v(0.137, 0.022, 0.137), 0xd0d5da, 0.);
-        mesh.ball(at(0.39), v(0.033, 0.02, 0.033), 0x222836, 0.);
+        mesh.ball(base, Vec3::ONE, 0xb85b33, super::PAN);
     }
 
     fn arcs(self, mesh: &mut Mesh, height: f32) {
