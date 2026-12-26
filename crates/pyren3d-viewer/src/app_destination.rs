@@ -1093,18 +1093,20 @@ impl App {
 
     pub(super) fn clear_gps_ribbon(&mut self) {
         if self.dest.gps.take().is_some() {
-            self.gpu.set_destination_route(&[]);
+            if let Some(gpu) = &mut self.gpu {
+                gpu.set_destination_route(&[]);
+            }
         }
     }
 
     fn draw_gps_route(&mut self, left: f64) {
+        let Some(gpu) = &mut self.gpu else { return };
         if let Some(gps) = &mut self.dest.gps {
             if let Some(range) = gps.advance(left) {
                 if let Some(perf) = &mut self.nav.perf {
                     perf.progress.record(range.len());
                 }
-                self.gpu
-                    .write_destination_route(range.start, &gps.segments[range]);
+                gpu.write_destination_route(range.start, &gps.segments[range]);
             }
             return;
         }
@@ -1115,7 +1117,7 @@ impl App {
         if let Some(perf) = &mut self.nav.perf {
             perf.builds.record(gps.segments.len());
         }
-        self.gpu.set_destination_route(&gps.segments);
+        gpu.set_destination_route(&gps.segments);
         self.dest.gps = Some(gps);
     }
 
@@ -1145,7 +1147,9 @@ impl App {
                 self.clear_gps_ribbon();
                 if !self.dest.segs_key.is_empty() {
                     self.dest.segs_key.clear();
-                    self.gpu.set_destination_route(&[]);
+                    if let Some(gpu) = &mut self.gpu {
+                        gpu.set_destination_route(&[]);
+                    }
                 }
             }
             paint_html("dest-card", None, &mut self.dest.card);
@@ -1322,7 +1326,9 @@ impl App {
                 .collect();
             self.push_dest_line(&mut segs, &rest, &off, 0.0, alpha);
         }
-        self.gpu.set_destination_route(&segs);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.set_destination_route(&segs);
+        }
     }
 
     fn push_dest_line(

@@ -116,6 +116,7 @@ struct FrameUniforms {
     contact: [f32; 4],
     print_region: [f32; 4],
     headlamps: crate::adventure_headlamps::Beams,
+    thermal_clouds: [[f32; 4]; 3],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -153,6 +154,7 @@ pub struct Gpu {
     device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
+    surface_retries: u8,
     config: wgpu::SurfaceConfiguration,
     view_format: wgpu::TextureFormat,
     depth: wgpu::TextureView,
@@ -164,6 +166,7 @@ pub struct Gpu {
     footprints: wgpu::Buffer,
     pub print_region: [f32; 4],
     pub headlamps: crate::adventure_headlamps::Beams,
+    pub thermal_clouds: [[f32; 4]; 3],
     bind_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     sky: wgpu::RenderPipeline,
@@ -285,6 +288,11 @@ async fn open_surface(
 }
 
 pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
+    if canvas.has_attribute("data-force-map")
+        || crate::relief::parameter("rendu").as_deref() == Some("2d")
+    {
+        return Err("Carte 2D demandée".into());
+    }
     const HELP: &str = "Le rendu 3D nécessite WebGPU. Ouvrez le site en HTTPS dans un navigateur compatible à jour avec l’accélération matérielle activée.";
     if !wgpu::util::is_browser_webgpu_supported().await {
         return Err(HELP.into());
@@ -292,6 +300,14 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let (surface, adapter, device, queue) = open_surface(&canvas)
         .await
         .map_err(|err| format!("{HELP} ({err})"))?;
+    // A browser can destroy the device on the first presentation, even
+    // after a successful requestDevice. Never upload to that device again.
+    device.set_device_lost_callback(|reason, message| {
+        crate::app::device_failed(&format!("{reason:?} {message}"));
+    });
+    device.on_uncaptured_error(std::sync::Arc::new(|err: wgpu::Error| {
+        crate::app::device_failed(&err.to_string());
+    }));
     let _ = canvas.set_attribute("data-backend", "webgpu");
     let caps = surface.get_capabilities(&adapter);
     let surface_format = caps
@@ -703,6 +719,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         device,
         queue,
         surface,
+        surface_retries: 0,
         config,
         view_format,
         depth,
@@ -710,6 +727,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         footprints,
         print_region: [0.; 4],
         headlamps: Default::default(),
+        thermal_clouds: Default::default(),
         bind_layout,
         bind_group,
         sky,
@@ -1296,7 +1314,7 @@ impl Gpu {
 
     /// Replaces every trail segment (US-19).
     pub fn set_trails(&mut self, segments: &[TrailSegment]) {
-        self.trails.set_all(&self.device, segments);
+        self.trails.set_all(&self.device, &self.queue, segments);
     }
 
     /// Rewrites the trail segments from instance `first` on (US-23).
@@ -1410,12 +1428,14 @@ impl Gpu {
 
     /// Replaces the open trail's segments, drawn on top.
     pub fn set_selected_trail(&mut self, segments: &[TrailSegment]) {
-        self.trails.set_selected(&self.device, segments);
+        self.trails
+            .set_selected(&self.device, &self.queue, segments);
     }
 
     /// US-37: the destination's route ribbon.
     pub fn set_destination_route(&mut self, segments: &[TrailSegment]) {
-        self.trails.set_destination(&self.device, segments);
+        self.trails
+            .set_destination(&self.device, &self.queue, segments);
     }
 
     pub fn write_destination_route(&self, first: usize, segments: &[TrailSegment]) {
@@ -1424,8 +1444,9 @@ impl Gpu {
 
     /// The discovery's routes and the one in focus (US-27).
     pub fn set_discover_routes(&mut self, all: &[TrailSegment], focus: &[TrailSegment]) {
-        self.trails.set_discover(&self.device, all);
-        self.trails.set_discover_focus(&self.device, focus);
+        self.trails.set_discover(&self.device, &self.queue, all);
+        self.trails
+            .set_discover_focus(&self.device, &self.queue, focus);
     }
 
     pub fn render(
@@ -1444,11 +1465,20 @@ impl Gpu {
                 return false
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.surface_retries += 1;
+                if self.surface_retries > 3 {
+                    crate::app::device_failed("Surface WebGPU indisponible après trois tentatives");
+                    return false;
+                }
                 self.surface.configure(&self.device, &self.config);
                 return false;
             }
-            wgpu::CurrentSurfaceTexture::Validation => return false,
+            wgpu::CurrentSurfaceTexture::Validation => {
+                crate::app::device_failed("Surface WebGPU invalide");
+                return false;
+            }
         };
+        self.surface_retries = 0;
         let surface_view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.view_format),
             ..Default::default()
@@ -1624,6 +1654,7 @@ impl Gpu {
             ridge: crate::ridge_palette::palette(&light, self.atmosphere[0]),
             print_region: self.print_region,
             headlamps: self.headlamps,
+            thermal_clouds: self.thermal_clouds,
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,

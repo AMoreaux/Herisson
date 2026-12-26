@@ -399,6 +399,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
           }
           if (!adventure) {
             const report = hash === "#bilan";
+            if (!report && document.documentElement.dataset.renderMode === "2d") return;
             const action = report ? "hud-report" : "join-valley";
             const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action })));
             if (result.error) location.replace(report ? "#courses" : "#accueil");
@@ -715,6 +716,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     refresh();
   }, true);
   document.addEventListener("visibilitychange", checkDay);
+  window.addEventListener("pyren3d-render-mode", () => {
+    if (location.hash.startsWith("#vallee/") && destroy) refresh();
+  });
   window.addEventListener("pageshow", checkDay);
   setInterval(checkDay, 60000);
   await render();

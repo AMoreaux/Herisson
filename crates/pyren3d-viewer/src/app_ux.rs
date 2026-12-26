@@ -62,7 +62,8 @@ pub(super) fn expose_hooks(window: &web_sys::Window) {
 impl App {
     /// Once per frame, after the loaders asked for their tiles.
     pub(super) fn ux_frame(&mut self) {
-        let in_flight = self.relief_in_flight() + self.gpu.ortho.in_flight();
+        let in_flight =
+            self.relief_in_flight() + self.gpu.as_ref().map_or(0, |gpu| gpu.ortho.in_flight());
         let now_s = js_sys::Date::now() / 1_000.0;
         let view = LOAD.with(|l| l.borrow_mut().update(in_flight, now_s));
         paint_load(&view);

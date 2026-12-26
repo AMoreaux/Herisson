@@ -2,7 +2,7 @@
 //! The wing and the takeoff / touchdown checks are the ones used in Aventure.
 #[cfg(any(target_arch = "wasm32", test))]
 mod school {
-    use pyren3d_terrain::paraglider::{Air, Flight, Ground, Outcome};
+    use pyren3d_terrain::paraglider::{Air, Flight, Ground, Outcome, Surface};
     use serde_json::json;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen::prelude::*;
@@ -10,6 +10,9 @@ mod school {
     const START: [f64; 3] = [0., 0., 1800.];
     const GATE_RADIUS: f64 = 14.;
     const NORTH: Air = Air {
+        // Keep the precision courses repeatable with a fixed, uniform wind.
+        time_s: 0.,
+        sun: None,
         wind_mps: 2.,
         wind_dir_deg: 0.,
         gust_mps: 3.,
@@ -23,6 +26,7 @@ mod school {
         (x.abs() <= 350. && (-60. ..=850.).contains(&y)).then_some(Ground {
             height_m: (START[2] - 0.38 * y).max(1740.),
             clear: true,
+            surface: Surface::Grass,
         })
     }
 

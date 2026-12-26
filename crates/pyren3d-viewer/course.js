@@ -1291,7 +1291,12 @@ function wire() {
     if (root.hidden) return;
     // Let the first fine tiles settle before sampling the graph. Keep the
     // base terrain fallback when a detail request is slow or stalled.
-    if (window.pyren3dCourse) terrainDeadline ??= performance.now() + 250;
+    if (window.pyren3dCourse && terrainDeadline == null) {
+      // Starting the renderer can be slow, especially just before a
+      // fallback. Only time the trail network once the engine can read it.
+      opened = performance.now();
+      terrainDeadline = opened + 250;
+    }
     // Fetch and compile the worker during the existing terrain wait.
     if (!worker && window.pyren3dProfilInfo && profile().profile) {
       worker = routeWorker();
@@ -1299,12 +1304,13 @@ function wire() {
     }
     const inv = window.pyren3dCourse && ask("open", { waitForTerrain: performance.now() < terrainDeadline });
     if (!inv || inv.waiting) {
-      if (performance.now() - opened > 45000) {
+      // The recovery screen retries the current URL, including its route and weather.
+      if (!document.getElementById("fatal").hidden) return;
+      if (terrainDeadline != null && performance.now() - opened > 45000) {
         root.querySelector("p").textContent =
           "Le réseau de sentiers est indisponible. Rechargez la page pour réessayer.";
         return;
       }
-      if (!document.getElementById("fatal").hidden) return exit(false);
       // The viewer consumes the trail and place extracts on animation frames.
       timer = requestAnimationFrame(init);
       return;
@@ -1336,7 +1342,6 @@ function wire() {
     featured = retry ?? document.getElementById("home")?.courseForHash?.(activeHash);
     retry = null;
     document.body.classList.add("course-mode");
-    opened = performance.now();
     terrainDeadline = undefined;
     root.hidden = false;
     root.innerHTML = `<div class="rc-loading"><h2>Trail</h2><p role="status">Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;

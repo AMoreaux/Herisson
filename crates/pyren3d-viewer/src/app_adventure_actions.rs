@@ -357,6 +357,9 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        if view == "flights" {
+            state["hikeAscent"] = json!(self.book.hike_ascent(run.rt.session.ascent_m));
+        }
         if matches!(view, "book" | "athlete") {
             state["journey"]["disciplines"] = self.journey.discipline_rows();
         }
@@ -1192,7 +1195,7 @@ impl App {
                     .min_by(|s, t| distance(s.xy, p).total_cmp(&distance(t.xy, p)));
                 return Ok(
                     json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
-                "verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
+                "flying":a.wing.is_some(),"verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
                 "room":guarded,"quest":a.journey.objective(),"success":a.journey.last_success(),
                 "gate":a.journey.party_gate(&a.physio.run,p),
                 "harness":a.pack.harness_on(),
@@ -1213,11 +1216,25 @@ impl App {
             }
             "info" => {
                 let mut info = a.info(p, v["view"].as_str().unwrap_or(""), id)?;
+                if v["view"] == "flights" {
+                    info["flightLog"] = json!(a.book.flights);
+                    // Project only when viewing the log. Saved fixes stay compact.
+                    for (i, report) in a.book.flights.recent.iter().enumerate() {
+                        info["flightLog"]["recent"][i]["gps"] = json!(report
+                            .track
+                            .iter()
+                            .map(|&[x, y, _, _]| self
+                                .layout
+                                .projection
+                                .to_wgs84(x.into(), y.into()))
+                            .collect::<Vec<_>>());
+                    }
+                }
                 info["weather"] = json!(self
                     .weather
                     .resolved
                     .map(|r| pyren3d_terrain::weather::ui::source_line(r.source)));
-                info["sun"] = json!(self.gpu.lighting.elevation_deg);
+                info["sun"] = json!(self.sun_light().elevation_deg);
                 if matches!(v["view"].as_str(), Some("advice" | "board")) {
                     info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
@@ -1240,6 +1257,10 @@ impl App {
                 info["filteredSource"] = json!(source.as_ref().is_some_and(|s| s.1));
                 info["hasFilter"] = json!(a.physio.run.rt.has_filter());
                 if v["view"] == "map" {
+                    if self.gpu.is_none() && a.avatar.hospice && a.journey.destination().is_none() {
+                        info["approachLine"] =
+                            json!(pyren3d_terrain::aventure_atlas::records::hospice_line(p));
+                    }
                     info["sources"] = self.adventure_points(a);
                     info["terrain"] = self.adventure_terrain(a, None);
                     info["route"] = json!(self.trail.walk.resume_line(&self.trail.free));
@@ -1263,6 +1284,24 @@ impl App {
             }
             "radar" => {
                 return Err("Porte une montre GPS ou un GPS de randonnée pour voir la mini-carte.")
+            }
+            "map-walk" if self.gpu.is_none() => {
+                if a.book.indoors
+                    || a.journey.waiting()
+                    || a.journey.on_climb()
+                    || a.playback.paused()
+                    || a.party.paused()
+                    || a.save_error.is_some()
+                {
+                    return Err(BUSY);
+                }
+                let [x, y]: [f64; 2] =
+                    serde_json::from_value(v["xy"].clone()).map_err(|_| INVALID)?;
+                if !x.is_finite() || !y.is_finite() || !self.bounds.contains(x, y) {
+                    return Err(INVALID);
+                }
+                self.trail_walk_to([x, y]);
+                return Ok(json!({"ok":true}));
             }
             "approach" if a.journey.destination().is_some() => {
                 return Err("Première approche déjà terminée.")

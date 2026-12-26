@@ -1,7 +1,7 @@
 import { drinkStock, raceConditions, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
-import { autoDrone, footsteps, cameraControls } from "./broadcast.js";
+import { autoDrone, footsteps, cameraControls, watchRenderMode } from "./broadcast.js";
 import { digestion, localReadings, mountReadings } from "./race-vitals.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
@@ -255,8 +255,16 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
 
   let mode =
     mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : "auto";
-  let requested;
+  let requested, mapOnly;
+  const paintMap = () => view.toggleAttribute("data-tactical", mapOnly || (mode === "map" && !mobile));
+  const unwatch = watchRenderMode(active => {
+    mapOnly = active;
+    if (active) requested = undefined;
+    paintMap();
+    if (active) board.control("fit");
+  });
   function select(key) {
+    if (mapOnly) return;
     mode = key;
     requested = soloCamera(mode, state);
     control("camera", requested);
@@ -265,12 +273,13 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   if (camera) camera.onchange = () => select(camera.value);
   // Keep native button activation without sending Space to the viewer's pause shortcut.
   view.addEventListener("keydown", e => {
-    if (e.code === "Space" && e.target.closest("[data-stop], [data-open-aid], [data-pane=aid]"))
+    if (e.code === "Space" && e.target.closest("[data-stop], [data-open-aid], [data-pane=aid], .tv-cameras button"))
       e.stopPropagation();
   });
   view.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.mapControl) return board.control(b.dataset.mapControl);
     if (b.dataset.pane) pane(b.dataset.pane);
     if (b.hasAttribute("data-open-aid")) {
       pane("aid");
@@ -339,13 +348,14 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       const previous = state;
       const first = !previous;
       state = s;
-      if (first) {
-        view.toggleAttribute("data-demo", !!s.demo);
-        select(mode);
-      } else if (s.camera !== requested) mode = requested = s.camera;
-      else if (mode === "auto" && requested !== soloCamera(mode, s)) select("auto");
-      view.toggleAttribute("data-tactical", mode === "map" && !mobile);
-      if (camera && camera.value !== mode) camera.value = mode;
+      if (first) view.toggleAttribute("data-demo", !!s.demo);
+      if (!mapOnly) {
+        if (!requested) select(mode);
+        else if (s.camera !== requested) mode = requested = s.camera;
+        else if (mode === "auto" && requested !== soloCamera(mode, s)) select("auto");
+        if (camera && camera.value !== mode) camera.value = mode;
+        paintMap();
+      }
       if (s.paused || s.swimming || s.finished || s.ready) audio.stop();
       else audio.play(s.velocity * 3.6, { reserve: s.breath * 100, footing: s.footing, slope: s.slope });
       put("h1", (s.demo ? "Profil fictif · " : "") + (s.name || "Trail"));
@@ -405,6 +415,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       if (view.dataset.screen === "stats") updateGauges(localReadings(s));
     },
     destroy() {
+      unwatch();
       small.removeEventListener("change", resize);
       board.destroy();
       audio.destroy();

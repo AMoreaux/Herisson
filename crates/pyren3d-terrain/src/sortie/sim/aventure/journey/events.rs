@@ -744,6 +744,21 @@ impl Journey {
         }
     }
 
+    /// Preserve the normal injury choices, treatment and rescue countdown on reload.
+    pub fn landing_impact(&mut self, run: &Sortie, severity: f64) {
+        if severity <= 0. || self.waiting() {
+            return;
+        }
+        let incident = if severity >= 0.6 {
+            self.distress_s = None;
+            Incident::Fall
+        } else {
+            Incident::Injury
+        };
+        self.events.fall_reason = Some("Atterrissage brutal en parapente".into());
+        self.events.open(incident, run.clock_s);
+    }
+
     pub fn limping(&self, at: u32) -> bool {
         at < self.events.limp_until
     }

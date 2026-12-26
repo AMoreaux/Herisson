@@ -197,8 +197,10 @@ test("Auto times shots in viewing seconds during fast live races and replays", (
 
 // Exercise the actual frame loop, including the wire format consumed by Rust.
 // The clock here is wall time. Race snapshots can advance at ×60.
-function broadcastSession(t, { narrow = false, reduced = false, phone = false, aid } = {}) {
+function broadcastSession(t, { narrow = false, reduced = false, phone = false, mobile = phone, aid, mapOnly = false } = {}) {
   let now = 1000, tick, skip;
+  const dataset = { renderMode: mapOnly ? "2d" : "3d" };
+  const loads = [], pins = [], mapControls = [];
   const canvas = {
     dataset: {},
     hasAttribute(key) { return key.slice(5) in this.dataset; },
@@ -207,7 +209,8 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
   t.after(() => scene.destroy());
   const globals = {
     performance: { now: () => now },
-    document: { getElementById: () => canvas, body: { classList: { toggle() {}, remove() {} } } },
+    window: new EventTarget(),
+    document: { documentElement: { dataset }, getElementById: () => canvas, body: { classList: { toggle() {}, remove() {} } } },
     matchMedia: (query) => ({ matches: query.includes("reduced-motion") ? reduced : narrow,
       addEventListener() {}, removeEventListener() {} }),
     requestAnimationFrame(fn) { tick = fn; return 1; },
@@ -225,11 +228,11 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
       setAttribute(key, value) { this[key] = value; } },
   };
   const scene = broadcast({
-    mobile: phone,
-    loadViewer: phone ? undefined : async () => { canvas.dataset.filming = ""; },
+    mobile,
+    loadViewer: phone ? undefined : async () => { loads.push(now); canvas.dataset.filming = ""; },
     root: { querySelector: key => controls[key] ?? {} },
     route: { m: 1000, up: 70, aid, points: [[10, 5, 50], [510, 5, 120]] },
-    d: [0,500], board: { events() {} }, clock: String,
+    d: [0,500], board: { events: rows => pins.push(rows), control: key => mapControls.push(key) }, clock: String,
     shot: {
       start(n) { overlays.push(n); },
       finish(data, onSkip) { overlays.push(data); skip = onSkip; },
@@ -237,7 +240,11 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
     },
   });
   return {
-    scene, overlays, controls,
+    scene, overlays, controls, loads, pins, mapControls,
+    render(mode) {
+      dataset.renderMode = mode;
+      window.dispatchEvent(new Event("pyren3d-render-mode"));
+    },
     skip: () => skip(),
     frame(ms) {
       now = ms;
@@ -256,6 +263,35 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
     },
   };
 }
+
+test("a 2D start keeps the map and replay usable without warming up WebGPU", t => {
+  const { scene, loads, pins, mapControls, controls, update, frame, render } = broadcastSession(t, { mapOnly: true });
+  update("waiting", "waiting", 0);
+  assert.equal(frame(6000), undefined);
+  update("finished", "finished", 1000, 30, [0, 400, 1000]);
+  scene.seek(15);
+  assert.equal(frame(6500), undefined);
+  assert.equal(pins.at(-1).find(p => p.me).m, 200);
+  assert.equal(controls["[data-camera]"].disabled, true);
+  scene.action({ dataset: { mapControl: "fit" }, hasAttribute: () => false });
+  assert.deepEqual(mapControls, ["fit"]);
+  assert.deepEqual(loads, []);
+  render("3d");
+  assert.equal(controls["[data-camera]"].disabled, false);
+  assert.equal(loads.length, 1);
+});
+
+test("losing the mobile renderer stops filming and keeps live positions on the canvas", t => {
+  const { scene, loads, pins, update, frame, render } = broadcastSession(t, { mobile: true, narrow: true });
+  update("live", "running", 50);
+  assert.ok(frame(0).overview);
+  render("2d");
+  scene.setMobileCamera("drone");
+  update("live", "running", 150);
+  assert.equal(frame(20000), undefined);
+  assert.equal(pins.at(-1).find(p => p.me).m, 75);
+  assert.equal(loads.length, 1);
+});
 
 test("the view and sound switch follow the same runner into the replay", async t => {
   const prior = globalThis.AudioContext;

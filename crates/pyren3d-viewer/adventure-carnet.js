@@ -1,3 +1,4 @@
+import { renderFlightLog } from "./adventure-flight-log.js";
 import { advice, fieldGuide } from "./adventure-guide.js";
 import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
@@ -30,6 +31,7 @@ export const names = {
   advice: "Conseils du gardien",
   map: "Carte 3D",
   outings: "Journal",
+  flights: "Carnet de vol",
   character: "Personnage",
   collections: "Collections",
   feats: "Exploits",
@@ -697,6 +699,8 @@ export function renderBook(view, s, gear = {}, command) {
       return '<section class="av-map-entry">' + actions(mapLink(s), button("autonomy", names.autonomy), button("passages", names.passages)) +
         '<input type="search" class="av-search" placeholder="Rechercher un lieu" aria-label="Rechercher un lieu"><div class="av-results"></div>' +
         "</section>";
+    case "flights":
+      return renderFlightLog(s);
     case "outings":
       return chapter("outings", outings(s, gear.entry));
     case "collections":
@@ -924,7 +928,7 @@ function objectives(s) {
     ${primarySummit ? "" : !s.ambition && (intro || mainGoal) ? actions(button("summit", "Choisir mon sommet")) : summit}
     <h3>Marche et vol</h3>
     ${note("Au coffre du refuge, récupère le casque après ton premier col, puis la voile et le sac de 20 L après ton premier sommet.")}
-    ${actions(button("paraglider", "Parapente · Vérifier le décollage"))}
+    ${actions(button("paraglider", "Parapente · Vérifier le décollage"), button("flights", names.flights))}
     </section><section><h3>Défis secondaires</h3>
     ${quests.filter(q => q.id !== j.pin).map(q => `<div class="av-challenge">${questArt(q.id)}<div>
       <b>${esc(q.name)}</b><span>${esc(q.goal)}${q.prize ? " · " + drops(q.prize) : ""}</span>

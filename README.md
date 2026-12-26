@@ -302,7 +302,9 @@ trunk build --release
 
 The athlete sheet and account controls can start with just the `athlete-profile` WebAssembly module. Opening the world from this session reloads the destination once to release the account listeners. An already running viewer serves the sheet itself. The planner uses a dedicated `route-times` worker for profile estimates and falls back to incremental work on the page if the worker fails. Deploy the three modules and their matching JavaScript loaders together.
 
-The 3D viewer requires WebGPU on desktop and mobile. Serve it over HTTPS or localhost. A plain HTTP LAN address on a phone can leave WebGPU unavailable. If the browser cannot provide an adapter or device, the viewer reports the failure at startup. Check `document.querySelector("#viewport").dataset.backend` for `webgpu` after the terrain appears.
+The 3D viewer requires WebGPU on desktop and mobile. Serve it over HTTPS or localhost. A plain HTTP LAN address on a phone can leave WebGPU unavailable. If the browser cannot provide an adapter or device, or loses the device during play, the game switches to a 2D map. Adventure and solo keep the same simulation running. Live races and replays keep their map controls. The 3D-only views offer a way back to those modes.
+
+Check `document.querySelector("#viewport").dataset.backend` for `webgpu` or `2d` after loading. Open `/?rendu=2d#aventure` to test the map directly. With a local Trunk release, the terrain pack and Playwright Chromium installed, run `node scripts/test-webgpu.mjs` from the repository root. The test starts a trial run without WebGPU, then starts another in WebGPU and destroys the device in the middle of the run. It uses a local test identity and intercepts all requests.
 
 The Copernicus credit is in the page from the start.
 

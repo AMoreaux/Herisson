@@ -186,10 +186,12 @@ impl App {
     /// Once per frame, after `lighting_frame` (which keeps the base light).
     pub(super) fn weather_frame(&mut self) {
         // Clear local effects even on frames without a weather cell or fauna pass.
-        self.gpu.print_region = [0.; 4];
-        self.gpu.camp = [0.; 4];
-        self.gpu.lantern = [0.; 4];
-        self.gpu.strike = [0.; 4];
+        if let Some(gpu) = &mut self.gpu {
+            gpu.print_region = [0.; 4];
+            gpu.camp = [0.; 4];
+            gpu.lantern = [0.; 4];
+            gpu.strike = [0.; 4];
+        }
         let walking = self.walking_landscape();
         let walking_3d = walking && !self.nav.overview();
         let now = js_sys::Date::now();
@@ -390,24 +392,26 @@ impl App {
             w.strike =
                 crate::storm::Strike::story(seconds, self.last_time, self.camera.heading_deg);
         }
-        if let Some(strike) = w.strike {
-            self.gpu.strike = strike.sky(self.last_time);
-        }
-        self.gpu.film = self.dawn.as_ref().map_or([0.; 4], |d| {
-            use crate::parenthese::{ease, Story, Tale};
-            let t = d.seconds();
-            let clock = if reduced { 0. } else { t as f32 };
-            match d.story {
-                Story::Tale(Tale::Eclipse) => {
-                    let travel = ease(t, 78., 116.) + ease(t, 133., 171.) - 1.;
-                    [clock, travel as f32, 0., 1.]
-                }
-                Story::Tale(Tale::Years) => [clock, 0., ease(t, 102., 221.) as f32, 0.],
-                Story::Tale(Tale::Race) => [clock, 0., 0., 2.],
-                Story::Tale(_) => [clock, 0., 0., 0.],
-                _ => [0.; 4],
+        if let Some(gpu) = &mut self.gpu {
+            if let Some(strike) = w.strike {
+                gpu.strike = strike.sky(self.last_time);
             }
-        });
+            gpu.film = self.dawn.as_ref().map_or([0.; 4], |d| {
+                use crate::parenthese::{ease, Story, Tale};
+                let t = d.seconds();
+                let clock = if reduced { 0. } else { t as f32 };
+                match d.story {
+                    Story::Tale(Tale::Eclipse) => {
+                        let travel = ease(t, 78., 116.) + ease(t, 133., 171.) - 1.;
+                        [clock, travel as f32, 0., 1.]
+                    }
+                    Story::Tale(Tale::Years) => [clock, 0., ease(t, 102., 221.) as f32, 0.],
+                    Story::Tale(Tale::Race) => [clock, 0., 0., 2.],
+                    Story::Tale(_) => [clock, 0., 0., 0.],
+                    _ => [0.; 4],
+                }
+            });
+        }
         // Local cloud illumination replaces most of the full-screen flash.
         let flash = if distant && !storm {
             0.
@@ -420,10 +424,12 @@ impl App {
             w.render = render;
             w.flash = flash;
             if let Some(base) = w.base_light {
-                self.gpu.lighting = flash_lighting(&apply_to_lighting(&base, &render), flash);
+                if let Some(gpu) = &mut self.gpu {
+                    gpu.lighting = flash_lighting(&apply_to_lighting(&base, &render), flash);
+                }
             }
         }
-        self.gpu.seasons = if landscape {
+        let seasons = if landscape {
             let ms = self
                 .trail
                 .sun
@@ -470,163 +476,163 @@ impl App {
         } else {
             w.snowpack = Default::default();
         }
-        self.gpu.snowpack = w.snowpack.bands;
-        if let Some(a) = &mut self.trail.adventure {
-            let [x, _, z] = self.trail.feet;
-            let here = glam::Vec2::new(x as f32, z as f32);
-            if a.footprints.update(dt, here, &w.snowpack) {
-                self.gpu.write_footprints(&a.footprints.grid);
-            }
-            if walking_3d && self.dawn.is_none() {
-                self.gpu.print_region = a.footprints.grid.region();
-            }
-        }
-        if let Some(d) = self
-            .dawn
-            .as_ref()
-            .filter(|d| d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Wolf))
-        {
-            let frost = crate::parenthese::ease(d.seconds(), 102., 141.);
-            self.gpu.snowpack = [[0.92 * frost as f32; 4]; 4];
-        }
-        if let Some(d) = self
-            .dawn
-            .as_ref()
-            .filter(|d| d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Years))
-        {
-            use crate::parenthese::ease;
-            let t = d.seconds();
-            let snow = 0.74 * (1. - ease(t, 0., 38.)) + ease(t, 133., 177.) - ease(t, 199., 224.);
-            self.gpu.snowpack = [[snow as f32; 4]; 4];
-        }
-        w.spray = crate::illustration::spray(w.spray, rain, elapsed);
-        w.last_frame_ms = now;
-        let rate = MeteoParams::v1().evolution.scene.particules_variation_par_s as f32;
-        let target = match w.render.particles {
-            ParticleKind::None => 0.0,
-            _ => w.render.density,
-        };
-        w.shown_density = limit_density(w.shown_density, target, dt, rate);
-        if w.render.particles != ParticleKind::None {
-            w.shown_mix = limit_density(w.shown_mix, w.render.snow_mix, dt, rate * 2.0);
-        }
-        // The hook's measure: the change over the last real second (the
-        // oldest sample within 1 s, or the previous frame when slower,
-        // counted per second).
-        w.density_log.push_back((now, w.shown_density));
-        while w.density_log.len() > 2
-            && w.density_log
-                .get(1)
-                .is_some_and(|(t, _)| now - t >= 1_000.0)
-        {
-            w.density_log.pop_front();
-        }
-        if let Some((t0, d0)) = w.density_log.front().copied() {
-            let span_s = ((now - t0) / 1_000.0).max(1.0) as f32;
-            w.max_change_per_s = w
-                .max_change_per_s
-                .max((w.shown_density - d0).abs() / span_s);
-        }
-        let mix = w.shown_mix;
-        let (kind, budget) = if w.shown_density <= 0.0 {
-            (0.0, 0.0)
-        } else {
-            (
-                1.0 + mix,
-                MAX_RAIN as f32 + (MAX_SNOW as f32 - MAX_RAIN as f32) * mix,
-            )
-        };
-        w.particle_count = (w.shown_density * w.fade.min(1.0) * budget).round() as u32;
-        self.gpu.precip.count = w.particle_count;
-        self.gpu.weather = [w.render.fog_extra, kind, w.spray, w.fade];
-        self.gpu.cover[3] = if reduced { 0. } else { self.gpu.time_s };
-        self.gpu.atmosphere =
-            crate::illustration::atmosphere(w.scene_conditions.as_ref(), &w.render, flash);
-        crate::illustration::advance_clouds(
-            &mut self.gpu.cloud_sheet,
-            &w.render,
-            if reduced { 0. } else { dt },
-            landscape,
-        );
-        // Preserve the landscape flag for cloud lighting, and indicate
-        // whether there is an observer to project onto the mist.
-        if walking_3d {
-            self.gpu.cloud_sheet[3] = if self.seat.is_some() { 3. } else { 2. };
-        }
-        // Resolve humidity at a fixed valley altitude so climbing through
-        // the cloud deck does not move it with the viewer.
-        let valley = &mut self.gpu.valley;
-        if let Some(c) = w.at(1900.).filter(|_| landscape) {
-            let sun = self.gpu.lighting;
-            let [top, density] =
-                crate::illustration::valley_mist(&c, sun.elevation_deg, sun.azimuth_deg);
-            let blend = if valley[0] == 0. {
-                1.
-            } else {
-                1. - (-dt * 1.4).exp()
-            };
-            let (top, density) = if let Some((k, t)) = self.dawn.as_ref().and_then(|d| {
-                if let crate::parenthese::Story::Tale(k) = d.story {
-                    Some((k, d.seconds()))
-                } else {
-                    None
+        if let Some(gpu) = &mut self.gpu {
+            gpu.seasons = seasons;
+            gpu.snowpack = w.snowpack.bands;
+            if let Some(a) = &mut self.trail.adventure {
+                let [x, _, z] = self.trail.feet;
+                let here = glam::Vec2::new(x as f32, z as f32);
+                if a.footprints.update(dt, here, &w.snowpack) {
+                    gpu.write_footprints(&a.footprints.grid);
                 }
+                if walking_3d && self.dawn.is_none() {
+                    gpu.print_region = a.footprints.grid.region();
+                }
+            }
+            if let Some(d) = self.dawn.as_ref().filter(|d| {
+                d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Wolf)
             }) {
-                k.mist(t)
-            } else if let Some(d) = self
-                .dawn
-                .as_ref()
-                .filter(|d| d.story == crate::parenthese::Story::Crossing)
+                let frost = crate::parenthese::ease(d.seconds(), 102., 141.);
+                gpu.snowpack = [[0.92 * frost as f32; 4]; 4];
+            }
+            if let Some(d) = self.dawn.as_ref().filter(|d| {
+                d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Years)
+            }) {
+                use crate::parenthese::ease;
+                let t = d.seconds();
+                let snow =
+                    0.74 * (1. - ease(t, 0., 38.)) + ease(t, 133., 177.) - ease(t, 199., 224.);
+                gpu.snowpack = [[snow as f32; 4]; 4];
+            }
+            w.spray = crate::illustration::spray(w.spray, rain, elapsed);
+            w.last_frame_ms = now;
+            let rate = MeteoParams::v1().evolution.scene.particules_variation_par_s as f32;
+            let target = match w.render.particles {
+                ParticleKind::None => 0.0,
+                _ => w.render.density,
+            };
+            w.shown_density = limit_density(w.shown_density, target, dt, rate);
+            if w.render.particles != ParticleKind::None {
+                w.shown_mix = limit_density(w.shown_mix, w.render.snow_mix, dt, rate * 2.0);
+            }
+            // The hook's measure: the change over the last real second (the
+            // oldest sample within 1 s, or the previous frame when slower,
+            // counted per second).
+            w.density_log.push_back((now, w.shown_density));
+            while w.density_log.len() > 2
+                && w.density_log
+                    .get(1)
+                    .is_some_and(|(t, _)| now - t >= 1_000.0)
             {
-                d.crossing_mist()
-            } else if self
-                .dawn
-                .as_ref()
-                .is_some_and(|d| d.story == crate::parenthese::Story::Storm)
-            {
-                (2880., 0.002)
-            } else if self.dawn.as_ref().is_some_and(|d| {
-                matches!(
-                    d.story,
-                    crate::parenthese::Story::Dream | crate::parenthese::Story::Firefly
+                w.density_log.pop_front();
+            }
+            if let Some((t0, d0)) = w.density_log.front().copied() {
+                let span_s = ((now - t0) / 1_000.0).max(1.0) as f32;
+                w.max_change_per_s = w
+                    .max_change_per_s
+                    .max((w.shown_density - d0).abs() / span_s);
+            }
+            let mix = w.shown_mix;
+            let (kind, budget) = if w.shown_density <= 0.0 {
+                (0.0, 0.0)
+            } else {
+                (
+                    1.0 + mix,
+                    MAX_RAIN as f32 + (MAX_SNOW as f32 - MAX_RAIN as f32) * mix,
                 )
-            }) {
-                (1480., 0.0001)
-            } else if let Some(d) = &self.dawn {
-                let rise = crate::parenthese::ease(d.time, 220., 540.) as f32;
-                (1920. + 270. * rise, 0.0004 + 0.0031 * rise)
-            } else {
-                (top, density)
             };
-            valley[0] += (top - valley[0]) * blend;
-            valley[1] += (density - valley[1]) * blend;
-            if !reduced {
-                for (offset, speed) in valley[2..].iter_mut().zip(w.render.wind) {
-                    *offset += speed * dt * 0.52;
-                }
+            w.particle_count = (w.shown_density * w.fade.min(1.0) * budget).round() as u32;
+            gpu.precip.count = w.particle_count;
+            gpu.weather = [w.render.fog_extra, kind, w.spray, w.fade];
+            gpu.cover[3] = if reduced { 0. } else { gpu.time_s };
+            gpu.atmosphere =
+                crate::illustration::atmosphere(w.scene_conditions.as_ref(), &w.render, flash);
+            crate::illustration::advance_clouds(
+                &mut gpu.cloud_sheet,
+                &w.render,
+                if reduced { 0. } else { dt },
+                landscape,
+            );
+            // Preserve the landscape flag for cloud lighting, and indicate
+            // whether there is an observer to project onto the mist.
+            if walking_3d {
+                gpu.cloud_sheet[3] = if self.seat.is_some() { 3. } else { 2. };
             }
-        } else {
-            valley[0] = 0.;
-            valley[1] = 0.;
+            // Resolve humidity at a fixed valley altitude so climbing through
+            // the cloud deck does not move it with the viewer.
+            let valley = &mut gpu.valley;
+            if let Some(c) = w.at(1900.).filter(|_| landscape) {
+                let sun = gpu.lighting;
+                let [top, density] =
+                    crate::illustration::valley_mist(&c, sun.elevation_deg, sun.azimuth_deg);
+                let blend = if valley[0] == 0. {
+                    1.
+                } else {
+                    1. - (-dt * 1.4).exp()
+                };
+                let (top, density) = if let Some((k, t)) = self.dawn.as_ref().and_then(|d| {
+                    if let crate::parenthese::Story::Tale(k) = d.story {
+                        Some((k, d.seconds()))
+                    } else {
+                        None
+                    }
+                }) {
+                    k.mist(t)
+                } else if let Some(d) = self
+                    .dawn
+                    .as_ref()
+                    .filter(|d| d.story == crate::parenthese::Story::Crossing)
+                {
+                    d.crossing_mist()
+                } else if self
+                    .dawn
+                    .as_ref()
+                    .is_some_and(|d| d.story == crate::parenthese::Story::Storm)
+                {
+                    (2880., 0.002)
+                } else if self.dawn.as_ref().is_some_and(|d| {
+                    matches!(
+                        d.story,
+                        crate::parenthese::Story::Dream | crate::parenthese::Story::Firefly
+                    )
+                }) {
+                    (1480., 0.0001)
+                } else if let Some(d) = &self.dawn {
+                    let rise = crate::parenthese::ease(d.time, 220., 540.) as f32;
+                    (1920. + 270. * rise, 0.0004 + 0.0031 * rise)
+                } else {
+                    (top, density)
+                };
+                valley[0] += (top - valley[0]) * blend;
+                valley[1] += (density - valley[1]) * blend;
+                if !reduced {
+                    for (offset, speed) in valley[2..].iter_mut().zip(w.render.wind) {
+                        *offset += speed * dt * 0.52;
+                    }
+                }
+            } else {
+                valley[0] = 0.;
+                valley[1] = 0.;
+            }
+            gpu.wind = [
+                w.render.wind[0],
+                w.render.wind[1],
+                w.render.fall_mps,
+                w.render.sigma_vis,
+            ];
+            // Only override the rendered film. Preserve the valley's snow history
+            // and the dry weather used to keep the campfires burning.
+            if self.dawn.as_ref().is_some_and(|d| d.christmas.is_some()) {
+                gpu.snowpack = [[1.; 4]; 4];
+                gpu.precip.count = if reduced { 0 } else { MAX_SNOW / 9 };
+                gpu.weather[1] = 2.;
+                gpu.weather[3] = 1.;
+                gpu.wind[2] = 0.95;
+            }
+            // US-35: the wet ground, H (the shader's darkening and gloss are
+            // `evolution.scene` of `meteo.v1.json`).
+            gpu.wet = w.render.wet;
         }
-        self.gpu.wind = [
-            w.render.wind[0],
-            w.render.wind[1],
-            w.render.fall_mps,
-            w.render.sigma_vis,
-        ];
-        // Only override the rendered film. Preserve the valley's snow history
-        // and the dry weather used to keep the campfires burning.
-        if self.dawn.as_ref().is_some_and(|d| d.christmas.is_some()) {
-            self.gpu.snowpack = [[1.; 4]; 4];
-            self.gpu.precip.count = if reduced { 0 } else { MAX_SNOW / 9 };
-            self.gpu.weather[1] = 2.;
-            self.gpu.weather[3] = 1.;
-            self.gpu.wind[2] = 0.95;
-        }
-        // US-35: the wet ground, H (the shader's darkening and gloss are
-        // `evolution.scene` of `meteo.v1.json`).
-        self.gpu.wet = w.render.wet;
         self.weather_paint(now);
         if now >= self.weather.next_info_ms {
             self.weather.next_info_ms = now + INFO_EVERY_MS;
@@ -833,6 +839,10 @@ impl App {
     }
 
     fn publish_weather_info(&self, now: f64) {
+        let (cloud, valley) = self
+            .gpu
+            .as_ref()
+            .map_or(([0.; 4], [0.; 4]), |gpu| (gpu.cloud_sheet, gpu.valley));
         let w = &self.weather;
         let m = &w.meteo;
         let (scenario, mode) = match m.choice {
@@ -949,8 +959,8 @@ impl App {
             "mode": mode,
             "scenario": scenario,
             "scenarioInfo": scenario_info,
-            "cloudSheet": {"offsetM": &self.gpu.cloud_sheet[..2], "contrast": self.gpu.cloud_sheet[2]},
-            "valleyMist": {"topM":self.gpu.valley[0],"extinctionPerM":self.gpu.valley[1]},
+            "cloudSheet": {"offsetM": &cloud[..2], "contrast": cloud[2]},
+            "valleyMist": {"topM":valley[0],"extinctionPerM":valley[1]},
             "sceneMinute": (self.scene_unix_ms() / 60_000.).floor() as i64,
             "source": source.map_or("loading", Source::key),
             "ageS": age,

@@ -1142,21 +1142,27 @@ impl App {
         }
         d.focus_segments = focus.len();
         let all: &[TrailSegment] = if d.open { &d.all_segments } else { &[] };
-        self.gpu.set_discover_routes(all, &focus);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.set_discover_routes(all, &focus);
+        }
         self.discover.info_dirty = true;
     }
 
     fn set_guide(&mut self, line: Vec<[f64; 2]>) {
         self.discover.guide = line;
         self.discover.focus_dirty = true;
-        self.gpu.invalidate_ground_mask();
+        if let Some(gpu) = &mut self.gpu {
+            gpu.invalidate_ground_mask();
+        }
     }
 
     pub(super) fn clear_guide(&mut self) {
         self.discover.descent = None;
         if !self.discover.guide.is_empty() {
             self.discover.guide.clear();
-            self.gpu.invalidate_ground_mask();
+            if let Some(gpu) = &mut self.gpu {
+                gpu.invalidate_ground_mask();
+            }
             self.discover_upload();
         }
     }

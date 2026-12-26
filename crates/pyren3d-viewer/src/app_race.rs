@@ -188,13 +188,19 @@ impl App {
     }
 
     pub(super) fn broadcast_frame(&mut self, dt: f32, frame_ms: f64) -> bool {
+        let Some(gpu) = &mut self.gpu else {
+            if self.canvas.has_attribute("data-filming") {
+                self.canvas.remove_attribute("data-filming").ok();
+            }
+            return false;
+        };
         let Some(raw) = self.canvas.get_attribute("data-aneto") else {
             if self.race.take().is_some() {
                 self.canvas.remove_attribute("data-filming").ok();
-                self.gpu.ground_mask(None, None, [0., 0.], 0., false, 0.);
-                self.gpu.set_race_gate(None);
-                self.gpu.runner.visible = false;
-                for o in &mut self.gpu.runner.others {
+                gpu.ground_mask(None, None, [0., 0.], 0., false, 0.);
+                gpu.set_race_gate(None);
+                gpu.runner.visible = false;
+                for o in &mut gpu.runner.others {
                     o.visible = false;
                 }
             }
@@ -207,7 +213,7 @@ impl App {
         scene.guide = if let Some(previous) = &mut self.race {
             std::mem::take(&mut previous.guide)
         } else {
-            self.gpu.invalidate_ground_mask();
+            gpu.invalidate_ground_mask();
             self.canvas
                 .get_attribute("data-route")
                 .and_then(|json| serde_json::from_str(&json).ok())
@@ -268,12 +274,14 @@ impl App {
         self.trail_note_drawn(&selected);
         self.refuge_terrain();
         self.buildings_frame(vp, Some(target));
-        self.gpu.atlas = 0.;
+        if let Some(gpu) = &mut self.gpu {
+            gpu.atlas = 0.;
+        }
         self.ortho_frame(&selected, vp);
         self.lighting_frame(frame_ms);
         self.weather_frame();
-        if let Some(areas) = self.trail_state.areas.as_deref() {
-            self.gpu.ensure_land_cover(&self.layout, areas);
+        if let (Some(gpu), Some(areas)) = (&mut self.gpu, self.trail_state.areas.as_deref()) {
+            gpu.ensure_land_cover(&self.layout, areas);
         }
         self.flow_frame();
         self.vegetation_frame(&selected, vp, frame_ms, dt);
@@ -284,31 +292,32 @@ impl App {
                     .unwrap_or_else(|| self.ground_at(x, z))
             })
         });
-        self.gpu.set_race_gate(gate);
         self.race_labels(vp, scene);
-        self.gpu.trails.view = crate::illustration::TrailView::Map;
-        self.gpu.ground_mask(
-            crate::illustration::GroundPath::select(&scene.guide, None),
-            self.trail_state.areas.as_deref(),
-            [target.x as f64, target.z as f64],
-            if scene.overview {
-                heading
-            } else {
-                self.camera.heading_deg
-            } as f64,
-            false,
-            0.,
-        );
+        if let Some(gpu) = &mut self.gpu {
+            gpu.set_race_gate(gate);
+            gpu.trails.view = crate::illustration::TrailView::Map;
+            gpu.ground_mask(
+                crate::illustration::GroundPath::select(&scene.guide, None),
+                self.trail_state.areas.as_deref(),
+                [target.x as f64, target.z as f64],
+                if scene.overview {
+                    heading
+                } else {
+                    self.camera.heading_deg
+                } as f64,
+                false,
+                0.,
+            );
+        }
         self.mp_bodies(f64::from(dt) * 1000., super::now_ms());
         let meshes: Vec<_> = selected
             .iter()
             .filter_map(|id| self.meshes.get(id).map(|m| (*id, m)))
             .collect();
-        if self
-            .gpu
-            .render(vp, inv, eye, &meshes, [0.; 4], self.render_ratio as f32)
-            && self.gpu.runner.loaded()
-            && !self.canvas.has_attribute("data-filming")
+        if self.gpu.as_mut().is_some_and(|gpu| {
+            gpu.render(vp, inv, eye, &meshes, [0.; 4], self.render_ratio as f32)
+                && gpu.runner.loaded()
+        }) && !self.canvas.has_attribute("data-filming")
         {
             self.canvas.set_attribute("data-filming", "").ok();
         }

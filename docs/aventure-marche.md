@@ -23,19 +23,40 @@ Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponibl
 Dans **Carnet → Objectifs → Marche et vol**, choisis **Parapente · Vérifier le décollage**. Le contrôle fonctionne aussi sans matériel et explique ce qui manque. Une fois la voile dans le sac, le bouton **Parapente** donne un accès direct sur le terrain.
 
 1. Au coffre d’un refuge gardé, récupère le casque après **Premier col** et le sac de 20 L et le parapente après **Premier sommet**. Le kit de montagne réunit la voile, la sellette et le secours. Il occupe 16 L et pèse 3,8 kg à la montée.
-2. En solo, arrête le guidage et rejoins à pied une pente dégagée. Porte le casque et libère tes deux mains. Le décollage est indisponible pendant le suivi vérifié, une traversée chronométrée, une manœuvre technique, un bivouac ou une pause.
+2. Hors cordée, arrête le guidage et rejoins à pied une pente dégagée. Porte le casque et libère tes deux mains. Le décollage est indisponible pendant le suivi vérifié, une traversée chronométrée, une manœuvre technique, un bivouac, une pause ou tant que tu boites.
 3. Compare le vent, les rafales et la pente dans les 20 prochains mètres. Change le cap par pas de 15°. La direction indiquée est celle **d’où vient** le vent. Si le départ reste impossible, change de versant ou attends une évolution du temps. Le climat suit le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu).
 4. **Gonfler et courir** lance la mise en pression de la voile puis la course d’élan. Tu peux interrompre cette séquence jusqu’à l’envol. Le moteur vérifie encore le vent et les appuis pendant la course. La fatigue des jambes limite la vitesse atteignable.
 5. Maintiens **←** ou **→** pour virer et **↓** pour freiner. Les boutons tactiles peuvent être combinés. Glisse sur le paysage pour regarder autour de toi. **Vue pilote** et **Poursuite** alternent entre les deux caméras. **Espace** ou **Pause** suspend le vol.
 6. Surveille la **hauteur** au-dessus du sol et le variomètre en m/s. La vitesse **Air** commande la portance, la vitesse **Sol** tient compte de la dérive. Cherche un terrain ouvert, peu incliné et accessible au marcheur. Dans le jeu, un freinage bref à l’approche du sol permet l’arrondi. Freiner trop longtemps augmente le taux de chute.
 
-Un posé réussi affiche la distance horizontale et la durée depuis le gonflage, élan compris. La marche reprend au point de contact et le jeu le sauvegarde. Un posé brutal, un site interdit ou une sortie du massif ramènent au départ. Fermer puis rouvrir le jeu en plein vol reprend également au départ.
+### Lire l’air et piloter
+
+Dans le jeu, les versants ensoleillés peuvent déclencher des thermiques. Cherche les vautours qui tournent et les petits cumulus au-dessus. Avec le vent, le sommet de la colonne peut être décalé par rapport aux oiseaux. Le variomètre affiche la vitesse verticale du pilote, après déduction du taux de chute de la voile. Le bip accélère quand la montée s’accentue. **V** ou le haut-parleur coupe le son et mémorise ton choix sur l’appareil.
+
+Le vent qui remonte une pente peut te porter le long de la crête. Les brises de vallée changent avec le soleil. Dans les cols, le vent peut accélérer. Sous le vent du relief, les turbulences peuvent refermer un côté de la voile. Le tableau de bord indique le côté touché. Dans cette simulation, une commande opposée accélère la réouverture. Si le freinage prolongé provoque un décrochage, relâche les freins et laisse la voile reprendre de la vitesse.
+
+**R** ou **Secours** déclenche le parachute de secours. Dans le jeu, cette décision est irréversible pour le vol en cours. L’ouverture prend trois secondes. La voile ronde dérive dans le vent sans commande de direction. La hauteur disponible détermine si elle aura le temps de freiner la chute.
+
+### Atterrissage et carnet de vol
+
+Un posé sur un terrain accessible replace le marcheur au contact. La vitesse d’impact par rapport à la pente, la vitesse au sol, l’inclinaison, les obstacles et l’état de la voile déterminent la gravité. Un choc modéré ouvre les choix de soin. Un choc grave ouvre immédiatement le compte à rebours des secours. Sur une zone interdite, dans un bâtiment, sur l’eau ou sur la glace, les secours interviennent en conservant la dernière position valide à pied. Le carnet garde le point d’impact. Quitter en plein vol ou atteindre la limite du terrain ramène au départ sans créer de vol terminé.
+
+Dans **Carnet → Journal → Carnet de vol**, consulte les 24 derniers vols et leurs profils d’altitude. La durée et la distance horizontale vont de l’envol au contact avec le sol. Le meilleur thermique mesure la vitesse ascendante de l’air dans la colonne. La montée maximale mesure celle du pilote. La trace contient au plus 128 points, avec un espacement croissant sur les vols longs. Le fichier GPX exporté indique qu’il provient du jeu. Les records et les défis restent acquis quand les anciennes traces sortent du carnet.
+
+Quatre défis personnels demandent un posé en douceur sans déclencher le secours.
+
+- **Premier posé** récompense le premier atterrissage réussi.
+- **Marche et vol** demande 300 m de montée à pied depuis le départ de la sortie ou le dernier vol, puis 500 m en l’air.
+- **Enrouleur** demande 100 m gagnés en thermique sur un vol.
+- **Traversée du ciel** demande 2 km en l’air en un seul vol.
 
 Le vol n’ajoute ni distance, ni dénivelé, ni temps d’effort à pied. La physiologie de marche est suspendue. Le survol ne valide aucun lieu. La carte sépare les tronçons à pied et le GPS permet de revenir sur ses pas depuis le dernier posé. Le posé coupe les chronos pédestres en cours et exclut la sortie mixte des records d’endurance. Les anciens chronos sont conservés.
 
+Pour [voler à plusieurs](aventure-reseau.md#voler-ensemble), active la visibilité dans **Rencontres** et rejoins les autres au départ sans former de cordée. Chacun pilote sa propre voile. Le compteur signale les pilotes visibles à moins de 1 km.
+
 ### Limites du modèle de vol
 
-Les [paramètres de la voile](../crates/pyren3d-terrain/src/paraglider.rs) sont des choix de jeu. Le moteur sonde la pente sous le pilote et les bouts d’aile, les zones cartographiées et les bâtiments. Il ne reproduit pas chaque obstacle du décor. La précision dépend du relief chargé. Le vent moyen déplace la voile, les rafales limitent le décollage. La finesse en air calme est voisine de 9 au neutre. L’inclinaison augmente le taux de chute. Les thermiques, les turbulences, les ascendances de pente et l’ouverture du secours ne sont pas simulés. Ces règles ne permettent pas de décider d’un vol réel.
+Les [paramètres de la voile](../crates/pyren3d-terrain/src/paraglider.rs) et le [modèle de vent](../crates/pyren3d-terrain/src/paraglider/airflow.rs) sont des choix de jeu. Le moteur sonde la pente sous le pilote et les bouts d’aile, les zones cartographiées et les bâtiments. Il ne reproduit pas chaque obstacle du décor. La précision dépend du relief chargé. La finesse en air calme est voisine de 9 au neutre. Les thermiques, les nuages et les effets du relief sont des approximations liées à la météo fictive du massif. **Ces règles et ces traces ne permettent pas de préparer un vol réel.**
 
 ## Mes premiers pas dans les Pyrénées
 
@@ -339,6 +360,8 @@ L’objet sorti reprend le modèle et les couleurs de sa fiche. Tu peux ainsi re
 En vue poursuite, essaie **Boire** avec une flasque sur une bretelle, puis avec la même flasque dans le compartiment principal. Dans le premier cas, le traileur la prend en marchant, porte l’embout aux lèvres, bascule le fond et la remet dans son logement. Dans le second, il s’arrête et boit accroupi devant son sac ouvert. Une flasque déjà en main reste de ce côté. Avec le tuyau branché, il incline la tête et garde les deux mains sur ses bâtons.
 
 Une barre se présente par le bout, un gel par le haut du sachet. Pour une poudre ou une pastille, le traileur tient le contenant choisi dans l’autre main quand elle est libre. Les gestes de remplissage, de cuisine, de soins, de réglage de la frontale et de consultation du GPS ont chacun leur mouvement. Le passage en vue subjective avec les jumelles reste immédiat.
+
+Au départ de l’Hospice de France, les chaussures et le sac posé suivent la chaussée visible du parking et de son accès. Cette correction d’affichage laisse inchangées l’altitude et la trace enregistrées.
 
 Les raccourcis et les effets immédiats gardent leur fonctionnement habituel. Le geste accompagne une action acceptée. Il ne consomme rien de plus. Seule la progression d’un accès chronométré est conservée à la reprise de partie. Les animations sont locales et les autres joueurs ne reçoivent aucun détail supplémentaire sur ton sac. En cas de chute, de nage ou d’escalade, les mouvements de sécurité ont la priorité. La réduction des animations du système conserve les durées et les sons sans imposer de changement de caméra ni de geste.
 
