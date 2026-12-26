@@ -622,9 +622,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
       trail.length = 0;
     }
     if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
+    const guide = tutorial.progress();
+    const firstKm = !keep && view === "feats" && state.journey.achievements?.includes("1 km") &&
+      (section === "first-km" || (guide.mode === "playing" && guide.step === 9));
     if (!keep) {
       sections = {};
-      const completed = view === "rewards" || (page === "rewards" && view === "feats") ? gear.completed : false;
+      const completed = firstKm || ((view === "rewards" || (page === "rewards" && view === "feats")) && gear.completed);
+      if (firstKm) section = "first-km";
       gear = { section, quest, completed };
     }
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
@@ -642,6 +646,10 @@ export function adventureDesk(stopWalk, showControls, offer) {
           !state.traverses?.some(t => t.id === gear.quest) && !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
     }
     paint(keep);
+    if (firstKm) {
+      feed.dismissReward();
+      at('.av-achievements [data-first-km] [aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
   }
   // Keep this breakpoint in sync with .av-workbench in adventure.css.
   const compactShop = window.matchMedia("(max-width: 800px), (max-height: 510px)");

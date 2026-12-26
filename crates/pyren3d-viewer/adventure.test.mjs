@@ -287,6 +287,17 @@ test("the fill action reflects the actual carried filter and the type of point",
   assert.match(renderBook("pack", hut), /Remplir d’eau/);
 });
 
+test("faire le plein depuis la fiche exige un refuge gardé et une flasque portée non pleine", () => {
+  const view = (waterMl, guarded, section = "pack") => renderBook("pack", {
+    here: { guarded }, pack: { items: [{ ...flask, waterMl, reserve: 1 }], handsFree: 1 },
+  }, { section, selected: flask.id });
+  assert.match(view(350, true), /av-detail[\s\S]*350 ml[\s\S]*data-av="fill"[^>]*>Remplir gratuitement/);
+  assert.match(view(0, true), /Remplir gratuitement/);
+  assert.match(view(500, true), /av-detail[\s\S]*500 ml/);
+  for (const html of [view(500, true), view(350, false), view(350, true, "reserve")])
+    assert.doesNotMatch(html, /Remplir gratuitement/);
+});
+
 test("cold shares the equipment shortcut with lighting and a blanket cannot be stacked", () => {
   const cold = { label: "Frissons", alert: true, effect: "Marche ralentie.", advice: "Rejoins un refuge." };
   const status = { cold, lampPct: 0 };
@@ -1564,6 +1575,20 @@ test("le carnet sépare les exploits restants des succès acquis", () => {
   assert.match(page(["1 km"], true), /Accomplis · 1[\s\S]*1 km[\s\S]*✓/);
   assert.doesNotMatch(partial, /Distance/);
   assert.match(page(["1 km", "21 km sans dépasser Z2"]), /Tous les exploits sont accomplis/);
+});
+
+test("le premier kilomètre ouvre les accomplis sur le sac et respecte les conditions du coffre", () => {
+  const bag = { id: "salomon-adv-skin-5", kind: "bag", name: "ADV Skin 5", requirement: "1 km", available: true, unlocked: true };
+  const view = (guarded, changes) => renderBook("feats", {
+    journey: { achievements: ["Premier refuge", "1 km"], badgeGroups: [["Distance", ["1 km", "3 km"]]] },
+    here: { guarded }, pack: { shop: [{ ...flask, requirement: "1 km" }, { ...bag, ...changes }] },
+  }, { section: "first-km", completed: true });
+  const outside = view(false);
+  assert.match(outside, /1 km cumulé[\s\S]*aria-label="Sac de 5 L[^>]*aria-pressed="true"[\s\S]*Flasque[^>]*aria-pressed="false"[\s\S]*Premier refuge/);
+  assert.match(view(true), /data-av="manage" data-id="salomon-adv-skin-5" data-stock="reserve">Retirer au coffre/);
+  assert.match(view(true, { verified: true, unlocked: false }), /À valider en suivi vérifié/);
+  for (const html of [outside, view(true, { owned: true }), view(true, { unlocked: false }), view(true, { available: false })])
+    assert.doesNotMatch(html, /Retirer au coffre/);
 });
 
 test("le sommet se choisit depuis le carnet et le passeport reste une collection", () => {

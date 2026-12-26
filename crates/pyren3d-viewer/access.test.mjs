@@ -9,6 +9,7 @@ test("the login page offers both sports services and a separate camera button fo
   const page = accessMarkup();
   assert.doesNotMatch(page, /continuer sans|\bConnect\b/i);
   assert.match(page, /<h1>Connexion<\/h1>/);
+  assert.match(page, /Explore les Pyrénées.*simule.*course en ligne\.[^]*data-email/);
   assert.doesNotMatch(page, /visiteur|sans compte|data-adventure-visitor/i);
   assert.equal(page.match(/<button/g).length, 7);
   assert.equal(page.match(/data-sport=/g).length, 2);

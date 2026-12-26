@@ -4,12 +4,14 @@ Pour organiser une [compétition sur la boucle de l’Aneto](competition-aneto.m
 
 ## Accueil et navigation
 
-Sur ordinateur et téléphone, choisis ton activité depuis l’accueil.
+Sur ordinateur et téléphone, l’écran de connexion présente le jeu. Une fois connecté, choisis ton activité depuis l’accueil.
 
-- [**Aventure**](aventure-marche.md) propose « Commencer » au dernier virage avant La Rencluse. Le départ plus bas sur le sentier et le parking de La Besurta restent disponibles. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
+- [**Aventure**](aventure-marche.md) propose « Commencer » au parking de l’Hospice de France. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
 - **Parenthèses** ouvre [les récits](decouverte.md). Les anciens liens `#vallee` renvoient à l’accueil. Les liens directs vers les récits restent valables.
-- **Compétition** apparaît si Strava ou COROS est relié dans **Athlète** et ouvre le calendrier. Le compteur reprend les départs à venir au chargement de l’accueil. Le bouton reste masqué si la vérification échoue.
-- **Sortie solo** ouvre la préparation avec le parcours du jour présélectionné. Clique sur le **Parcours du jour** pour passer directement à sa météo.
+- **Compétition** ouvre le calendrier. Si ton compte sportif n’est pas encore relié, le jeu t’invite à associer Strava ou COROS dans **Athlète**.
+- **Sortie solo** ouvre la préparation avec le parcours du jour présélectionné.
+
+Sur le **Parcours du jour**, **Voir dans Aventure** affiche la boucle sur la carte de ton personnage, sans le déplacer. **Simuler ce parcours** ouvre la préparation de cette même boucle en solo. Tu peux régler la météo et préparer ton sac avant de démarrer. Sur l’accueil, le dénivelé positif (D+) est une estimation du catalogue. La préparation le recalcule sur le relief du jeu, ce qui peut donner une valeur différente.
 
 Pour changer d’activité, repasse par l’accueil. Quitter Aventure enregistre ta progression sur cet appareil.
 
@@ -68,7 +70,11 @@ Sur téléphone et sur ordinateur, la préparation solo comporte trois étapes. 
 
 Sans profil, tu peux saisir les quatre mesures dès **Parcours**. Sinon, **Compléter mon profil** dans **Mon sac** ouvre directement la fiche courte. Annuler conserve le brouillon. Enregistrer mène à la prévision. Il faut le poids, la VO₂max et les fréquences cardiaques au repos et maximale. L’âge reste facultatif. Les boutons **Estimer** aident à compléter les mesures. **Ouvrir la fiche complète** donne accès aux imports et aux autres réglages.
 
+Pour tester le jeu sans saisir de données physiques, choisis **Essayer avec un profil fictif** dans **Mon sac**. La prévision et la course utilisent le même exemple (70 kg, VO₂max de 50, fréquences cardiaques de 55 au repos et 185 au maximum). **Quitter l’essai** revient au sac. Le lancement conserve le sac comme pour une sortie ordinaire. Le profil fictif, son bilan et son chrono restent hors des données personnelles.
+
 Si la prévision s’interrompt, la cause connue et une correction adaptée restent près de l’action de départ. Le bouton de correction ouvre le réglage utile, y compris depuis la carte. Une modification du sac relance le calcul à la fermeture de la fiche. Un second obstacle peut alors apparaître. Quand le modèle ne précise pas le motif, aucune alerte intermédiaire ne sert à le deviner. **Simuler quand même** reste disponible sous réserve des validations habituelles du jeu.
+
+Dans le bilan de la sortie que tu viens de terminer, **Repréparer ce parcours** rouvre le même tracé pour changer de stratégie. Vérifie les réglages et lance toi-même la nouvelle simulation. Cette action suppose un point de départ fixe et un tracé encore disponible. Elle ne s’affiche ni sur un ancien bilan ni après un départ depuis **Position actuelle**, qui a pu changer.
 
 ### Composer le sac
 

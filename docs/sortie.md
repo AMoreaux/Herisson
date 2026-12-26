@@ -343,10 +343,25 @@ immobile, counted in the total time. Bilan: Hydratation refills by place,
 
 La préparation comporte trois étapes pour éviter les allers-retours entre
 plusieurs écrans du sac. **Parcours** rassemble le tracé et la météo, fixés
-par l’organisateur en compétition. **Mon sac** regroupe matériel, vêtements,
-hydratation et alimentation. Les kits complètent les articles manquants et
-conservent les quantités personnalisées. Les anciens plans de compétition
-gardent leur éditeur jusqu’à la conversion volontaire du sac.
+par l’organisateur en compétition. En solo, la fiche précise la difficulté
+du tracé (T3 signifie « Randonnée en montagne exigeante ») et le dénivelé
+positif recalculé sur le terrain. Ce D+ peut différer de l’estimation du
+catalogue affichée à l’accueil.
+
+**Mon sac** regroupe matériel, vêtements, hydratation et alimentation.
+En solo, le récapitulatif du kit distingue les ajouts des articles conservés.
+Après **Kit léger**, **Kit montagne** ajoute la veste de pluie et conserve
+les trois gels déjà choisis. **Compléter à 6 gels** ajoute les trois portions
+manquantes. La quantité de flasques se complète séparément, sans changer
+leur réglage **Plein au départ**. Les anciens plans de compétition gardent
+leur éditeur jusqu’à la conversion volontaire du sac.
+
+Si la simulation solo prévoit du froid, **Revoir les vêtements** ouvre le
+catalogue des polaires et doudounes. Pour porter une couche dès le départ,
+cocher **Porté au départ** dans **Mon sac**. Après **Terminé**, la stratégie
+précise quelles couches sont portées ou rangées. Quand le modèle le permet,
+elle compare l’isolation des vêtements portés au minimum simulé au point
+haut en zone 2. Une couche rangée dans le sac ne contribue pas à cette valeur.
 
 Dans **Stratégie**, le même éditeur permet de tracer, scinder, fusionner et
 déplacer jusqu’à 30 secteurs. Chaque secteur a une intensité de 30 à 95 %.

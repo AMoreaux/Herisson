@@ -8,6 +8,20 @@ const load = (name) => JSON.parse(readFileSync(new URL("./assets/" + name + ".js
 const entries = catalogueEntries(load("itineraries"));
 const { routes } = load("home-routes");
 
+test("the immediate report restores the precise route, including custom legs, or none", () => {
+  const start = "Hospice";
+  const key = "route:12+,20-,12-";
+  const loop = { key, custom: false };
+  const custom = { key, custom: true };
+  const data = { start, routes: [{ key: "route:12+,12-" }, custom, loop] };
+  const retry = { start, key, custom: true, via: [21, 8], back: true };
+  assert.equal(selectedRoute(data, retry), custom);
+  assert.equal(selectedRoute(data, { ...retry, custom: false }), loop);
+  assert.equal(selectedRoute({ ...data, start: "Other" }, retry), undefined);
+  assert.equal(selectedRoute({ start, routes: [loop] }, retry), undefined);
+  assert.equal(selectedRoute(data, { ...retry, key: "missing" }), undefined);
+});
+
 test("every catalogue entry has a unique, reversible link and matches its exact route", () => {
   assert.ok(new Set(entries.map((r) => r.start)).size >= 44);
   assert.equal(entries.length, 150);
@@ -39,6 +53,7 @@ test("featured links resolve to the same loop in the full catalogue, never the d
     assert.equal(selected.dest, loop.dest);
     assert.equal(selected.kind, "boucle");
     assert.equal(selected.m, loop.m);
+    assert.equal(selected.up, loop.up);
   }
   assert.equal(routeSelection("missing", routes), null);
   assert.equal(selectedRoute({ start: routes[0].start, routes: [] }, routeSelection("aneto", routes)), undefined);

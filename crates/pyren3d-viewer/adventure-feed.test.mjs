@@ -45,6 +45,8 @@ test("celebrate each rank and announce sponsorship only at the threshold", () =>
 });
 
 test("promotions and returns distinguish promised and received rewards", () => {
+  assert.deepEqual(highlight({ kind: "badge", name: "1 km", count: 2, target: 30 }),
+    ["Succès débloqué", "1 km cumulé", "Voir le sac de 5 L ›"]);
   const title = highlight({ kind: "badge", name: "3 km", count: 3, target: 30, promotion: "Explorateur" });
   assert.deepEqual(title, ["Nouveau statut · 3 succès", "Explorateur", "3 km"]);
   assert.match(highlight({ kind: "descent", amount: 47 })[2], /47 gouttes.*sans secours/);

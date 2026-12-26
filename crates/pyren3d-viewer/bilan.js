@@ -242,7 +242,7 @@ function mountResults(dialog, report, showAnalysis) {
     actions = q(".so-foot"),
     chart = q(".so-chart");
   const entries = soloJournal(reportEvents(report.events), report.incidents);
-  const record = personalRecord(soloRecordKey(report, accountId()), report.seconds, clock, true);
+  const record = report.demo ? "" : personalRecord(soloRecordKey(report, accountId()), report.seconds, clock, true);
   const series = JSON.parse(chart?.dataset.series || "[]");
   const tabs = [
     ["run", "flag-3", "Bilan"],
@@ -282,7 +282,21 @@ function mountResults(dialog, report, showAnalysis) {
   q(".tv-title").prepend(close);
   close.innerHTML = icon("arrow-left");
   close.title = "Fermer le bilan";
-  q("h1").textContent = title.textContent;
+  q("h1").textContent = (report.demo ? "Profil fictif · " : "") + title.textContent;
+  if (report.demo) {
+    actions.querySelector('[data-so="delete-bilan"]')?.remove();
+    actions.querySelector('[data-so="export"]')?.remove();
+    q(".result-links").insertAdjacentHTML("beforebegin", "<p>Essai avec un profil fictif · Bilan non enregistré</p>");
+  }
+  if (route && report.retry) {
+    const retry = document.createElement("button");
+    retry.innerHTML = `Repréparer ce parcours${icon("chevron-right")}`;
+    retry.addEventListener("click", () => {
+      pendingCourse = report.retry;
+      close.click();
+    }, { signal });
+    q(".result-links").append(retry);
+  }
   q("h2 span").textContent = report.completed ? "Arrivée" :
     subtitle.querySelector(".so-state")?.textContent || "Sortie écourtée";
   q("[data-reason]").textContent = report.reason || "";
@@ -523,7 +537,7 @@ function mountResults(dialog, report, showAnalysis) {
   };
 }
 
-let active, dispose;
+let active, dispose, pendingCourse;
 if (root)
   new MutationObserver(() => {
     const dialog = root.hidden ? null : root.firstElementChild;
@@ -534,6 +548,11 @@ if (root)
     active = dialog;
     if (!dialog) {
       selection = "overview";
+      if (pendingCourse) {
+        document.getElementById("course").prepareAgain(pendingCourse);
+        pendingCourse = null;
+        return;
+      }
       if (root.hidden && location.hash === "#bilan") location.replace("#courses");
       return;
     }

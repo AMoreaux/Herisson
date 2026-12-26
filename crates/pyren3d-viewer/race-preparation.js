@@ -75,13 +75,14 @@ export function racePreview(race, course, bag, { efforts }, forecast) {
 
 export function soloPreview(projection, settings, layers, pace, water) {
   const p = projection?.preparation;
+  const warmLayers = layers.filter(v => ["polaire", "veste_isolante"].includes(v.type));
   return {
     ...p, night: projection?.arrived ? p?.night : null, pace, water,
     solo: !!settings, unlitS: projection?.arrived ? p?.unlitS : null,
     lighting: !!settings, lamp: !!settings?.light, light: settings?.light,
     steep: settings && p?.steep, shell: layers.some(v => v.impermeable),
     windproof: layers.some(v => v.coupe_vent),
-    warm: layers.some(v => ["polaire", "veste_isolante"].includes(v.type)),
+    warm: warmLayers.length > 0, warmLayers,
   };
 }
 

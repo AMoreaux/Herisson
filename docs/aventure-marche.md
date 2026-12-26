@@ -6,7 +6,7 @@ Pour reconnaître un sommet sans toponyme, le jeu utilise son altitude arrondie 
 
 ## Accès depuis l’accueil
 
-Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte 3D affiche la boucle en bleu clair pour cette session. Au refuge, choisis **Sortir et voir la carte** pour l’afficher. Le personnage garde sa position et son GPS. Pour partir du début de la boucle en mode solo, choisis **Sortie solo**.
+Sur le **Parcours du jour**, choisis **Voir dans Aventure** pour ouvrir la carte ou **Simuler ce parcours** pour préparer une sortie solo. Dans Aventure, sauf incident en cours, la carte 3D affiche la boucle en bleu clair pour cette session. Au refuge, choisis **Sortir et voir la carte** pour l’afficher. Le personnage garde sa position et son GPS.
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
@@ -25,10 +25,10 @@ Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponibl
 Les dix étapes se déroulent dans ta partie. Les actions ont leurs effets habituels. Le tutoriel ne dépense rien pour toi, ne change pas tes objectifs et n’ajoute pas de récompense.
 
 1. Tourne la caméra ou change de vue, puis avance de quelques mètres. Sur téléphone, le volet se replie pour dégager le terrain et s’ouvre sur le guidage quand tu en as besoin.
-2. Choisis **Rejoindre**, même en pleine marche **À vue**, puis **Entrer au refuge**. Ouvre ton équipement, sélectionne ta flasque et bois une gorgée. Reviens à la liste pour remplir ta flasque.
+2. Choisis **Rejoindre**, même en pleine marche **À vue**, puis **Entrer au refuge**. Le gardien équipe ton personnage. Choisis **Voir mon kit**, sélectionne ta flasque et bois une gorgée. Sur la même fiche, **Remplir gratuitement** fait le plein de toutes les flasques que tu portes. Celle du kit revient à 500 ml.
 3. Ouvre la **Boucle de l’Hospice** ou, si tu as déjà le succès des 1 km, la **Boucle des prairies**. Vérifie les provisions. Si une partie du trajet est prévue de nuit, tu peux régler ta frontale depuis la fiche de la boucle quand tu la portes et qu’elle est chargée. **Préparer mon sac** permet de compléter ton équipement. **Partir quand même** conserve les risques signalés.
 4. Choisis **Suivre et enregistrer** pour inclure les premiers mètres dans ton bilan ou **Suivre seulement** pour le guidage seul. Une sortie en cours continue. Si elle est en pause, tu peux reprendre l’enregistrement au départ ou garder la pause. Ajuste ta consigne, puis ouvre le carnet.
-5. À 1 km cumulé, consulte tes exploits. Tous tes pas comptent pour ce succès, même si tu as suspendu l’enregistrement. Au refuge, ouvre le **Journal**. Si ta sortie est encore ouverte, choisis **Terminer et voir le bilan** ou ferme le Journal pour la poursuivre. Après la clôture, le gardien propose une autre boucle, l’isard, un sommet ou l’exploration libre.
+5. Touche le message **1 km cumulé** ou choisis **Exploits** dans le tutoriel pour voir le sac de 5 L. Tous tes pas comptent pour ce succès, même si tu as suspendu l’enregistrement. Au refuge, ouvre le **Journal**. Si ta sortie est encore ouverte, choisis **Terminer et voir le bilan** ou ferme le Journal pour la poursuivre. Après la clôture, le gardien propose une autre boucle, l’isard, un sommet ou l’exploration libre.
 
 Le bouton **−** réduit la consigne. **Passer** saute une étape et **Suspendre le guide** masque le tutoriel sans interrompre la marche. Si tu as bu pendant le tutoriel puis rempli ta flasque pendant la suspension, la reprise passe directement au choix de la boucle. Lors d’une reprise loin de l’Hospice ou sans l’équipement demandé, passe les étapes qui ne correspondent plus à ta situation. Rejouer ne déplace pas le personnage.
 
@@ -452,6 +452,8 @@ Le carnet indique les prochains succès de distance et de dénivelé cumulé. On
 En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils proposent une action et sa raison sans objectif chiffré. Ils tiennent compte de la situation connue du jeu. Par exemple, si ta frontale est déjà allumée, le fil attire ton attention sur la batterie. Les mesures restent disponibles dans les jauges et les bilans de progression. Les conseils du fil sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
 Dans **Carnet > Collections**, quatre cartes indiquent les lieux visités, les exploits accomplis, les espèces observées et les chronos enregistrés. La liste des chronos peut contenir plusieurs tentatives sur un même parcours.
+
+Pour retrouver le sac de 5 L, ouvre **Exploits > Accomplis > 1 km cumulé**. Dans un refuge gardé, une fois le succès validé, choisis **Retirer au coffre**. Vérifie la destination du sac, puis confirme avec **Retirer gratuitement**.
 
 Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Choisis **Accomplis** pour retrouver tes succès. Touche une vignette sous un exploit pour voir le matériel associé et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
 

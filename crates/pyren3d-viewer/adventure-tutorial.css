@@ -131,7 +131,6 @@ dialog > #av-tutorial {
     max-height: 31dvh;
   }
 }
-body:has(> #av-tutorial) #av-quick #av-celebration { top: 43dvh; }
 #av-tutorial[data-mode=playing] .trail-line strong { color: #ffb680; }
 @media (max-width: 430px) {
   #av-tutorial[data-mode=playing] button { padding-inline: 7px; }

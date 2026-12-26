@@ -118,10 +118,14 @@ export function lesson(p, s, page, touch, detail) {
         moving ? "Le guidage te mène au refuge. Une direction manuelle l’interrompt. À l’arrivée, rejoins la porte pour entrer." :
         "Suis la flèche orange. Utilise Rejoindre ou Vers la porte, puis Entrer au refuge.", "#av-goal"];
     case 5:
-      if (page === "pack") return p.drank
-        ? ["Refais le plein", "Reviens à la liste et choisis Remplir d’eau. Le plein est gratuit au refuge.", '[data-av="fill"], .av-sheet-close']
-        : ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", '[data-av="drink"], [data-tutorial-bottle]'];
-      return ["Découvre ton kit", "Vérifie ta tenue et ta flasque. Garde un encas en poche pour le prendre en marchant.", '[data-av="pack"]', button("pack", "Mon équipement")];
+      if (page === "pack") {
+        if (!p.drank) return ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", '[data-av="drink"], [data-tutorial-bottle]'];
+        if (detail?.querySelector('[data-av="fill"]'))
+          return ["Refais le plein", "Choisis Remplir gratuitement pour faire le plein de toutes tes flasques.", '.av-detail [data-av="fill"]'];
+        return ["Refais le plein", "Dans la liste, choisis Remplir d’eau. Le plein est gratuit au refuge.", '[data-av="fill"], .av-sheet-close'];
+      }
+      return ["Découvre ton kit", "Vérifie ta tenue et ta flasque. Garde un encas en poche pour le prendre en marchant.",
+        detail ? '.hut-gift [data-av="pack"]' : null, detail ? "" : button("pack", "Voir mon kit")];
     case 6: {
       const loop = km ? "Boucle des prairies" : "Boucle de l’Hospice";
       if (page === "board" || page === "advice") {
@@ -138,7 +142,7 @@ export function lesson(p, s, page, touch, detail) {
     case 8:
       return ["Explore à ton rythme", "Ouvre le Carnet. Dans Collections, retrouve les lieux et les animaux découverts. Chacun rapporte des gouttes.", book];
     case 9:
-      if (km) return ["Ton premier kilomètre", "Consulte tes exploits. Au refuge, tu peux retirer un sac de 5 L dans le coffre.", page === "collections" ? '[data-av="feats"]' : '[data-av="collections"]', button("feats", "Exploits")];
+      if (km) return ["1 km cumulé", "Tous tes pas comptent, même hors enregistrement. Ouvre Exploits pour voir le sac de 5 L.", page === "collections" ? '[data-av="feats"]' : '[data-av="collections"]', button("feats", "Exploits")];
       if (page) return ["Cap sur 1 km", "Ferme le carnet pour retrouver ta marche et l’enregistrement dans Activité et guidage.", close];
       if (j.recording?.paused) return ["Enregistrement en pause", "Tes pas comptent pour le kilomètre. Choisis Reprendre l’enregistrement pour inclure la suite dans ton bilan.", '[data-action="resume"]'];
       if (j.recording) return ["Cap sur 1 km", "Le point orange indique que tu enregistres ta sortie. Retrouve son profil dans Activité et guidage."];
@@ -209,11 +213,15 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     }
     return tip;
   }
+  const keepVisible = new ResizeObserver(() => highlighted?.scrollIntoView({ block: "nearest" }));
   function mark(el) {
     if (el === highlighted) return;
+    keepVisible.disconnect();
     highlighted?.removeAttribute("data-lesson-target");
     highlighted = el;
     el?.setAttribute("data-lesson-target", "");
+    if (page === "pack" && el?.matches('[data-av="fill"], [data-av="drink"]'))
+      keepVisible.observe(el.closest(".av-info, .av-list") || dialog);
   }
   function hide() {
     mark(null);
@@ -279,6 +287,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
       html = `<div class="trail-brand">${badge} Mes premiers pas dans les Pyrénées</div>
         <h2>Bienvenue à l’Hospice de France</h2>
         <p>Je suis le gardien du refuge. Rejoins-moi pour récupérer ton équipement, puis pars pour ta première boucle de 1,14 km.</p>
+        <p>Tu peux reprendre le tutoriel dans Carnet › Guide.</p>
         <div>${button("start", "Commencer le tutoriel")}${button("stop", "Explorer librement")}</div>`;
     } else if (p.mode === "choice") {
       html = `<div class="trail-brand">${badge} ${p.departed ? "Bravo, te voilà de retour !" : "Le mot du gardien"}</div>
@@ -286,7 +295,8 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
         <div>${j.room === firstHut ? button("meadow", "Boucle des prairies") : ""}${button("isard", "Observer un isard")}${button("summit", "Choisir un sommet")}${button("free", "Explorer librement")}</div>`;
     } else if (p.mode === "playing") {
       if (page && !["book", "pack", "board", "advice", "collections", "feats", "outings"].includes(page)) return hide();
-      const detail = step === 6 && dialog.open ? dialog.querySelector(loopDetail) : null;
+      const detail = step === 6 && dialog.open ? dialog.querySelector(loopDetail)
+        : step === 5 ? host.querySelector(page === "pack" ? ".av-detail" : ".hut-gift:not([hidden])") : null;
       const [title, body, selector, extra = ""] = lesson(p, live, page, touch.matches, detail?.getClientRects().length ? detail : null);
       if (!p.small && selector) {
         const matches = [...host.querySelectorAll(selector)].filter(el => el.getClientRects().length);
@@ -297,8 +307,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
         ${p.small ? "" : `<progress value="${p.step}" max="10" aria-label="Étape"></progress><p>${body}</p>
           <div>${extra}${button("skip", touch.matches ? "Passer" : "Passer l’étape")}${button("pause", "Suspendre le guide")}</div>`}`;
     } else return hide();
-    if (target !== highlighted && target && ((page === "pack" && target.matches('[data-av="fill"], [data-av="drink"]')) ||
-        (step === 6 && target.closest(loopDetail) && !target.closest(".av-depart"))))
+    if (target !== highlighted && step === 6 && target?.closest(loopDetail) && !target.closest(".av-depart"))
       target.scrollIntoView({ block: "nearest" });
     mark(target);
     if (panel.parentElement !== host) {

@@ -1920,6 +1920,7 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   pointer-events: none;
 }
 #av-celebration > div {
+  position: relative;
   display: grid;
   grid-template-columns: 44px 1fr;
   align-items: center;
@@ -1944,6 +1945,20 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 #av-celebration small { color: #ffd579; text-transform: uppercase; letter-spacing: .08em; }
 #av-celebration strong { font-size: 18px; }
 #av-celebration span { color: #c9ddea; font-size: 13px; }
+#av-celebration button[data-av=feats] {
+  display: block;
+  pointer-events: auto;
+  text-align: left;
+  min-height: 0;
+  padding: 0;
+  color: #ffba79;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}
+/* A filter on the button would shrink its clickable area on hover. */
+#av-celebration button[data-av=feats]:hover { filter: none; text-decoration: underline; }
+#av-celebration button::after { content: ""; position: absolute; inset: 0; }
 @media (prefers-reduced-motion: no-preference) {
   #av-celebration > div { animation: av-award 4.2s ease-out both; }
 }
@@ -2399,6 +2414,9 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 .av-loot button .av-art { width:40px; height:40px; }
 .av-loot [data-locked=true] .av-art { filter:grayscale(1); opacity:.65; }
 .av-loot small { width:100%; overflow-wrap:anywhere; }
+[data-first-km] .av-loot :is(small, [data-av=manage]) { order:-1; }
+.av-dialog .av-loot [data-av=manage] { width:100%; background:#ff9a57; color:#112233; }
+.av-loot:has([data-av=loot]:first-of-type[aria-pressed=false]) [data-av=manage] { display:none; }
 .av-dialog[data-character][open] { width:min(820px,calc(100vw - 16px)); height:fit-content; }
 .av-character {
   display:grid;
