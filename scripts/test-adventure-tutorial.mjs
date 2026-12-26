@@ -5,6 +5,13 @@ import { chromium, webkit } from "playwright";
 import { renderBook } from "../crates/pyren3d-viewer/adventure-carnet.js";
 
 const viewer = new URL("../crates/pyren3d-viewer/", import.meta.url);
+function flaskPage() {
+  const flask = { id: "salomon-soft-flask-500-42", name: "Salomon Soft Flask 500 ml", kind: "bottle",
+    qty: 1, slot: "strap", waterMl: 350, capacityMl: 500, massG: 42 };
+  return renderBook("pack", {
+    here: { guarded: true }, pack: { items: [flask], waterMl: 350, capacityMl: 500, massG: 350 },
+  }, { section: "pack", selected: flask.id });
+}
 function loopPage(light, waterMl, daylightS = 0) {
   const id = "hospice-loop";
   return renderBook("board", {
@@ -57,6 +64,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     };
     assert.equal(await panel.count(), 0);
     await page.evaluate(() => join("first", true));
+    assert.match(await panel.innerText(), /Carnet › Guide/);
     await act("start");
     await act("fold");
     assert.equal(await panel.locator("progress").count(), 0);
@@ -130,6 +138,30 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       state.capacity = 0.5;
       state.water = 0.35;
       tutorial.event("drink");
+    });
+    await page.evaluate(html => {
+      const dialog = document.querySelector("dialog");
+      dialog.toggleAttribute("data-gear", true);
+      dialog.querySelector(".av-scroll").innerHTML = html;
+      dialog.showModal();
+      tutorial.tick(state, "pack");
+    }, flaskPage());
+    const fill = page.locator('.av-detail [data-av="fill"][data-lesson-target]');
+    for (const viewport of [{ width, height }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.av-detail [data-av="fill"][data-lesson-target]');
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+      });
+      assert.equal(await fill.innerText(), "Remplir gratuitement");
+    }
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      dialog.close();
+      dialog.removeAttribute("data-gear");
       tutorial.handle("pause");
       state.water = 0.5;
       tutorial.event("fill");
