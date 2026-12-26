@@ -132,6 +132,8 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 
 6. Traverser un ruisseau avec des bâtons. Comparer les contacts à ceux de la berge. Couper **Pas** doit laisser le courant audible. Sur la paroi, vérifier les frottements à chaque transfert puis le silence à l’arrêt. À Sacs, une reprise au milieu du câble ne doit pas produire un nouveau clic.
 7. Comparer une montée et la récupération, avec puis sans **Respiration**. Vérifier la concordance avec la buée par temps froid. Au refuge, écouter le loquet, le battant, les couverts et les braises. Refaire une partie du trajet en bloquant le fichier `assets/sons/massif.mp3` pour vérifier le repli sur le paysage de base.
+8. Sur un même chemin rocheux, écouter la poussée de la semelle en montée puis le raclement en descente. Au petit matin en forêt calme, vérifier la réponse des oiseaux en stéréo. Couper la piste des oiseaux pendant le premier appel doit aussi couper la réponse.
+9. En Réaliste avec le niveau Cinématique sur ordinateur, observer le bord d’un sentier boisé aux Gorgas de Alba, puis une montée rocheuse au Portillón Superior. Vérifier que les racines restent en forêt, que les marches suivent la pente et que le passage au loin atténue les deux motifs sans les faire glisser.
 
 ### Vérifier les pauses contemplatives
 

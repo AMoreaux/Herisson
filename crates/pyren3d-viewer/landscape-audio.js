@@ -149,7 +149,12 @@ function background(ctx, master, noise, impulse, story, levels) {
         let motion = name === "rain" ? 1 : name === "lake" ? 0.21 + 0.72 * ripple : 0.35 + gust;
         if (stage && name === "fire") motion = .76 + .2 * Math.sin(t * 3.8) + .13 * Math.sin(t * 1.3);
         if (stage && name === "rain") filter.frequency.setTargetAtTime(2350 + 850 * gust, t, .34);
-        if (name === "wind") filter.frequency.setTargetAtTime(115 + 200 * gust, t, 0.4);
+        if (name === "wind") {
+          // A sheltered rustle gives way to a brighter gust above the trees.
+          const ridge = scene.indoor || scene.forest ? 0 : clamp(((scene.altitude ?? 0) - 1750) / 1200);
+          const lift = ridge * (110 + 240 * clamp((scene.wind ?? 0) / 48)) * gust;
+          filter.frequency.setTargetAtTime(115 + 200 * gust + lift, t, 0.4);
+        }
         level.gain.setTargetAtTime(mix[name] * scale * motion, t, name === "lake" ? 0.23 : 0.75);
       }
     },
@@ -294,7 +299,7 @@ export function storageSound(ctx, bus, noise, now, frame, previous) {
 
 export function landscapeAmbience(ctx, levels = {}) {
   let inside = false;
-  let bed, output, expiry, next = 0, insect, lastThunder;
+  let bed, output, expiry, next = 0, insect, lastThunder, reply;
   let noise, impulse, story, adventure, lastSeconds, lastPoll;
   let lastWake = -1, lastStorage;
   const shelter = shelterAmbience(ctx, levels);
@@ -303,6 +308,7 @@ export function landscapeAmbience(ctx, levels = {}) {
     stopBed();
   }
   function stopBed() {
+    reply = null;
     if (!bed) return;
     output.gain.setTargetAtTime(0, ctx.currentTime, 0.055);
     bed.stop();
@@ -374,10 +380,21 @@ export function landscapeAmbience(ctx, levels = {}) {
       lodgeSound(ctx, output, false);
       next = t + 5 + Math.random() * 9;
     }
+    // Forest birds call from opposite sides. Recheck the habitat on the
+    // next poll so a pause, a storm or a closed door cancels the answer.
+    const duet = !scene.story && scene.wakeSeconds == null && !insect && scene.forest &&
+      mix.birds > .22 && levels.chorus !== 0;
+    if (reply && (!duet || t > reply.at + .45)) reply = null;
+    if (reply && t >= reply.at) {
+      phrase(ctx, bed.chorus, false, .62 * Math.sqrt(mix.birds), t, reply.side, 2240 + 500 * Math.random());
+      reply = null;
+    }
     if (scene.wakeSeconds == null && t >= next) {
       const strength = Math.max(mix.birds, mix.insects);
       if (strength > 0.065) {
-        phrase(ctx, bed.chorus, insect, Math.sqrt(strength), t);
+        const side = duet ? (Math.random() < .5 ? -.58 : .58) : undefined;
+        phrase(ctx, bed.chorus, insect, Math.sqrt(strength), t, side);
+        if (duet) reply = { side: -side, at: t + 1.65 };
         next = scene.campMenu ? t + 1.6 + Math.random() * 3.2
           : t + (insect ? 2 : 4) + (1 - strength) * 7 + Math.random() * 6;
       }

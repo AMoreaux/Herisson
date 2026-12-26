@@ -292,7 +292,7 @@ pub struct TilePlan {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FramePlan {
     pub tiles: Vec<TilePlan>,
-    /// Zooms removed from every tile to fit the cache.
+    /// Global zoom reduction before returning spare slots to the foreground.
     pub bias: u8,
     /// WMTS tiles of the visible terrain tiles, most urgent first.
     pub wanted: Vec<WmtsKey>,
@@ -335,41 +335,84 @@ pub fn plan_frame(
         .map(|t| zoom_with_hysteresis(previous(t.id), desired_zoom_f(t, lat, params)))
         .collect();
     let budget = ((params.capacity as f64) * WANTED_SHARE).floor().max(1.0) as usize;
+    let mut order: Vec<_> = (0..tiles.len()).filter(|&i| tiles[i].visible).collect();
+    order.sort_by(|&a, &b| tiles[a].distance_m.total_cmp(&tiles[b].distance_m));
     let mut bias = 0u8;
+    let mut finer = Vec::new();
+    let mut users = HashMap::new();
+    let mut plans: Vec<TilePlan> = tiles
+        .iter()
+        .zip(zooms)
+        .map(|(t, zoom)| TilePlan {
+            id: t.id,
+            zoom,
+            range: fit_zoom(projection, t.rect, zoom),
+            visible: t.visible,
+            distance_m: t.distance_m,
+        })
+        .collect();
     loop {
-        let plans: Vec<TilePlan> = tiles
-            .iter()
-            .zip(&zooms)
-            .map(|(t, &zoom)| {
-                let biased = zoom.saturating_sub(bias).max(MIN_ZOOM);
-                TilePlan {
-                    id: t.id,
-                    zoom,
-                    range: fit_zoom(projection, t.rect, biased),
-                    visible: t.visible,
-                    distance_m: t.distance_m,
-                }
-            })
-            .collect();
-        let mut order: Vec<&TilePlan> = plans.iter().filter(|p| p.visible).collect();
-        order.sort_by(|a, b| a.distance_m.total_cmp(&b.distance_m));
-        let mut seen = HashSet::new();
-        let mut wanted = Vec::new();
-        for plan in order {
-            for key in plan.range.keys() {
-                if seen.insert(key) {
-                    wanted.push(key);
-                }
+        users.clear();
+        for &i in &order {
+            for key in plans[i].range.keys() {
+                *users.entry(key).or_insert(0usize) += 1;
+            }
+            if users.len() > budget {
+                break;
             }
         }
-        if wanted.len() <= budget || bias >= MAX_ZOOM - MIN_ZOOM {
-            return FramePlan {
-                tiles: plans,
-                bias,
-                wanted,
-            };
+        if users.len() <= budget || bias >= MAX_ZOOM - MIN_ZOOM {
+            break;
         }
         bias += 1;
+        finer.clear();
+        for (plan, tile) in plans.iter_mut().zip(tiles) {
+            finer.push(plan.range);
+            let z = plan.zoom.saturating_sub(bias).max(MIN_ZOOM);
+            if z < plan.range.z {
+                plan.range = range_for_rect(projection, tile.rect, z);
+            }
+        }
+    }
+
+    if bias > 0 && users.len() < budget {
+        // Reuse the last, one-step finer grids. Whole distance bands move
+        // together so a small turn or two boxes trading places cannot swap
+        // the sharper image back and forth. Never skip a band to sharpen a
+        // more distant island. Leave the hysteresis targets (zoom) intact.
+        let band = |i: usize| (tiles[i].distance_m / 32.0) as u32;
+        for group in order.chunk_by(|&a, &b| band(a) == band(b)) {
+            for &i in group {
+                // Neighbours share WMTS tiles. Only the last user frees a slot.
+                for key in plans[i].range.keys() {
+                    let n = users.get_mut(&key).expect("counted visible grid");
+                    *n -= 1;
+                    if *n == 0 {
+                        users.remove(&key);
+                    }
+                }
+                for key in finer[i].keys() {
+                    *users.entry(key).or_default() += 1;
+                }
+            }
+            if users.len() > budget {
+                break;
+            }
+            for &i in group {
+                plans[i].range = finer[i];
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    let wanted = order
+        .iter()
+        .flat_map(|&i| plans[i].range.keys())
+        .filter(|&k| seen.insert(k))
+        .collect();
+    FramePlan {
+        tiles: plans,
+        bias,
+        wanted,
     }
 }
 
@@ -1541,6 +1584,43 @@ mod tests {
         );
         let first_of_1 = near.tiles[1].range.keys().next().unwrap();
         assert_eq!(near.wanted[0], first_of_1);
+    }
+
+    #[test]
+    fn spare_slots_restore_the_nearest_visible_grid_without_duplicate_fetches() {
+        let p = maladeta();
+        let params = PlanParams {
+            viewport_h_px: 1080.0,
+            fov_y_deg: 55.0,
+            capacity: 30, // 21 wanted, 9 reserved for transitions.
+        };
+        let tile = |x, distance_m| TerrainTileView {
+            id: TileId { level: 6, x, y: 0 },
+            rect: rect_of(6, x, 0),
+            ..view(6, distance_m)
+        };
+        let tiles = [tile(2, 400.), tile(1, 150.), tile(0, 10.)];
+        let plan = plan_frame(&p, &tiles, &params, &|_| None);
+        assert_eq!(plan.bias, 1);
+        assert!(plan.tiles.iter().all(|t| t.zoom == 18));
+        // The nearest grid takes 12 slots at z18. The other two share
+        // three of their six z17 keys and together use the remaining nine.
+        assert_eq!(plan.tiles[2].range.z, 18);
+        assert_eq!(plan.tiles[1].range.z, 17);
+        assert_eq!(plan.tiles[0].range.z, 17);
+        assert_eq!(plan.wanted.len(), 21);
+        assert!(plan.wanted[..12].iter().all(|k| k.z == 18));
+        let actual: HashSet<_> = plan.tiles.iter().flat_map(|t| t.range.keys()).collect();
+        assert_eq!(actual.len(), plan.wanted.len());
+        assert!(plan.wanted.iter().all(|key| actual.contains(key)));
+
+        // Near a common edge, only one of the two closer grids would fit.
+        // Trading places within the same distance band should not swap LODs.
+        for (a, b) in [(13., 14.), (14., 13.)] {
+            let pair = [tiles[0], tile(1, a), tile(0, b)];
+            let held = plan_frame(&p, &pair, &params, &|_| Some(18));
+            assert!(held.tiles.iter().all(|t| t.range.z == 17));
+        }
     }
 
     #[test]

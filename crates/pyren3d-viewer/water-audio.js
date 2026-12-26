@@ -28,9 +28,11 @@ export function waterSample(rate, fall, random = Math.random) {
   return pcm;
 }
 
+const audibleRadius = fall => fall ? 155 : 70;
+
 export function waterGain(position, fall) {
   const d = Math.hypot(...position);
-  const x = Math.min(1, d / (fall ? 155 : 70));
+  const x = Math.min(1, d / audibleRadius(fall));
   return (1 - x * x) ** 2 / (1 + d / (fall ? 25 : 10));
 }
 
@@ -53,10 +55,13 @@ export function waterAmbience(ctx) {
     pan.rolloffFactor = 0;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    source.connect(gain).connect(pan).connect(audioOutput(ctx));
+    const air = ctx.createBiquadFilter();
+    air.type = "lowpass";
+    air.Q.value = -3;
+    source.connect(air).connect(gain).connect(pan).connect(audioOutput(ctx));
     source.onended = () => pan.disconnect();
     source.start(t);
-    return { source, pan, gain };
+    return { source, pan, gain, air };
   }
   function stop(i, t = ctx.currentTime) {
     const voice = voices[i];
@@ -78,8 +83,13 @@ export function waterAmbience(ctx) {
         stop(i, t);
         continue;
       }
-      const { pan, gain } = voices[i] ??= start(i, t);
+      const { pan, gain, air } = voices[i] ??= start(i, t);
       const [x,y,z] = p;
+      // The spray recedes before the low roar. Keep the existing distance
+      // gain, listener bearing and independent stream/fall volume.
+      const distance = Math.min(1, Math.hypot(x, y, z) / audibleRadius(i === 1));
+      const cutoff = 1100 + 9200 * (1 - distance) ** 2;
+      air.frequency.setTargetAtTime(Math.min(cutoff, ctx.sampleRate * .47), t, .16);
       for (const [param, value] of [[pan.positionX,x], [pan.positionY,y], [pan.positionZ,z],
         // Keep space for thunder near the foot of a waterfall.
         [gain.gain, volume * waterGain(p, i === 1) * (i === 1 ? .65 : 1)]]) {

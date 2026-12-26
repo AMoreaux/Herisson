@@ -262,6 +262,27 @@ test("pole tips click once per rocky contact on the steps bus", () => {
   mix(null, 0);
 });
 
+test("braking downhill adds a scrape and uphill loads the toe once per contact", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  mix(adventure, .45);
+  function contact(stride, slopeDeg, extra) {
+    const start = ctx.filters.length;
+    const scene = { ...adventure, stride, slopeDeg, footing: "stone", ...extra };
+    mix(scene, .45);
+    mix(scene, .45);
+    return ctx.filters.slice(start);
+  }
+  const scrape = filters => filters.filter(f => f.Q.value === 1.2 && f.frequency.value === 2160);
+  assert.equal(scrape(contact(0, -21)).length, 1);
+  const climb = contact(1, 21);
+  assert.equal(scrape(climb).length, 0);
+  assert.equal(climb.filter(f => f.Q.value === 1.1 && f.frequency.value === 580).length, 1);
+  assert.equal(scrape(contact(0, -21, { splash: true })).length, 0);
+  assert.equal(scrape(contact(1, -21, { grip: true })).length, 0);
+  assert.equal(contact(null, -21).length, 0);
+  mix(null, 0);
+});
+
 test("winter steps separate muffled snow, breaking crust and steel on bare ice", () => {
   function bands(footing, crampons, companion = false) {
     const ctx = context(), mix = landscapeAmbience(ctx);

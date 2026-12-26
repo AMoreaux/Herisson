@@ -16,6 +16,7 @@ pub enum Request {
 const QUALITY_KEY: &str = "pyren3d.graphicsQuality";
 
 thread_local! {
+    static IMMERSIVE: Cell<bool> = const { Cell::new(false) };
     static DETAIL: Cell<Detail> = const { Cell::new(Detail::Standard) };
     static LANDSCAPE: Cell<Landscape> = const { Cell::new(Landscape::Illustrated) };
     static REQUEST: Cell<Option<Request>> = const { Cell::new(None) };
@@ -58,6 +59,7 @@ fn wire_detail(document: &Document) {
     };
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
     wire_range(document);
+    wire_immersion(document);
     let saved = parameter("detail").or_else(|| storage.as_ref()?.get_item(KEY).ok().flatten());
     let (id, initial) = match saved.as_deref() {
         Some("cinema") => ("near-cinema", Detail::Cinema),
@@ -319,6 +321,32 @@ fn display_range(doc: &Document) {
         )));
     }
 }
+pub fn immersive() -> bool {
+    cinematic() && IMMERSIVE.with(Cell::get)
+}
+
+fn wire_immersion(doc: &Document) {
+    const KEY: &str = "pyren3d.cinemaImmersive";
+    let Some(input) = input(doc, "cinema-immersive") else {
+        return;
+    };
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let saved = parameter("immersion").or_else(|| storage.as_ref()?.get_item(KEY).ok().flatten());
+    let initial = saved.as_deref() == Some("1");
+    IMMERSIVE.with(|v| v.set(initial));
+    input.set_checked(initial);
+    let control = input.clone();
+    let change = Closure::<dyn FnMut(Event)>::new(move |_| {
+        let active = control.checked();
+        IMMERSIVE.with(|v| v.set(active));
+        if let Some(s) = &storage {
+            let _ = s.set_item(KEY, if active { "1" } else { "0" });
+        }
+    });
+    let _ = input.add_event_listener_with_callback("change", change.as_ref().unchecked_ref());
+    change.forget();
+}
+
 fn wire_range(doc: &Document) {
     const KEY: &str = "pyren3d.cinemaDistance";
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
@@ -335,7 +363,16 @@ fn wire_range(doc: &Document) {
         return;
     };
     let doc = doc.clone();
-    let change = Closure::<dyn FnMut(Event)>::new(move |_| {
+    let change = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+        let Some(target) = event
+            .target()
+            .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        if target != auto && target != slider {
+            return;
+        }
         let value = if auto.checked() {
             "auto".to_owned()
         } else {

@@ -1269,6 +1269,7 @@ impl App {
         self.resize_if_needed(frame_ms);
         self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
+            self.set_immersive(false);
             // A solo replay borrows the broadcast camera. Keep the report
             // responsive without advancing the simulation behind it.
             if crate::sortie::bilan_open() {
@@ -1614,7 +1615,18 @@ impl App {
         }
         let hidden = self.discover.planning || self.canvas.has_attribute("data-home");
         self.track_state.view_proj = view_proj;
-        if hidden {
+        let immersive = crate::relief::immersive()
+            && self.gpu.is_some()
+            && self.mode != CameraMode::Map
+            && !self.nav.overview()
+            && !self.trail_realiste_active()
+            && self.race.is_none()
+            && self.dawn.is_none()
+            && !self.discover.open
+            && !self.dest_choosing()
+            && !hidden;
+        self.set_immersive(immersive);
+        if hidden || immersive {
             self.label_view = None;
         } else {
             self.place_labels(view_proj, overlay::hover());
@@ -1741,6 +1753,8 @@ impl App {
         let Some(gpu) = &mut self.gpu else { return };
         gpu.trails.view = if ridge_view {
             crate::illustration::TrailView::Story
+        } else if immersive {
+            crate::illustration::TrailView::Immersive
         } else {
             trail_view
         };
@@ -2431,7 +2445,11 @@ impl App {
         if let Some([east, north]) = self.trail.free.target {
             return [east as f32, north as f32, 0.85, 1.0];
         }
-        let Some(id) = self.label_layout.selected() else {
+        let Some(id) = self
+            .label_layout
+            .selected()
+            .filter(|_| !self.trail_state.immersive)
+        else {
             return [0.0, 0.0, 150.0, 0.0];
         };
         let Some(peak) = self.peaks.iter().find(|peak| peak.id == id) else {

@@ -127,7 +127,17 @@ function step(ctx, noise, output, scene, view, index, at) {
     impact(tip * 1.65, 16, at + .002, .26, .084, .0015);
   }
   const soft = surface === "powder";
-  impact(105 + Math.random() * 43, 1.4, t, soft ? .46 : .74, .22, soft ? .033 : .009);
+  // The runner brakes on the heel downhill and loads the forefoot uphill.
+  // Stay on the original contact and its bus, including with recorded soles.
+  const land = ["stone", "grass", "leaves"].includes(surface) && !scene.grip && !scene.splash;
+  const grade = land ? Math.max(-1, Math.min(1, (scene.slopeDeg ?? 0) / 26)) : 0;
+  impact(105 + Math.random() * 43, 1.4, t, soft ? .46 : .74 - .19 * grade, .22, soft ? .033 : .009);
+  if (grade < -.15) {
+    const stone = surface === "stone";
+    impact(stone ? 2160 : 1320, 1.2, t + .052, -.24 * grade, .146, .021, stone ? 780 : 530);
+  } else if (grade > .15) {
+    impact(sole, 1.1, t + .09, .27 * grade, .12, .019);
+  }
   if (soft) {
     // Compression, then a soft release of grains around the ankle.
     impact(490, .72, t + .017, .32, .32, .068, 220);

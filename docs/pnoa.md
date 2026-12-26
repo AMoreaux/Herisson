@@ -82,10 +82,17 @@ For each drawn terrain tile:
    0.35 of the band that zoom owns.
 4. Grid cap: the WMTS tiles covering the terrain tile (with a one-texel margin)
    must fit **6 × 6**; otherwise the zoom drops until they do.
-5. Budget: if the visible tiles want more WMTS tiles than 70 % of the cache,
-   every zoom is lowered one step at a time (`bias`), so the rest of the cache
-   keeps what is shown while new tiles load.
-6. Fetch order: nearest visible terrain tile first. Tiles outside the frustum
+5. If the visible grids need more than 70 % of the cache, the planner lowers
+   the target zooms together until the grids fit. The `bias` counter records
+   this initial reduction. The other 30 % keeps existing images available
+   during transitions.
+6. The planner uses spare slots within that 70 % to restore one zoom level
+   in the foreground. Starting at the camera, it tries each 32 m distance
+   band as a whole and stops at the first one that would exceed the budget.
+   Nearby tiles can exchange places within a band without exchanging detail
+   levels. Shared WMTS images count once. The original zoom targets still
+   control hysteresis on the next frame.
+7. Fetch order: nearest visible terrain tile first. Tiles outside the frustum
    keep what they have but fetch nothing. Nothing is fetched in « Relief ».
 
 While a cell's own tile is not loaded, the nearest loaded ancestor (up to 5

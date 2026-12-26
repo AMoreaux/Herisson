@@ -233,6 +233,13 @@ pub fn stone_chance(gap: f32, cover: u8, height: f32, distance: f32) -> f32 {
     }
 }
 
+/// Focal length in drawing-buffer pixels for the stone LOD. The projection's
+/// vertical scale is the length of the rotated up row. Send the same value
+/// to the camera and local shadow passes, even though their matrices differ.
+pub fn stone_focal_px(view_proj: glam::Mat4, height_px: u32) -> f32 {
+    0.5 * height_px as f32 * view_proj.row(1).truncate().length()
+}
+
 /// Width in metres. Only gravel and small stones on the central tread.
 pub fn stone_width(gap: f32, bump: f32, rank: f32, seed: f32) -> f32 {
     let w = if gap < 1.6 && seed < 0.7 {
@@ -292,6 +299,26 @@ mod tests {
         assert!((0..100).all(|x| keep_grass(225., x, 4)));
         let far = (0..1000).filter(|x| keep_grass(784., *x, 4)).count();
         assert!((45..120).contains(&far));
+    }
+
+    #[test]
+    fn stone_projection_tracks_zoom_and_resolution_without_turning_with_the_camera() {
+        for (height, fov) in [(720, 55.), (1440, 55.), (1080, 32.)] {
+            for (yaw, pitch) in [(0., 0.), (234., -15.), (110., 62.)] {
+                let vp = crate::project::camera_view_proj(
+                    Vec3::new(2800., 2000., -5900.),
+                    yaw,
+                    pitch,
+                    fov,
+                    1.6,
+                    0.5,
+                    80000.,
+                );
+                let focal = stone_focal_px(vp, height);
+                let expected = 0.5 * height as f32 / (0.5 * fov.to_radians()).tan();
+                assert!((focal - expected).abs() < 0.001);
+            }
+        }
     }
 
     #[test]
