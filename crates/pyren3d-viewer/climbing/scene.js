@@ -1,3 +1,5 @@
+import { slippery } from "./grip.js";
+
 // Local wall coordinates in metres. The observer faces the rock along +Y.
 // The backdrop and static geometry are cached separately from the articulated pose.
 const point = (x, y, z) => ({ x, y, z });
@@ -198,7 +200,7 @@ export function holdGeometry(h, i) {
   return { front, back };
 }
 
-function hold(c, project, h, i, zoom) {
+function hold(c, project, h, i, zoom, wet, snow) {
   const { front, back } = holdGeometry(h, i);
   const face = front.map(project);
   shape(c, back.map(project), "#16162690", "#15182e33", zoom * .03);
@@ -212,7 +214,14 @@ function hold(c, project, h, i, zoom) {
     const next = (k + 1) % face.length;
     shape(c, [face[k], face[next], center], facets[k], facets[k]);
   }
-  shape(c, face.slice(1, 5), null, "#fff3d4", Math.max(1, zoom * .008));
+  const lip = face.slice(1, 5);
+  if (wet) {
+    // Keep the warm underside of each hold legible against the blue-grey wall.
+    shape(c, [...lip, center], snow ? "#e5f7ffed" : "#3384b782");
+    shape(c, lip, null, "#f5ffff", Math.max(1.5, zoom * (snow ? .017 : .009)));
+  } else {
+    shape(c, lip, null, "#fff3d4", Math.max(1, zoom * .008));
+  }
 }
 
 // Two-bone inverse kinematics. The pole steers knees away from the torso and
@@ -341,6 +350,44 @@ function climber(c, project, pose, zoom, state, time, height) {
   c.restore();
 }
 
+function precipitation(c, w, h, id, time) {
+  const snow = id === "snowfall";
+  if (!snow && id !== "rain" && id !== "downpour") return;
+  const rand = random(892);
+  const count = clamp(w * h / 11000, 32, 90) * (id === "downpour" ? 2 : 1);
+  // A single path per frame. Seeded offsets keep the trajectories continuous.
+  c.beginPath();
+  for (let i = 0; i < count; i++) {
+    const depth = .5 + rand() * .7;
+    const fall = time * depth * (snow ? 65 : 660);
+    const x = (rand() * w + fall * .17) % w;
+    const y = (rand() * h + fall) % h;
+    c.moveTo(x, y);
+    if (snow) c.arc(x, y, depth * 2, 0, TAU);
+    else c.lineTo(x + depth * 2, y + depth * 12);
+  }
+  if (snow) {
+    c.fillStyle = "#f4fcffb0";
+    c.fill();
+  } else {
+    c.lineWidth = 1.2;
+    c.strokeStyle = "#dcf6ff72";
+    c.stroke();
+  }
+}
+
+function droplet(c, p, size) {
+  const x = p.x + size * .72, y = p.y - size * .72;
+  const r = clamp(size * .45, 8, 11);
+  circle(c, { x, y }, r, "#092b41", "#abebff", 1.25);
+  c.beginPath();
+  c.moveTo(x, y - .72 * r);
+  c.bezierCurveTo(x + .22 * r, y - .35 * r, x + .85 * r, y + .42 * r, x, y + .59 * r);
+  c.bezierCurveTo(x - .85 * r, y + .42 * r, x - .22 * r, y - .35 * r, x, y - .72 * r);
+  c.fillStyle = "#8aeaff";
+  c.fill();
+}
+
 function markers(c, project, state, { limb, targets = [], hint, pointer }, zoom, time) {
   const size = clamp(.13 * zoom, 15, 33);
   for (const h of targets) {
@@ -353,6 +400,9 @@ function markers(c, project, state, { limb, targets = [], hint, pointer }, zoom,
     circle(c, p, size + 5, null, "#fffde6", 2);
     circle(c, p, size + 7 + 4 * (1 + Math.sin(time * 4)), null, "#fff2af90", 2);
     circle(c, p, 4, "#ffe277", "#4d2e19", 1.5);
+  }
+  if (state.surface?.severity) {
+    for (const h of targets) if (slippery(state.surface, h)) droplet(c, project(h), size);
   }
   const selected = limb === "hip" ? state.hip : state.contacts[limb];
   if (!selected) return;
@@ -375,7 +425,7 @@ export function createScene(canvas, footer) {
   const rock = granite();
   const pose = {};
   const released = {};
-  let w, h, zoom, eye, session, lastTime, pixelRatio, floor;
+  let w, h, zoom, eye, session, lastTime, pixelRatio, floor, surface;
 
   function project(p) {
     const s = zoom * 5 / (5 + p.y);
@@ -417,16 +467,27 @@ export function createScene(canvas, footer) {
     }
     const newEye = reset || input.reducedMotion || Math.abs(eye - goal) * zoom < 1 ? goal
       : input.pointer ? eye : eye + amount * (goal - eye);
-    if (reset || eye !== newEye) {
+    if (reset || eye !== newEye || surface !== state.surface) {
       eye = newEye;
+      surface = state.surface;
       mountain(bg, w, h, eye / 11);
       drawRock(bg, project, rock, zoom, eye, h);
       ground(bg, project, w, h, zoom);
+      const wet = surface?.severity;
+      const snow = surface?.id === "snow" || surface?.id === "snowfall";
+      if (wet) {
+        bg.globalAlpha = .38 + .62 * wet;
+        bg.fillStyle = gradient(bg, { x: 0, y: 0 }, { x: w, y: h },
+          snow ? ["#e2f5ffbf", "#6b94cc7f", "#14314c99"] : ["#7ab7d980", "#132e55a1", "#061a3099"]);
+        bg.fillRect(0, 0, w, h);
+        bg.globalAlpha = 1;
+      }
       state.route.holds.forEach((p, i) => {
-        if (Math.abs(p.z - eye) * zoom < h / 2 + 60) hold(bg, project, p, i, zoom);
+        if (Math.abs(p.z - eye) * zoom < h / 2 + 60) hold(bg, project, p, i, zoom, wet, snow);
       });
     }
     c.drawImage(layer, 0, 0, w, h);
+    if (!input.reducedMotion) precipitation(c, w, h, surface?.id, time);
     const goals = { ...state.contacts, hip: state.hip };
     // A successful rest relieves one forearm. Let the hand drop, shake it
     // out and replace it. A new move immediately takes priority.

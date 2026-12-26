@@ -1,4 +1,5 @@
-import { hint, move, options, rest, routes, shift, start, syncArmFatigue, tick } from "./engine.js";
+import { hint, move, options, rest, routes, shift, start, syncArmFatigue, syncSurface, tick } from "./engine.js";
+import { slippery } from "./grip.js";
 import { createScene } from "./scene.js";
 
 const labels = { lh: "Main gauche", rh: "Main droite", lf: "Pied gauche", rf: "Pied droit" };
@@ -38,7 +39,7 @@ function layout(adventure) {
     <header>
       <button data-op="leave" aria-label="${adventure ? "Retour à l’Aventure" : "Accueil"}">${icon("back")}</button>
       <button class="pc-route" data-op="routes" ${adventure ? "disabled" : ""}>
-        <span><small>${adventure ? "Aventure" : "Escalade"} · Rocher de la prairie</small>
+        <span>${adventure ? '<small aria-live="polite"></small>' : '<small>Escalade · Rocher de la prairie</small>'}
           <strong></strong></span>${adventure ? "" : icon("down")}
       </button>
       <button data-op="help" aria-label="Comment grimper">${icon("help")}</button>
@@ -65,7 +66,7 @@ function layout(adventure) {
     <section class="pc-overlay" hidden><div role="dialog" aria-modal="true" aria-labelledby="pc-title"></div></section>`;
 }
 
-export function mountClimb(root, { owner, adventure = false, readArmFatigue, onExit, onProgress }) {
+export function mountClimb(root, { owner, adventure = false, readArmFatigue, readWeather, onExit, onProgress }) {
   const dialog = document.createElement("dialog");
   dialog.id = "prairie-climb";
   dialog.className = "prairie";
@@ -128,12 +129,18 @@ export function mountClimb(root, { owner, adventure = false, readArmFatigue, onE
     targets = options(state, limb);
     focus = targets.find(p => p.id === id);
     tip.textContent = focus ? labels[limb] + " sur " + grips[focus.kind] + " à " + height(focus.z)
+      + (slippery(state.surface, focus) ? " · Prise glissante" : "")
       : !targets.length ? "Aucune prise à portée. Déplace un autre membre."
       : labels[limb] + " · Choisis une prise dorée.";
     refresh();
   }
+  function showSurface() {
+    dialog.dataset.surface = state.surface.id;
+    find(".pc-route small").textContent = "Aventure · " + state.surface.label;
+  }
   function begin(route) {
-    state = start(route, readArmFatigue?.());
+    state = start(route, readArmFatigue?.(), adventure ? readWeather?.() : undefined);
+    if (adventure) showSurface();
     initialHeight = state.height;
     resume();
     const first = hint(state);
@@ -200,8 +207,9 @@ export function mountClimb(root, { owner, adventure = false, readArmFatigue, onE
     show("help", "Comment grimper", `<p>Amène les deux mains à 11 m. Touche une main ou un pied, puis une prise dorée. Tu peux aussi glisser le membre sur la prise.</p>
       <p>Monte les pieds pour atteindre les prises hautes. Glisse le bassin vers le côté qui supportera le poids. Délaye un bras pour le reposer en chargeant l’autre. À 100 % de fatigue, tu lâches prise.</p>
       <p>Clavier · 1 à 4 pour les membres, flèches pour viser, Entrée pour saisir. Échap pour la pause.</p>
-      ${adventure ? `<p>La partie bleue des jauges indique la fatigue des bras en Aventure (${Math.round(state.expeditionFatigue * 100)} %). Délayer soulage seulement l’effort au-delà de ce niveau. Pour récupérer davantage, repose-toi au pied de la voie.</p>
-        <p>Les mouvements font avancer la longueur en Aventure. Une chute déclenche le retour au pied.</p>` : ""}`
+      ${adventure ? `<p>Une goutte signale une prise glissante. Vise les gros bacs et fais des gestes courts. L’indice tient compte de l’adhérence.</p>
+        <p>En bleu, la fatigue des bras en Aventure (${Math.round(state.expeditionFatigue * 100)} %). Délaye jusqu’à ce niveau. Pour récupérer davantage, repose-toi au pied.</p>
+        <p>Gagne de la hauteur pour avancer en Aventure. Une chute déclenche la descente.</p>` : ""}`
       + action("resume", "Grimper", true));
   }
   function hide() {
@@ -320,7 +328,13 @@ export function mountClimb(root, { owner, adventure = false, readArmFatigue, onE
     const elapsed = Math.max(0, Math.min(0.25, (now - last) / 1000));
     last = now;
     if (!screen) {
-      if (adventure) syncArmFatigue(state, readArmFatigue?.());
+      if (adventure) {
+        syncArmFatigue(state, readArmFatigue?.());
+        if (syncSurface(state, readWeather?.())) {
+          showSurface();
+          if (focus) select(limb, focus.id);
+        }
+      }
       tick(state, elapsed);
       meters();
       if (state.status !== "playing") finish();

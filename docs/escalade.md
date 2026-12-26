@@ -20,6 +20,16 @@ Cinq variantes fictives partagent ce site, chacune avec 40 prises. Les cotations
 
 La hauteur indiquée en gros plan est celle de la main la plus haute. Chaque gain de hauteur autorise le moteur d’Aventure à avancer sur sa propre longueur, à l’allure du personnage. Le moteur peut donc être en retard sur le geste. Il attend au plus tard vers 95 % du trajet jusqu’à la validation finale. La pause de l’exercice n’empêche pas le personnage de finir un mouvement déjà autorisé. L’effort de l’expédition, les incidents, les succès et les temps restent calculés par la simulation habituelle.
 
+### Choisir ses prises selon la météo
+
+L’état du rocher est indiqué au pied de la voie, puis au-dessus du nom de la voie pendant la montée. Après une averse, la pluie peut cesser alors que le rocher reste humide. La neige fraîche peut aussi rester sur les prises. Le jeu suit les [conditions de l’Aventure](aventure-conditions.md#voies-équipées-et-rappel) à l’altitude du personnage.
+
+Une **goutte bleue** marque les prises accessibles les plus glissantes. Sur *Premiers pas*, ce sont les pinces. Pour économiser tes avant-bras, vise les gros bacs sans goutte, rapproche tes pieds et limite les grands gestes. Un pied qui adhère moins oblige les deux bras à compenser. Une prise de main glissante fatigue surtout le bras qui la tient, même quand tu délayes l’autre.
+
+**Indice** privilégie les prises qui accrochent le mieux quand un détour reste possible. Si le temps change, tu gardes tes appuis et ta fatigue. Demande un nouvel indice pour adapter la suite. Les prises restent accessibles aux mêmes distances. L’entraînement conserve les conditions sèches.
+
+Ce [réglage de jeu](../crates/pyren3d-viewer/climbing/grip.js) agit sur l’effort local. Les fermetures, les incidents de glissade et la fatigue commune restent gérés par l’Aventure. La grimpe manuelle n’ajoute aucun tirage au hasard.
+
 ### Lire la fatigue des bras
 
 Au pied de la voie, la fiche indique la fatigue accumulée en Aventure. Si la jauge **Bras** de l’expédition indique 65 % de réserve, les deux avant-bras commencent à 35 % de fatigue. En entraînement, ils démarrent à zéro à chaque essai.
@@ -54,7 +64,7 @@ Le script produit `prairie.json` et `prairie.blend`, puis rouvre le fichier Blen
 ## Vérification
 
 ```sh
-node --test crates/pyren3d-viewer/{climbing-engine,home,adventure,adventure-cache}.test.mjs
+node --test crates/pyren3d-viewer/{climbing-engine,climbing-grip,home,adventure,adventure-cache}.test.mjs
 cargo test --locked -p pyren3d-terrain prairie_ascent
 # Avec les tuiles générées
 cargo test --locked -p pyren3d-terrain --bin adventure rock_replay -- --ignored
@@ -68,6 +78,9 @@ npx playwright install chromium
 node scripts/test-escalade-aventure.mjs
 ```
 
-Le script accepte le chemin du répertoire compilé en argument et la variable `CHROMIUM_PATH` pour utiliser un navigateur déjà installé. Il crée une sauvegarde locale isolée avec le kit au pied du rocher, sans contacter de compte ou de serveur. Sur ordinateur, il vérifie les arrêts entre les gestes, la confirmation du sommet, le rappel, la fatigue au départ suivant et une deuxième ascension classique. Sur téléphone émulé, il démarre avec 35 % de fatigue et vérifie le délayage, le premier geste tactile et la conservation de la position et de la fatigue à la reprise. Chromium doit pouvoir initialiser WebGPU. Le test désactive le rendu du paysage 3D et conserve la simulation, la paroi et les commandes du jeu.
+Le script accepte le chemin du répertoire compilé en argument et la variable `CHROMIUM_PATH` pour utiliser un navigateur déjà installé. Il crée une sauvegarde locale isolée avec le kit au pied du rocher, sans contacter de compte ou de serveur. Chromium doit pouvoir initialiser WebGPU. Le test désactive le rendu du paysage 3D et conserve la simulation, la paroi et les commandes du jeu.
+
+- Sur ordinateur, il joue la voie au sec puis sous la pluie. Il vérifie le signalement des pinces au clavier, les arrêts entre les gestes, la confirmation du sommet, le rappel, la fatigue au départ suivant et une deuxième ascension classique.
+- Sur téléphone émulé, il démarre sous la pluie avec 35 % de fatigue. Il vérifie le délayage, le premier geste tactile, le passage à un rocher encore humide après l’averse et la conservation de la position et de la fatigue à la reprise.
 
 Sur téléphone et ordinateur, vérifier l’accès depuis l’accueil, la sélection d’une voie, la pause, les quatre appuis et le retour. Au pied du rocher en Aventure, comparer la présence de l’option en solo équipé et son absence en cordée. Vérifier la reprise en cours de longueur, le demi-tour et l’arrivée avant de lancer un rappel.

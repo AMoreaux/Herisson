@@ -96,6 +96,7 @@
   gap: 18px;
 }
 #prairie-climb .pc-route strong { display: block; font-size: 19px; margin-top: 3px; }
+#prairie-climb[data-surface]:not([data-surface=dry]) .pc-route small { color: #a4e7ff; }
 #prairie-climb .pc-route svg, #prairie-climb [data-op=hint] svg { color: var(--sun); }
 #prairie-climb aside { position: absolute; top: calc(var(--top) + 86px); padding: 15px; }
 .pc-load { left: var(--edge); }
@@ -232,7 +233,7 @@
   #prairie-climb input { flex: 1; }
 }
 @media (max-height: 520px) {
-  #prairie-climb .pc-route small, #prairie-climb .pc-route svg, #prairie-climb .pc-deck svg { display: none; }
+  #prairie-climb:not([data-surface]) .pc-route small, #prairie-climb .pc-route svg, #prairie-climb .pc-deck svg { display: none; }
   #prairie-climb .pc-deck { padding: 2px; }
   #prairie-climb .pc-deck label { font-size: 10px; }
   #prairie-climb footer { gap: 3px; }

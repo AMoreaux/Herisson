@@ -3,6 +3,7 @@ import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
 import { climbingTrial } from "./adventure-inventory.js";
+import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed, trailEvents } from "./adventure-feed.js";
@@ -1657,7 +1658,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const active = partners.find(p => p.active);
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
       <div class="av-scroll"><p>Voie fictive · ${r.total} longueur${r.total === 1 ? "" : "s"} · ${esc(kit)}</p>
-      ${manual ? '<p>Fatigue des bras au départ · <strong data-pitch-fatigue>' + armFatigueLabel() + '</strong></p>' : ""}
+      ${manual ? `<p>Fatigue des bras au départ · <strong data-pitch-fatigue>${armFatigueLabel()}</strong></p>
+        <p data-pitch-surface>${surfaceAdvice()}</p>` : ""}
       ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
       ${!relay && !r.ice && !r.relay && live.journal.size > 1 ? "<p>Pour assurer, arrête-toi à un mètre au plus du pied ou du sommet, mains libres et kit prêt.</p>" : ""}
@@ -1678,6 +1680,12 @@ export function adventureDesk(stopWalk, showControls, offer) {
   function armFatigueLabel() {
     return Math.round(100 * (live.fatigue?.arms ?? 0)) + " %";
   }
+  function surfaceAdvice() {
+    const surface = wallSurface(live.weather);
+    return surface.label + (surface.severity
+      ? " · Privilégie les gros bacs. Les prises marquées d’une goutte fatiguent davantage les bras."
+      : " · Bonne adhérence des prises.");
+  }
   wall.onclick = async e => {
     const button = e.target.closest("button");
     if (!button) return;
@@ -1688,7 +1696,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         if (!wall.open || !button.isConnected) return;
         if (!prairieAvailable(live)) throw new Error("Vérifie les conditions au pied de la voie.");
         manualPitch = prairieSession(options => mountClimb(document.body, {
-          ...options, readArmFatigue: () => live?.fatigue?.arms,
+          ...options, readArmFatigue: () => live?.fatigue?.arms, readWeather: () => live?.weather,
         }));
         compass.aim(null);
       }
@@ -2015,6 +2023,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
       wall.querySelector("[data-ascent-belay]").toggleAttribute("hidden", !rock.belayedAscent);
       const fatigue = wall.querySelector("[data-pitch-fatigue]");
       if (fatigue) setText(fatigue, armFatigueLabel());
+      const surface = wall.querySelector("[data-pitch-surface]");
+      if (surface) setText(surface, surfaceAdvice());
     }
     const support = available && !s.idlePaused && !s.fall && s.quick?.equipment?.handActivity === "En appui";
     const info = passageInfo(rock, cable, support, j.entryEquipped);

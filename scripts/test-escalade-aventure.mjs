@@ -11,7 +11,7 @@ const [foot, top] = catalogue.walls.find(w => w.id === "prairie").anchors;
 const html = await readFile(join(dist, "index.html"), "utf8");
 const [, js, wasm] = html.match(/await start\("([^"]+)", "([^"]+)"\)/);
 
-async function boot(page, mobile) {
+async function boot(page, mobile, rain) {
   // Bypass account startup. No request leaves this ephemeral browser context.
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -22,7 +22,7 @@ async function boot(page, mobile) {
     });
     return route.fulfill({ path: join(dist, file) }).catch(() => route.abort());
   });
-  await page.clock.setFixedTime(new Date("2026-12-21T01:20:00Z"));
+  await page.clock.setFixedTime(new Date(rain ? "2026-12-25T06:40:00Z" : "2026-12-21T01:20:00Z"));
   await page.goto("http://localhost/?qualite=eco#aventure");
   await page.evaluate(async ({ js, wasm, mobile }) => {
     // Headless Chromium can lack a presentable WebGPU surface. Skip only
@@ -77,12 +77,12 @@ async function boot(page, mobile) {
 function step(page, count = 0) {
   return page.evaluate(count => {
     for (let i = 0; i < count; i++) window.advance(window.frameTime += 100);
-    const { journal: { rock, position }, fatigue: { arms }, paused } = command("hud-now");
-    return { rock, position, arms, paused };
+    const { journal: { rock, position }, fatigue: { arms }, paused, weather } = command("hud-now");
+    return { rock, position, arms, paused, weather };
   }, count);
 }
 
-async function play(page, mobile) {
+async function play(page, mobile, rain) {
   const wall = page.locator("#prairie-climb");
   const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
   async function checkStartingArms(arms) {
@@ -114,14 +114,21 @@ async function play(page, mobile) {
     assert.deepEqual(status.position, anchor.slice(0, 2));
     return status.rock;
   }
-  await boot(page, mobile);
+  await boot(page, mobile, rain);
   const initial = await step(page, 5);
   assert.equal(initial.rock.id, "prairie");
+  assert.equal(initial.weather.snowing, false);
+  assert.equal(initial.weather.freshSnow, false);
+  assert.equal(initial.weather.wet, rain);
+  assert.ok(rain ? initial.weather.precipMmH > 2.5 : initial.weather.precipMmH === 0);
   await choices("Grimper");
+  const surface = rain ? /Rocher trempé/ : /Rocher sec/;
+  assert.match(await page.locator("#av-wall [data-pitch-surface]").textContent(), surface);
   assert.equal(await page.locator("#av-wall [data-pitch-fatigue]").innerText(), mobile ? "35 %" : "0 %");
   assert.ok(await page.locator("[data-rock=climb]").isVisible());
   await press("[data-manual-pitch]");
   await wall.locator("canvas").waitFor();
+  assert.match(await wall.locator(".pc-route small").textContent(), surface);
   const ready = await step(page, 12);
   assert.equal(ready.rock.manual, true);
   assert.deepEqual(ready.position, initial.position);
@@ -135,6 +142,12 @@ async function play(page, mobile) {
     // The first double ring on Premiers pas at this fixed phone size.
     await wall.locator("canvas").tap({ position: { x: 156, y: 175 } });
   } else {
+    // The pinch next to the first hint stays reachable even in the rain.
+    await page.keyboard.press("ArrowRight");
+    const tip = await wall.locator(".pc-tip").textContent();
+    assert.match(tip, /pince/);
+    assert.equal(tip.includes("Prise glissante"), rain);
+    await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Enter");
   }
   const first = await step(page, 30);
@@ -144,6 +157,14 @@ async function play(page, mobile) {
   await waitForArmFloor(first.arms);
   assert.deepEqual((await step(page, 12)).position, first.position);
   if (mobile) {
+    // The rain stops while hanging on the first hold. The rock remains wet.
+    await page.clock.setFixedTime(new Date("2026-12-25T07:40:00Z"));
+    const afterRain = await step(page, 12);
+    assert.equal(afterRain.weather.precipMmH, 0);
+    assert.equal(afterRain.weather.wet, true);
+    await wall.locator(".pc-route small", { hasText: "Rocher humide" }).waitFor();
+    assert.deepEqual(afterRain.position, first.position);
+    assert.equal(afterRain.arms, first.arms);
     await press("#prairie-climb [data-op=leave]");
     await press("#prairie-climb [data-op=exit]");
     assert.equal((await step(page)).paused, true);
@@ -209,16 +230,16 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
 });
 try {
-  for (const mobile of [false, true]) {
+  for (const [mobile, rain] of [[false, false], [false, true], [true, true]]) {
     const viewport = mobile ? { width: 390, height: 774 } : { width: 970, height: 660 };
     const page = await browser.newPage({ viewport, hasTouch: mobile, isMobile: mobile, serviceWorkers: "block" });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await play(page, mobile);
+    await play(page, mobile, rain);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(mobile ? "OK · fatigue initiale, délayage, geste tactile et reprise"
-      : "OK · progression, sommet, rappel, fatigue de la deuxième tentative et montée classique");
+    console.log(mobile ? "OK · geste tactile sous la pluie, éclaircie en paroi, fatigue et reprise"
+      : `OK · ${rain ? "pluie" : "sec"}, progression, sommet, rappel, fatigue au départ suivant et montée classique`);
   }
 } finally {
   await browser.close();

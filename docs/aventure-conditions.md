@@ -344,6 +344,8 @@ Dès l’Hospice de France, choisis **Gardien**, puis **Initiation à l’escala
 
 Au pied du Rocher de la prairie en solo, la commande [Grimper prise par prise](escalade.md) te permet de contrôler les quatre appuis sur la voie d’initiation. La [fatigue des bras](escalade.md#lire-la-fatigue-des-bras) accumulée en Aventure se retrouve sur les deux jauges dès le départ.
 
+Pendant cette montée manuelle, [l’adhérence des prises](escalade.md#choisir-ses-prises-selon-la-météo) suit les précipitations à ton altitude, l’humidité du rocher et la neige fraîche. Les pinces marquées d’une goutte demandent davantage d’effort que les gros bacs. La montée classique et le rappel conservent leurs règles habituelles.
+
 Pour une première montée, cherche **Le Rocher de la prairie** sur la Boucle de l’Hospice, à environ 210 m à vol d’oiseau de la porte du refuge. Sa longueur unique monte de 11 m. Tu peux ensuite descendre en rappel ou désescalader. Tu peux assurer un partenaire depuis le pied ou le sommet.
 
 Pour découvrir les relais, choisis **Le Mur école**, à environ 340 m à vol d’oiseau du parking de La Besurta et à 4,3 km de l’Hospice. Ses deux courtes longueurs offrent 16 m de dénivelé. **L’Éperon des vents**, plus à l’est, demande davantage d’endurance avec 42 m de dénivelé. La deuxième longueur dépasse 20 m en trois dimensions et impose la corde de 60 m pour le rappel dans le jeu.

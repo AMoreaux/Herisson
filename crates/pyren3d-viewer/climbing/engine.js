@@ -1,3 +1,5 @@
+import { gripLoss, wallSurface } from "./grip.js";
+
 // One local frame per line. Metres, facing the wall: +x right, +y into rock, +z up.
 // Both the renderer and the simulation use these same contacts, including depth.
 const limbs = ["lh", "rh", "lf", "rf"];
@@ -80,12 +82,12 @@ function pose(contacts, shift) {
   return null;
 }
 
-export function start(route, expeditionFatigue = 0) {
+export function start(route, expeditionFatigue = 0, weather) {
   const contacts = {};
   for (const limb of limbs) contacts[limb] = route.holds.find(p => p.id === route.initial[limb]);
   const state = {
     route, contacts, hip: pose(contacts, 0), shift: 0, fatigue: { lh: 0, rh: 0 },
-    expeditionFatigue: 0,
+    expeditionFatigue: 0, surface: wallSurface(weather),
     height: Math.max(contacts.lh.z, contacts.rh.z), seconds: 0, moves: 0, status: "playing",
   };
   syncArmFatigue(state, expeditionFatigue);
@@ -125,7 +127,12 @@ function load(state, arm) {
   const bent = clamp(1.2 - (hand.z - state.hip.z), 0, 1);
   const centre = (state.contacts.lf.x + state.contacts.rf.x) / 2;
   const bias = clamp((state.hip.x - centre) * (arm === "lh" ? -2 : 2), -0.55, 0.55);
-  return grip[hand.kind] * (1 + bias) * (0.72 + 0.55 * bent);
+  const { surface, contacts } = state;
+  // Both arms compensate for poor footholds. A slippery hand loads its
+  // own forearm, including when it supports the other arm during a rest.
+  const feet = gripLoss(surface, contacts.lf) + gripLoss(surface, contacts.rf);
+  return grip[hand.kind] * (1 + bias) * (0.72 + 0.55 * bent)
+    * (1 + 0.15 * feet) / (1 - gripLoss(surface, hand));
 }
 
 function exert(state, arm, effort) {
@@ -158,8 +165,9 @@ export function rest(state, arm) {
 export function move(state, limb, holdId) {
   const target = options(state, limb).find(p => p.id === holdId);
   if (!target) return "Prise occupée ou hors de portée. Essaie un autre appui.";
+  const span = distance(state.contacts[limb], target);
   const effort = (0.005 + 0.004 * state.route.difficulty)
-    * (0.5 + distance(state.contacts[limb], target));
+    * (0.5 + span) * (1 + gripLoss(state.surface, target) * span);
   for (const arm of arms) {
     const supporting = limb[1] === "h" && limb !== arm;
     exert(state, arm, effort * (supporting ? 1.5 : 0.8));
@@ -181,6 +189,15 @@ function finished({ lh, rh }, route) {
 const plans = new WeakMap();
 const stance = contacts => limbs.map(limb => contacts[limb].id).join(",");
 
+export function syncSurface(state, weather) {
+  if (state.status !== "playing" || !weather) return false;
+  const next = wallSurface(weather);
+  if (next.id === state.surface.id) return false;
+  state.surface = next;
+  plans.delete(state);
+  return true;
+}
+
 function candidates(state) {
   const choices = [];
   for (const limb of limbs) {
@@ -191,7 +208,10 @@ function candidates(state) {
       const spread = Math.abs(lh.z - rh.z) + Math.abs(lf.z - rf.z);
       const alignment = Math.abs(rh.x - lh.x - 0.5) + Math.abs(rf.x - lf.x - 0.5);
       const reach = (lh.z + rh.z - lf.z - rf.z) / 2;
-      const score = gain - 0.75 * (spread + alignment) - Math.abs(1.42 - reach);
+      // In heavy rain a positive hold can justify a detour of about
+      // half a metre compared to a pinch. Keep every legal option.
+      const score = gain - 0.75 * (spread + alignment) - Math.abs(1.42 - reach)
+        - 2.2 * gripLoss(state.surface, p);
       choices.push({ contacts, score, action: { limb, holdId: p.id } });
     }
   }
