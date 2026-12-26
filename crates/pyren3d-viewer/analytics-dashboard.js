@@ -127,7 +127,7 @@ function trend(daily, days) {
   </section>`;
 }
 
-export async function mountDashboard(root, client, signal) {
+export async function mountDashboard(root, client, signal, uid) {
   root.className = "hm-analytics";
   root.hidden = false;
   root.innerHTML = `<main class="ad-page">
@@ -199,6 +199,7 @@ export async function mountDashboard(root, client, signal) {
 
   function clearDashboard() {
     stopPresence();
+    status.textContent = "";
     group.hidden = true;
     grid.replaceChildren();
     for (const button of group.querySelectorAll("button")) button.onclick = null;
@@ -230,24 +231,31 @@ export async function mountDashboard(root, client, signal) {
     }
   }
 
-  async function load() {
+  async function load(initial = false) {
     refresh.disabled = true;
     clearDashboard();
     status.textContent = "Chargement des statistiques…";
     try {
-      const { data, error } = await client.rpc("analytics_dashboard");
+      const { data, error, status: http } = await client.rpc("analytics_dashboard");
       if (signal?.aborted) return;
+      if (error?.code === "42501") {
+        status.textContent = "Accès réservé au créateur du jeu.";
+        if (initial && http !== 401 && !page?.body?.hidden && typeof uid === "string" &&
+            /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(uid)) {
+          const ref = uid.replaceAll("-", "").slice(0, 12).toLowerCase();
+          status.textContent += " Référence de ton compte · " + ref;
+        }
+        return;
+      }
       if (error) throw error;
       const time = updated.format(new Date(data.as_of));
       select(data, days);
       status.textContent = "Mis à jour le " + time + " UTC";
       showPresence(data.online_players);
       group.hidden = false;
-    } catch (error) {
+    } catch {
       clearDashboard();
-      status.textContent = error?.code === "42501"
-        ? "Accès réservé au créateur du jeu."
-        : "Statistiques indisponibles. Réessaie dans un instant.";
+      status.textContent = "Statistiques indisponibles. Réessaie dans un instant.";
     } finally {
       refresh.disabled = false;
     }
@@ -257,6 +265,6 @@ export async function mountDashboard(root, client, signal) {
     if (!page.hidden && !group.hidden) void updatePresence();
   }, { signal });
   signal?.addEventListener("abort", clearDashboard, { once: true });
-  refresh.onclick = load;
-  await load();
+  refresh.onclick = () => load();
+  await load(true);
 }
