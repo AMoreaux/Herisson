@@ -94,6 +94,7 @@ end $$;
 
 \i scripts/test-adventure-relay.sql
 \i supabase/migrations/20261226090000_analytics.sql
+\i supabase/migrations/20261226100427_analytics_collection.sql
 \i scripts/test-analytics.sql
 SQL
 if [[ "${1:-}" == "--relay" ]]; then
