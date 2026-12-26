@@ -435,6 +435,7 @@ function outings(s, selection) {
     <div class="av-current"><small data-trip-label>${activityLabel(current)}</small>
     <b data-trip>${current ? activitySummary(current) : ""}</b>
     <span data-earned>${drops(j.earned || 0)}</span>
+    ${current ? main("finish-outing", "Terminer et voir le bilan") : ""}
     ${s.track?.points?.length > 1 ? mapLink(s, "live") : ""}</div>
     <div data-highlights>${journalHighlights(j, s.moments)}</div>
     ${climbingHistory(s.climbs)}
@@ -746,7 +747,7 @@ export function renderBook(view, s, gear = {}, command) {
         actions(button("athlete", "Mes aptitudes"));
     }
     case "feats":
-      return exploits(s, gear.completed);
+      return exploits(s, gear);
     case "rescue":
       if (s.status?.distress) {
         const { cause, remaining } = s.status.distress;
@@ -821,7 +822,7 @@ function gallery({ journey: j, records = {} }) {
   </div>`;
 }
 
-function exploits({ journey: j, pack }, completed) {
+function exploits({ journey: j, pack, here }, { completed, section }) {
   const earned = new Set(j.achievements);
   const groups = j.badgeGroups || [];
   const remaining = groups.flatMap(([, titles]) => titles).filter(title => !earned.has(title)).length;
@@ -835,26 +836,31 @@ function exploits({ journey: j, pack }, completed) {
     }
   }
   const feat = title => {
-    const loot = (rewards.get(title) || []).map(item => {
+    const items = rewards.get(title) || [];
+    const bag = title === "1 km" && items.find(item => item.id === "salomon-adv-skin-5");
+    const withdraw = bag && earned.has(title) && here?.guarded && bag.available && bag.unlocked && !bag.owned && !bag.seller && !bag.price && !bag.sponsored;
+    const loot = (bag ? [bag, ...items.filter(item => item !== bag)] : items).map(item => {
       const status = item.owned ? "Obtenu" : item.unlocked ? item.seller || "À retirer au refuge"
         : item.verified && earned.has(title) ? "À valider en suivi vérifié" : "Verrouillé";
-      return { item, label: esc(item.name + " · " + status) };
+      return { item, label: esc((item === bag ? "Sac de 5 L · " : "") + item.name + " · " + status) };
     });
-    return `<article><b>${esc(title)}</b>${earned.has(title) ? '<strong aria-label="Accompli">✓</strong>' : ""}
+    return `<article${bag ? " data-first-km" : ""}><b>${esc(title)}${bag ? " cumulé" : ""}</b>${earned.has(title) ? '<strong aria-label="Accompli">✓</strong>' : ""}
       ${loot.length ? `<div class="av-loot">
         ${loot.map(({ item, label }, index) => `<button data-av="loot" aria-label="${label}" title="${label}"
           aria-pressed="${index === 0}" data-locked="${!item.unlocked && !item.owned}">${art(item)}</button>`).join("")}
         <small aria-live="polite">${loot[0].label}</small>
+        ${withdraw ? button("manage", "Retirer au coffre", bag.id, 'data-stock="reserve"') : ""}
       </div>` : ""}</article>`;
   };
   const total = earned.size + remaining;
+  const titles = section === "first-km" && earned.has("1 km") ? ["1 km", ...[...earned].filter(t => t !== "1 km")] : [...earned];
   return `<section class="av-achievements">
     <div class="av-achievement-head"><b>${earned.size} / ${total} exploits</b>${button("rewards", "Historique des gains")}</div>
     <progress aria-label="Exploits accomplis" max="${total || 1}" value="${earned.size}"></progress>
     <div class="av-feat-switch">${button("feat-list", "À accomplir · " + remaining, "todo", 'aria-pressed="' + !done + '"' + (!remaining ? " disabled" : ""))}
     ${button("feat-list", "Accomplis · " + earned.size, "done", 'aria-pressed="' + !!done + '"' + (!earned.size ? " disabled" : ""))}</div>
     ${!remaining ? note("Tous les exploits sont accomplis !") : ""}
-    ${done ? [...earned].map(feat).join("") : groups.map(([group, titles]) => {
+    ${done ? titles.map(feat).join("") : groups.map(([group, titles]) => {
       const pending = titles.filter(title => !earned.has(title));
       return pending.length ? `<h3>${esc(group)}</h3>${pending.map(feat).join("")}` : "";
     }).join("")}
