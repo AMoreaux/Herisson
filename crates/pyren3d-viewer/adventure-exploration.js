@@ -33,12 +33,15 @@ export function expeditionLayers(s, enabled, selection) {
   if (s.dailyRoute) layers.daily = [s.dailyRoute.points];
   let bounds;
   for (const track of tracks) {
-    if (!track?.points?.length) continue;
-    const line = track.points.map(([x,y]) => [x/10, y/10]);
-    if (enabled.has("paths")) (layers[track === s.track ? "live" : "past"] ??= []).push(line);
-    if (selection) for (const [x,y] of line) {
-      bounds ??= [x,y,x,y];
-      bounds = [Math.min(bounds[0],x), Math.min(bounds[1],y), Math.max(bounds[2],x), Math.max(bounds[3],y)];
+    if (!track) continue;
+    for (const points of [...(track.before_flights || []), track.points]) {
+      if (!points?.length) continue;
+      const line = points.map(([x,y]) => [x/10, y/10]);
+      if (enabled.has("paths")) (layers[track === s.track ? "live" : "past"] ??= []).push(line);
+      if (selection) for (const [x,y] of line) {
+        bounds ??= [x,y,x,y];
+        bounds = [Math.min(bounds[0],x), Math.min(bounds[1],y), Math.max(bounds[2],x), Math.max(bounds[3],y)];
+      }
     }
   }
   return { layers, places, bounds };
@@ -113,6 +116,7 @@ export function exploration(command, openSettings, invalidate) {
   function follow(s) {
     if (!selection) return "";
     const track = selection === "live" ? s.track : s.tracks[Number(selection)];
+    if (track?.before_flights?.length && track.points.length < 2) return "Après un vol, seule la nouvelle marche peut être suivie au GPS.";
     if (!track || track.points.length < 2) return "Trace trop courte";
     return (track.end_s ? "D+ " + num(track.ascent_m) + " m · " + (track.died ? "Décès" : track.assisted ? "Secours" : "Sans assistance") + " · " : "") +
       replay(s, track, selection);

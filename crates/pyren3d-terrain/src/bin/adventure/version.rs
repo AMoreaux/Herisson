@@ -5,14 +5,15 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 pub const PROTOCOL: u16 = 1;
 
-// Keep the original pin on resume. Climbing adds eight new items and
-// describes the existing 30 m ropes without changing saved equipment.
+// Keep the original pin on resume. Adding the paraglider changes neither
+// the IDs nor the properties of equipment already stored in the pack.
 const PRE_CAMP_CRC: u32 = 81_188_179;
 const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;
 const KITCHEN_CRC: u32 = 50_715_976;
 const SHORTS_CRC: u32 = 1_441_142_267;
 const ALPINE_CRC: u32 = 477_099_144;
+const PARAGLIDER_CRC: u32 = 867_281_449;
 const CLIMBING_CRC: u32 = 2_842_208_545;
 const DINNER_CRC: u32 = 2_339_274_905;
 const COFFEE_CRC: u32 = 1_942_784_595;
@@ -54,7 +55,7 @@ impl Simulation {
     }
 
     fn accepts_previous_catalogue(&self, pin: &Self) -> bool {
-        if self.catalogue_crc != ALPINE_CRC
+        if self.catalogue_crc != PARAGLIDER_CRC
             || !matches!(
                 pin.catalogue_crc,
                 PRE_CAMP_CRC
@@ -66,6 +67,7 @@ impl Simulation {
                     | COFFEE_CRC
                     | DINNER_CRC
                     | CLIMBING_CRC
+                    | ALPINE_CRC
             )
         {
             return false;
@@ -100,7 +102,13 @@ mod tests {
     #[test]
     fn pre_camp_saves_keep_their_pin_and_other_checks_stay_strict() {
         let current = Simulation::current(123);
-        assert_eq!(current.catalogue_crc, ALPINE_CRC);
+        assert_eq!(current.catalogue_crc, PARAGLIDER_CRC);
+        let alpine = Simulation {
+            catalogue_crc: ALPINE_CRC,
+            ..current.clone()
+        };
+        assert!(current.check(Some(&alpine)).is_ok());
+        assert!(alpine.check(Some(&current)).is_err());
         let climbing = Simulation {
             catalogue_crc: CLIMBING_CRC,
             ..current.clone()

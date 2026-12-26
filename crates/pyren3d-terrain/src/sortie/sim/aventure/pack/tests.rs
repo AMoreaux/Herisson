@@ -2645,6 +2645,7 @@ fn hospice_progression_uses_the_same_badges_for_display_and_withdrawal() {
             "Premier sommet",
             &[
                 "sac-rando-20",
+                "parapente-montagne",
                 "baudrier-club",
                 "corde-club",
                 "longe-ferrata",
@@ -3249,11 +3250,42 @@ fn hand_plan_previews_then_replays_real_moves() {
 }
 
 #[test]
+fn paraglider_requires_pack_space_a_worn_helmet_and_free_hands() {
+    let mut p = Player::new();
+    let wing = "parapente-montagne";
+    let item = product(wing).unwrap();
+    assert_eq!(item.price(), 0);
+    assert_eq!((item.g, item.ml), (3800, 16_000));
+    p.buy(BAG);
+    p.buy(wing);
+    assert_eq!(p.pack.count(wing), 0);
+    let take = json!({"op":"move","id":wing,"slot":"bag"});
+    assert!(p.at(Some(RENCLUSE), take.clone()).is_err());
+    p.ok(json!({"op":"buy","id":"sac-rando-20","replace":BAG}));
+    p.buy("casque-escalade");
+    assert!(p.pack.paraglider_ready().is_err());
+    p.ok(take);
+    p.resume();
+    assert_eq!(p.pack.paraglider_ready(), Ok(()));
+    p.ok(json!({"op":"move","id":"casque-escalade","slot":"bag"}));
+    assert!(p.pack.paraglider_ready().is_err());
+    p.ok(json!({"op":"move","id":"casque-escalade","slot":"worn"}));
+    p.ok(json!({"op":"buy","id":FLASK,"slot":"hand"}));
+    assert!(p.pack.paraglider_ready().is_err());
+    p.at(None, json!({"op":"move","id":FLASK,"slot":"bag"}))
+        .unwrap();
+    assert_eq!(p.pack.paraglider_ready(), Err(BUSY));
+    p.wait();
+    assert_eq!(p.pack.paraglider_ready(), Ok(()));
+}
+
+#[test]
 fn alpine_accessories_use_pack_space_only_when_carried() {
     for id in [
         "broches-glace",
         "sonde-neige",
         "kit-mouflage",
+        "parapente-montagne",
         "raquettes-neige",
         "guetres-neige",
     ] {

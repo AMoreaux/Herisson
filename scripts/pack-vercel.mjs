@@ -51,6 +51,7 @@ for (const file of [
   "adventure-feed.js",
   "adventure-carnet.js",
   "adventure-flight.js",
+  "adventure-paraglider.js",
   "adventure-navigation.js",
   "adventure-exploration.js",
   "adventure-measures.js",

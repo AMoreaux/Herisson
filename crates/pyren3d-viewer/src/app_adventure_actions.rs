@@ -172,7 +172,7 @@ impl Adventure {
         let mut status = json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
             "lifetime":self.journey.lifetime_metres(),
             "planStep":self.book.plan.completed(),
-            "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
+            "mapped":self.book.current.points.len()>1 || !self.book.current.before_flights.is_empty() || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
             "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused,"remaining":self.dream_remaining()})),
@@ -236,6 +236,9 @@ impl Adventure {
         if status["rock"].is_object() || status["sacs"].is_object() {
             status["entryEquipped"] =
                 json!(self.journey.entry_equipped(&self.physio.run, &self.pack));
+        }
+        if self.pack.count("parapente-montagne") > 0 {
+            status["paraglider"] = json!(true);
         }
         status["packAccess"] = json!(self.pack.access_action().is_some());
         status["recording"] = self.journey.recording();
@@ -704,6 +707,14 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "paraglider" {
+            return self.paraglider_command(v);
+        }
+        if a.wing.is_some()
+            && !matches!(op, "info" | "party-now" | "radar" | "visited" | "sacs-map")
+        {
+            return Err("Termine ton vol avant cette action.");
+        }
         if op == "hand-plan" {
             let guarded = a.shelter(p).is_some_and(|s| s.guarded());
             let plan = if a.journey.on_climb() {

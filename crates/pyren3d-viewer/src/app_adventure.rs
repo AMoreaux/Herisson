@@ -23,6 +23,8 @@ mod fall;
 mod itinerary;
 #[path = "app_adventure_observe.rs"]
 mod observe;
+#[path = "app_paraglider.rs"]
+mod paraglider;
 #[path = "app_adventure_presence.rs"]
 pub(in crate::app) mod presence;
 #[path = "app_adventure_records.rs"]
@@ -128,6 +130,8 @@ struct Verification {
 type SavedWalk = (Vec<[f64; 2]>, String);
 
 pub(in crate::app) struct Adventure {
+    wing: Option<paraglider::Pilot>,
+    flight_result: Option<String>,
     climb_order: Option<aventure::ClimbOrder>,
     // Local control only. Reloading always restores the ordinary pitch at
     // the simulated position, never a hand placement or a frozen interface.
@@ -407,6 +411,8 @@ impl App {
         physio.boost = boost;
         let projection = &self.layout.projection;
         self.trail.adventure = Some(Adventure {
+            wing: None,
+            flight_result: None,
             climb_order: None,
             manual_pitch: None,
             climbing_trial: None,
