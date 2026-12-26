@@ -59,7 +59,7 @@ test("inactivity caps time, background tabs stop counting, fractions survive a f
   assert.equal(state.take().failed, true);
 });
 
-test("disabled by default, authenticated batches retry without mixing accounts or losing new activity", async t => {
+test("disabled at build time, authenticated batches retry without mixing accounts or losing new activity", async t => {
   const calls = [];
   let allowed = true;
   let legacy = false;
@@ -94,7 +94,6 @@ test("disabled by default, authenticated batches retry without mixing accounts o
   const enabled = await import("./analytics.js?test");
   const handoff = alert => win.dispatchEvent(new CustomEvent("adventure-handoff", { detail: { alert } }));
   enabled.startAnalytics(client, null);
-  enabled.startAnalytics(client, "undecided");
   enabled.startAnalytics(client, "other");
   handoff(true);
   assert.equal(flush, undefined);
@@ -171,10 +170,10 @@ test("disabled by default, authenticated batches retry without mixing accounts o
 
 test("a delayed eligibility reply cannot prevent the next withdrawal", async t => {
   const win = new EventTarget();
-  const buttons = [{ value: "yes" }, { value: "no" }];
-  const details = { querySelectorAll: () => buttons, querySelector: () => ({ focus() {} }) };
+  const input = {};
+  const label = { querySelector: () => input };
   const doc = Object.assign(new EventTarget(), {
-    body: { classList: { contains: () => false } }, querySelector: () => ({}), createElement: () => details,
+    body: { classList: { contains: () => false } }, querySelector: () => ({}), createElement: () => label,
   });
   const timers = new Set(), values = new Map();
   const globals = {
@@ -187,24 +186,33 @@ test("a delayed eligibility reply cannot prevent the next withdrawal", async t =
     t.after(() => saved ? Object.defineProperty(globalThis, key, saved) : delete globalThis[key]);
     Object.defineProperty(globalThis, key, { value, configurable: true });
   }
-  const { mountAnalyticsChoice } = await import("./analytics.js?choice");
+  const { mountAnalyticsChoice, startAnalytics } = await import("./analytics.js?choice");
   const first = Promise.withResolvers();
   const calls = [];
-  mountAnalyticsChoice({ before() {}, after() {} }, {
+  const client = {
     rpc(name) {
       calls.push(name);
       return calls.length === 1 ? first.promise : { data: true };
     },
-  }, "player");
-  assert.equal(details.open, true);
-  assert.deepEqual(calls, []);
-  buttons[0].onclick();
-  buttons[1].onclick();
-  buttons[0].onclick();
+  };
+  const main = { append() {} };
+  startAnalytics(client, "player");
+  mountAnalyticsChoice(main, client, "player");
+  assert.equal(input.checked, true);
+  assert.deepEqual(calls, ["analytics_allowed"]);
+  function toggle() {
+    input.checked = !input.checked;
+    input.onchange();
+  }
+  toggle();
+  toggle();
   first.resolve({ data: false });
   await Promise.resolve();
   assert.equal(timers.size, 1);
-  buttons[1].onclick();
+  toggle();
+  startAnalytics(client, "player");
+  mountAnalyticsChoice(main, client, "player");
+  assert.equal(input.checked, false);
   win.dispatchEvent(new Event("pagehide"));
   assert.equal(timers.size, 0);
   assert.equal(values.get("pyren3d.analytics.v1.player"), "no");
