@@ -80,6 +80,18 @@ Les [matériaux de sol](../crates/pyren3d-viewer/assets/CREDITS.md)
 sont chargés par couches en Cinématique. Le relief reste visible en attendant.
 Le jeu résout les neuf textures depuis le manifeste CloudFront en production
 et utilise les chemins locaux dans une compilation autonome.
+
+En Cinématique, sur les parois et les éboulis, le moteur projette la texture
+de roche sur trois plans selon l’orientation de la pente. Deux échelles de
+texture, 137 m et 18 m, restituent les cassures et le grain. Le relief de
+surface suit la lumière même sans carte d’ombres. Le moteur atténue les
+détails en fonction de la surface couverte par un pixel et de la distance.
+La couleur vient de la photo aérienne quand elle est disponible. La glace
+cartographiée, la neige fraîche et les surfaces très claires de la photo
+limitent l’effet. Cette détection peut aussi atténuer la roche claire.
+Le motif des fissures est décoratif et ne renseigne pas sur les prises
+d’escalade. Le contour des crêtes reste celui du maillage.
+
 La neige modifie le maillage proche sur les zones couvertes. Le jeu conserve
 les mesures du parcours et ses règles de déplacement. Les pierres et les arbres
 restent des reconstructions visuelles. Les matériaux des bâtiments et les reflets
@@ -156,6 +168,12 @@ ne doit changer ni difficulté, ni appuis simulés, ni dénivelé. Pour les seul
 contacts visuels, `App::rendered_surface(x, z)` renvoie une hauteur et une normale
 en coordonnées du jeu (est, haut, nord). À défaut de maillage raffiné, il utilise
 la surface affichée puis le terrain régional. Les pierres décoratives sont exclues.
+
+Pour l’éclairage du relief LiDAR, le jeu interpole les normales de chaque
+triangle d’origine puis les incline selon les écarts de hauteur ajoutés.
+Les cellules voisines partagent les mêmes mesures de pente et les bords
+libres retrouvent l’éclairage du terrain régional. Les appuis visuels
+continuent à suivre les triangles dessinés.
 
 La variable de compilation `HERISSON_LIDAR=1` remplace les fichiers statiques
 par les requêtes vers le service local. Si une dalle est absente, indisponible

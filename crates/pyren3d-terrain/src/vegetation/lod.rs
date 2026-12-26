@@ -5,7 +5,8 @@
 //! `T_{b−1}` and `T_b`, past the last threshold nothing is drawn. Around
 //! each threshold, the crossing spans `w = max(10 % T, 5 m)`. The shader
 //! uses the same crossing on adjacent bands. Each tree switches as a unit
-//! at a stable fraction of that window, while rocks keep a Bayer mask.
+//! at a stable fraction of that window. In Réaliste stones shrink with
+//! projected size. Illustrated rocks keep the Bayer mask.
 //! Hysteresis shifts the window by 3 % toward the incoming side. The
 //! remembered band changes only outside both windows.
 

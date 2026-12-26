@@ -368,8 +368,15 @@ tiles, nearest first, the old elements staying until replaced.
   adjacent bands. Both bands use the same value and complementary comparisons.
   This prevents the dotted outlines left by the former screen-space mask where
   the two meshes did not overlap. Individual switches can be visible in motion.
-  Meadow plants shrink toward their roots at the range limit. Rocks and legacy
-  snow patches retain their 4 × 4 Bayer mask.
+  Meadow plants shrink toward their roots at the range limit.
+* In Réaliste, stones and scree shrink toward their anchors as whole objects.
+  Their estimated diameter in render pixels accounts for distance, vertical
+  field of view, render height and the flattening of distant scree. Below
+  8 pixels they taper off. The shader removes the whole stone when its
+  reduced diameter falls below 3 pixels. This avoids isolated dark specks
+  and holes through nearby gravel. Small stones may disappear before the
+  configured range. Illustrated rocks and legacy snow patches retain their
+  4 × 4 Bayer mask.
 * Near the camera elements fade between 2.0 m and 0.8 m (no collision,
   decision 16). They are invisible to picking and to « Voler jusqu'ici »
   (both read the heightmap).

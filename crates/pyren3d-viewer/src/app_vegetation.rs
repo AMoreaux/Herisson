@@ -793,7 +793,7 @@ impl App {
                 self.rebin_vegetation(&lod, density, height, view_proj, clearing);
                 self.vegetation.binned = Some((view, self.vegetation.generation, key));
             }
-            self.vegetation_draws(&lod, height, density);
+            self.vegetation_draws(&lod, height, density, view_proj);
         }
         self.publish_vegetation(settings, height, visible);
     }
@@ -2037,7 +2037,7 @@ impl App {
     }
 
     /// Per-frame uniforms of the draws, and the understory of the terrain.
-    fn vegetation_draws(&mut self, lod: &LodDistances, height: f32, density: f32) {
+    fn vegetation_draws(&mut self, lod: &LodDistances, height: f32, density: f32, view_proj: Mat4) {
         let mode = self.mode;
         let vis = |g| height_visibility(g, mode, height);
         // US-30: the wind widens the sway (1 when calm, and from the
@@ -2048,6 +2048,11 @@ impl App {
             self.weather_sway(self.vegetation.regulator.step())
         };
         let illustrated = crate::ortho::illustrated();
+        let rock_focal = if illustrated {
+            0.
+        } else {
+            crate::cinema::stone_focal_px(view_proj, self.gpu.height_px())
+        };
         let mut draws = Vec::with_capacity(SLOTS);
         for (slot, s) in self.vegetation.slots.iter().enumerate() {
             let (mesh, kind, band) = slot_info(slot, illustrated);
@@ -2070,14 +2075,23 @@ impl App {
                     0.0,
                 ),
                 DrawKind::Block => (
-                    [lod.big_blocks, 0.0, 0.0],
+                    // The same pipeline also draws fallen logs and markers.
+                    [
+                        lod.big_blocks,
+                        if matches!(slot, LOG | SHRUB_SLOT) {
+                            0.
+                        } else {
+                            rock_focal
+                        },
+                        0.0,
+                    ],
                     1.0,
                     HeightGroup::Rocks,
                     lod.block_shadow,
                     0.0,
                 ),
                 DrawKind::Clast => (
-                    [lod.clasts[1], 0.0, 0.0],
+                    [lod.clasts[1], rock_focal, 0.0],
                     1.0,
                     HeightGroup::Rocks,
                     0.0,

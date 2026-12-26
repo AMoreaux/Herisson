@@ -7,7 +7,8 @@
 // band weights of `pyren3d_terrain::vegetation::lod` (cross-fades with 3 %
 // hysteresis from the instance's band state), the fade near the camera and
 // the thinning by height above ground. Trees switch as whole instances,
-// rocks and snow use a Bayer pattern. The fragment stage lights
+// realistic stones contract into their footprint and illustrated rocks
+// and snow use a Bayer pattern. The fragment stage lights
 // like the terrain: sun, sky, bounce, received cast shadows, haze. No
 // hillshade on the elements.
 
@@ -17,6 +18,7 @@ struct VegDraw {
     // in the wind, US-30).
     info: vec4<f32>,
     // Distances xyz, material in w (pine, granite, grass, gravel).
+    // Realistic stones use the spare y threshold for focal length in pixels.
     thresholds: vec4<f32>,
     // x height visibility, y shadow range, z flatten distance, w small-block range.
     // Tree meshes use zw for top ring offset and inverse unit crown diameter.
@@ -75,6 +77,18 @@ fn veg_threshold(k: i32, size: f32) -> f32 {
         return veg.params.w;
     }
     return veg.thresholds[k];
+}
+
+fn veg_solid_rock(kind: i32) -> bool {
+    return (kind == 2 || kind == 3) && veg.thresholds.y > 0.;
+}
+
+// Evaluate the entire stone at its anchor, including when it casts a shadow.
+// Draped scree loses its vertical relief well before its horizontal extent.
+// Taper from eight pixels, then drop the last few dark samples as one unit.
+fn veg_rock_scale(diameter_px: f32, coverage: f32) -> f32 {
+    let scale = sqrt(coverage * smoothstep(4., 8., diameter_px));
+    return select(0., scale, scale * diameter_px >= 3.);
 }
 
 fn veg_bayer(p: vec2<f32>) -> f32 {
@@ -166,6 +180,18 @@ fn vs_veg(in: VegIn) -> VegOut {
         // frame. Keep small stones and the distant rock field intact.
         let span = size / max(d, 0.1);
         fade_out *= 1.0 - (veg.runner.w - 2.0) * smoothstep(0.025, 0.055, span);
+    }
+    let solid_rock = veg_solid_rock(kind);
+    var thickness = 1.;
+    if kind == 3 {
+        let range = veg.params.z;
+        let start = select(range, 0.8 * range, solid_rock);
+        let end = select(1.1 * range, 1.35 * range, solid_rock);
+        thickness = max(0.08, 1. - smoothstep(start, end, d));
+    }
+    if solid_rock {
+        let pixels = size * veg.thresholds.y / max(0.1, d);
+        fade_out = veg_rock_scale(pixels * thickness, fade_out);
     }
     // Thinning by height above ground (whole instances, stable).
     // Retain the same stems across geometry and billboard bands. The
@@ -273,14 +299,12 @@ fn vs_veg(in: VegIn) -> VegOut {
         } else if (kind == 3) {
             p = p * size;
             // Draped beyond the volume distance.
-            let keep = 1.0 - smoothstep(veg.params.z, veg.params.z * 1.1, d);
-            let thickness = max(keep, 0.08);
             p.y *= thickness;
+            n.y /= thickness;
             if cretes() {
                 let width = 0.60+0.55*in.inst_b.z;
                 p.z *= width;
                 n.z /= width;
-                n.y /= thickness;
             }
         } else if (kind == 4) {
             let keep = 1.0 - smoothstep(veg.params.z, veg.params.z * 1.1, d);
@@ -328,7 +352,8 @@ fn vs_veg(in: VegIn) -> VegOut {
         if (kind >= 2) {
             // Stones and slabs follow the slope.
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
-            if material == 2 || material == 4 {
+            if solid_rock {
+                if material == 0 && kind == 2 { n.y /= block_height; }
                 n.x -= n.y*in.inst_b.x;
                 n.z -= n.y*in.inst_b.y;
             }
@@ -375,6 +400,9 @@ fn vs_veg(in: VegIn) -> VegOut {
     if kind == 6 {
         world = mix(base,world,smoothstep(0.,1.,fade_out));
         fade_out = 1.;
+    }
+    if solid_rock {
+        world = mix(base,world,fade_out);
     }
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
     out.world = world;
@@ -460,7 +488,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     if frame.passage.w > 0. && distance(in.world,frame.camera_pos.xyz)<7. { discard; }
     let kind = i32(veg.info.x + 0.5);
     var cut = 0.5;
-    if kind >= 2 && kind <= 4 {
+    if kind >= 2 && kind <= 4 && !veg_solid_rock(kind) {
         cut = veg_bayer(in.clip.xy);
         if cut >= in.fade { discard; }
     }

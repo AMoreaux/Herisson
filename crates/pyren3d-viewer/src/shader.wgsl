@@ -24,7 +24,7 @@ struct Frame {
     sun_light: vec4<f32>,
     ambient: vec4<f32>,
     bounce: vec4<f32>,
-    // Multiplier of the orthophoto colour.
+    // RGB multiplies the orthophoto. w: 0 outside cinema, then 1 + complete materials.
     photo_gain: vec4<f32>,
     // x 1 when the shadow map is valid, y texel size (m), z 1 / size, w depth per metre.
     shadow: vec4<f32>,
@@ -1815,6 +1815,40 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     return vec4<f32>(mix(map_water(through_valley(aired,in.world),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
 }
 
+// The stone set is a warm sandstone. Keep the colour of the local bedrock
+// and use only relief and deviations from the mean red channel (0.38).
+// UV points down the image, the OpenGL normal points up it.
+fn stone_sample(uv: vec2<f32>, mip: f32) -> vec3<f32> {
+    let value = textureSampleLevel(strata_maps, strata_sampler, uv, 6, mip).r;
+    let tilt = textureSampleLevel(strata_maps, strata_sampler, uv, 7, mip).xy * 2. - 1.;
+    return vec3<f32>(tilt, value - 0.38);
+}
+
+// Project along all three axes. A vertical wall gets its own two-dimensional
+// texture even where the aerial photograph spans only a handful of texels.
+// xyz is a world-space normal perturbation, w the local contrast.
+fn stone_band(p: vec3<f32>, weights: vec3<f32>, pixel: f32, span: f32) -> vec4<f32> {
+    let uv = p / span;
+    let mip = clamp(log2(max(1., pixel * 1024. / span)), 0., 10.);
+    let x = stone_sample(vec2<f32>(uv.z, -uv.y), mip) * weights.x;
+    let y = stone_sample(vec2<f32>(uv.x, -uv.z), mip) * weights.y;
+    let z = stone_sample(vec2<f32>(uv.x, -uv.y), mip) * weights.z;
+    return vec4<f32>(y.x + z.x, x.y + z.y, x.x + y.y, x.z + y.z + z.z);
+}
+
+fn stone_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32) -> vec4<f32> {
+    let q = n * n;
+    let weights = q * q / dot(q, q);
+    // Bend the bedding in metres, continuously across mesh and image tiles.
+    let p = world + 8. * sin(world.yzx * 0.037 + world.zxy * 0.021);
+    var rock = stone_band(p, weights, pixel, 137.);
+    if pixel < 1.8 {
+        let fine = stone_band(p + 0.73 * sin(world.zxy * 0.41), weights, pixel, 18.);
+        rock += fine * (1. - smoothstep(0.35, 1.8, pixel)) * 0.68;
+    }
+    return rock;
+}
+
 // Local dielectric layer. The regional orthophoto remains the colour reference.
 fn mineral_layer(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>, visibility:f32, width:f32, layer:i32) -> vec3<f32> {
     let uv=(world.xz+world.y*vec2<f32>(0.42,-0.61))*0.37;
@@ -1850,7 +1884,8 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     if (dot(n, view_dir) < 0.0) {
         n = -n;
     }
-    let slope = acos(clamp(n.y, 0.0, 1.0)) * 57.29578;
+    // Classification must not change when a grazing view flips the shading normal.
+    let slope = acos(clamp(abs(n.y), 0.0, 1.0)) * 57.29578;
     let height = in.world.y;
 
     let forest = vec3<f32>(0.184, 0.290, 0.227);
@@ -1893,13 +1928,27 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     let sun = normalize(frame.sun_dir.xyz);
     let geo_n = n;
 
-    // Blend rock detail into steep faces where the aerial photo stretches (full under
-    // 300 m, none past 1.5 km), on rock and scree, not under snow.
+    // A snow line inferred for missing photos must not hide photographed
+    // bare rock. Preserve actual ice, fresh snow and bright snow in the image.
     let dist = distance(in.world, frame.camera_pos.xyz);
-    let mineral = max(rock_w, (1.0 - meadow_w) * (1.0 - forest_w)) * (1.0 - clamp(snow, 0.0, 1.0));
-    let cliff = smoothstep(41., 72., slope) * (1. - smoothstep(100., 850., dist));
-    let detail = frame.pad1.y * max(cliff, 1. - photo.a)
-        * (1.0 - smoothstep(300.0, 1500.0, dist)) * mineral;
+    let coverage_photo = clamp(frame.pad1.x * photo.a, 0., 1.);
+    let white = smoothstep(0.38, 0.72, min(photo.r, min(photo.g, photo.b)));
+    let bare = 1. - mix(snow, max(white, photo_snow), coverage_photo);
+    let mineral = max(rock_w, (1. - meadow_w) * (1. - forest_w)) * bare;
+    let cliff = smoothstep(38., 69., slope);
+    let detail = frame.pad1.y * max(cliff, 1. - coverage_photo)
+        * (1. - smoothstep(300., 1500., dist)) * mineral;
+    // The cinema material library is independent of the shadow-map budget.
+    // Filter in surface metres to suppress aliasing on receding slopes.
+    let stone = select(0., mineral * (1. - smoothstep(750., 2400., dist))
+        * (1. - smoothstep(2.5, 9., footprint)), frame.photo_gain.w >= 4.);
+    var contrast = 1.;
+    if stone > 0.001 {
+        let field = stone_relief(in.world, geo_n, footprint);
+        let tilt = field.xyz - dot(field.xyz, geo_n) * geo_n;
+        n = normalize(n + tilt * (1.15 + 0.75 * cliff) * stone);
+        contrast += clamp(field.w * 4.8, -0.46, 0.47) * stone;
+    }
     if (detail > 0.001) {
         let bump = rock_bump(in.world, footprint);
         // Gradient along the surface tilts the normal (bump mapping).
@@ -1955,10 +2004,15 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     // Keep the photographed crevasses, even inside a mapped glacier.
     let reflected = basin_light(exposed,in.world,geo_n,horizons,basin_uv,visibility*lambert,0.);
     let photo_lit = mix(mix(exposed,reflected,0.42),blue_ice*light,ice*0.12);
-    let k = clamp(frame.pad1.x * photo.a * (1. - 0.68 * cliff), 0.0, 1.0);
+    // Keep the full photo when detail is unavailable. Only replace stretched
+    // areas where another source actually supplies rock, never with snow.
+    let k = coverage_photo * (1. - 0.32 * cliff * max(detail, stone));
+    lit = mix(lit, rock * light * 0.52, coverage_photo * cliff * max(detail, stone));
     lit = alpenglow(mix(lit, mix(photo_lit,snow_lit*light,fresh), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
         + moonlight(in.world,geo_n,snow)+camp_light(in.world)
         + headlamp_light(in.world,geo_n)*(vec3<f32>(0.40)+mix(color,photo_rgb,k));
+
+    lit *= contrast;
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
     // decorative snow, not on meadows and forests).
@@ -1998,22 +2052,22 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         let near = (1.-smoothstep(8.,43.,dist))*(1.-smoothstep(0.06,0.45,footprint));
         let turf = mix(vec3<f32>(0.122,0.132,0.039),vec3<f32>(0.34,0.31,0.155),mottling);
         let gravel = mix(vec3<f32>(0.18,0.148,0.103),vec3<f32>(0.41,0.36,0.28),mottling);
-        let stone = max(path_cover, max(rock_w,smoothstep(2200.,2580.,height)));
-        var substrate = mix(turf,gravel,stone);
+        let gravel_weight = max(path_cover, max(rock_w,smoothstep(2200.,2580.,height)));
+        var substrate = mix(turf,gravel,gravel_weight);
         if frame.veg.w>1.5 {
             // Darker, cooler earth on the tread, green between the clumps.
-            substrate *= mix(vec3<f32>(0.62,0.78,0.51),vec3<f32>(0.64,0.63,0.68),stone);
+            substrate *= mix(vec3<f32>(0.62,0.78,0.51),vec3<f32>(0.64,0.63,0.68),gravel_weight);
         }
-        lit = mix(lit,substrate*light,near*(0.50+0.26*path_cover)*(1.-max(ice,fresh)));
+        lit = mix(lit,substrate*light,near*(0.50+0.26*path_cover)*bare);
         let grit=ridge_noise(in.world.xz*76.3);
-        lit *= 1.+near*(grain*0.35+grit*0.24+(mottling-0.5)*0.26);
+        lit *= 1.+near*bare*(grain*0.35+grit*0.24+(mottling-0.5)*0.26);
     }
     if frame.photo_gain.w>=2. && dist<95. && footprint<0.24 {
         let close=1.-smoothstep(32.,95.,dist);
         let rock=select(0,6,frame.photo_gain.w>=4. && rock_w>0.46 && path_cover<0.22);
         let layer=select(rock,3,frame.photo_gain.w>=3. && max(rock_w,path_cover)<0.31 && height<2440.);
         let mapped=mineral_layer(lit,in.world,geo_n,visibility,footprint,layer);
-        lit=mix(lit,mapped,close*(1.-max(ice,snow))*(1.-smoothstep(0.10,0.24,footprint)));
+        lit=mix(lit,mapped,close*bare*(1.-smoothstep(0.10,0.24,footprint)));
     }
     if dist < frame.contact.w {
         let uv=(in.world.xz-frame.contact.xy)*frame.contact.z+0.5;
