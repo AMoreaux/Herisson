@@ -2062,13 +2062,7 @@ impl App {
                 DrawKind::Tree | DrawKind::Impostor => {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
                 }
-                DrawKind::Tuft => (
-                    [tuft_range, 0., 0.],
-                    1.0,
-                    HeightGroup::Trees,
-                    0.0,
-                    0.0,
-                ),
+                DrawKind::Tuft => ([tuft_range, 0., 0.], 1.0, HeightGroup::Trees, 0.0, 0.0),
                 DrawKind::Snag => (
                     [lod.snags[0], lod.snags[1], 0.0],
                     2.0,
