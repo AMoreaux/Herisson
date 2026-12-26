@@ -53,3 +53,10 @@ Textures 1K de Poly Haven sous [CC0](https://polyhaven.com/license), couleur, no
 * [Rocky Terrain 02](https://polyhaven.com/a/rocky_terrain_02) (`cinema/grit-*`)
 * [Forest Floor](https://polyhaven.com/a/forest_floor) (`cinema/floor-*`)
 * [Rock Face](https://polyhaven.com/a/rock_face) (`cinema/stone-*`)
+
+## Intérieurs des refuges
+
+- `huts/*.bin` et `huts/shade.webp` · modèles et ombres créés pour Hérisson dans Blender. Voir [les références photographiques et le générateur](../../../docs/refuges.md#intérieurs-du-mode-aventure).
+- `huts/aneto.webp` · [Glaciar del Aneto desde el Plan d’Aigualluts](https://commons.wikimedia.org/wiki/File:GLACIAR_DEL_ANETO_DESDE_EL_PLAN_D%C2%B4AIGUALLUTS_-_panoramio.jpg), © Manuel Velazquez, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Photo redimensionnée en WebP, cadrée et éclairée dans les fenêtres.
+- `huts/map.webp` · réduction de la carte `atlas.webp` du jeu pour le panneau mural. Crédits du relief et de la carte dans le jeu.
+- `huts/oak_wood_planks.webp`, `huts/rustic_stone_wall.webp` et `huts/brown_floor_tiles.webp` · textures diffuses 1K de Poly Haven converties en WebP, [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks), [Rustic Stone Wall](https://polyhaven.com/a/rustic_stone_wall) et [Brown Floor Tiles](https://polyhaven.com/a/brown_floor_tiles), [CC0](https://polyhaven.com/license).
