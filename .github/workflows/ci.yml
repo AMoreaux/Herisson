@@ -68,21 +68,42 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
-      - name: Check adventure mobile interactions on Chromium and WebKit
-        run: |
-          npm ci --ignore-scripts
-          npx --no-install playwright install --with-deps chromium webkit
-          node scripts/bench-adventure-mobile.cjs
-      - name: Test multiplayer with local PostgreSQL, workerd, Chromium and WebKit
-        working-directory: multiplayer
+      - name: Clippy (wasm32)
+        run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
+
+  browsers:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'browsers')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - &rust-native
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - *rust-cache
+      - &postgres
+        name: Locate the PostgreSQL server
         run: |
           pg_bin=$(find /usr/lib/postgresql -name postgres -type f -path '*/bin/postgres' | sort -V | tail -1)
           test -x "$pg_bin"
-          export PATH="${pg_bin%/*}:$PATH"
+          echo "${pg_bin%/*}" >> "$GITHUB_PATH"
+          "$pg_bin" --version
+      - name: Install Chromium and WebKit
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install playwright install --with-deps chromium webkit
+      - name: Check login, activity imports and cinematic controls
+        run: node --test scripts/viewer-controls.test.mjs
+      - name: Check adventure mobile interactions on Chromium and WebKit
+        run: node scripts/bench-adventure-mobile.cjs
+      - name: Test multiplayer with local PostgreSQL, workerd, Chromium and WebKit
+        working-directory: multiplayer
+        run: |
           npm ci --ignore-scripts
           npm test
-      - name: Clippy (wasm32)
-        run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
 
   benchmarks:
     needs: changes
@@ -91,11 +112,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - *checkout
-      - *rust
+      - *rust-native
       - *rust-cache
       - name: Public trail benchmarks
         run: |
           python3 -B scripts/validation/test_score.py
+          cargo build --locked --release -p pyren3d-terrain --example equipment --example race_replay --example station_stops
           python3 -B scripts/validation/score.py
 
   competition:
@@ -106,13 +128,13 @@ jobs:
     steps:
       - *checkout
       - *node
-      - *rust
+      - *rust-native
       - *rust-cache
       - uses: ./.github/actions/aneto-replays
       - name: Private competition tests
         run: |
           npm ci --ignore-scripts
-          cargo build --release --bin aneto --bin adventure
+          cargo build --locked --release --bin aneto
           node --test server/*.test.mjs scripts/aneto-load/*.test.mjs
           npm ci --prefix multiplayer --ignore-scripts
           (cd multiplayer && node --test competition.test.mjs)
@@ -123,10 +145,10 @@ jobs:
       - name: Check terrain transfers, journal reuse and accelerated reads
         run: node scripts/bench-aneto-reuse.mjs
 
-  # Both consumers must use the same tiles, even on a cold cache.
+  # Camps, verified replays and the viewer must use the same terrain.
   terrain:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'terrain')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -159,17 +181,16 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  adventure:
+  camps:
     needs: [changes, terrain]
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'adventure')
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'camps')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - *checkout
-      - *node
-      - *rust
+      - *rust-native
       - *rust-cache
-      - run: npm ci --ignore-scripts
+      - *postgres
       - &restore-terrain
         if: needs.terrain.outputs.cache-hit == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -186,41 +207,49 @@ jobs:
         if: needs.terrain.outputs.cache-hit != 'true'
         run: tar -xf terrain.tar
       - name: Replay bivouacs on the Maladeta terrain
+        # Speed up multi-day simulations while retaining test assertions and source locations.
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+          CARGO_PROFILE_TEST_DEBUG: line-tables-only
         run: |
           cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
       - name: Check adventure calendar and party reconnects
         run: |
-          # Use a complete server installation, not a standalone libpq client.
-          pg_bin=$(find /usr/lib/postgresql -name postgres -type f -path '*/bin/postgres' | sort -V | tail -1)
-          test -x "$pg_bin"
-          echo "${pg_bin%/*}" >> "$GITHUB_PATH"
-          export PATH="${pg_bin%/*}:$PATH"
-          postgres --version
-          bash scripts/test-adventure-party.sh
+          bash scripts/test-adventure-party.sh --party-only
           python3 -B scripts/bench-adventure-party.py --short
-      - name: Replay verified expeditions against isolated PostgreSQL
-        run: bash scripts/test-adventure-verified.sh
-      - name: Check adventure inventory budgets
-        run: cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
 
-  site:
+  adventure:
     needs: [changes, terrain]
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'adventure')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - *checkout
       - *node
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-          targets: wasm32-unknown-unknown, aarch64-unknown-linux-musl
+      - *rust-native
       - *rust-cache
       - run: npm ci --ignore-scripts
+      - *postgres
       - *restore-terrain
       - *download-terrain
       - *unpack-terrain
+      - name: Replay verified expeditions against isolated PostgreSQL
+        run: bash scripts/test-adventure-verified.sh --with-inventory
+      - name: Check adventure inventory budgets
+        run: target/release/examples/adventure_inventory --check
+
+  workers:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'workers')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          targets: aarch64-unknown-linux-musl
+      - *rust-cache
       - uses: ./.github/actions/aneto-replays
         with:
           target: aarch64-unknown-linux-musl
@@ -228,6 +257,31 @@ jobs:
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
         run: cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto --bin adventure
+      - name: Archive the four ARM64 executables
+        run: tar -I 'zstd -1' -cf workers.tar.zst target/aarch64-unknown-linux-musl/release/{aneto,aneto-140,aneto-171,adventure}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workers
+          path: workers.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  viewer:
+    needs: [changes, terrain]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'viewer')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - *rust
+      - *rust-cache
+      - run: npm ci --ignore-scripts
+      - *restore-terrain
+      - *download-terrain
+      - *unpack-terrain
       - name: Install Trunk 0.22.2
         run: |
           curl -fsSL --retry 3 -o /tmp/trunk.tar.gz \
@@ -247,6 +301,39 @@ jobs:
           if [ "$HERISSON_LIDAR" = cloudfront ]; then
             node ../../scripts/check-lidar-cdn.mjs dist/index.html
           fi
+      - name: Archive the viewer and its terrain
+        run: tar -I 'zstd -1' -cf viewer.tar.zst crates/pyren3d-viewer/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viewer
+          path: viewer.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  site:
+    needs: [changes, terrain, workers, viewer]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: workers
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: viewer
+      - name: Restore package inputs from this run
+        run: |
+          tar -xf workers.tar.zst
+          tar -xf viewer.tar.zst
+          # Trunk copies these tiles unchanged. Use the same bytes for the API.
+          mkdir -p data/tiles
+          cp -a crates/pyren3d-viewer/dist/tiles data/tiles/maladeta
       - name: Validate and package the site and competition API
         run: |
           COMPETITION_CLOUD=1 node scripts/pack-vercel.mjs crates/pyren3d-viewer/dist .vercel/output public-assets
@@ -268,7 +355,7 @@ jobs:
           key: ${{ needs.terrain.outputs.cache-key }}
 
   check:
-    needs: [changes, tests, benchmarks, competition, adventure, site]
+    needs: [changes, tests, browsers, benchmarks, competition, terrain, camps, adventure, workers, viewer, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

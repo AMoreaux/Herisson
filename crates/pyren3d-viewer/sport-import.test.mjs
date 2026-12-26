@@ -5,14 +5,7 @@ import {
   confirmRealEntry,
   requirement,
   resolveAthlete,
-  sportButtons,
 } from "./sport-import.js";
-
-test("the activity controls retain their provider and accessible name with local logos", () => {
-  const html = sportButtons();
-  assert.match(html, /data-provider="strava"><img src="assets\/strava\.svg" alt="Strava">/);
-  assert.match(html, /data-provider="coros"><img src="assets\/coros\.png" alt="COROS">/);
-});
 
 test("a closed registration or an existing confirmation cannot start another analysis", () => {
   const neverJoin = () => assert.fail("unexpected race entry");

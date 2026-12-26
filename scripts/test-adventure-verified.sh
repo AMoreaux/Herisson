@@ -3,10 +3,15 @@
 # credentials, Supabase instance or network listener are needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# CI builds both release targets together so Cargo can link them in parallel.
+targets=(--bin adventure)
+if [[ "${1:-}" == "--with-inventory" ]]; then
+  targets+=(--example adventure_inventory)
+fi
+cargo build --locked --release -p pyren3d-terrain "${targets[@]}"
 prefix=$(mktemp -d "${TMPDIR:-/tmp}/advverified.XXXXXX")
 unset PGHOST PGHOSTADDR PGPORT PGUSER PGDATABASE PGPASSWORD PGSERVICE PGOPTIONS
 trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$prefix"' EXIT
-cargo build --locked --release --bin adventure
 initdb -D "$prefix/db" -U test_admin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 pg_ctl -D "$prefix/db" -o "-h '' -k $prefix" -l "$prefix/server.log" -w start >/dev/null
 python3 -B scripts/adventure_migrations.py "$prefix"
