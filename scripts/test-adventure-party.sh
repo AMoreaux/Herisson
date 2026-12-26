@@ -39,7 +39,7 @@ insert into auth.identities values
 
 create schema realtime;
 create function realtime.topic() returns text language sql as 'select null::text';
-create table realtime.messages(extension text);
+create table realtime.messages(extension text, topic text);
 \i :base
 
 insert into auth.users select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid

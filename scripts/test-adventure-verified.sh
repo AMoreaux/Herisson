@@ -32,7 +32,7 @@ insert into auth.identities values
 
 create schema realtime;
 create function realtime.topic() returns text language sql as 'select null::text';
-create table realtime.messages(extension text);
+create table realtime.messages(extension text, topic text);
 \i :base
 \i :upgrades
 do $$

@@ -43,7 +43,7 @@ create function auth.uid() returns uuid language sql as
   'select current_setting(''request.jwt.claim.sub'',true)::uuid';
 create schema realtime;
 create function realtime.topic() returns text language sql as 'select null::text';
-create table realtime.messages(extension text);
+create table realtime.messages(extension text, topic text);
 insert into auth.users select ('10000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
     from generate_series(1,11) i;
 insert into auth.identities select id,'custom:coros' from auth.users;
