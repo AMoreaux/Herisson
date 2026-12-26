@@ -1626,12 +1626,14 @@ export function adventureDesk(stopWalk, showControls, offer) {
   function wallChoices(r) {
     const top = r.section === r.total;
     const relay = r.section > 0 && !top;
+    const manual = prairieAvailable(live);
     const kit = r.schoolKit ? "Kit réservé sur place · Garde les mains libres" : r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
     const closed = r.closure;
     const partners = r.action === "rest" && r.relay && live.journal.size > 1 ? partyUI?.relayPartners() || [] : [];
     const active = partners.find(p => p.active);
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
       <div class="av-scroll"><p>Voie fictive · ${r.total} longueur${r.total === 1 ? "" : "s"} · ${esc(kit)}</p>
+      ${manual ? '<p>Fatigue des bras au départ · <strong data-pitch-fatigue>' + armFatigueLabel() + '</strong></p>' : ""}
       ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
       ${!relay && !r.ice && !r.relay && live.journal.size > 1 ? "<p>Pour assurer, arrête-toi à un mètre au plus du pied ou du sommet, mains libres et kit prêt.</p>" : ""}
@@ -1640,7 +1642,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         partners.map(p => `<button data-assure="${esc(p.id)}">Assurer ${esc(p.name)}</button>`).join("")}` : ""}
       <p data-ascent-belay role="status" ${r.belayedAscent ? "" : "hidden"}>Assurage confirmé pour la montée.</p>
       <p class="av-notice" role="status" hidden></p></div>
-      ${prairieAvailable(live) ? '<button data-manual-pitch>Grimper prise par prise · 3</button>' : ""}
+      ${manual ? '<button data-manual-pitch>Grimper prise par prise · 3</button>' : ""}
       ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
       ${r.section && !r.ice && (relay || !closed) ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
       ${relay || (top && !closed) ? '<button data-rock="downclimb">Désescalader</button>' : ""}
@@ -1648,6 +1650,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
       <button value="close">${relay ? "Rester au relais" : "Fermer"}</button>`;
     wall.dataset.closure = r.closure || "";
     wall.showModal();
+  }
+  function armFatigueLabel() {
+    return Math.round(100 * (live.fatigue?.arms ?? 0)) + " %";
   }
   wall.onclick = async e => {
     const button = e.target.closest("button");
@@ -1658,7 +1663,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
         const { mountClimb } = await import("./climbing/game.js");
         if (!wall.open || !button.isConnected) return;
         if (!prairieAvailable(live)) throw new Error("Vérifie les conditions au pied de la voie.");
-        manualPitch = prairieSession(options => mountClimb(document.body, options));
+        manualPitch = prairieSession(options => mountClimb(document.body, {
+          ...options, readArmFatigue: () => live?.fatigue?.arms,
+        }));
         compass.aim(null);
       }
       if (button.hasAttribute("data-belay") && live.journal.size > 1) {
@@ -1980,7 +1987,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const cable = available && !s.idlePaused && j.sacs;
     const rock = available && !s.idlePaused && j.rock;
     if (wall.open && (rock?.action !== "rest" || changeSession || wall.dataset.closure !== (rock.closure || ""))) wall.close();
-    if (wall.open) wall.querySelector("[data-ascent-belay]").toggleAttribute("hidden", !rock.belayedAscent);
+    if (wall.open) {
+      wall.querySelector("[data-ascent-belay]").toggleAttribute("hidden", !rock.belayedAscent);
+      const fatigue = wall.querySelector("[data-pitch-fatigue]");
+      if (fatigue) setText(fatigue, armFatigueLabel());
+    }
     const support = available && !s.idlePaused && !s.fall && s.quick?.equipment?.handActivity === "En appui";
     const info = passageInfo(rock, cable, support, j.entryEquipped);
     const [action, label, disabled = false] = goalControl(s, info, rock, cable);

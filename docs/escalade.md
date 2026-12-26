@@ -18,7 +18,17 @@ Cinq variantes fictives partagent ce site, chacune avec 40 prises. Les cotations
 
 À l’Hospice de France, demande le kit gratuit au gardien. Rejoins le pied du **Rocher de la prairie**, libère tes mains et choisis **Grimper prise par prise · 3**. Seule la variante *Premiers pas* est reliée à la longueur existante. **Grimper la longueur 1** reste disponible, y compris en cordée. Les [conditions d’accès et règles d’équipement](aventure-conditions.md#voies-équipées-et-rappel) continuent à s’appliquer.
 
-La hauteur indiquée en gros plan est celle de la main la plus haute. Chaque gain de hauteur autorise le moteur d’Aventure à avancer sur sa propre longueur, à l’allure du personnage. Le moteur peut donc être en retard sur le geste. Il attend au plus tard vers 95 % du trajet jusqu’à la validation finale. La pause de l’exercice n’empêche pas le personnage de finir un mouvement déjà autorisé. L’effort de l’expédition, les incidents, les succès et les temps restent calculés par la simulation habituelle. La fatigue des deux avant-bras appartient à l’exercice et repart à zéro à son ouverture.
+La hauteur indiquée en gros plan est celle de la main la plus haute. Chaque gain de hauteur autorise le moteur d’Aventure à avancer sur sa propre longueur, à l’allure du personnage. Le moteur peut donc être en retard sur le geste. Il attend au plus tard vers 95 % du trajet jusqu’à la validation finale. La pause de l’exercice n’empêche pas le personnage de finir un mouvement déjà autorisé. L’effort de l’expédition, les incidents, les succès et les temps restent calculés par la simulation habituelle.
+
+### Lire la fatigue des bras
+
+Au pied de la voie, la fiche indique la fatigue accumulée en Aventure. Si la jauge **Bras** de l’expédition indique 65 % de réserve, les deux avant-bras commencent à 35 % de fatigue. En entraînement, ils démarrent à zéro à chaque essai.
+
+Sur la paroi, la partie bleue des deux jauges suit la fatigue commune de l’expédition. Les prises, la position du bassin et le temps passé en appui peuvent charger davantage un côté. **Délayer** soulage ce bras jusqu’au niveau bleu et reporte une partie de l’effort sur l’autre bras. Pour réduire le niveau bleu, accorde-toi du [repos en Aventure](aventure-marche.md) avant de repartir.
+
+Le jeu évite de compter deux fois la même montée. Si un avant-bras est déjà à 50 % et que la fatigue commune passe de 35 à 40 %, il reste à 50 %. L’Aventure conserve la fatigue qu’elle calcule pendant la longueur, le rappel et le repos. Le surplus propre à chaque main reste limité à l’essai en cours.
+
+### Revenir à l’expédition
 
 - Après la réussite, confirme la fin de la longueur et laisse le personnage rejoindre le sommet. La descente reste à faire.
 - Après une chute, le jeu demande une désescalade si la montée a commencé. Si elle est impossible, le personnage se met en pause.
@@ -58,6 +68,6 @@ npx playwright install chromium
 node scripts/test-escalade-aventure.mjs
 ```
 
-Le script accepte le chemin du répertoire compilé en argument et la variable `CHROMIUM_PATH` pour utiliser un navigateur déjà installé. Il crée une sauvegarde locale isolée avec le kit au pied du rocher, sans contacter de compte ou de serveur. Sur ordinateur, il vérifie les arrêts entre les gestes, la confirmation du sommet, le rappel et une deuxième ascension classique. Sur téléphone émulé, il vérifie le premier geste tactile, la sortie et la reprise de la sauvegarde. Chromium doit pouvoir initialiser WebGPU. Le test désactive le rendu du paysage 3D et conserve la simulation, la paroi et les commandes du jeu.
+Le script accepte le chemin du répertoire compilé en argument et la variable `CHROMIUM_PATH` pour utiliser un navigateur déjà installé. Il crée une sauvegarde locale isolée avec le kit au pied du rocher, sans contacter de compte ou de serveur. Sur ordinateur, il vérifie les arrêts entre les gestes, la confirmation du sommet, le rappel, la fatigue au départ suivant et une deuxième ascension classique. Sur téléphone émulé, il démarre avec 35 % de fatigue et vérifie le délayage, le premier geste tactile et la conservation de la position et de la fatigue à la reprise. Chromium doit pouvoir initialiser WebGPU. Le test désactive le rendu du paysage 3D et conserve la simulation, la paroi et les commandes du jeu.
 
 Sur téléphone et ordinateur, vérifier l’accès depuis l’accueil, la sélection d’une voie, la pause, les quatre appuis et le retour. Au pied du rocher en Aventure, comparer la présence de l’option en solo équipé et son absence en cordée. Vérifier la reprise en cours de longueur, le demi-tour et l’arrivée avant de lancer un rappel.

@@ -80,13 +80,27 @@ function pose(contacts, shift) {
   return null;
 }
 
-export function start(route) {
+export function start(route, expeditionFatigue = 0) {
   const contacts = {};
   for (const limb of limbs) contacts[limb] = route.holds.find(p => p.id === route.initial[limb]);
-  return {
+  const state = {
     route, contacts, hip: pose(contacts, 0), shift: 0, fatigue: { lh: 0, rh: 0 },
+    expeditionFatigue: 0,
     height: Math.max(contacts.lh.z, contacts.rh.z), seconds: 0, moves: 0, status: "playing",
   };
+  syncArmFatigue(state, expeditionFatigue);
+  return state;
+}
+
+// Both simulations observe the same ascent. The expedition supplies an
+// absolute lower bound, while each grip can tire one forearm more than that.
+export function syncArmFatigue(state, value) {
+  if (state.status !== "playing" || !Number.isFinite(value) || value < 0 || value > 1 ||
+      value === state.expeditionFatigue) return;
+  const recovery = Math.max(0, state.expeditionFatigue - value);
+  state.expeditionFatigue = value;
+  for (const arm of arms) state.fatigue[arm] = Math.max(value, state.fatigue[arm] - recovery);
+  if (state.moves && value === 1) state.status = "fell";
 }
 
 export function options(state, limb) {
@@ -128,14 +142,17 @@ export function tick(state, seconds) {
 
 export function rest(state, arm) {
   if (state.status !== "playing" || !arms.includes(arm)) return "Choisis une main pour délayer.";
-  if (!state.fatigue[arm]) return "Cet avant-bras est déjà reposé.";
+  const extra = state.fatigue[arm] - state.expeditionFatigue;
+  if (extra <= 0) return state.expeditionFatigue
+    ? "Il reste la fatigue de l’expédition. Repose-toi au pied de la voie."
+    : "Cet avant-bras est déjà reposé.";
   const other = arm === "lh" ? "rh" : "lh";
-  const recovery = Math.min(state.fatigue[arm], 0.32);
+  const recovery = Math.min(extra, 0.32);
   if (state.fatigue[other] + 0.3 * recovery * load(state, other) >= 1) {
     return "L’autre bras est trop chargé. Déplace le bassin.";
   }
   exert(state, other, 0.3 * recovery);
-  state.fatigue[arm] -= recovery;
+  state.fatigue[arm] = Math.max(state.expeditionFatigue, state.fatigue[arm] - recovery);
 }
 
 export function move(state, limb, holdId) {

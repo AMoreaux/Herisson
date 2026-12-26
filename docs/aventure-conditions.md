@@ -342,7 +342,7 @@ Les cinq voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json)
 
 Dès l’Hospice de France, choisis **Gardien**, puis **Initiation à l’escalade** et **Emprunter le kit gratuitement**. Sans sommet ni achat préalable, le jeu fournit sur place le matériel de montée et de descente pour deux voies. La réservation reste active à la reprise de la partie. Tu peux l’annuler auprès du gardien. Elle prend fin quand tu entres à nouveau dans un refuge, en cas de secours ou de décès.
 
-Au pied du Rocher de la prairie en solo, la commande [Grimper prise par prise](escalade.md) te permet de contrôler les quatre appuis sur la voie d’initiation.
+Au pied du Rocher de la prairie en solo, la commande [Grimper prise par prise](escalade.md) te permet de contrôler les quatre appuis sur la voie d’initiation. La [fatigue des bras](escalade.md#lire-la-fatigue-des-bras) accumulée en Aventure se retrouve sur les deux jauges dès le départ.
 
 Pour une première montée, cherche **Le Rocher de la prairie** sur la Boucle de l’Hospice, à environ 210 m à vol d’oiseau de la porte du refuge. Sa longueur unique monte de 11 m. Tu peux ensuite descendre en rappel ou désescalader. Tu peux assurer un partenaire depuis le pied ou le sommet.
 

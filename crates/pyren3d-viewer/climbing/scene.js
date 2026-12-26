@@ -374,7 +374,7 @@ export function createScene(canvas, footer) {
   const bg = layer.getContext("2d", { alpha: false });
   const rock = granite();
   const pose = {};
-  const fatigue = {}, released = {};
+  const released = {};
   let w, h, zoom, eye, session, lastTime, pixelRatio, floor;
 
   function project(p) {
@@ -432,8 +432,6 @@ export function createScene(canvas, footer) {
     // out and replace it. A new move immediately takes priority.
     for (const arm of ["lh", "rh"]) {
       if (reset || input.reducedMotion || state.status !== "playing") released[arm] = null;
-      else if (state.fatigue[arm] < fatigue[arm]) released[arm] = { now, moves: state.moves };
-      fatigue[arm] = state.fatigue[arm];
       const rest = released[arm];
       if (!rest || rest.moves !== state.moves) continue;
       const t = (now - rest.now) / .72;
@@ -458,10 +456,14 @@ export function createScene(canvas, footer) {
     markers(c, project, state, input, zoom, time);
   }
 
+  function shakeOut(arm, moves) {
+    released[arm] = { now: performance.now() / 1000, moves };
+  }
+
   function destroy() {
     layer.width = layer.height = 0;
     session = null;
   }
 
-  return { draw, project, destroy };
+  return { draw, project, shakeOut, destroy };
 }

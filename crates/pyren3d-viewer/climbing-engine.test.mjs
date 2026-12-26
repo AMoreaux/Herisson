@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hint, move, options, rest, routes, shift, start, tick } from "./climbing/engine.js";
+import { hint, move, options, rest, routes, shift, start, syncArmFatigue, tick } from "./climbing/engine.js";
 
 function takeHint(s) {
   const { limb, holdId } = hint(s);
@@ -91,6 +91,80 @@ test("weight transfer and shaking out an arm redistribute the effort", () => {
   left.fatigue.lh = 0.8;
   assert.ok(rest(left, "lh"));
   assert.deepEqual(left.fatigue, { lh: 0.8, rh: 0.99 });
+});
+
+test("expedition fatigue is a shared minimum, not a second charge for the same move", () => {
+  const s = start(routes[0], 0.35);
+  assert.deepEqual(s.fatigue, { lh: 0.35, rh: 0.35 });
+  assert.ok(rest(s, "lh"));
+  assert.deepEqual(s.fatigue, { lh: 0.35, rh: 0.35 });
+  takeHint(s);
+  tick(s, 50);
+  const after = { ...s.fatigue };
+  syncArmFatigue(s, 0.36);
+  assert.deepEqual(s.fatigue, after);
+  syncArmFatigue(s, 0.5);
+  assert.deepEqual(s.fatigue, { lh: 0.5, rh: 0.5 });
+  for (const value of [0.5, undefined, null, NaN, Infinity, -1, 2]) syncArmFatigue(s, value);
+  assert.deepEqual(s.fatigue, { lh: 0.5, rh: 0.5 });
+  assert.equal(s.expeditionFatigue, 0.5);
+  assert.equal(s.status, "playing");
+});
+
+test("shaking out only transfers the extra strain, shared recovery preserves the difference", () => {
+  const s = start(routes[0], 0.4);
+  takeHint(s);
+  shift(s, 1);
+  tick(s, 30);
+  const before = { ...s.fatigue };
+  assert.equal(rest(s, "lh"), undefined);
+  assert.equal(s.fatigue.lh, 0.4);
+  assert.ok(s.fatigue.rh > before.rh && s.fatigue.rh - before.rh < before.lh - 0.4);
+  const right = s.fatigue.rh;
+  assert.ok(rest(s, "lh"));
+  assert.equal(s.fatigue.rh, right);
+  syncArmFatigue(s, 0.3);
+  assert.equal(s.fatigue.lh, 0.3);
+  assert.ok(Math.abs(s.fatigue.rh - (right - 0.1)) < 1e-10);
+  assert.deepEqual(start(routes[0]).fatigue, { lh: 0, rh: 0 });
+});
+
+test("the same line with tired arms requires managing the extra strain", () => {
+  function climb(initial, shakeOut) {
+    const s = start(routes[0], initial);
+    while (s.status === "playing" && s.moves < 80) {
+      const { limb, holdId } = hint(s);
+      assert.equal(move(s, limb, holdId), undefined);
+      tick(s, 3);
+      if (shakeOut && s.status === "playing") {
+        for (const arm of ["lh", "rh"]) {
+          if (s.fatigue[arm] >= 0.9) assert.equal(rest(s, arm), undefined);
+          assert.ok(s.fatigue[arm] >= initial);
+        }
+      }
+    }
+    return s.status;
+  }
+  assert.equal(climb(0.35, false), "won");
+  assert.equal(climb(0.75, false), "fell");
+  assert.equal(climb(0.75, true), "won");
+});
+
+test("exhaustion can end a pitch, late HUD samples cannot rewrite a result", () => {
+  const s = start(routes[0], 0.99);
+  assert.equal(s.status, "playing");
+  takeHint(s);
+  syncArmFatigue(s, 1);
+  assert.equal(s.status, "fell");
+  const fallen = structuredClone(s);
+  syncArmFatigue(s, 0);
+  assert.deepEqual(s, fallen);
+  const fresh = start(routes[0]);
+  while (fresh.status === "playing" && fresh.moves < 80) takeHint(fresh);
+  assert.equal(fresh.status, "won");
+  const won = structuredClone(fresh);
+  syncArmFatigue(fresh, 1);
+  assert.deepEqual(fresh, won);
 });
 
 test("a fall freezes play until a new try, whether caused by hanging or movement", () => {

@@ -52,7 +52,7 @@ async function boot(page, mobile) {
     dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm: instance } }));
   }, { js, wasm, mobile });
   await page.waitForFunction(() => window.pyren3dCourse || !document.querySelector("#fatal").hidden);
-  await page.evaluate(([x, y, h]) => {
+  await page.evaluate(({ foot: [x, y, h], mobile }) => {
     window.command = (action, extra = {}) => {
       const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...extra })));
       if (response.error) throw new Error(response.error);
@@ -62,6 +62,7 @@ async function boot(page, mobile) {
     Object.assign(save.runner, { x, y });
     Object.assign(save.simulation.origin, { x, y, h });
     save.journey.school_kit = true;
+    if (mobile) save.simulation.fatigue.arms = 0.35;
     const payload = JSON.stringify(save);
     if (!command("validate-adventure", { payload }).valid) throw new Error("Invalid test save");
     localStorage.setItem("pyren3d.aventure.v1." + document.body.dataset.account, payload);
@@ -69,21 +70,34 @@ async function boot(page, mobile) {
     if (!command("join-adventure").joined) throw new Error("Could not join Aventure");
     dispatchEvent(new CustomEvent("adventure-joined", { detail: { created: false } }));
     window.frameTime = performance.now();
-  }, foot);
+  }, { foot, mobile });
 }
 
 // Drive the real Rust simulation independently of the speed of the test machine.
 function step(page, count = 0) {
   return page.evaluate(count => {
     for (let i = 0; i < count; i++) window.advance(window.frameTime += 100);
-    const { journal: { rock, position }, paused } = command("hud-now");
-    return { rock, position, paused };
+    const { journal: { rock, position }, fatigue: { arms }, paused } = command("hud-now");
+    return { rock, position, arms, paused };
   }, count);
 }
 
 async function play(page, mobile) {
   const wall = page.locator("#prairie-climb");
   const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
+  async function checkStartingArms(arms) {
+    const label = Math.round(arms * 100) + " %";
+    assert.deepEqual(await wall.locator("[data-arm] output").allTextContents(), [label, label]);
+  }
+  // The HUD polls the simulation independently of the wall's animation loop.
+  async function waitForArmFloor(arms) {
+    await page.waitForFunction(floor => {
+      const gauges = document.querySelectorAll("#prairie-climb [data-arm] output");
+      const load = document.querySelector("#prairie-climb .pc-load");
+      return load?.style.getPropertyValue("--expedition") === floor + "%" &&
+        gauges.length === 2 && [...gauges].every(gauge => parseInt(gauge.value, 10) >= floor);
+    }, Math.round(arms * 100));
+  }
   async function choices(label) {
     await page.waitForFunction(text => document.querySelector("#av-goal")?.textContent.includes(text), label);
     await page.mouse.move(30, 50); // Reveal the controls after panorama mode.
@@ -104,13 +118,20 @@ async function play(page, mobile) {
   const initial = await step(page, 5);
   assert.equal(initial.rock.id, "prairie");
   await choices("Grimper");
+  assert.equal(await page.locator("#av-wall [data-pitch-fatigue]").innerText(), mobile ? "35 %" : "0 %");
   assert.ok(await page.locator("[data-rock=climb]").isVisible());
   await press("[data-manual-pitch]");
   await wall.locator("canvas").waitFor();
   const ready = await step(page, 12);
   assert.equal(ready.rock.manual, true);
   assert.deepEqual(ready.position, initial.position);
+  assert.equal(Math.round(ready.arms * 100), mobile ? 35 : 0);
+  await checkStartingArms(ready.arms);
   if (mobile) {
+    // Neither rest nor a transfer to the other arm can erase expedition fatigue.
+    await press("#prairie-climb [data-arm=lh]");
+    await checkStartingArms(ready.arms);
+    assert.equal((await step(page)).arms, ready.arms);
     // The first double ring on Premiers pas at this fixed phone size.
     await wall.locator("canvas").tap({ position: { x: 156, y: 175 } });
   } else {
@@ -119,6 +140,8 @@ async function play(page, mobile) {
   const first = await step(page, 30);
   assert.equal(first.rock.action, "climb");
   assert.notDeepEqual(first.position, initial.position);
+  assert.ok(Math.round(first.arms * 100) > Math.round(ready.arms * 100));
+  await waitForArmFloor(first.arms);
   assert.deepEqual((await step(page, 12)).position, first.position);
   if (mobile) {
     await press("#prairie-climb [data-op=leave]");
@@ -131,6 +154,7 @@ async function play(page, mobile) {
     }));
     const resumed = await step(page);
     assert.deepEqual(resumed.position, first.position);
+    assert.equal(resumed.arms, first.arms);
     assert.equal(resumed.rock.action, "climb");
     assert.ok(!resumed.rock.manual);
     assert.equal(await wall.count(), 0);
@@ -139,7 +163,12 @@ async function play(page, mobile) {
   for (let i = 0; i < 64 && !await wall.locator(".pc-overlay").isVisible(); i++) {
     await press("#prairie-climb [data-op=hint]");
     await page.keyboard.press("Enter");
-    await step(page, 10);
+    const progress = await step(page, 10);
+    if (i + 2 === 16) {
+      // Remove the local pump. Gesture fatigue alone could otherwise mask a stale HUD.
+      await press("#prairie-climb [data-arm=lh]");
+      await waitForArmFloor(progress.arms);
+    }
   }
   assert.match(await wall.locator(".pc-overlay").innerText(), /enchaînée/);
   const pending = await step(page, 90);
@@ -154,6 +183,16 @@ async function play(page, mobile) {
   await press("[data-rock=rappel]");
   assert.equal((await step(page, 8)).rock.action, "rappel");
   assert.equal((await finishAt(foot)).section, 0);
+
+  // A new manual attempt starts with the load accumulated on the previous pitch.
+  await choices("Grimper");
+  await press("[data-manual-pitch]");
+  await wall.locator("canvas").waitFor();
+  const again = await step(page);
+  assert.ok(again.arms > first.arms);
+  await checkStartingArms(again.arms);
+  await press("#prairie-climb [data-op=leave]");
+  await press("#prairie-climb [data-op=exit]");
 
   // The same save must still be able to climb the ordinary pitch unaided.
   await choices("Grimper");
@@ -178,7 +217,8 @@ try {
     await play(page, mobile);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(mobile ? "OK · geste tactile, sortie et reprise" : "OK · progression, sommet, rappel et montée classique");
+    console.log(mobile ? "OK · fatigue initiale, délayage, geste tactile et reprise"
+      : "OK · progression, sommet, rappel, fatigue de la deuxième tentative et montée classique");
   }
 } finally {
   await browser.close();

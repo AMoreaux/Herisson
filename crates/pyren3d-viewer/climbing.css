@@ -105,7 +105,17 @@
 .pc-load em { color: var(--sun); font-style: normal; }
 .pc-load button span, .pc-height div { border-radius: 10px; background: #ffffff38; width: 74px; height: 6px; }
 .pc-load i, .pc-height i { display: block; border-radius: inherit; height: 100%; width: 0; background: var(--sun); }
+.pc-load button span { position: relative; }
+.pc-load button span::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--expedition, 0%);
+  border-radius: inherit;
+  background: #79d6ff;
+}
 .pc-load [data-danger] i { background: #ff725e; }
+.pc-load [data-danger] output { color: #ff998b; }
 .pc-height { right: var(--edge); text-align: right; }
 .pc-height strong { font-size: 23px; }
 .pc-height div { margin-block: 6px 2px; width: 106px; }

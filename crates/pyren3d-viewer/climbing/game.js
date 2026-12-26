@@ -1,4 +1,4 @@
-import { hint, move, options, rest, routes, shift, start, tick } from "./engine.js";
+import { hint, move, options, rest, routes, shift, start, syncArmFatigue, tick } from "./engine.js";
 import { createScene } from "./scene.js";
 
 const labels = { lh: "Main gauche", rh: "Main droite", lf: "Pied gauche", rf: "Pied droit" };
@@ -65,7 +65,7 @@ function layout(adventure) {
     <section class="pc-overlay" hidden><div role="dialog" aria-modal="true" aria-labelledby="pc-title"></div></section>`;
 }
 
-export function mountClimb(root, { owner, adventure = false, onExit, onProgress }) {
+export function mountClimb(root, { owner, adventure = false, readArmFatigue, onExit, onProgress }) {
   const dialog = document.createElement("dialog");
   dialog.id = "prairie-climb";
   dialog.className = "prairie";
@@ -77,6 +77,7 @@ export function mountClimb(root, { owner, adventure = false, onExit, onProgress 
   const canvas = find("canvas"), overlay = find(".pc-overlay"), panel = overlay.firstElementChild;
   const tip = find(".pc-tip"), slider = find("input");
   const arms = [...dialog.querySelectorAll("[data-arm]")];
+  const load = find(".pc-load");
   const buttons = [...dialog.querySelectorAll("[data-limb]")];
   const scene = createScene(canvas, find("footer"));
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -104,6 +105,13 @@ export function mountClimb(root, { owner, adventure = false, onExit, onProgress 
     meters();
   }
   function meters() {
+    if (adventure) {
+      const base = Math.round(100 * state.expeditionFatigue) + "%";
+      if (load.style.getPropertyValue("--expedition") !== base) {
+        load.style.setProperty("--expedition", base);
+        load.setAttribute("aria-description", "Fatigue commune de l’expédition · " + base);
+      }
+    }
     for (const button of arms) {
       const percent = Math.round(100 * state.fatigue[button.dataset.arm]);
       const output = button.querySelector("output");
@@ -125,7 +133,7 @@ export function mountClimb(root, { owner, adventure = false, onExit, onProgress 
     refresh();
   }
   function begin(route) {
-    state = start(route);
+    state = start(route, readArmFatigue?.());
     initialHeight = state.height;
     resume();
     const first = hint(state);
@@ -192,7 +200,8 @@ export function mountClimb(root, { owner, adventure = false, onExit, onProgress 
     show("help", "Comment grimper", `<p>Amène les deux mains à 11 m. Touche une main ou un pied, puis une prise dorée. Tu peux aussi glisser le membre sur la prise.</p>
       <p>Monte les pieds pour atteindre les prises hautes. Glisse le bassin vers le côté qui supportera le poids. Délaye un bras pour le reposer en chargeant l’autre. À 100 % de fatigue, tu lâches prise.</p>
       <p>Clavier · 1 à 4 pour les membres, flèches pour viser, Entrée pour saisir. Échap pour la pause.</p>
-      ${adventure ? "<p>Les mouvements font avancer la longueur en Aventure. Une chute déclenche le retour au pied.</p>" : ""}`
+      ${adventure ? `<p>La partie bleue des jauges indique la fatigue des bras en Aventure (${Math.round(state.expeditionFatigue * 100)} %). Délayer soulage seulement l’effort au-delà de ce niveau. Pour récupérer davantage, repose-toi au pied de la voie.</p>
+        <p>Les mouvements font avancer la longueur en Aventure. Une chute déclenche le retour au pied.</p>` : ""}`
       + action("resume", "Grimper", true));
   }
   function hide() {
@@ -215,7 +224,9 @@ export function mountClimb(root, { owner, adventure = false, onExit, onProgress 
       canvas.focus({preventScroll:true});
     }
     if (arm) {
-      tip.textContent = rest(state, arm) || "Bras délayé · L’autre bras prend le relais.";
+      const error = rest(state, arm);
+      if (!error) scene.shakeOut(arm, state.moves);
+      tip.textContent = error || "Bras délayé · L’autre bras prend le relais.";
       meters();
     }
     if (route != null) begin(routes[route]);
@@ -309,6 +320,7 @@ export function mountClimb(root, { owner, adventure = false, onExit, onProgress 
     const elapsed = Math.max(0, Math.min(0.25, (now - last) / 1000));
     last = now;
     if (!screen) {
+      if (adventure) syncArmFatigue(state, readArmFatigue?.());
       tick(state, elapsed);
       meters();
       if (state.status !== "playing") finish();
