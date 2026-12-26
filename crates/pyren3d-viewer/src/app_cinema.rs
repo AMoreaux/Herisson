@@ -292,20 +292,22 @@ impl App {
     ) -> Option<(Vec3, f32, f32, f32, f32)> {
         use pyren3d_terrain::trail_mode::skeleton::habit::Habit;
         let a = self.trail.adventure.as_ref()?;
-        let (height, angle, distance, lift) =
+        // Preserve horizontal space on a phone. In a crouch the visor
+        // moves farther forward than the toe while the pack stays behind.
+        let (height, angle, distance, lift, span) =
             if let Some(side) = a.storage.sample(&a.pack).and_then(|m| m.detail()) {
-                (1.29, 119. * side, 1.77_f32, 0.26)
+                (1.29, 119. * side, 1.77_f32, 0.26, 1.02)
             } else if a.habits.manual() {
                 match a.habits.active()?.kind {
-                    Habit::Laces | Habit::Brush => (0.72, -116., 2.1, 0.61),
-                    Habit::Watch | Habit::Sleeve => (1.25, 137., 1.65, 0.42),
-                    Habit::Cap | Habit::Scratch => (1.4, -125., 1.61, 0.11),
-                    Habit::View => (1.21, 33., 3.25, 0.6),
+                    Habit::Laces | Habit::Brush => (0.72, -116., 2.1, 0.61, 1.42),
+                    Habit::Watch | Habit::Sleeve => (1.25, 137., 1.65, 0.42, 1.02),
+                    Habit::Cap | Habit::Scratch => (1.4, -125., 1.61, 0.11, 1.02),
+                    Habit::View => (1.21, 33., 3.25, 0.6, 1.02),
                 }
             } else {
                 return None;
             };
-        let range = distance.max(1.02 / aspect.max(0.35));
+        let range = distance.max(span / aspect.max(0.35));
         Some((
             feet + Vec3::Y * height,
             self.trail.heading as f32 + angle,

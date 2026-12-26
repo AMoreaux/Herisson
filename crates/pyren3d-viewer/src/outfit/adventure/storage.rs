@@ -290,10 +290,16 @@ impl Motion {
 }
 
 impl Motion {
-    /// A short insert from the working hand's side. Cut back to the
-    /// ordinary chase view before the hand returns to the pocket.
+    /// Look past the gripping hand when eating, so the fingers do not
+    /// hide the bite. Return to chase before the hand reaches the pocket.
     pub fn detail(self) -> Option<f32> {
-        (self.quick() && (0.17..0.86).contains(&self.progress())).then(|| self.side())
+        (self.quick() && (0.17..0.86).contains(&self.progress())).then(|| {
+            if self.action.gesture == Act::Eat {
+                -self.side()
+            } else {
+                self.side()
+            }
+        })
     }
 
     pub fn camera(self, feet: Vec3, bearing: f32, aspect: f32) -> Option<(Vec3, f32, f32)> {

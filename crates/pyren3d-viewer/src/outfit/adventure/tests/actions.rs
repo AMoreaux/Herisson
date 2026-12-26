@@ -22,6 +22,25 @@ fn sip() -> StorageAction {
     }
 }
 
+#[test]
+fn the_bite_is_filmed_from_the_side_opposite_the_grip() {
+    for hand in [0, 1] {
+        let drink = StorageAction {
+            hand: Some(hand),
+            ..sip()
+        };
+        let eat = StorageAction {
+            gesture: Eat,
+            id: "clif-bar-chocolate-chip",
+            ..drink
+        };
+        let side = if hand == 0 { 1. } else { -1. };
+        assert_eq!(Handling::from_event((drink, 0.5)).detail(), Some(side));
+        assert_eq!(Handling::from_event((eat, 0.5)).detail(), Some(-side));
+        assert!(Handling::from_event((eat, 0.94)).detail().is_none());
+    }
+}
+
 fn rig() -> Rig {
     Rig::from_glb(&parse_glb(include_bytes!("../../../../assets/runner.glb")).unwrap()).unwrap()
 }
