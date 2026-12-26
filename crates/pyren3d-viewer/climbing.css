@@ -164,7 +164,8 @@
 #prairie-climb button[data-route] { justify-content: flex-start; font-size: 14px; }
 .pc-overlay button b { color: var(--sun); width: 2em; }
 .pc-overlay button span { margin-left: auto; font-size: 11px; display: flex; align-items: center; }
-@media (max-width: 760px), (max-height: 610px) {
+/* Keep the left-hand traverses clear of the forearm controls on tablets. */
+@media (max-width: 960px), (max-height: 610px), (max-width: 1120px) and (orientation: portrait) {
   #prairie-climb { --edge: 9px; }
   #prairie-climb header { gap: 5px; }
   #prairie-climb header button { padding: 6px; min-width: 40px; min-height: 42px; border-radius: 14px; }
@@ -184,7 +185,7 @@
   #prairie-climb input { width: 118px; }
   #prairie-climb svg { width: 19px; height: 19px; }
 }
-@media (max-width: 570px) and (orientation: portrait) {
+@media (max-width: 760px) and (orientation: portrait) {
   #prairie-climb canvas {
     margin-top: calc(var(--top) + 52px);
     height: calc(100% - 145px - var(--floor) - var(--top));

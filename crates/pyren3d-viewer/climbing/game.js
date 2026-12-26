@@ -78,7 +78,7 @@ export function mountClimb(root, { owner, adventure = false, onExit, onProgress 
   const tip = find(".pc-tip"), slider = find("input");
   const arms = [...dialog.querySelectorAll("[data-arm]")];
   const buttons = [...dialog.querySelectorAll("[data-limb]")];
-  const scene = createScene(canvas);
+  const scene = createScene(canvas, find("footer"));
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let state, initialHeight, limb, targets, focus, drag, frame, last, screen, disposed = false;
 

@@ -50,4 +50,14 @@ cargo test --locked -p pyren3d-terrain prairie_ascent
 cargo test --locked -p pyren3d-terrain --bin adventure rock_replay -- --ignored
 ```
 
+Pour tester la liaison avec la simulation Rust dans Chromium, installer les dépendances npm et les tuiles de la Maladeta, puis lancer depuis la racine du dépôt les commandes suivantes.
+
+```sh
+npx playwright install chromium
+(cd crates/pyren3d-viewer && trunk build --release)
+node scripts/test-escalade-aventure.mjs
+```
+
+Le script accepte le chemin du répertoire compilé en argument et la variable `CHROMIUM_PATH` pour utiliser un navigateur déjà installé. Il crée une sauvegarde locale isolée avec le kit au pied du rocher, sans contacter de compte ou de serveur. Sur ordinateur, il vérifie les arrêts entre les gestes, la confirmation du sommet, le rappel et une deuxième ascension classique. Sur téléphone émulé, il vérifie le premier geste tactile, la sortie et la reprise de la sauvegarde. Chromium doit pouvoir initialiser WebGPU. Le test désactive le rendu du paysage 3D et conserve la simulation, la paroi et les commandes du jeu.
+
 Sur téléphone et ordinateur, vérifier l’accès depuis l’accueil, la sélection d’une voie, la pause, les quatre appuis et le retour. Au pied du rocher en Aventure, comparer la présence de l’option en solo équipé et son absence en cordée. Vérifier la reprise en cours de longueur, le demi-tour et l’arrivée avant de lancer un rappel.

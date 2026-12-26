@@ -368,14 +368,14 @@ function markers(c, project, state, { limb, targets = [], hint, pointer }, zoom,
   }
 }
 
-export function createScene(canvas) {
+export function createScene(canvas, footer) {
   const c = canvas.getContext("2d", { alpha: false });
   const layer = canvas.ownerDocument.createElement("canvas");
   const bg = layer.getContext("2d", { alpha: false });
   const rock = granite();
   const pose = {};
   const fatigue = {}, released = {};
-  let w, h, zoom, eye, session, lastTime, pixelRatio;
+  let w, h, zoom, eye, session, lastTime, pixelRatio, floor;
 
   function project(p) {
     const s = zoom * 5 / (5 + p.y);
@@ -393,6 +393,7 @@ export function createScene(canvas) {
       pixelRatio = ratio;
       // Space for the highest reachable hand, the low feet and touch controls.
       zoom = Math.min(w / 2.82, h / 3.62, (h - Math.min(196, h * .33)) / 2.84);
+      floor = footer ? Math.min(h, footer.getBoundingClientRect().top - canvas.getBoundingClientRect().top) : h;
       canvas.width = layer.width = Math.round(w * ratio);
       canvas.height = layer.height = Math.round(h * ratio);
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -407,7 +408,13 @@ export function createScene(canvas) {
 
     // Keep feet and upper reach in frame. Freeze the camera during a drag so
     // that the selected target remains under the player's finger.
-    const goal = state.hip.z + .14;
+    let goal = state.hip.z + .14;
+    // Lower the view just enough to expose optional downward steps above
+    // the touch controls. Keep the scale and target sizes unchanged.
+    const room = floor - h / 2 - clamp(.13 * zoom, 15, 33) - 4;
+    for (const p of input.targets ?? []) {
+      goal = Math.min(goal, p.z + room * (5 + p.y) / (5 * zoom));
+    }
     const newEye = reset || input.reducedMotion || Math.abs(eye - goal) * zoom < 1 ? goal
       : input.pointer ? eye : eye + amount * (goal - eye);
     if (reset || eye !== newEye) {
