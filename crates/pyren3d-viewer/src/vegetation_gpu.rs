@@ -70,7 +70,8 @@ pub struct VegInstance {
     pub pos: [f32; 3],
     /// Size, yaw, shape, LOD state.
     pub a: [f32; 4],
-    /// Ground gradient east, north; random 0..1; model id.
+    /// Ground gradient east and north, random 0..1, model id.
+    /// Upright trees use the first component for crown diameter (m, 0 if unknown).
     pub b: [f32; 4],
     /// sRGB tint.
     pub tint: [u8; 4],
@@ -84,6 +85,7 @@ pub struct DrawUniform {
     pub info: [f32; 4],
     pub thresholds: [f32; 4],
     /// Height visibility, shadow range, flatten distance, small-block range.
+    /// Tree draws replace the latter two values with the mesh crown profile.
     pub params: [f32; 4],
     pub pad: [f32; 4],
 }
@@ -103,6 +105,7 @@ struct MeshBuffers {
     index: wgpu::Buffer,
     count: u32,
     triangles: usize,
+    crown: [f32; 2],
 }
 
 pub struct VegetationGpu {
@@ -336,7 +339,16 @@ impl VegetationGpu {
     }
 
     fn ensure_meshes(&mut self, device: &wgpu::Device) {
-        let upload = |m: VegMesh| MeshBuffers {
+        let upload = |(id, m): (usize, VegMesh)| MeshBuffers {
+            crown: if id < MESH_SNAG_FULL
+                || (MESH_CONIFER..MESH_TALUS).contains(&id)
+                || (MESH_PINE..MESH_GRANITE).contains(&id)
+                || id >= MESH_MOUNTAIN_PINE
+            {
+                crate::crown::profile(&m)
+            } else {
+                [0.; 2]
+            },
             vertex: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("veg-mesh-vertices"),
                 contents: bytemuck::cast_slice(&m.vertices),
@@ -352,9 +364,11 @@ impl VegetationGpu {
         };
         let meshes = self
             .meshes
-            .get_or_insert_with(|| all_meshes().into_iter().map(upload).collect());
+            .get_or_insert_with(|| all_meshes().into_iter().enumerate().map(upload).collect());
         if crate::relief::cinematic() && meshes.len() == MESH_MOUNTAIN_PINE {
-            meshes.extend([3, 9].map(crate::cinema::mountain_pine).map(upload));
+            meshes.extend(
+                [3, 9].map(|seed| upload((MESH_MOUNTAIN_PINE, crate::cinema::mountain_pine(seed)))),
+            );
         }
     }
 
@@ -394,6 +408,11 @@ impl VegetationGpu {
         for (i, d) in draws.iter().enumerate() {
             let start = i * SLOT as usize;
             let mut uniform = d.uniform;
+            if let Some(mesh) = self.meshes.as_ref().and_then(|meshes| meshes.get(d.mesh)) {
+                if mesh.crown[1] > 0. {
+                    uniform.params[2..].copy_from_slice(&mesh.crown);
+                }
+            }
             uniform.pad = self.runner_fade;
             let u = bytemuck::bytes_of(&uniform);
             bytes[start..start + u.len()].copy_from_slice(u);
