@@ -145,3 +145,21 @@ test("une barre est horizontale, les gels sont verticaux et la compote a un bouc
   assert.ok(barW > 2 * barH && gelH > 1.8 * gelW);
   assert.ok(pouchH > gelH && pouchW > gelW);
 });
+
+test("les pièces Blender du catalogue et du coureur ont la même géométrie", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { parts } = await import("./gear-parts.js");
+  for (const [key, data] of Object.entries(parts)) {
+    const bytes = Buffer.from(data, "base64");
+    const count = bytes.readUInt16LE();
+    const start = 2 + count * 6;
+    assert.ok(count > 0 && start < bytes.length && (bytes.length - start) % 10 === 0, key);
+    for (let i = start; i < bytes.length; i += 10) {
+      for (const j of [0, 2, 4]) assert.ok(bytes.readUInt16LE(i + j) < count, key);
+      assert.ok(bytes[i + 9] <= 3, key);
+    }
+    // GPS is a catalogue/handheld object, never a fixed attachment.
+    if (key !== "gps")
+      assert.deepEqual(bytes, await readFile(new URL(`./src/blender/${key}.mesh`, import.meta.url)), key);
+  }
+});

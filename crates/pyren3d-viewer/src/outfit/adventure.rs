@@ -53,6 +53,13 @@ impl Article {
 }
 
 impl Appearance {
+    pub(super) fn has_cap(self) -> bool {
+        self.style[6] != 0
+    }
+    pub(super) fn shoe_palette(self) -> [Color; 3] {
+        [cloth(self.shoes), trim(self.shoes), ICE]
+    }
+
     pub(super) fn holding(&self) -> bool {
         self.hands.iter().any(|a| !a.id.is_empty())
     }
@@ -513,18 +520,17 @@ impl Kit<'_> {
         if endurance {
             self.pad(v(0., 1.716, -0.13), v(0.042, 0.026, 0.02), INK);
         }
-        let r = if endurance { 0.024 } else { 0.018 };
-        self.rod(v(0., 1.708, 0.108), v(0., 1.708, 0.152), r + 0.006, INK);
-        self.rod(
-            v(0., 1.708, 0.152),
-            v(0., 1.708, 0.157),
-            r,
-            match a.light {
-                0 => STEEL,
-                1 => ICE,
-                2 => [1., 0.94, 0.82, 0.],
-                _ => [1., 1., 1., 0.],
-            },
+        let lens = match a.light {
+            0 => STEEL,
+            1 => ICE,
+            2 => [1., 0.94, 0.82, 0.],
+            _ => [1., 1., 1., 0.],
+        };
+        self.part(
+            crate::blender::LAMP,
+            v(0., 1.708, 0.125),
+            Vec3::splat(if endurance { 1. } else { 0.79 }),
+            [trim, trim, lens],
         );
     }
 }

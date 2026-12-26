@@ -1,4 +1,4 @@
-//! Static parts baked by tools/renclusa.py. All data is embedded at build
+//! Static parts baked by tools/renclusa.py and tools/trail.py. All data is embedded at build
 //! time. Decode directly into the existing building or skinned vertex buffer.
 use glam::Vec3;
 
@@ -7,6 +7,25 @@ pub const WINDOW_FRAME: &[u8] = include_bytes!("blender/window.mesh");
 pub const BENCH: &[u8] = include_bytes!("blender/bench.mesh");
 pub const GARDEN: &[u8] = include_bytes!("blender/garden.mesh");
 pub const PACK: &[u8] = include_bytes!("blender/pack.mesh");
+
+pub const SHOE: &[u8] = include_bytes!("blender/shoe.mesh");
+pub const CAP: &[u8] = include_bytes!("blender/cap.mesh");
+pub const SHADES: &[u8] = include_bytes!("blender/shades.mesh");
+pub const WATCH: &[u8] = include_bytes!("blender/watch.mesh");
+pub const FLASK: &[u8] = include_bytes!("blender/flask.mesh");
+pub const POLE: &[u8] = include_bytes!("blender/pole.mesh");
+pub const AXE: &[u8] = include_bytes!("blender/axe.mesh");
+pub const SPIKES: &[u8] = include_bytes!("blender/spikes.mesh");
+pub const LAMP: &[u8] = include_bytes!("blender/lamp.mesh");
+pub const BAG: &[u8] = include_bytes!("blender/bag.mesh");
+pub const CLIP: &[u8] = include_bytes!("blender/clip.mesh");
+pub const BINOCULARS: &[u8] = include_bytes!("blender/binoculars.mesh");
+pub const CRATE: &[u8] = include_bytes!("blender/crate.mesh");
+pub const DISPENSER: &[u8] = include_bytes!("blender/dispenser.mesh");
+pub const CUP: &[u8] = include_bytes!("blender/cup.mesh");
+pub const LANTERN: &[u8] = include_bytes!("blender/lantern.mesh");
+pub const BURNER: &[u8] = include_bytes!("blender/burner.mesh");
+pub const PAN: &[u8] = include_bytes!("blender/pan.mesh");
 
 pub fn triangles(data: &[u8]) -> impl Iterator<Item = ([Vec3; 3], [u8; 4])> + '_ {
     let count = u16::from_le_bytes([data[0], data[1]]) as usize;
@@ -25,7 +44,31 @@ pub fn triangles(data: &[u8]) -> impl Iterator<Item = ([Vec3; 3], [u8; 4])> + '_
 
 #[test]
 fn baked_parts_have_complete_faces_and_fit_their_budgets() {
-    for data in [PORCH, WINDOW_FRAME, BENCH, GARDEN, PACK] {
+    for data in [
+        PORCH,
+        WINDOW_FRAME,
+        BENCH,
+        GARDEN,
+        PACK,
+        SHOE,
+        CAP,
+        SHADES,
+        WATCH,
+        FLASK,
+        POLE,
+        AXE,
+        SPIKES,
+        LAMP,
+        BAG,
+        CLIP,
+        BINOCULARS,
+        CRATE,
+        DISPENSER,
+        CUP,
+        LANTERN,
+        BURNER,
+        PAN,
+    ] {
         let n = u16::from_le_bytes([data[0], data[1]]) as usize;
         assert_eq!((data.len() - 2 - 6 * n) % 10, 0);
         let mut count = 0;

@@ -25,6 +25,14 @@ impl Appearance {
 impl Kit<'_> {
     pub(super) fn equipment(&mut self, a: &Appearance, feet: [u8; 2]) {
         if a.harness {
+            for side in [-1., 1.] {
+                self.part(
+                    crate::blender::CLIP,
+                    Vec3::new(0.171 * side, 0.948, 0.073),
+                    Vec3::ONE,
+                    [YELLOW, RED, ICE],
+                );
+            }
             self.band(0.99, 0.175, 0.136, 0.024, cloth("baudrier"));
             self.rod(
                 Vec3::new(0., 0.912, 0.14),
@@ -65,23 +73,8 @@ impl Kit<'_> {
         for (i, joint) in feet.into_iter().enumerate() {
             let x = if i == 0 { 0.096 } else { -0.096 };
             self.joint = joint;
-            if !a.shoes.is_empty() {
-                let trim = trim(a.shoes);
-                for i in 0..3 {
-                    let z = 0.024 + 0.024 * i as f32;
-                    let y = 0.098 - 0.007 * i as f32;
-                    self.rod(
-                        Vec3::new(x - 0.038, y, z),
-                        Vec3::new(x + 0.038, y, z + 0.012),
-                        0.004,
-                        trim,
-                    );
-                }
-            }
             if !a.spikes.is_empty() {
-                let start = self.mesh.positions.len();
-                self.crampon(x);
-                self.tint(start, YELLOW, cloth(a.spikes));
+                self.crampon(x, cloth(a.spikes));
                 if a.spikes.contains("12") || a.spikes.contains("vasak") {
                     for side in [-1., 1.] {
                         let edge = x + side * 0.045;
@@ -97,12 +90,7 @@ impl Kit<'_> {
             self.joint = (LEFT + i) as u8;
             let hand = a.hands[i];
             if !a.poles.is_empty() {
-                let start = self.mesh.positions.len();
-                self.pole();
-                self.tint(start, LIME, cloth(a.poles));
-                for p in &mut self.mesh.positions[start..] {
-                    p[1] *= a.pole_drop() / 1.12;
-                }
+                self.pole(a.pole_drop(), cloth(a.poles));
             } else if hand.kind == "axe"
                 || (i == 1 && !a.axe.is_empty() && a.hands[0].kind != "axe")
             {
@@ -113,22 +101,8 @@ impl Kit<'_> {
         }
     }
 
-    fn tint(&mut self, start: usize, before: Color, after: Color) {
-        for c in &mut self.mesh.colors[start..] {
-            if *c == before {
-                *c = after;
-            }
-        }
-    }
-
     fn ice_axe(&mut self, id: &str, p: Vec3, packed: bool) {
-        let start = self.mesh.positions.len();
-        self.axe(p, packed);
-        self.tint(start, RED, cloth(id));
-        let scale = length(id, 0.6) / 0.6;
-        for v in &mut self.mesh.positions[start..] {
-            v[1] = p.y + (v[1] - p.y) * scale;
-        }
+        self.axe(p, packed, length(id, 0.6), cloth(id));
     }
 
     fn band(&mut self, y: f32, rx: f32, rz: f32, w: f32, color: Color) {
@@ -159,7 +133,12 @@ impl Kit<'_> {
         let rear = -0.143 - depth;
         let opening = a.handling.map_or("", |d| d.opening);
         let straps = if opening.is_empty() { BAG } else { STRAPS } as u8;
-        self.pad(v(0., 1.292, -0.147), v(width, height, depth), c);
+        self.part(
+            crate::blender::BAG,
+            v(0., 1.292, -0.147),
+            v(width / 0.149, height / 0.2, depth / 0.095),
+            [c, trim, ICE],
+        );
         if matches!(opening, "rear" | "strap") {
             self.joint = FLAP as u8;
         }
@@ -305,8 +284,12 @@ impl Kit<'_> {
     fn optics(&mut self, zoom: u8) {
         let v = Vec3::new;
         let h = 0.078 + f32::from(zoom) * 0.004;
-        let r = 0.018 + f32::from(zoom) * 0.0013;
-        let y = 1.293 - h;
+        self.part(
+            crate::blender::BINOCULARS,
+            v(0., 1.293, 0.184),
+            v(1., h / 0.116, 1.),
+            [SLATE, TEAL, ICE],
+        );
         for side in [-1., 1.] {
             let x = 0.034 * side;
             self.rod(
@@ -315,19 +298,6 @@ impl Kit<'_> {
                 0.005,
                 INK,
             );
-            self.rod(v(x, y, 0.184), v(x, 1.293, 0.184), r, INK);
-            self.rod(
-                v(x, y - 0.004, 0.184),
-                v(x, y + 0.013, 0.184),
-                r + 0.003,
-                TEAL,
-            );
         }
-        self.rod(
-            v(-0.028, 1.261, 0.184),
-            v(0.028, 1.261, 0.184),
-            0.011,
-            STEEL,
-        );
     }
 }

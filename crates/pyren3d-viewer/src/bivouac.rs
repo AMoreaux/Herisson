@@ -56,6 +56,12 @@ pub(crate) fn vapor(parts: &mut Vec<Part>, center: Vec3, size: Vec3, color: u32,
     Mesh(parts).ball(center, size, color, 13. + opacity);
 }
 
+// Negative tags reserve three instanced meshes outside the taper and
+// effect ranges of the shared Part buffer. All three use a uniform scale.
+pub(crate) const LANTERN: f32 = -11.;
+pub(crate) const BURNER: f32 = -12.;
+pub(crate) const PAN: f32 = -13.;
+
 struct Mesh<'a>(&'a mut Vec<Part>);
 impl Mesh<'_> {
     fn shape(&mut self, center: Vec3, axes: Mat3, color: u32, material: f32) {
