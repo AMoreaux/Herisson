@@ -469,7 +469,7 @@ async function run(engine, device) {
         '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="adventure.css">' +
         '<body data-adventure><section id="course" hidden></section><div id="rh-stats-info"></div><dialog id="profil-dialog" hidden></dialog>' });
       if (/^supabase\/functions\/_shared\/coros\/[\w.-]+\.js$/.test(file)) return route.fulfill({ path: file });
-      if (/^(?:(?:donnees|assets)\/)?[\w.-]+\.(?:js|css|json|svg)$/.test(file))
+      if (/^(?:(?:donnees|assets|climbing)\/)?[\w.-]+\.(?:js|css|json|svg)$/.test(file))
         return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
       return route.abort();
     });

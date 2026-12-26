@@ -349,10 +349,15 @@ impl App {
                 .filter(|_| self.trail.adventure.is_none())
                 .map_or_else(|| self.scene_unix_ms(), |s| s.time_ms);
             let alt = self.trail.feet[1];
-            let weather = self
-                .weather
-                .at(alt)
-                .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
+            let weather = self.weather.at(alt).map(|c| {
+                // Use the phase at the climber, which can differ from the
+                // weather code at the reference altitude of the massif.
+                json!({
+                    "label":c.label(), "temp":c.t_c, "wind":c.wind_kmh(),
+                    "precipMmH":c.precip_mm_h, "snowing":c.snowing,
+                    "wet":c.wet, "freshSnow":c.fresh_snow,
+                })
+            });
             let remaining = self.trail.walk.remaining(&self.trail.free);
             let mut state = json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,

@@ -133,6 +133,9 @@ pub(in crate::app) struct Adventure {
     wing: Option<paraglider::Pilot>,
     flight_result: Option<String>,
     climb_order: Option<aventure::ClimbOrder>,
+    // Local control only. Reloading always restores the ordinary pitch at
+    // the simulated position, never a hand placement or a frozen interface.
+    manual_pitch: Option<f64>,
     climbing_trial: Option<Box<aventure::climbing::Trial>>,
     pub(in crate::app) suspended: Option<SavedWalk>,
     under_canvas: bool,
@@ -201,6 +204,15 @@ pub(in crate::app) struct Adventure {
 }
 
 impl Adventure {
+    fn waiting_for_move(&self) -> bool {
+        self.manual_pitch.is_some_and(|limit| {
+            self.journey
+                .rock_ascent_fraction(&self.physio.run)
+                .unwrap_or_default()
+                >= limit
+        })
+    }
+
     pub(in crate::app) fn dream_remaining(&self) -> f64 {
         (self.journey.rest_remaining().unwrap_or_default() - 8.).max(0.)
     }
@@ -402,6 +414,7 @@ impl App {
             wing: None,
             flight_result: None,
             climb_order: None,
+            manual_pitch: None,
             climbing_trial: None,
             clock: crate::adventure_clock::AdventureClock::new(
                 projection.center_lat_deg,
@@ -1105,6 +1118,7 @@ impl App {
             }
         }
         let suspended = a.journey.waiting()
+            || a.waiting_for_move()
             || (a.party.paused() && (a.journey.on_climb() || a.climb_order.is_some()));
         let idle = a.playback.check_idle(
             self.last_time,
@@ -1124,6 +1138,7 @@ impl App {
             self.trail_place_free();
             return;
         }
+        let run = &mut a.physio.run;
         a.until_save -= dt;
         if a.journey.resting() {
             let night = a.journey.camp_sleep().is_some();
@@ -1246,6 +1261,7 @@ impl App {
                     ) {
                         Ok(s) => s,
                         Err(reason) => {
+                            a.manual_pitch = None;
                             a.notice = reason.into();
                             ui::show_pill(reason, 5., false, now_s());
                             if a.journey.on_climb() {
@@ -1364,6 +1380,9 @@ impl App {
                     ui::show_pill("Relais · Repos en cours", 4., false, now_s());
                 }
                 let arrived = climb.is_some() && !a.journey.on_climb();
+                if arrived {
+                    a.manual_pitch = None;
+                }
                 if moved_m > 0. {
                     a.playback.activity();
                 }
@@ -1392,7 +1411,7 @@ impl App {
                         .trail
                         .adventure
                         .as_ref()
-                        .is_some_and(|a| a.playback.paused())
+                        .is_some_and(|a| a.playback.paused() || a.waiting_for_move())
                 {
                     self.keys.clear();
                     return;
