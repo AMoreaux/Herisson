@@ -1,5 +1,5 @@
 import { icons, icon, esc, fmt, km, duration, fold, button, option, toggle, choice, credit, count, note } from "./course-ui.js";
-import { equipment, steepMismatch, totals, packRows, completePack, openPack } from "./course-pack.js";
+import { equipment, steepMismatch, totals, packRows, applyKit, openPack } from "./course-pack.js";
 export { icons, esc } from "./course-ui.js";
 export { equipment, gearLabel, steepMismatch, totals, packRows, completePack, reserveControl } from "./course-pack.js";
 import { mountTimeline, sectorInfo } from "./race-timeline.js";
@@ -71,6 +71,23 @@ export function departureWeather(estimate, max, symbol, source) {
     <p>Départ à ${esc(startHour)} · ${fmt(alt)} m · Vent ${fmt(wind, 1)} km/h · ${fmt(precip, 1)} mm/h</p>
     ${top != null ? `<p>Point haut à ${fmt(max)} m · ${fmt(top, 1)} °C à l’heure du départ</p>` : ""}
     <small>${esc(day ? "Archive du " + day : source)} · ${credit}</small></div>`;
+}
+
+function isolationNote(isolation, altitude, source = "") {
+  if (!isolation?.valid) return "";
+  const low = isolation.effective < isolation.minimum;
+  const status = low ? "Isolation insuffisante" : "Minimum d’isolation atteint";
+  return note(`${status} à ${fmt(altitude)} m en zone 2 · ${fmt(isolation.effective,2)} clo portés, minimum simulé de ${fmt(isolation.minimum,2)} clo.${source}`, low);
+}
+
+export function coldDetails(preview, isolation, altitude) {
+  if (!preview?.cold) return "";
+  const layers = preview.warmLayers.map(v =>
+    `${v.type === "polaire" ? "Polaire" : "Doudoune"} ${v.portee_au_depart ? "portée au départ" : "dans le sac"} (${fmt(v.masse_g)} g)`);
+  const result = layers.length ? `<b>Froid prévu</b><div>${layers.join(" · ")}</div>` : "";
+  const hint = preview.warmLayers.some(v => !v.portee_au_depart)
+    ? "<small>Seuls les vêtements portés isolent. Dans Mon sac, coche « Porté au départ » pour enfiler une couche.</small>" : "";
+  return `<div>${result}${hint}${isolationNote(isolation, altitude)}${button("fix:layer:warm", corrections.layer, 'class="rc-link" aria-haspopup="dialog"')}</div>`;
 }
 
 export function matches(routes, type, query) {
@@ -184,6 +201,8 @@ export function departureControls(result) {
 // A catalogue link selects one path, independently of filter and estimate order.
 export function selectedRoute(data, selection) {
   if (!selection || data.start !== selection.start) return;
+  if (selection.key) return data.routes.find((r) =>
+    r.key === selection.key && !!r.custom === selection.custom);
   return data.routes.find((r) => !r.custom && r.kind === selection.kind &&
     (selection.destId ? r.destId === selection.destId : r.dest === selection.dest));
 }
@@ -207,7 +226,7 @@ function planner(root, inventory, exit, featured, worker) {
   let intent = "auto", extendedStops = false;
   const enabled = new Set();
   const identity = (p) => JSON.stringify([p.scope, p.profile, p.form, p.downhill]);
-  let filters = {}, refined = false, sorted = [], packMessage = "";
+  let filters = {}, refined = false, sorted = [], kit, returnToCold = false;
   let awaitingProfile = false;
   const mobile = document.body.hasAttribute("data-mobile");
   let changingRoute = false, profilePoints = [], effortKey, effortHost;
@@ -256,9 +275,9 @@ function planner(root, inventory, exit, featured, worker) {
   let mode = original,
     step = PARCOURS,
     tab = "",
-    via = [],
-    back = true,
-    custom = location.hash === "#course/custom",
+    via = featured?.via?.slice() ?? [],
+    back = featured?.back ?? true,
+    custom = location.hash === "#course/custom" || !!featured?.custom,
     query = "",
     data,
     route,
@@ -273,6 +292,7 @@ function planner(root, inventory, exit, featured, worker) {
     intensity = 65,
     reserve,
     askStops = false,
+    demo = false,
     hasProfile = !!profile().profile,
     previousWeather = "";
   const atlas = document.body.dataset.habillage === "cretes";
@@ -288,7 +308,7 @@ function planner(root, inventory, exit, featured, worker) {
     // Yield to input and paint without accumulating nested timer delays.
     let action = "routes";
     let times;
-    const offload = hasProfile && worker.available();
+    const offload = hasProfile && !demo && worker.available();
     const yieldToPage = () => globalThis.scheduler?.yield?.() ??
       new Promise((resolve) => setTimeout(resolve, 0));
     while (true) {
@@ -401,7 +421,7 @@ function planner(root, inventory, exit, featured, worker) {
     const index = routes.indexOf(route);
     if (index > 0 && !filters.sort) routes.unshift(...routes.splice(index, 1));
     return `<div class="rc-count">${routes.length} parcours${
-      hasProfile && route ? button("ghost", "Fantôme GPX", 'title="Générer le fantôme du parcours sélectionné avec le sac enregistré"') : ""
+      hasProfile && !demo && route ? button("ghost", "Fantôme GPX", 'title="Générer le fantôme du parcours sélectionné avec le sac enregistré"') : ""
     }</div>${
       routes
         .map((r) =>
@@ -481,6 +501,7 @@ function planner(root, inventory, exit, featured, worker) {
       <small>${esc(data.starts.find(p => p.id === data.start)?.name)} · ${esc(route.type)}</small>
       <h1>${esc(name)}</h1>
       <div><b>${km(route.m)} · D+ ${fmt(route.up)} m · ${esc(route.grade)}</b>${button("routes", "Modifier", 'aria-label="Modifier le parcours"')}</div>
+      <small>${route.gradeName ? esc(route.gradeName) + " · " : ""}D+ recalculé sur le terrain</small>
     </div>
     <label class="rc-control">Météo de la course<select data-field="weather">
       ${option("live", scenarios[0], mode === "live")}
@@ -489,9 +510,9 @@ function planner(root, inventory, exit, featured, worker) {
       </optgroup>
     </select></label>
     <div class="rc-condition">${currentWeather()}</div>
-    ${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"), 'class="rc-link"')}
+    ${button("profile", icon("user") + (hasProfile && !demo ? "Fiche athlète" : "Créer mon profil"), 'class="rc-link"')}
     ${!hasProfile ? "<p>Pour simuler la course, renseigne ton poids, ta VO₂max et tes fréquences cardiaques au repos et maximale.</p>" : ""}
-    ${selectedRoute(data, featured) === route ? button("share", "Copier le lien", 'class="rc-link"') : ""}`;
+    ${!featured?.key && selectedRoute(data, featured) === route ? button("share", "Copier le lien", 'class="rc-link"') : ""}`;
   }
   function inventoryView(t) {
     const { gear } = inventory;
@@ -506,11 +527,12 @@ function planner(root, inventory, exit, featured, worker) {
       ${issues.length ? note(esc(issues.join(" · ")), true) : ""}
       <h3>Ajout rapide · facultatif</h3>
       <div class="rc-kits">${button("kit:light", "<b>Kit léger</b><small>Coupe-vent · 3 gels</small>")}${button("kit:mountain", "<b>Kit montagne</b><small>Veste de pluie · 6 gels</small>")}</div>
-      <small role="status">${esc(packMessage || "Chaque kit inclut deux flasques de 500 ml.")}</small>
+      <small role="status" tabindex="-1" data-kit-status>${esc(kit?.message || "Chaque kit inclut deux flasques de 500 ml. Les quantités déjà choisies sont conservées.")}</small>
+      ${kit?.gaps.map(({type, target}) => button("kit:" + kit.name + ":" + type, "Compléter à " + target, 'class="rc-link"')).join(" ") ?? ""}
       ${route.refuges?.length ? note("Refuges ouverts sur le parcours · " + esc(route.refuges.join(", "))) : ""}`;
   }
   function estimatePack({bag,gear},level) {
-    return ask("estimate",{ reserve:level, intensity, index:route.index, key:route.key, bag, gear });
+    return ask("estimate",{ demo, reserve:level, intensity, index:route.index, key:route.key, bag, gear });
   }
   function waterInfo() {
     if (!loaded) return "Données sur les points d’eau indisponibles.";
@@ -528,8 +550,7 @@ function planner(root, inventory, exit, featured, worker) {
     const time = data.seconds ?? route.seconds;
     const circuit = isCircuit(route) ? note(circuitNote) : "";
     return {
-      layer: cold?.valid ? note(`Isolation à ${fmt(route.max)} m en Z2 · ${fmt(cold.effective,2)} clo portés, minimum simulé de ${fmt(cold.minimum,2)} clo.<br>${credit}`,
-        cold.effective < cold.minimum) : "",
+      layer: isolationNote(cold, route.max, "<br>" + credit),
       water: `${circuit}${note(waterInfo())}
         ${refills.map((w, i) => `<div class="rc-item"><span class="rc-index rc-water">${i + 1}</span><div><b>${esc(w.title)}</b><small>${km(w.m)} · ${w.potable ? "Eau indiquée potable" : "Potabilité non garantie"}</small></div></div>`).join("")}
         ${data.sweat ? `<p>${esc(data.sweat)} · ${credit}</p>` : ""}`,
@@ -576,7 +597,7 @@ function planner(root, inventory, exit, featured, worker) {
   function showChrono(result) {
     const target = find(".rc-chrono");
     const rows = finishHistory(profile().scope);
-    if (!result?.arrived) {
+    if (demo || !result?.arrived) {
       target.replaceChildren();
       return;
     }
@@ -614,8 +635,17 @@ function planner(root, inventory, exit, featured, worker) {
   function updatePreparation() {
     const node = find("[data-preparation]");
     if (!node) return;
-    showPreview(node, projection && soloPreview(projection, soloSettings(incidents),
-      inventory.bag.vetements, intensity, totals(inventory).litres));
+    const preview = projection && soloPreview(projection, soloSettings(incidents),
+      inventory.bag.vetements, intensity, totals(inventory).litres);
+    showPreview(node, preview);
+    if (preview?.cold) {
+      node.hidden = false;
+      node.insertAdjacentHTML("beforeend", coldDetails(preview, estimate.isolation, route.max));
+    }
+    if (returnToCold && preview) {
+      returnToCold = false;
+      if (document.activeElement === find('[aria-current="step"]')) find('[data-do="fix:layer:warm"]')?.focus();
+    }
   }
 
   function showPlan(result) {
@@ -623,6 +653,7 @@ function planner(root, inventory, exit, featured, worker) {
     actions(result);
     const summary = find(".rc-projection");
     if (result.error) {
+      returnToCold = false;
       road.innerHTML = note(esc(result.error), true);
       summary.textContent = "Projection indisponible";
       find(".rc-stats > div:last-child strong").textContent = "Indisponible";
@@ -697,10 +728,11 @@ function planner(root, inventory, exit, featured, worker) {
     find(".rc-projection").textContent = "Calcul en cours…";
     find(".rc-target").textContent = `${efforts.length ? count(efforts.length, "secteur") + " · " : ""}Départ à ${intensity} %`;
     road.innerHTML =
-      '<div class="rc-computing">Simulation du parcours avec ton profil et ton sac…</div>';
+      '<div class="rc-computing">Simulation du parcours en cours…</div>';
     const batch = (first) => {
       const result = first
         ? ask("forecast", {
+            demo,
             index: route.index,
             key: route.key,
             bag: inventory.bag,
@@ -719,7 +751,7 @@ function planner(root, inventory, exit, featured, worker) {
   }
 
   function personalOptions() {
-    if (observed) return courseAdjustments(ask("calibrate", { observations: observed }));
+    if (!demo && observed) return courseAdjustments(ask("calibrate", { observations: observed }));
     return {};
   }
   function selectedAdjustments() {
@@ -728,6 +760,7 @@ function planner(root, inventory, exit, featured, worker) {
     return Object.fromEntries(Object.entries(personalOptions()).filter(([k]) => enabled.has(k)));
   }
   function personalPanel() {
+    if (demo) return "";
     const values = Object.entries(personalOptions());
     if (!values.length) return observed
       ? '<p class="rc-calibration">COROS · Pas assez de tours comparables pour proposer un réglage.</p>' : "";
@@ -815,7 +848,7 @@ function planner(root, inventory, exit, featured, worker) {
     const needsProfile = step === SAC && !hasProfile;
     const action = choosing ? "routes" : "step:" + (step + 1);
     const label = choosing ? "Valider le parcours" : needsProfile ? "Compléter mon profil" : steps[step + 1];
-    verdict.replaceChildren();
+    verdict.innerHTML = needsProfile ? button("demo", "Essayer avec un profil fictif", 'class="rc-link"') : "";
     controls.innerHTML = back + button(action, label + icon(needsProfile ? "user" : "next"),
       `class="rc-primary" ${route ? "" : "disabled"}`);
   }
@@ -840,6 +873,9 @@ function planner(root, inventory, exit, featured, worker) {
       `<span>${i < step ? icon("check") : i + 1}</span>${label}`,
       `${step === i ? 'aria-current="step"' : ""} ${!route && i ? "disabled" : ""}`)).join("");
     fields.innerHTML = [routeView, inventoryView, review][step](t);
+    if (demo) fields.insertAdjacentHTML("afterbegin",
+      `<div class="rc-demo"><strong>Profil fictif</strong> · 70 kg · VO₂max 50 · Bilan non enregistré
+        ${button("cancel-demo", "Quitter l’essai", 'class="rc-link"')}</div>`);
     if (mobile) fields.prepend(nav);
     if (step === DEPART) {
       showView(view);
@@ -899,11 +935,21 @@ function planner(root, inventory, exit, featured, worker) {
         return showChrono(projection);
       case "profile":
         return window.pyren3dProfilOpen("course");
+      case "demo":
+      case "cancel-demo":
+        demo = action === "demo" && !profile().profile;
+        hasProfile = demo || !!profile().profile;
+        baseline = undefined;
+        awaitingProfile = false;
+        step = demo ? DEPART : SAC;
+        view = "overview";
+        return render(true);
       case "kit": {
-        const added = completePack(inventory, val === "mountain");
-        if (!added) return error("Vérifie la capacité du sac et les articles disponibles.");
-        packMessage = added.length ? "Kit ajouté. Les quantités déjà choisies sont conservées." : "Ces articles figurent déjà dans ton sac.";
-        return render();
+        const result = applyKit(inventory, val === "mountain", id);
+        if (!result) return error("Vérifie la capacité du sac et les articles disponibles.");
+        kit = {...result, name:val};
+        render();
+        return find("[data-kit-status]")?.focus();
       }
       case "ghost": {
         const reply = ask("ghost", { index: route.index, key: route.key });
@@ -930,7 +976,8 @@ function planner(root, inventory, exit, featured, worker) {
         if (val === "effort") return showView(val, true);
         const needs = [...new Set([...(route.needs || []), ...(projection?.missing || [])])];
         const type = fixing && val === "gear" ? projection?.missing?.find(k =>
-          !inventory.gear[k]?.emporte || steepMismatch(needs,k,inventory.gear[k])) ?? id : "";
+          !inventory.gear[k]?.emporte || steepMismatch(needs,k,inventory.gear[k])) ?? id :
+          val === "layer" && id === "warm" ? "warm" : "";
         return openPack(dialog, inventory, {
           group:val, type, needs, showBag:id === "packed",
           reserve, athlete:profile().profile, extraKg:extraKg(), hints:packHints,
@@ -938,9 +985,10 @@ function planner(root, inventory, exit, featured, worker) {
             if (draft) {
               inventory = draft;
               reserve = level;
-              packMessage = "";
+              kit = null;
             }
             render();
+            returnToCold = type === "warm";
             (find(`[data-do="${action}"]`) || find(`[data-do^="pick:${val}:"]`) ||
               find('[aria-current="step"]'))?.focus({preventScroll:true});
           },
@@ -1005,12 +1053,14 @@ function planner(root, inventory, exit, featured, worker) {
         const reply = ask("bag");
         if (reply.error) return error(reply.error);
         inventory = reply;
+        kit = null;
         break;
       }
       case "launch": {
         if ((weather().scenario || "live") !== mode)
           return error("Attendez la mise à jour des conditions météo.");
         const reply = ask("launch", {
+          demo,
           key: route.key,
           index: route.index,
           bag,
@@ -1182,7 +1232,8 @@ function planner(root, inventory, exit, featured, worker) {
       observed = samples;
       prev = signature;
       previousWeather = weatherKey;
-      hasProfile = !!p.profile;
+      if (p.profile) demo = false;
+      hasProfile = !!p.profile || demo;
       refresh();
     } else if (timeChanged) {
       // Only update the departure card. Keep the selector and any separate
@@ -1210,7 +1261,13 @@ function planner(root, inventory, exit, featured, worker) {
 function wire() {
   const root = document.getElementById("course");
   const dialog = document.getElementById("profil-dialog");
-  let stop, timer, opened, featured, activeHash, terrainDeadline, worker;
+  let stop, timer, opened, featured, activeHash, terrainDeadline, worker, retry;
+  // Keep the precise leg sequence in memory only. A shared link to the start
+  // must never claim to reproduce a custom itinerary.
+  root.prepareAgain = (route) => {
+    retry = route;
+    location.replace("#course/from/" + encodeURIComponent(route.start));
+  };
   function exit(launched, target) {
     cancelAnimationFrame(timer);
     worker?.cancel();
@@ -1276,7 +1333,8 @@ function wire() {
     if (location.hash === activeHash) return;
     if (!root.hidden) exit(false);
     activeHash = location.hash;
-    featured = document.getElementById("home")?.courseForHash?.(activeHash);
+    featured = retry ?? document.getElementById("home")?.courseForHash?.(activeHash);
+    retry = null;
     document.body.classList.add("course-mode");
     opened = performance.now();
     terrainDeadline = undefined;

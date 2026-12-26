@@ -21,7 +21,7 @@ Hérisson est le nom visible du jeu. Le hérisson sur fond orange permet de reco
 
 ## Ce qu’on peut promettre
 
-Le périmètre géographique actuel se concentre sur le massif de la Maladeta. Le relief provient de mesures, tandis que certains éléments visuels comme les arbres sont placés de façon procédurale. Les temps, la fatigue et les incidents sont simulés. Le parcours du jour et les prévisions du jeu ne permettent pas d’évaluer la sécurité d’une vraie sortie. L’[export GPX du fantôme](docs/fantome.md) doit rester identifiable comme simulation.
+Le périmètre géographique actuel se concentre sur le massif de la Maladeta. Le relief provient de mesures. Les [arbres](docs/vegetation.md) suivent les sommets de couronnes détectés par LiDAR ou estimés par satellite. Le jeu estime la largeur des couronnes à partir du LiDAR et répartit les essences selon les cartes de peuplements forestiers. L’essence de chaque arbre et sa silhouette restent des approximations. Les temps, la fatigue et les incidents sont simulés. Le parcours du jour et les prévisions du jeu ne permettent pas d’évaluer la sécurité d’une vraie sortie. L’[export GPX du fantôme](docs/fantome.md) doit rester identifiable comme simulation.
 
 Dans Réglages, « Style visuel » permet de choisir immédiatement entre Illustré, Diorama et Réaliste, indépendamment de la qualité graphique. Le même choix est accessible dans les réglages graphiques des Parenthèses. Diorama accentue les facettes, les contrastes chauds et froids et les silhouettes lointaines. Le navigateur mémorise le style choisi. Illustré reste le style par défaut.
 

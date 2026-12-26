@@ -86,7 +86,7 @@ export async function mountLocalAdventure(loadViewer) {
   if (!session) leave();
 }
 const stats = (r) =>
-  `<div class="hm-stats"><span>${icon("route")}${distance(r.m)}</span><span>${icon("mountain")}${climb(r.up)}</span></div>`;
+  `<div class="hm-stats"><span>${icon("route")}${distance(r.m)}</span><span>${icon("mountain")}${climb(r.up)} estimé au catalogue</span></div>`;
 const read = (hook) => JSON.parse(hook?.() || "{}");
 
 export function canonicalHash(hash) {
@@ -188,11 +188,15 @@ export let adventureRoute;
 export function hero({ route: r, day, weather, pending }, resume = false) {
   return `<main class="hm-hero">
     <section class="hm-daily">
-      <div class="hm-kicker">Parcours du jour · ${season(day)}${icon("chevron-right")}</div>
-      <h1><a href="#aventure" data-daily="${r.id}" aria-label="Parcours du jour · ${r.name} · Ouvrir dans Aventure">${r.name}</a></h1>
+      <div class="hm-kicker">Parcours du jour · ${season(day)}</div>
+      <h1 id="hm-daily-name">${escape(r.name)}</h1>
       ${stats(r)}
       ${pending ? '<div class="hm-forecast">Météo en cours de chargement…</div>' : forecastLine(r, weather)}
-      <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
+      <canvas aria-label="Profil altimétrique de ${escape(r.name)}" class="hm-elevation"></canvas>
+      <div class="hm-daily-links">
+        <a href="#aventure" data-daily="${r.id}" aria-describedby="hm-daily-name">Voir dans Aventure</a>
+        <a href="#course/${r.id}" aria-describedby="hm-daily-name" class="hm-primary">Simuler ce parcours</a>
+      </div>
     </section>
     <div class="hm-actions">
       <a class="hm-adventure" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
@@ -278,7 +282,7 @@ export function courses(routes, mobile, today, hasReport, race = false) {
         <img src="${assetUrl("assets/route-" + r.id + ".webp")}" alt="" width="640" height="960">
         ${r.id === today ? dailyBadge : ""}
         <strong>${r.name}</strong>
-        <span>${distance(r.m)} · ${climb(r.up)}</span>
+        <span class="hm-card-stats">${distance(r.m)}<span>${climb(r.up)} estimé</span></span>
         <canvas class="hm-spark" data-route="${r.id}" aria-label="Profil altimétrique de ${r.name}"></canvas>
       </a>`).join("")}</div>
     <section class="hm-catalogue" aria-label="Catalogue des itinéraires"><div class="hm-loading" role="status">Chargement des parcours…</div></section>

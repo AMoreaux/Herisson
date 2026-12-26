@@ -23,6 +23,14 @@ Depuis la racine, après installation des dépendances et des navigateurs Playwr
 
 Pour vérifier les commandes avec le relief, refaire le [parcours guidé](aventure-marche.md#mes-premiers-pas-dans-les-pyrénées) sur un personnage neuf. Sur téléphone, vérifier que les premières étapes dégagent le terrain, puis que le volet affiche le guidage et la consigne au bon moment. Suspendre et recharger, puis reprendre via **Carnet > Guide**. À l’étape 5, boire une gorgée, suspendre, remplir la flasque puis reprendre. Vérifier que le choix de la boucle apparaît à l’étape 6 et reste proposé après rechargement. Démarrer une sortie, dépasser 1 km et consulter les exploits. Au retour, terminer la sortie, entrer au refuge et ouvrir le journal. Choisir la boucle des prairies doit afficher sa fiche sans lancer la marche.
 
+Vérifier également ces variantes du parcours.
+
+- À l’étape 3, toucher le sol assez loin pour avoir encore une marche **À vue** après trois mètres. **Rejoindre** doit remplacer la marche en un geste.
+- À l’étape 6, comparer une boucle de jour, une boucle de nuit avec frontale éteinte et une flasque insuffisamment remplie. Vérifier la cible du guide après chaque changement. Le guide ne doit jamais encadrer **Partir quand même**.
+- Comparer **Suivre seulement** et **Suivre et enregistrer**. Seul le second choix démarre un nouveau chrono. Une annulation du remplacement d’itinéraire doit laisser le chrono et le trajet intacts.
+- À l’étape 9, suspendre l’enregistrement. Vérifier la cible **Reprendre l’enregistrement** et le maintien de la progression vers le kilomètre.
+- Rentrer avec une sortie en cours, en pause puis sans sortie. Dans les deux premiers cas, vérifier que fermer le Journal laisse la sortie ouverte. **Terminer et voir le bilan** doit sélectionner le nouveau bilan, conserver l’expédition et débloquer les choix du gardien. Sans sortie, le guide peut conclure dès l’ouverture du Journal.
+
 ### Fil d’événements
 
 Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France** avec +30 et le succès **Premier refuge**. Continuer jusqu’à la porte et vérifier que le tampon ne se répète pas. Vérifier qu’un achat, un essai et une reprise ne répètent pas la récompense. Lors d’une observation, la prime apparaît seulement pour la première rencontre de l’espèce. Contrôler que trois lignes au maximum restent visibles et que les suivantes prennent le relais.

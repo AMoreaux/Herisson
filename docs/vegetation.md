@@ -4,7 +4,7 @@ Le [guide du relief rapproché](massif.md#jouer-dans-le-moteur-webgpu) décrit l
 
 Illustré and Diorama share the illustrated vegetation rules. Réaliste uses the
 photo rules below. Changing between the two rule sets regenerates nearby
-vegetation. Trees are procedural, even when imagery informs their placement.
+vegetation. All styles use mapped crowns on the Maladeta.
 All three styles draw snow directly on the terrain. The raised névé patches
 described below are reserved for the legacy Relief rule. They obscured the
 photographed ice and left a visible stipple on distant slopes.
@@ -35,7 +35,184 @@ already on the orthophoto is not drawn twice.
 Everything in `pyren3d-terrain` is pure and tested natively (`cargo test -p
 pyren3d-terrain vegetation osm_areas mesh_height`).
 
-## Placement
+## Arbres de la Maladeta
+
+Les styles Illustré, Diorama et Réaliste utilisent le même [index des couronnes](../crates/pyren3d-terrain/src/vegetation/maladeta.bin).
+Il couvre le carré du terrain, soit 20 km de côté autour de 0,615° E et
+42,66° N. Ce carré inclut la marge latérale du rectangle jouable de 377 km².
+Les positions et les hauteurs sont arrondies au mètre. Une cime détectée
+peut réunir plusieurs arbres ou correspondre à une branche. Les cartes forestières
+décrivent la composition des peuplements. L’affectation d’une essence à une
+cime précise et la forme de sa couronne restent des estimations.
+
+Le masque [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access)
+retient la classe 10 (arbres), soit 32,25 % du carré. Sa résolution d’environ
+10 m peut masquer les arbres isolés et les petites trouées. On reprojette
+ensuite les hauteurs sur la grille du jeu avec le voisin le plus proche.
+En cas de recouvrement, la première source valide du tableau l’emporte.
+Une hauteur mesurée de zéro préserve une clairière, même si le satellite y
+prédit de la végétation.
+
+| Source de hauteur | Surface retenue | Sommets de couronnes |
+| --- | ---: | ---: |
+| IGN LiDAR HD, France | 102,2951 km² | 213 283 |
+| ICGC, Catalogne | 71,1886 km² | 193 199 |
+| IGEAR, Aragon | 225,6357 km² | 585 879 |
+| Estimation satellite Meta/WRI | 0,8782 km² | 2 687 |
+| Sans hauteur, hors masque arboré | 0,0025 km² | 0 |
+
+Sur les 400 km², 399,12 km² (99,78 %) disposent de données LiDAR.
+Sur 995 048 cimes détectées, 992 361 proviennent de ces relevés et 2 687
+de l’estimation satellite. La hauteur médiane est de 15 m.
+
+En se limitant au rectangle jouable de `tiles/index.json` (0,50° à 0,73° E,
+42,57° à 42,75° N), on obtient 930 893 cimes, dont 928 514 issues du LiDAR.
+Les cellules de 1 m dont le centre tombe dans ce rectangle couvrent
+377,08 km². Le LiDAR en couvre 99,79 %.
+
+Les surfaces incluent l’eau, les rochers et les prairies. Les nombres de
+couronnes précèdent les exclusions du jeu. Le modèle français de hauteur
+inclut aussi des objets non végétaux. L’ICGC fournit les hauteurs de végétation
+et la couverture du sol. En Aragon, on soustrait au retour de végétation
+le plus haut (classes 3 à 5) la moyenne locale pondérée des points de sol
+(classe 2, rayon de 5 m). La pente, la rareté des points de sol sous les
+arbres et les dates différentes des acquisitions limitent la précision.
+
+Le détecteur écarte les hauteurs supérieures à 45 m et les estimations satellite
+inférieures à 5 m. Dans chaque voisinage de 7 × 7 m, il recherche un maximum
+de la somme des hauteurs sur 3 × 3 m. Les ex æquo sont départagés par la
+position dans la grille. Le centre doit atteindre 4 m, avec au moins un voisin
+non nul et une moyenne d’au moins 3 m. On garde le point le plus haut du même
+fournisseur dans ce carré de 3 × 3 m. Au-dessus de 2 450 m sur le GLO-30, le
+risque de confondre un ressaut rocheux et un arbre justifie un retrait par
+précaution. Ces seuils sont des choix de rendu.
+
+### Essences et peuplements
+
+Le [croisement géographique](../tools/massif/forest_stands.py) utilise le centre
+de la cellule de chaque cime. Les 513 polygones français et les 391 peuplements
+espagnols couvrent 947 422 cimes (95,21 %). Le MFE25 prime pour les 180 cimes
+couvertes par les deux pays au voisinage de la frontière. Les cartes des
+peuplements et les sources de hauteur ont des limites différentes.
+
+| Information retenue pour le rendu | Carré de 400 km² | Rectangle jouable |
+| --- | ---: | ---: |
+| Une seule essence indiquée dans le peuplement | 143 125 | 137 160 |
+| Essence répartie dans un peuplement mélangé | 627 284 | 579 497 |
+| Groupe seulement, par exemple sapin ou épicéa | 177 013 | 169 626 |
+| Estimation hors peuplement cartographié | 47 626 | 44 610 |
+
+En France, la [BD Forêt V2](../tools/massif/stands_fr.py) décrit les formations.
+La version de 1996 précise certains groupes compatibles à plus de 25 m des
+anciennes limites. Pour les mélanges à dominance comprise entre 50 et 75 %,
+le rendu utilise le milieu de classe (62,5 %). Il répartit à parts égales
+les mélanges sans proportion connue. En Espagne, le [MFE25](../tools/massif/stands_es.py)
+donne jusqu’à trois essences par peuplement. Le jeu normalise leurs parts de
+couvert pour approximer la fréquence des arbres. Il regroupe les stades de
+développement d’une même essence. Le tirage dépend des coordonnées de la
+cime et reste stable dans les trois styles. Pour éviter des arbustes de 30 m,
+le genévrier commun et le noisetier sont limités respectivement à 10 et 12 m.
+
+Hors polygone, 37 750 cimes empruntent la composition du peuplement de la cime
+cartographiée la plus proche à moins de 150 m, en comptant double le dénivelé
+dans la distance euclidienne. Les 9 876 restantes utilisent les quatre
+familles d’altitude du jeu sur le GLO-30. Ces deux cas sont marqués comme
+extrapolés. Les cimes extrapolées ne servent jamais de référence aux suivantes.
+
+### Diamètre horizontal et rendu
+
+Pour chaque sommet LiDAR, [le calcul du diamètre](../tools/massif/crown_width.py)
+suit 16 directions sur la grille de hauteur de 1 m, jusqu’à 12 m de rayon.
+Le lissage gaussien (écart type de 0,9 m, rayon de 2 m) conserve les zéros
+mesurés et sépare chaque fournisseur. Un rayon s’arrête quand la hauteur
+lissée descend à la moitié de celle du centre (minimum 1,5 m), ou quand
+une autre cime devient plus proche. Les rayons qui sortent du relevé ou
+n’atteignent aucune limite sont écartés. Le diamètre est la médiane des
+paires opposées valides. Il faut au moins quatre paires sur huit et un centre
+suffisamment marqué. Les traitements par bandes se recouvrent de 26 m pour
+inclure les cimes voisines.
+
+Sur les 995 048 cimes, 983 587 diamètres (98,85 %) proviennent de ces profils,
+dont 921 393 sur le rectangle jouable. Pour 8 774 profils insuffisants et
+2 687 cimes satellite, le jeu utilise la médiane des diamètres LiDAR pour
+des hauteurs à ±1 m. La médiane globale vaut 8 m. La quantification à
+25 cm est un choix de stockage. La densité des retours, la concurrence entre
+cimes et les limites du masque de végétation affectent la précision.
+
+La palette conserve 20 noms d’essences et 8 groupes, chacun avec une teinte.
+Les taxons partagent quatre familles de maillages (pin à crochets, sapin,
+hêtre et pin sylvestre). Le [calibrage](../crates/pyren3d-viewer/src/crown.rs)
+évalue l’envergure moyenne du feuillage dans 16 orientations pour chaque
+variante et niveau de détail. Le shader redimensionne le feuillage et les
+branches en conservant la hauteur et l’épaisseur du tronc. Le diamètre suit
+aussi les vues lointaines, les ombres proches, la visibilité des animaux et
+le dégagement visuel des abris. Les obstacles de bivouac au sol restent basés
+sur le tronc. Les cimes cartographiées ne deviennent plus des arbres morts
+par tirage aléatoire.
+
+### Index embarqué
+
+Le [lecteur Rust](../crates/pyren3d-terrain/src/vegetation/canopy.rs) lit
+la signature `CHM2`, le nombre de taxons sur un octet puis la palette
+(famille et trois composantes sRGB par entrée). Viennent ensuite les 6 401
+décalages en nombre de couronnes (u32 little-endian). Les 80 × 80 tuiles
+de 256 m vont du sud au nord, puis d’ouest en est dans chaque rangée.
+Chaque couronne occupe cinq octets.
+
+| Octet | Valeur |
+| --- | --- |
+| 1 et 2 | Coordonnées est et nord de la cellule de 1 m dans la tuile |
+| 3 | Source sur deux bits hauts (0 satellite, 1 IGN, 2 ICGC, 3 IGEAR) et hauteur en mètres sur six bits |
+| 4 | Origine sur deux bits hauts (0 extrapolation, 1 groupe, 2 mélange, 3 une essence) et indice de palette sur six bits |
+| 5 | Repli statistique sur le bit haut et diamètre en quarts de mètre sur sept bits |
+
+Le jeu charge les 5 000 961 octets avec le moteur, sans requête supplémentaire.
+Le rendu traite jusqu’à 32 couronnes par étape. Les chemins, les routes, les
+refuges, l’eau, les glaciers et les pâturages gardent leurs exclusions.
+Les photos chargées en cours de jeu nuancent les couleurs. Elles ne changent
+ni la position ni la hauteur. La densité graphique masque une partie des
+couronnes sans en ajouter. Les [obstacles de bivouac](aventure-records.md)
+utilisent le même index indépendamment des préférences d’affichage.
+
+### Régénérer les couronnes
+
+Le fichier binaire est versionné. Sa régénération est indépendante de la
+compilation du jeu. Depuis la racine, avec Python 3 dans un environnement
+virtuel et le GLO-30 dans `data/cache/` (voir [préparation du terrain](../README.md#generate-the-maladeta-tiles)),
+prévoir environ 9 Go de téléchargements et plusieurs Go de mémoire.
+
+```sh
+python -m pip install -r tools/massif/requirements.txt
+bash tools/massif/fetch-canopy.sh
+python -B tools/massif/canopy_fr.py
+python -B tools/massif/canopy_es.py --jobs 3
+python -B tools/massif/stands_fr.py
+python -B tools/massif/stands_es.py
+python -B -m unittest discover -s tools/massif -p 'test_*.py'
+python -B tools/massif/canopy.py
+cargo test -p pyren3d-terrain --lib -- vegetation:: trees_and_blocks_prevent_setup
+```
+
+Les GeoJSON des peuplements, les rasters et `canopy-sources.tif` restent dans `data/hd/`. La dernière
+carte conserve la source de chaque mètre carré, y compris les zéros
+(255 pour une donnée absente). Pour actualiser un relevé, repartir d’un
+cache distinct. Contrôler les surfaces, la hauteur médiane et les nombres
+par source avant de remplacer la version du jeu.
+
+### Crédits des couronnes
+
+- Source IGN – [BD Forêt version 2](https://inventaire-forestier.ign.fr/spip.php?article646), Haute-Garonne, édition 2019. Source IGN – [BD Forêt version 1](https://inventaire-forestier.ign.fr/spip.php?article647), année 1996. Licence Ouverte Etalab 2.0. Polygones recoupés et classes forestières regroupées.
+- Mapa Forestal de España 1:25.000 (MFE25), [Aragón 2023](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe_aragon.html) et [Cataluña 2016](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe_catalunia.html). Fuente: © Ministerio para la Transición Ecológica y el Reto Demográfico. Parts de couvert normalisées pour la simulation.
+- ESA WorldCover 2021 © ESA WorldCover Consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- LiDAR HD, modèle numérique de hauteur © IGN France, acquisitions 2021–2022, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+- Model d’alçàries de vegetació et model d’elevacions del terreny LiDAR Catalunya 2021–2023 © Institut Cartogràfic i Geològic de Catalunya, CC BY 4.0.
+- Fuente: Gobierno de Aragón, IGEAR, LiDAR 2.ª cobertura, vuelo 2021, publicación 2022. Alturas derivadas. La [politique de réutilisation](https://icearagon.aragon.es/portal/politica-privacidad.jsp) indique CC BY 4.0 par défaut. Les métadonnées XML des dalles comportent à la fois `noConditionsApply` et une mention ambiguë sur l’usage commercial externe. Clarifier ce point avant une diffusion commerciale.
+- Meta and World Resources Institute (WRI), 2024. [High Resolution Canopy Height Maps](https://registry.opendata.aws/dataforgood-fb-forests/), v6. Source imagery © 2016 Maxar, CC BY 4.0. Hauteurs extraites, filtrées et arrondies.
+- Relief Copernicus GLO-30, mêmes crédits que le terrain du jeu.
+
+## Placement procédural
+
+The procedural tree rules below apply to synthetic worlds without the Maladeta index. Rocks and snow still use these rules on the massif.
 
 * Fixed 256 m tiles of the local frame (column = ⌊x / 256⌋, row = ⌊y / 256⌋,
   x east and y north from the projection centre, which never moves). Seed =
@@ -113,7 +290,7 @@ finer one) arrives over it, later while the camera is within 150 m.
 
 ## Sources and priority
 
-The ortho decides the nature (vegetation, mineral, snow, water). OSM decides
+Outside the mapped tree layer, the ortho decides the nature (vegetation, mineral, snow, water). OSM decides
 the sub-type (scree or rock, forest) and the water and glacier outlines. The
 model (altitude, slope, aspect) is the fallback. In Relief: OSM, then the
 model, no photo understory.

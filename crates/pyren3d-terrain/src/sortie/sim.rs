@@ -828,7 +828,8 @@ impl Sortie {
     pub fn plan_station(&mut self, key: &str) -> Result<(), &'static str> {
         let (m, fruit) = self.station_site().ok_or("Ravito indisponible.")?;
         if self.rt.hydration.is_none()
-            || self.phase != Phase::Running
+            || !matches!(self.phase, Phase::Running | Phase::Paused)
+            || self.pending.is_some()
             || !self.auto
             || m <= self.cursor_d
         {

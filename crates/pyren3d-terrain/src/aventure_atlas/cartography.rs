@@ -3,22 +3,53 @@ use super::*;
 
 pub const SHEET_RADIUS: f64 = 3000.;
 
-pub fn survey_radius(summit: bool, forest: bool, night: bool, lamp: bool, visibility: f64) -> f64 {
-    let terrain: f64 = if summit {
-        2000.
-    } else if forest {
-        80.
-    } else {
-        300.
-    };
-    let light = if !night {
-        terrain
-    } else if lamp {
-        80.
-    } else {
-        15.
-    };
-    terrain.min(light).min(visibility.max(0.))
+pub enum Viewpoint {
+    Summit,
+    Forest,
+    Ridge,
+    Open,
+}
+
+impl Viewpoint {
+    pub fn at(
+        p: Point,
+        summit: bool,
+        forest: bool,
+        height: &impl Fn(Point) -> Option<f64>,
+    ) -> Self {
+        if summit {
+            return Self::Summit;
+        }
+        if forest {
+            return Self::Forest;
+        }
+        // Check four axes independently of heading. A single steep hillside
+        // or a missing flank must not count as a ridge.
+        if let Some(z) = height(p) {
+            let d = 50. * std::f64::consts::FRAC_1_SQRT_2;
+            for [dx, dy] in [[50., 0.], [0., 50.], [d, d], [d, -d]] {
+                let flank = |sign: f64| height([p[0] + sign * dx, p[1] + sign * dy]);
+                if let (Some(a), Some(b)) = (flank(-1.), flank(1.)) {
+                    if z - a.max(b) >= 15. {
+                        return Self::Ridge;
+                    }
+                }
+            }
+        }
+        Self::Open
+    }
+
+    pub fn survey_radius(self, night: bool, lamp: bool, visibility: f64) -> f64 {
+        let radius: f64 = match self {
+            _ if night && lamp => 80.,
+            _ if night => 15.,
+            Self::Forest => 100.,
+            Self::Open => 300.,
+            Self::Ridge => 500.,
+            Self::Summit => 2000.,
+        };
+        radius.min(visibility.max(0.))
+    }
 }
 
 pub fn visible(from: Point, to: Point, height: &impl Fn(Point) -> Option<f64>) -> bool {
@@ -105,7 +136,8 @@ impl Atlas {
 }
 
 impl Book {
-    /// Cells uncovered on the 3D map, including the live position between samples.
+    /// Walkable map targets, including the live position between samples.
+    /// A distant observation alone must never authorize a map click.
     pub fn explored_cells(&self, atlas: &Atlas, position: Point) -> impl Iterator<Item = u32> + '_ {
         std::iter::once(atlas.cell(position)).chain(
             std::iter::once(&self.current)
@@ -237,11 +269,30 @@ mod tests {
     }
     #[test]
     fn fog_and_darkness_limit_the_panorama() {
-        assert_eq!(survey_radius(true, false, false, false, 50.), 50.);
-        assert_eq!(survey_radius(true, false, true, false, 8000.), 15.);
-        assert_eq!(survey_radius(false, true, false, false, 8000.), 80.);
-        assert_eq!(survey_radius(false, false, true, true, 8000.), 80.);
-        assert_eq!(survey_radius(false, false, false, false, 8000.), 300.);
+        assert_eq!(Viewpoint::Summit.survey_radius(false, false, 50.), 50.);
+        assert_eq!(Viewpoint::Summit.survey_radius(true, false, 8000.), 15.);
+        assert_eq!(Viewpoint::Forest.survey_radius(true, true, 8000.), 80.);
+        assert_eq!(Viewpoint::Ridge.survey_radius(true, true, 45.), 45.);
+    }
+
+    #[test]
+    fn only_a_two_sided_drop_extends_the_open_view() {
+        let range = |height: fn(Point) -> Option<f64>, summit, forest| {
+            Viewpoint::at([0., 0.], summit, forest, &height).survey_radius(false, false, 8000.)
+        };
+        let ridge = |[x, _]: Point| Some(2000. - x.abs() * 0.3);
+        assert_eq!(range(ridge, false, false), 500.);
+        assert_eq!(range(ridge, false, true), 100.);
+        assert_eq!(range(ridge, true, false), 2000.);
+        assert_eq!(
+            range(|[x, y]| Some(2000. - (x + y).abs() * 0.25), false, false),
+            500.
+        );
+        assert_eq!(range(|[x, _]| Some(2000. - x), false, false), 300.);
+        assert_eq!(
+            range(|[x, _]| (x >= 0.).then_some(2000. - x), false, false),
+            300.
+        );
     }
     #[test]
     fn watch_only_follows_existing_points_from_either_end() {

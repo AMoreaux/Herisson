@@ -137,6 +137,8 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };
   assert.match(nextStep(trail, null), /^Rejoindre · Hospice de France · 1,35 km S$/);
   assert.equal(nextStep(trail, 2200), "");
+  assert.match(nextStep(trail, 60, "À vue"), /^Rejoindre · Hospice de France/);
+  assert.equal(nextStep(trail, 60, "Hospice de France"), "");
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);
   assert.match(nextStep({ incident: { title: "Froid" } }, 12), /Froid/);
@@ -345,6 +347,17 @@ test("the fill action reflects the actual carried filter and the type of point",
   assert.doesNotMatch(renderBook("pack", hut), /Remplir d’eau/);
   hut.pack.items.push(flask);
   assert.match(renderBook("pack", hut), /Remplir d’eau/);
+});
+
+test("faire le plein depuis la fiche exige un refuge gardé et une flasque portée non pleine", () => {
+  const view = (waterMl, guarded, section = "pack") => renderBook("pack", {
+    here: { guarded }, pack: { items: [{ ...flask, waterMl, reserve: 1 }], handsFree: 1 },
+  }, { section, selected: flask.id });
+  assert.match(view(350, true), /av-detail[\s\S]*350 ml[\s\S]*data-av="fill"[^>]*>Remplir gratuitement/);
+  assert.match(view(0, true), /Remplir gratuitement/);
+  assert.match(view(500, true), /av-detail[\s\S]*500 ml/);
+  for (const html of [view(500, true), view(350, false), view(350, true, "reserve")])
+    assert.doesNotMatch(html, /Remplir gratuitement/);
 });
 
 test("cold shares the equipment shortcut with lighting and a blanket cannot be stacked", () => {
@@ -885,6 +898,7 @@ test("l’approche du refuge propose le GPS puis l’entrée au seuil", () => {
   const door = { distance: 19, ready: false };
   assert.equal(nextStep({ door }, null), "Vers la porte · 19 m");
   assert.equal(nextStep({ door }, 12), "");
+  assert.equal(nextStep({ door }, 12, "À vue"), "Vers la porte · 19 m");
   door.ready = true;
   assert.equal(nextStep({ door }, 1), "Entrer au refuge");
   assert.match(nextStep({ door, busy: 65 }, null), /Équipement/);
@@ -1623,6 +1637,20 @@ test("le carnet sépare les exploits restants des succès acquis", () => {
   assert.match(page(["1 km"], true), /Accomplis · 1[\s\S]*1 km[\s\S]*✓/);
   assert.doesNotMatch(partial, /Distance/);
   assert.match(page(["1 km", "21 km sans dépasser Z2"]), /Tous les exploits sont accomplis/);
+});
+
+test("le premier kilomètre ouvre les accomplis sur le sac et respecte les conditions du coffre", () => {
+  const bag = { id: "salomon-adv-skin-5", kind: "bag", name: "ADV Skin 5", requirement: "1 km", available: true, unlocked: true };
+  const view = (guarded, changes) => renderBook("feats", {
+    journey: { achievements: ["Premier refuge", "1 km"], badgeGroups: [["Distance", ["1 km", "3 km"]]] },
+    here: { guarded }, pack: { shop: [{ ...flask, requirement: "1 km" }, { ...bag, ...changes }] },
+  }, { section: "first-km", completed: true });
+  const outside = view(false);
+  assert.match(outside, /1 km cumulé[\s\S]*aria-label="Sac de 5 L[^>]*aria-pressed="true"[\s\S]*Flasque[^>]*aria-pressed="false"[\s\S]*Premier refuge/);
+  assert.match(view(true), /data-av="manage" data-id="salomon-adv-skin-5" data-stock="reserve">Retirer au coffre/);
+  assert.match(view(true, { verified: true, unlocked: false }), /À valider en suivi vérifié/);
+  for (const html of [outside, view(true, { owned: true }), view(true, { unlocked: false }), view(true, { available: false })])
+    assert.doesNotMatch(html, /Retirer au coffre/);
 });
 
 test("le sommet se choisit depuis le carnet et le passeport reste une collection", () => {

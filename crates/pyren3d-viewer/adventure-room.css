@@ -176,7 +176,8 @@
 }
 .hut-gift b, .hut-gift small { display: block; }
 .hut-gift small { color: #cfdae6; }
-#av-room .hut-gift button:last-child { background: #ff9a57; color: #112233; }
+#av-room .hut-gift button[data-lesson-target],
+#av-room .hut-gift:not(:has([data-lesson-target])) button:last-child { background: #ff9a57; color: #112233; }
 @media (max-width: 620px) {
   #av-room .hut-gift { flex-wrap: wrap; text-align: center; gap: 6px; }
   .hut-gift > div { width: 100%; }

@@ -172,6 +172,10 @@ struct JobEnv<'a> {
 }
 
 impl PlacementEnv for JobEnv<'_> {
+    fn maladeta_canopy(&self) -> bool {
+        true
+    }
+
     fn ground(&self, x: f64, y: f64) -> Option<f32> {
         self.ctx.heights.sample(x, y, self.base)
     }
@@ -241,7 +245,7 @@ pub(super) struct VegetationState {
 
 impl VegetationState {
     /// Short rays for the naturalist journal. Test trunk cylinders and the
-    /// dense crown of procedural trees in the intersected cells.
+    /// dense crown of trees in the intersected cells.
     pub(super) fn tree_on_ray(&self, eye: glam::Vec3, to: glam::Vec3) -> bool {
         if !page::current().enabled || self.instances == 0 {
             return false;
@@ -249,8 +253,10 @@ impl VegetationState {
         use glam::Vec3Swizzles;
         let delta = to - eye;
         let len = delta.xz().length_squared().max(0.001);
-        let lo = eye.min(to) - glam::Vec3::splat(4.);
-        let hi = eye.max(to) + glam::Vec3::splat(4.);
+        // The largest surveyed crown has a 24 m diameter.
+        let margin = glam::Vec3::splat(12.);
+        let lo = eye.min(to) - margin;
+        let hi = eye.max(to) + margin;
         let cell = |v: f32| (v / TILE_M as f32).floor() as i32;
         for x in cell(lo.x)..=cell(hi.x) {
             for z in cell(lo.z)..=cell(hi.z) {
@@ -264,7 +270,7 @@ impl VegetationState {
                     }
                     if self
                         .camp
-                        .is_some_and(|c| c.hides(item.b[3] as u8, item.pos, item.a[0]))
+                        .is_some_and(|c| c.hides(item.b[3] as u8, item.pos, item.a[0], item.b[0]))
                     {
                         continue;
                     }
@@ -277,11 +283,12 @@ impl VegetationState {
                     if d.y < 0. || d.y > h {
                         continue;
                     }
-                    let r = if d.y < h * 0.39 || item.b[3] as u8 == MODEL_SNAG {
-                        h * 0.018
-                    } else {
-                        (h - d.y) * 0.21
-                    };
+                    let r = crate::crown::sight_radius(
+                        h,
+                        d.y,
+                        item.b[0],
+                        item.b[3] as u8 == MODEL_SNAG,
+                    );
                     if d.xz().length_squared() < r * r {
                         return true;
                     }
@@ -1039,16 +1046,7 @@ impl App {
         let zoom = job.photo_zoom_min;
         let missing = job.missing_photo;
         let mut placed = job.finish();
-        let pastures = &self.fauna.pop.meadows;
-        placed.retain(|p| {
-            p.model > MODEL_SNAG
-                || !pastures.iter().any(|m| {
-                    m.contains(
-                        glam::Vec2::new(p.x as f32, p.y as f32),
-                        f32::from(p.rand) / 255.,
-                    )
-                })
-        });
+        placed.retain(|p| !p.in_pasture(&self.fauna.pop.meadows));
         let mut rec = Record {
             items: Vec::with_capacity(placed.len()),
             keys: Vec::with_capacity(placed.len()),
@@ -1065,7 +1063,11 @@ impl App {
                 pos: [p.x as f32, p.z, p.y as f32],
                 a: [p.size, p.yaw, p.shape, 0.0],
                 b: [
-                    p.grad[0],
+                    if kind_of_model(p.model) == VegKind::Tree {
+                        p.crown_diameter
+                    } else {
+                        p.grad[0]
+                    },
                     p.grad[1],
                     f32::from(p.rand) / 255.0,
                     f32::from(p.model),
@@ -1334,7 +1336,7 @@ impl App {
                 if inst.b[2] >= vis[group]
                     || state
                         .camp
-                        .is_some_and(|c| c.hides(inst.b[3] as u8, inst.pos, inst.a[0]))
+                        .is_some_and(|c| c.hides(model, inst.pos, inst.a[0], inst.b[0]))
                     || (group != 2
                         && (crate::buildings::parking::clearing(inst.pos[0], inst.pos[2])
                             || clearing.is_some_and(|[x, z]| inside(x, z, 9.))
@@ -1606,6 +1608,7 @@ impl App {
                             &mut pixels,
                             [tree.pos[0] - center[0], tree.pos[2] - center[1]],
                             tree.a[0],
+                            tree.b[0],
                         );
                         active = true;
                     }

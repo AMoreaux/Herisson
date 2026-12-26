@@ -31,9 +31,11 @@ test("home separates adventure, stories, route selection and daily weather", () 
     assert.match(html, /href="#escalade".*Escalade.*Rocher de la prairie/);
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
     assert.match(html, /class="hm-prepare" href="#course".*Sortie solo<small>Préparer ma sortie/);
-    assert.ok(html.includes('<h1><a href="#aventure" data-daily="' + route.id + '"'));
-    assert.match(html, /Parcours du jour .*Ouvrir dans Aventure/);
-    assert.doesNotMatch(html, /href="#course\//);
+    assert.match(html, /Parcours du jour/);
+    assert.match(html, /m D\+ estimé au catalogue/);
+    assert.ok(html.includes('href="#aventure" data-daily="' + route.id + '"'));
+    assert.match(html, /data-daily="\w+"[^>]*>Voir dans Aventure<\/a>/);
+    assert.match(html, /href="#course\/\w+"[^>]*>Simuler ce parcours<\/a>/);
     assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|Tous les itinéraires|#preparer/);
   }
   assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
@@ -140,6 +142,7 @@ test("Itinéraire keeps the URL, promotes only the daily loop and links every ca
     const html = courses(routes, false, id, true);
     assert.equal(html.match(/Parcours du jour/g).length, 1);
     assert.equal(html.match(/class="hm-card"/g).length, routes.length);
+    assert.equal(html.match(/m D\+ estimé/g).length, routes.length);
     assert.ok(html.includes('href="#course/custom"'));
     assert.equal(html.match(/href="#course\/(\w+)" class="hm-card"/)[1], id);
     assert.match(html, /class="hm-catalogue"/);
@@ -180,6 +183,10 @@ test("Sortie solo preselects the displayed daily loop at its own start", () => {
     const html = hero(today);
     const hash = html.match(/class="hm-prepare" href="([^"]+)"/)[1];
     const featured = courseForHash(routes, hash, today.route.id);
+    const direct = html.match(/href="(#course\/\w+)"/)[1];
+    assert.deepEqual(courseForHash(routes, direct, today.route.id), featured);
+    // A link opened later must still show the loop the player chose.
+    assert.equal(courseForHash(routes, direct, undefined).id, route.id);
     assert.equal(featured.id, route.id);
     assert.equal(featured.daily, true);
     assert.equal(featured.start, route.start);
