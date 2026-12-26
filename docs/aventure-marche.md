@@ -340,6 +340,8 @@ En vue poursuite, essaie **Boire** avec une flasque sur une bretelle, puis avec 
 
 Une barre se présente par le bout, un gel par le haut du sachet. Pour une poudre ou une pastille, le traileur tient le contenant choisi dans l’autre main quand elle est libre. Les gestes de remplissage, de cuisine, de soins, de réglage de la frontale et de consultation du GPS ont chacun leur mouvement. Le passage en vue subjective avec les jumelles reste immédiat.
 
+Au départ de l’Hospice de France, les chaussures et le sac posé suivent la chaussée visible du parking et de son accès. Cette correction d’affichage laisse inchangées l’altitude et la trace enregistrées.
+
 Les raccourcis et les effets immédiats gardent leur fonctionnement habituel. Le geste accompagne une action acceptée. Il ne consomme rien de plus. Seule la progression d’un accès chronométré est conservée à la reprise de partie. Les animations sont locales et les autres joueurs ne reçoivent aucun détail supplémentaire sur ton sac. En cas de chute, de nage ou d’escalade, les mouvements de sécurité ont la priorité. La réduction des animations du système conserve les durées et les sons sans imposer de changement de caméra ni de geste.
 
 Le short de trail a deux poches latérales, le short doublé ajoute une poche arrière et le short thermique a uniquement une poche arrière. Les vestes de pluie et la Beta SL ont deux poches latérales en plus de la poitrine. Les deux coupe-vent techniques ont une poche latérale droite. Quand un vêtement est retiré, son contenu rejoint le sac si la place suffit.
