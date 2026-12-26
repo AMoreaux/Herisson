@@ -106,6 +106,33 @@ for (const engine of [chromium, webkit]) {
         assert.equal(await time.inputValue(), "12");
         await button("Photo").click();
         assert.equal(await page.getByLabel("Pose", { exact: true }).inputValue(), "victory");
+        if (width === 1200) {
+          // Deliver the frame immediately, but finish encoding after the
+          // missing-frame timeout would have expired. Keep the download local.
+          const download = await page.evaluate(async () => {
+            const canvas = document.querySelector("canvas");
+            const encode = canvas.toBlob.bind(canvas);
+            const schedule = window.setTimeout;
+            const click = HTMLAnchorElement.prototype.click;
+            let file = "";
+            try {
+              HTMLAnchorElement.prototype.click = function () { file = this.download; };
+              window.setTimeout = (fn, delay) => schedule(fn, delay === 6000 ? 0 : delay);
+              const done = new Promise(resolve => {
+                canvas.toBlob = cb => encode(blob => schedule(() => { cb(blob); resolve(); }, 30));
+              });
+              document.querySelector('#av-studio [data-id="png"]').click();
+              canvas.dispatchEvent(new Event("herisson-photo"));
+              await done;
+              return file;
+            } finally {
+              window.setTimeout = schedule;
+              HTMLAnchorElement.prototype.click = click;
+              delete canvas.toBlob;
+            }
+          });
+          assert.match(download, /^herisson-\d+\.png$/);
+        }
         if (width === 1200) await page.keyboard.press("Escape");
         else if (width === 375) await button("Fermer").click();
         else await page.keyboard.press("p");

@@ -88,7 +88,7 @@ export function mountStudio(command, canvas) {
     elevation: el("elevation").valueAsNumber,
   });
   const finish = message => {
-    clearTimeout(pending);
+    clearTimeout(pending?.timer);
     pending = null;
     canvas.removeAttribute("data-studio-capture");
     el("png").disabled = false;
@@ -99,11 +99,17 @@ export function mountStudio(command, canvas) {
     if (state.playing) refresh("toggle");
     el("png").disabled = true;
     canvas.setAttribute("data-studio-capture", "");
-    pending = setTimeout(() => finish(failed), 6000);
+    pending = { timer: setTimeout(() => finish(failed), 6000) };
   };
   canvas.addEventListener("herisson-photo", () => {
-    if (!pending) return;
+    if (!pending?.timer) return;
+    // The timeout guards a missing frame. Once it arrives, let the GPU
+    // readback and PNG encoding finish even on a slow device. Closing
+    // the dialog still invalidates this exact request.
     const token = pending;
+    clearTimeout(token.timer);
+    token.timer = null;
+    hint("Préparation de la photo…");
     try {
       canvas.toBlob(blob => {
         if (token !== pending) return;
