@@ -8,12 +8,20 @@ unset PGHOST PGHOSTADDR PGPORT PGUSER PGDATABASE PGPASSWORD PGSERVICE PGOPTIONS
 trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$prefix"' EXIT
 initdb -D "$prefix/db" -U test_admin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 pg_ctl -D "$prefix/db" -o "-h '' -k $prefix" -l "$prefix/server.log" -w start >/dev/null
-python3 -B scripts/adventure_glacier_grid.py
 python3 -B scripts/adventure_migrations.py "$prefix"
-alpine_tools=$(python3 -c 'import json
+# In CI, --relay already runs the shared checks whenever --party-only runs.
+shared_checks=true
+alpine_tools=""
+if [[ "${1:-}" == "--party-only" ]]; then
+  shared_checks=false
+else
+  python3 -B scripts/adventure_glacier_grid.py
+  alpine_tools=$(python3 -c 'import json
 with open("crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json") as f:
     print(json.dumps([{"id": a["id"], "alpinisme": a["alpinisme"]} for a in json.load(f)["articles"] if "alpinisme" in a]))')
-psql -X -v alpine_tools="$alpine_tools" -v base="$prefix/base.sql" -v upgrades="$prefix/upgrades.sql" -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
+fi
+psql -X -v shared_checks="$shared_checks" -v alpine_tools="$alpine_tools" \
+    -v base="$prefix/base.sql" -v upgrades="$prefix/upgrades.sql" -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
 create role anon;
 create role authenticated;
 create schema auth;
@@ -51,6 +59,7 @@ insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,paylo
           ))::text from auth.users;
 
 \i :upgrades
+\if :shared_checks
 \i scripts/test-adventure-glacier.sql
 
 -- Upgrade an existing save, then check personal equipment without changing the fixtures.
@@ -77,6 +86,7 @@ begin
         (party_harness or party_rope or party_lit)) then raise exception 'Inactive gear counted'; end if;
 end $$;
 rollback;
+\endif
 
 create function public.avatar(i integer) returns uuid language sql immutable as $$
  select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
@@ -92,10 +102,14 @@ begin
        jsonb_build_object('op',op,'target',avatar(target),'nonce',nonce,'revision',revision,'item',item,'container',item));
 end $$;
 
+\if :shared_checks
 \i scripts/test-adventure-relay.sql
+\endif
 \i supabase/migrations/20261226090000_analytics.sql
 \i supabase/migrations/20261226100427_analytics_collection.sql
+\if :shared_checks
 \i scripts/test-analytics.sql
+\endif
 SQL
 if [[ "${1:-}" == "--relay" ]]; then
   (cd multiplayer && node build-terrain.mjs --check && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs journal.test.mjs)
