@@ -12,7 +12,7 @@ use pyren3d_terrain::{
     trail_mode::{glb::GlbMesh, skeleton::Rig},
 };
 mod adventure;
-pub(crate) use adventure::storage::{Motion as Handling, StorageClock};
+pub(crate) use adventure::storage::{Motion as Handling, RemoteHandling, StorageClock};
 mod paraglider;
 pub(crate) use paraglider::WingView;
 mod real;

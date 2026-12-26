@@ -39,7 +39,7 @@ Le [banc du journal](../multiplayer/journal.test.mjs) utilise workerd, SQLite et
 
 ## Relais historique avec décisions SQL
 
-Le [Worker du massif](../multiplayer/worker.mjs) relie les dix places de la Maladeta au même Durable Object. Chaque joueur visible ouvre une connexion WebSocket. La présence, les tenues publiques, les annonces du refuge, les invitations et les positions des partenaires passent par cette connexion. Les invitations, découvertes et gestes ciblés vont uniquement aux destinataires indiqués.
+Le [Worker du massif](../multiplayer/worker.mjs) relie les dix places de la Maladeta au même Durable Object. Chaque joueur visible ouvre une connexion WebSocket. La présence, les tenues publiques, les [gestes visibles du marcheur](aventure-reseau.md#voir-un-autre-marcheur-utiliser-son-sac), les annonces du refuge, les invitations et les positions des partenaires passent par cette connexion. Les invitations, découvertes et gestes ciblés vont uniquement aux destinataires indiqués.
 
 Le [client](../crates/pyren3d-viewer/adventure-relay.js) garde le dernier point privé pendant 1,5 s au maximum pour afficher et suivre le partenaire. Ensuite il utilise la dernière position du groupe renvoyée par PostgreSQL. À l'arrêt, il espace les points identiques. Les positions publiques des marcheurs restent espacées d'au moins deux secondes. En [parapente](aventure-reseau.md#voler-ensemble), le rythme dépend du nombre de joueurs présents. Les préférences de visibilité et les joueurs masqués continuent de s'appliquer.
 

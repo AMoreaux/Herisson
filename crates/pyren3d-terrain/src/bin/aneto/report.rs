@@ -99,6 +99,7 @@ impl Runner {
             "aid": self.aid,
             "stop": self.stop,
             "refill": self.refill,
+            "aidRefilled": self.aid_refilled(),
             "cup": self.cup,
             "banana": self.banana,
             "rest": self.rest,

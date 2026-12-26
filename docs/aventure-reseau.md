@@ -6,6 +6,14 @@ Le [banc réseau](../scripts/bench-adventure-network.mjs) vérifie que dix joueu
 
 Sans relais, le navigateur vérifie la cordée toutes les 240 ms. Si le joueur reste immobile et que les données à envoyer restent identiques, il ne sollicite PostgreSQL que toutes les 1,2 s pour limiter les écritures. Il peut donc voir le départ d’un partenaire avec ce délai. Un mouvement local, une action ou un contrôle technique (assurage, sommet, corde tendue) conserve la cadence habituelle.
 
+## Voir un autre marcheur utiliser son sac
+
+Avec deux personnages visibles en extérieur, placez-vous à quelques mètres l’un de l’autre. Buvez à une flasque sur une bretelle, puis mangez une barre rangée au fond du sac. Le partenaire peut voir la main rejoindre la bouche et, pour la barre, le sac se poser au sol et repartir sur le dos. Mettez la partie en pause pendant la fouille puis reprenez-la. La caméra du partenaire doit rester libre. Sur son appareil, la réduction des animations masque ces gestes.
+
+Le [canal commun](../crates/pyren3d-viewer/adventure-presence.js) envoie les gestes avec les positions de marche pour les deux transports. Le délai peut atteindre le prochain créneau de deux secondes, auquel s’ajoute le transit réseau. Quand plusieurs actions brèves s’enchaînent entre deux envois, seule la dernière est retenue. L’entrée dans un refuge, la nage, l’escalade ou le déploiement d’une voile annulent le geste en attente. En cas de perte de liaison, la pose expire au plus tard six secondes après la dernière réception.
+
+Le champ facultatif `handling` décrit [la pose](../crates/pyren3d-viewer/src/outfit/adventure/storage/presence.rs) par des nombres entiers. Ils codent le numéro du geste, son type, la forme de l’objet, la main, le départ, la destination, le compartiment manipulé, le sens du transfert, la durée totale, le temps de manipulation du sac, la progression en millièmes, la pause et la présence d’un second contenant. Les identifiants des objets rangés et les quantités restent sur l’appareil. Les anciens clients ignorent ce champ. **Rester invisible** coupe le partage. **Masquer** écarte le joueur de la scène. Les fantômes et les silhouettes lointaines gardent leur animation habituelle.
+
 ## Voler ensemble
 
 Avec deux comptes distincts, entrez dans la même version du massif et vérifiez dans **Rencontres** que vous êtes visibles. Rejoignez-vous à pied sur la pente. Chacun prépare sa voile puis décolle à son rythme. Quittez tout groupe avant de décoller, même en attente d’un partenaire. Le vol est possible hors traversée et suivi vérifié.

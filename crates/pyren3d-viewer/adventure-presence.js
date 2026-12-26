@@ -67,6 +67,20 @@ function publicLook(look) {
     zoom: +look.zoom || 0,
   };
 }
+
+// Visual codes only, in the same order as the Rust storage animation.
+// serial, verb, prop, hand, from, to, slot, stow, total, grip, phase, paused, second prop
+const handlingMax = [65535, 13, 31, 2, 18, 18, 18, 1, 600, 12, 1000, 1, 5];
+const SERIAL = 0, TOTAL = 8, PAUSED = 11;
+function publicHandling(values) {
+  if (!Array.isArray(values) || values.length !== handlingMax.length) return;
+  const pose = handlingMax.map((_, i) => values[i]);
+  if (!pose.every((n, i) => Number.isInteger(n) && n >= 0 && n <= handlingMax[i])) return;
+  const total = pose[TOTAL], grip = pose[9];
+  if (!pose[1] || (total === 0 ? grip !== 0 : ![4, 5, 7, 9, 12].includes(grip) || total < 2 * grip + 4)) return;
+  return pose;
+}
+
 function publicPosition(me, profile) {
   const look = publicLook(me?.look);
   if (!look || !uid(me.id) || !text(me.name, 24) || ![me.x, me.y, me.heading].every(finite)) return;
@@ -93,6 +107,10 @@ function publicPosition(me, profile) {
       stalled: w.stalled, reserve: w.reserve,
     };
   } else if (typeof me.room === "string" && /^refuge:(way|node)\/\d{1,16}$/.test(me.room)) point.room = me.room;
+  else if (me.room === undefined && me.handling !== undefined) {
+    const pose = publicHandling(me.handling);
+    if (pose) point.handling = pose;
+  }
   const stats = me.profile;
   if (
     profile &&
@@ -135,6 +153,7 @@ export class Massif {
       (x) => uid(x?.id) && uid(x.epoch) && Number.isInteger(x.seat) && x.seat >= 0 && x.seat < 10,
     );
     const members = new Map(valid.map((x) => [x.id, x.epoch]));
+    if (members.get(this.id) !== this.members.get(this.id)) this.pendingQuick = null;
     if (members.size !== this.members.size || [...members].some(([id, epoch]) => this.members.get(id) !== epoch)) {
       this.previous = null;
       this.announcement = null;
@@ -152,7 +171,21 @@ export class Massif {
   }
   move(me, now, profile = false) {
     const point = publicPosition(me, profile);
-    if (!point || point.id !== this.id) return;
+    if (!point || point.id !== this.id) {
+      this.pendingQuick = null;
+      return;
+    }
+    // A sip can finish between two walking slots. Queue just the first
+    // phase of the newest short action. Long or paused poses are state.
+    const pose = point.handling;
+    const quick = pose?.[TOTAL] === 0 && !pose[PAUSED];
+    if (quick) {
+      const previous = this.me?.handling;
+      if (previous?.[SERIAL] !== pose[SERIAL] || previous[PAUSED]) this.pendingQuick = { pose, at: now };
+    } else if (me.handling !== undefined || me.room !== undefined || point.wing) {
+      // An explicit null from the engine cancels a queued action on e.g. entering water.
+      this.pendingQuick = null;
+    }
     const launching = !this.me?.wing && point.wing;
     this.me = point;
     // Fly at up to 2 Hz on a quiet massif. Preserve the walking budget
@@ -173,12 +206,20 @@ export class Massif {
       .filter((p) => !this.muted.has(p.id) && near(point, p))
       .map((p) => p.id)
       .sort();
-    const snapshot = JSON.stringify([point, sees]);
-    if (snapshot === this.previous && (!point.wing || now - this.lastMove < 4000)) return;
+    // Keep one-shot cues out of the idle snapshot to avoid a clearing
+    // packet. A pause needs a fresh sequence before the remote timeout.
+    const pending = this.pendingQuick;
+    this.pendingQuick = null;
+    const position = quick || pending ? { ...point } : point;
+    if (quick) delete position.handling;
+    const snapshot = JSON.stringify([position, sees]);
+    if (pending && now - pending.at <= period + 500)
+      position.handling = pending.pose;
+    else if (snapshot === this.previous && !pose?.[PAUSED] && (!point.wing || now - this.lastMove < 4000)) return;
     this.previous = snapshot;
     this.lastMove = now;
     this.sent++;
-    return this.packet("move", { point, sees });
+    return this.packet("move", { point: position, sees });
   }
   expirePilots(now) {
     let changed = false;
@@ -213,6 +254,7 @@ export class Massif {
       const point = publicPosition(message.point, true);
       if (point?.id !== from || !Array.isArray(message.sees) || message.sees.length > 9) return;
       const speed = peer ? Math.min(20, (distance(peer, point) * 1000) / Math.max(1, now - peer.at)) : 0;
+      if (point.handling) point.handlingSeq = message.seq;
       this.peers.set(from, {
         ...point,
         speed,
@@ -432,6 +474,7 @@ export function connectPeople(owner, lifetime, eligible) {
   function render() {
     state.updateDialog?.();
     const world = state.world;
+    const now = performance.now();
     const peers = world
       ? [...world.peers.values()]
           .filter((p) => !p.room && !state.muted.has(p.id))
@@ -442,6 +485,8 @@ export function connectPeople(owner, lifetime, eligible) {
               privatePosition && finite(privatePosition.x) && finite(privatePosition.y)
                 ? [privatePosition.x, privatePosition.y]
                 : [p.x, p.y];
+            // A party update can refresh a cached walker after the pose expired.
+            const handling = now - p.at < 6000 ? p.handling : undefined;
             return {
               id: p.id,
               name: p.name,
@@ -451,6 +496,8 @@ export function connectPeople(owner, lifetime, eligible) {
               look: p.look,
               partner: !p.wing && state.party.has(p.id),
               wing: p.wing,
+              handling,
+              handlingSeq: handling && p.handlingSeq,
             };
           })
       : [];
@@ -773,6 +820,7 @@ export function departuresFor(world, muted, now = Date.now()) {
   if (!world?.me) return [];
   return [...world.peers.values()]
     .filter(p => !muted.has(p.id) && activeListing(p.listing, now))
+    .map(({ id, name, listing }) => ({ id, name, listing }))
     .sort((a, b) => a.listing.at - b.listing.at);
 }
 
@@ -1032,6 +1080,11 @@ export function openPeople(view = "people", site) {
           button(row, "Masquer", () => {
             state.muted.add(peer.id);
             state.world?.agreed.delete(peer.id);
+            const cached = state.world?.peers.get(peer.id);
+            if (cached) {
+              delete cached.handling;
+              delete cached.handlingSeq;
+            }
             state.store();
             state.render();
             refresh();

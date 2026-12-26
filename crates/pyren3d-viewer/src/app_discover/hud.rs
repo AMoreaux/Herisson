@@ -62,14 +62,17 @@ impl App {
                 let trace: Vec<_> = std::iter::once(0.)
                     .chain(run.samples.iter().skip(14).step_by(15).map(|s| s.d))
                     .collect();
-                let flasks = run
-                    .rt
-                    .hydration
-                    .as_ref()
-                    .map_or(0, |h| h.stock.iter().map(|c| c.units.len()).sum::<usize>());
+                let flasks = run.rt.hydration.as_ref().map_or(0, |h| {
+                    h.stock
+                        .iter()
+                        .filter(|c| c.contenance_l <= 0.8)
+                        .map(|c| c.units.len())
+                        .sum::<usize>()
+                });
                 let station = run.station_site();
                 result["replay"] = json!({"points":map_points(route), "m":route.total_m(), "grid":self.course_grid(),
-                    "trace":trace,"flasks":flasks,"aid":station.map(|(m,_)|m),
+                    "trace":trace,"flasks":flasks,"gestures":crate::trail_actions::replay_cues(run),
+                    "aid":station.map(|(m,_)|m),
                     "banana":station.is_some_and(|(_,fruit)|fruit),"circuit":route.circuit});
                 result["events"] = journal(run);
                 result["actual"] = json!(run.solo_metrics());

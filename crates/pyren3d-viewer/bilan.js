@@ -438,6 +438,7 @@ function mountResults(dialog, report, showAnalysis) {
     }
     scene.update({
       solo: true,
+      gestures: route.gestures,
       phase: "finished",
       now: Date.now(),
       start: report.start,

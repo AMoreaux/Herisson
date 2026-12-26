@@ -3,6 +3,34 @@ use super::{protocol::Plan, setup::catalogue};
 use pyren3d_terrain::physio::materiel::MaterielSac;
 
 #[test]
+fn aid_reports_only_successful_fills_without_changing_the_plan_or_stop() {
+    let route = test_route();
+    for (sip, cup, banana, rest, stop) in [
+        (false, true, false, false, 10),
+        (false, false, false, true, 120),
+        (false, true, true, true, 160),
+        (false, false, false, false, 0),
+        (true, false, false, false, 20),
+        (true, true, true, true, 180),
+    ] {
+        let mut req = test_request("aid", 15);
+        req.entry.aid = Some(8);
+        req.entry.plan.refill = true;
+        req.entry.plan.cup = cup;
+        req.entry.plan.banana = banana;
+        req.entry.plan.rest = rest;
+        if sip {
+            req.commands =
+                serde_json::from_value(json!([{"at":1,"action":"drink","value":1}])).unwrap();
+        }
+        let state = Cache::<1>::default().answer(&route, req);
+        assert_eq!(state["refill"], true, "{state}");
+        assert_eq!(state["stop"], stop);
+        assert_eq!(state["aidRefilled"], sip);
+    }
+}
+
+#[test]
 fn replay_rejects_late_refill_even_when_a_valid_pace_follows() {
     let route = test_route();
     let mut req = test_request("a", 45);

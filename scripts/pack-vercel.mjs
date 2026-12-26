@@ -108,6 +108,7 @@ for (const file of [
   "bib-account.js",
   "race-avatar.js",
   "race-pack.js",
+  "race-props.js",
   "race-light.js",
   "race-weather.js",
   "donnees/catalogue-equipements.v1.json",

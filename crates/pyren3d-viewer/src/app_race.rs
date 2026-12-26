@@ -19,6 +19,7 @@ pub(super) struct Rider {
     pub jacket: bool,
     pub poles: bool,
     pub flasks: usize,
+    pub gesture: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
