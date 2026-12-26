@@ -2,28 +2,6 @@
 //! The porch opens towards positive Z, as in tools/renclusa.py.
 use super::*;
 
-impl Wing {
-    fn furnish(self, m: &mut Model, offset: Vec3, data: &[u8]) {
-        for ([a, b, c], finish) in crate::blender::triangles(data) {
-            let n = (b - a).cross(c - a).normalize();
-            // The same planar projection on both halves of a board.
-            let u = if n.y.abs() > 0.95 {
-                X
-            } else {
-                Vec3::Y.cross(n).normalize()
-            };
-            let v = n.cross(u);
-            let normal = self.rotate(n).to_array();
-            m.detail.extend([a, b, c].map(|p| Vertex {
-                position: (self.center + self.rotate(p + offset)).to_array(),
-                normal,
-                uv: [p.dot(u), p.dot(v)],
-                finish,
-            }));
-        }
-    }
-}
-
 pub(super) fn model() -> Model {
     let mut m = Model::new(33., 267.);
     let w = Wing::new(Vec3::ZERO, 61.5, [20., 8.], 6.2, 3.55);

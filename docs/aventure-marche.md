@@ -382,6 +382,8 @@ Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fi
 
 La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
 
+La [scène Blender](trail.md#blender-equipment) fournit les formes communes aux fiches et au terrain pour la montre, la flasque, les bâtons, le piolet, les crampons, la frontale, les jumelles, la lanterne et le réchaud. Les variantes reprennent les couleurs du catalogue. Au bivouac, la popote se pose sur le réchaud. Les ravitaillements disposent de fontaines et de gobelets, avec une cagette aux postes qui proposent des fruits.
+
 ## Vérifier le matériel avant le départ
 
 Dans le carnet, **Matériel conseillé** apparaît au-dessus des provisions quand le trajet le justifie. Le tableau des expéditions, le gardien et la boutique utilisent le même calcul. Le détail indique si tu dois chausser tes crampons, reprendre ton piolet dans le coffre ou chercher un modèle compatible. Sur un passage en cordée, chaque joueur vérifie son baudrier et le groupe vérifie la corde commune. Le jeu conseille aussi une frontale si l’arrivée est prévue après le coucher du soleil.

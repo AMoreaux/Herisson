@@ -865,7 +865,7 @@ impl App {
                 .to_string(),
             );
         }
-        gpu.set_fauna(&f.batches);
+        gpu.set_fauna(&mut f.batches);
         if self.trail.adventure.is_some() {
             for event in records {
                 if let Some(idx) = event["kind"].as_u64() {
