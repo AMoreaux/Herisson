@@ -339,8 +339,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       const previous = state;
       const first = !previous;
       state = s;
-      if (first) select(mode);
-      else if (s.camera !== requested) mode = requested = s.camera;
+      if (first) {
+        view.toggleAttribute("data-demo", !!s.demo);
+        select(mode);
+      } else if (s.camera !== requested) mode = requested = s.camera;
       else if (mode === "auto" && requested !== soloCamera(mode, s)) select("auto");
       view.toggleAttribute("data-tactical", mode === "map" && !mobile);
       if (camera && camera.value !== mode) camera.value = mode;
