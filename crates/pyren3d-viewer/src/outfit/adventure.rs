@@ -4,12 +4,13 @@ use super::*;
 use pyren3d_terrain::aventure::pack::Pack;
 
 mod equipment;
+mod grip;
 pub(crate) mod storage;
 #[cfg(test)]
 mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-struct Article {
+pub(super) struct Article {
     id: &'static str,
     kind: &'static str,
     capacity: u32,
@@ -26,7 +27,6 @@ pub(super) struct Appearance {
     zoom: u8,
     harness: bool,
     bag: Article,
-    handling: Option<storage::Details>,
     pockets: [Article; 2],
     hands: [Article; 2],
     spikes: &'static str,
@@ -181,7 +181,6 @@ impl Outfit {
             shoes: model(1).id,
             lamp: if lamp.kind == "lamp" { lamp.id } else { "" },
             bag: model(3),
-            handling: None,
             pockets: [model(4), model(5)],
             hands: [model(6), model(7)],
             spikes: model(8).id,
@@ -322,22 +321,6 @@ fn trim(id: &str) -> Color {
 
 impl Wardrobe {
     pub(super) fn dress_adventure(&self, m: &mut GlbMesh, look: &Outfit, a: &Appearance) {
-        // runner.glb has no finger joints. Curl the four extended fingers
-        // around the grip once on outfit change, leaving the thumb free.
-        if !a.poles.is_empty() {
-            for (p, n) in m.positions.iter_mut().zip(&mut m.normals) {
-                let arc = p[0].abs() - 0.835;
-                if arc <= 0. || p[2] > -0.012 {
-                    continue;
-                }
-                let side = p[0].signum();
-                let angle = (arc / 0.035).min(3.55);
-                let radius = p[1] - 1.399;
-                p[0] = side * (0.835 + radius * angle.sin());
-                p[1] = 1.399 + radius * angle.cos();
-                *n = (Quat::from_rotation_z(-side * angle) * Vec3::from_array(*n)).to_array();
-            }
-        }
         let [_, skin, hair, cut, beard, shorts, cap] = a.style;
         let skin = swatch(
             [0xffe0bc, 0xe8b183, 0xc9885a, 0xa46240, 0x74432f, 0x44291e],
@@ -470,7 +453,7 @@ impl Wardrobe {
             }
         }
         kit.joint = self.back;
-        kit.equipment(a, self.feet);
+        kit.equipment(a, self.feet, look.handling);
     }
 }
 

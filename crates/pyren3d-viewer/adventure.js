@@ -846,7 +846,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
   }
   function change(op, data, message) {
     const item = state?.pack?.items?.find(i => i.id === data?.id);
-    if (command(op, data).access) return dialog.close();
+    const result = command(op, data);
+    if (result.access) return dialog.close();
     if (op === "move" && item?.kind === "jacket")
       message = data.slot === "worn" ? "Veste enfilée · Isolation renforcée" : "Veste retirée";
     if (op === "drink" && item?.waterMl && state.pack.sipMl)
@@ -854,6 +855,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (op === "eat" && !data.bottle && item?.carbsG)
       message = num(item.carbsG) + " g de glucides · Digestion";
     if (op === "drink" || op === "fill") tutorial.event(op);
+    if (result.gesture) return dialog.close();
     load(page, remote, true);
     notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
   }

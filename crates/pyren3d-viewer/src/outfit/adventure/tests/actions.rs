@@ -1,0 +1,199 @@
+use super::*;
+use pyren3d_terrain::{
+    aventure::pack::{StorageAction, StorageGesture::*},
+    trail_mode::anim::target_weights,
+};
+use serde_json::json;
+
+const FLASK: &str = "salomon-soft-flask-500-42";
+
+fn sip() -> StorageAction {
+    StorageAction {
+        gesture: Drink,
+        id: FLASK,
+        slot: "hand",
+        source: "hand",
+        hand: Some(0),
+        target: "",
+        consuming: true,
+        stowing: false,
+        total: 0,
+        handling: 0,
+    }
+}
+
+fn rig() -> Rig {
+    Rig::from_glb(&parse_glb(include_bytes!("../../../../assets/runner.glb")).unwrap()).unwrap()
+}
+
+fn sample(
+    rig: &Rig,
+    wardrobe: &mut Wardrobe,
+    mut look: Outfit,
+    motion: Handling,
+    phase: f32,
+) -> (Vec3, [Mat4; JOINTS]) {
+    let mut pose = rig.blend(
+        target_weights(if motion.quick() { 3.67 } else { 0. }, 0.),
+        [phase; 4],
+    );
+    if !motion.quick() {
+        motion.pose(rig, &mut pose, look, 0.);
+    }
+    let before = rig.skin_matrices(&pose);
+    motion.contact(rig, &mut pose, look);
+    let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+    for (dst, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
+        *dst = m;
+    }
+    for foot in wardrobe.feet {
+        assert_eq!(before[foot as usize], joints[foot as usize]);
+    }
+    motion.prepare(&mut look);
+    wardrobe.update(look, &mut joints, |_, _| 0.);
+    motion.equipment(wardrobe, look, &mut joints, |_, _| 0.);
+    assert!(joints.iter().flatten().all(|v| v.is_finite()));
+    (rig.mouth(&pose), joints.map(|m| Mat4::from_cols_array(&m)))
+}
+
+#[test]
+fn the_actual_tip_stays_at_the_lips_on_either_stride_and_hand() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let adventure = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    for (hand, side) in [(0, 1.), (1, -1.)] {
+        for (gesture, id, look, tip) in [
+            (Drink, FLASK, adventure, Vec3::Y * 0.121),
+            (Drink, FLASK, Outfit::trail_vest(), Vec3::Y * 0.137),
+            (
+                Eat,
+                "clif-bar-chocolate-chip",
+                adventure,
+                Vec3::X * side * 0.066,
+            ),
+            (Eat, "maurten-gel-100", adventure, Vec3::Y * 0.066),
+            (Cup, "", Outfit::trail_vest(), Vec3::new(0., 0.058, -0.043)),
+        ] {
+            let action = StorageAction {
+                gesture,
+                id,
+                hand: Some(hand),
+                ..sip()
+            };
+            let mut first = None;
+            for t in [0.45, 0.54, 0.60] {
+                let (mouth, joints) = sample(
+                    &rig,
+                    &mut wardrobe,
+                    look,
+                    Handling::from_event((action, t)),
+                    t * 1.5,
+                );
+                let item = joints[ITEM];
+                let palm =
+                    joints[wardrobe.hands[hand]].transform_point3(Rig::grip_anchor(hand == 0));
+                assert!(item.w_axis.truncate().distance(palm) < 0.001);
+                let distance = item.transform_point3(tip).distance(mouth);
+                assert!(distance < 0.003, "{action:?} {t}: {distance}");
+                if t == 0.45 {
+                    first = Some(item.y_axis);
+                }
+                if t == 0.54 && gesture == Drink {
+                    assert!(item.y_axis.distance(first.unwrap()) > 0.20);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_hose_reaches_the_lips_without_releasing_either_pole() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let look = Outfit::race(true, true, 0);
+    let action = StorageAction {
+        id: "hydrapak-contour-2l",
+        hand: None,
+        slot: "hose",
+        source: "hose",
+        ..sip()
+    };
+    let (mouth, joints) = sample(
+        &rig,
+        &mut wardrobe,
+        look,
+        Handling::from_event((action, 0.5)),
+        0.37,
+    );
+    let before = rig.skin_matrices(&rig.blend(target_weights(3.67, 0.), [0.37; 4]));
+    for hand in wardrobe.hands {
+        assert_eq!(joints[hand].to_cols_array(), before[hand]);
+    }
+    assert!(joints[ITEM].transform_point3(Vec3::Y).distance(mouth) < 0.001);
+}
+
+#[test]
+fn the_runner_can_drink_from_an_open_pack_after_reloading() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let mut run = run();
+    let mut pack = Pack::default();
+    change(&mut pack, &mut run, "buy", "sac-rando-20", "worn");
+    change(&mut pack, &mut run, "buy", FLASK, "bag");
+    change(&mut pack, &mut run, "fill", "", "");
+    pack.apply(
+        &mut run,
+        &mut 0,
+        None,
+        false,
+        &json!({"op":"drink","id":FLASK}),
+    )
+    .unwrap();
+    let action = pack.access_action().unwrap();
+    for _ in 0..action.total / 2 {
+        pack.tick(&mut run);
+    }
+    let motion = StorageClock::default().sample(&pack).unwrap();
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let (mouth, joints) = sample(&rig, &mut wardrobe, look, motion, 0.);
+    assert_ne!(joints[FLAP], joints[BAG]);
+    let distance = joints[ITEM]
+        .transform_point3(Vec3::Y * 0.121)
+        .distance(mouth);
+    assert!(distance < 0.003, "{action:?} {distance}");
+}
+
+#[test]
+fn the_dose_is_held_above_the_selected_bottle_in_the_opposite_hand() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let mut run = run();
+    let mut pack = Pack::default();
+    change(&mut pack, &mut run, "buy", "salomon-adv-skin-5", "worn");
+    change(&mut pack, &mut run, "buy", FLASK, "pocket");
+    change(&mut pack, &mut run, "fill", "", "");
+    let action = StorageAction {
+        gesture: Mix,
+        id: "maurten-drink-mix-160",
+        hand: Some(1),
+        slot: "shortleft",
+        source: "shortleft",
+        consuming: false,
+        ..sip()
+    };
+    let mut motion = Handling::from_event((action, 0.5));
+    motion.resolve_mix(&pack, &run);
+    let mut look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    motion.prepare(&mut look);
+    assert_eq!(look.handling.unwrap().second.id, FLASK);
+    let (_, joints) = sample(&rig, &mut wardrobe, look, motion, 0.);
+    let dose = joints[ITEM].w_axis.truncate();
+    let bottle = joints[LEFT].w_axis.truncate();
+    assert!(dose.y > bottle.y + 0.15);
+    assert!(
+        bottle.distance(joints[wardrobe.hands[0]].transform_point3(Rig::grip_anchor(true))) < 0.001
+    );
+    assert!(
+        dose.distance(joints[wardrobe.hands[1]].transform_point3(Rig::grip_anchor(false))) < 0.001
+    );
+}

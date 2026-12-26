@@ -467,6 +467,12 @@ fn empty_bottle_holds_powder_and_one_tablet_until_refill() {
     p.buy(powder);
     p.ok(json!({"op":"eat","id":powder,"bottle":FLASK}));
     let tablet = json!({"op":"eat","id":"pastille-eau","bottle":FLASK});
+    let cue = p.pack.quick_action(&tablet).unwrap();
+    assert_eq!(
+        (cue.id, cue.target, cue.gesture),
+        ("pastille-eau", FLASK, StorageGesture::Mix)
+    );
+    assert!(!cue.consuming);
     p.ok(tablet.clone());
     p.resume();
     assert!(p.at(None, tablet).is_err());
@@ -3146,19 +3152,167 @@ fn reservoir_is_only_hands_free_when_connected_to_a_compatible_pack() {
     p.wait();
     p.resume();
     assert_eq!(p.pack.stock[hose].slot, Slot::Hose);
-    assert_eq!(
-        p.pack
-            .quick_action(&json!({"op":"drink","id":hose}))
-            .unwrap()
-            .slot,
-        "hose"
-    );
+    let cue = p
+        .pack
+        .quick_action(&json!({"op":"drink","id":hose}))
+        .unwrap();
+    assert_eq!((cue.slot, cue.hand), ("hose", None));
     assert_eq!(p.pack.load().used, 2000);
     assert!(p.pack.quick_gear()["items"]
         .as_array()
         .unwrap()
         .iter()
         .any(|i| i["hose"] == true));
+}
+
+#[test]
+fn storage_gestures_keep_the_correct_grip_through_the_last_serving() {
+    let mut p = Player::new();
+    for id in [BAG, FLASK, BAR] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"fill"}));
+    p.ok(json!({"op":"move","id":BAR,"slot":"hand","side":"left"}));
+    let drink = json!({"op":"drink"});
+    let cue = p.pack.quick_action(&drink).unwrap();
+    // The flask is on the left strap but the left hand holds a snack.
+    assert_eq!((cue.id, cue.slot, cue.hand), (FLASK, "pocket", Some(1)));
+    assert_eq!(cue.gesture, StorageGesture::Drink);
+    p.at(None, drink).unwrap();
+
+    let grab = json!({"op":"move","id":FLASK,"slot":"hand","side":"right"});
+    let cue = p.pack.quick_action(&grab).unwrap();
+    assert_eq!(
+        (cue.source, cue.target, cue.hand),
+        ("pocket", "hand", Some(1))
+    );
+    p.at(None, grab).unwrap();
+    let sip = p
+        .pack
+        .quick_action(&json!({"op":"drink","id":FLASK}))
+        .unwrap();
+    assert_eq!((sip.source, sip.hand), ("hand", Some(1)));
+    let eat = json!({"op":"eat","id":BAR});
+    let cue = p.pack.quick_action(&eat).unwrap();
+    p.at(None, eat).unwrap();
+    assert_eq!((cue.id, cue.source, cue.hand), (BAR, "hand", Some(0)));
+    assert_eq!(p.pack.count(BAR), 0);
+    assert_eq!(p.pack.hands(), [None, Some(FLASK)]);
+    assert!(p.pack.quick_action(&json!({"op":"eat","id":BAR})).is_none());
+
+    let put = json!({"op":"move","id":FLASK,"slot":"pocket"});
+    let cue = p.pack.quick_action(&put).unwrap();
+    p.at(None, put).unwrap();
+    assert_eq!(
+        (cue.source, cue.target, cue.hand),
+        ("hand", "pocket", Some(1))
+    );
+    assert!(cue.stowing);
+    assert_eq!(p.pack.hands(), [None, None]);
+}
+
+#[test]
+fn storage_gestures_prioritize_the_worn_jacket_over_its_contents() {
+    let mut p = Player::new();
+    for id in [BAG, JACKET, BAR] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"move","id":BAR,"slot":"jacket"}));
+    p.at(None, json!({"op":"move","id":JACKET,"slot":"bag"}))
+        .unwrap();
+    p.resume();
+    let cue = p.pack.access_action().unwrap();
+    assert!(cue.stowing);
+    assert_eq!((cue.id, cue.source, cue.target), (JACKET, "worn", "bag"));
+    p.wait();
+    assert_eq!(p.pack.stock[BAR].slot, Slot::Bag);
+}
+
+#[test]
+fn storage_gestures_recover_a_timed_move_and_a_mix_after_reload() {
+    let mut p = Player::new();
+    let powder = "maurten-drink-mix-160";
+    for id in [BAG, FLASK, powder] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"fill"}));
+    p.ok(json!({"op":"move","id":FLASK,"slot":"bag"}));
+    p.at(
+        None,
+        json!({"op":"move","id":FLASK,"slot":"hand","side":"right"}),
+    )
+    .unwrap();
+    p.second();
+    p.resume();
+    let take = p.pack.access_action().unwrap();
+    assert_eq!(
+        (take.source, take.target, take.hand),
+        ("bag", "hand", Some(1))
+    );
+    p.wait();
+    p.at(None, json!({"op":"move","id":FLASK,"slot":"bag"}))
+        .unwrap();
+    let put = p.pack.access_action().unwrap();
+    assert!(put.stowing && put.slot == "bag");
+    assert_eq!((put.source, put.target, put.hand), ("hand", "bag", Some(1)));
+    p.wait();
+    let mut implicit = p
+        .pack
+        .quick_action(&json!({"op":"eat","id":powder}))
+        .unwrap();
+    p.pack.resolve_mix(&mut implicit, &p.run);
+    assert_eq!(
+        (implicit.gesture, implicit.target),
+        (StorageGesture::Mix, FLASK)
+    );
+    p.at(None, json!({"op":"eat","id":powder,"bottle":FLASK}))
+        .unwrap();
+    p.second();
+    p.resume();
+    let mix = p.pack.access_action().unwrap();
+    assert_eq!(
+        (mix.id, mix.target, mix.gesture),
+        (powder, FLASK, StorageGesture::Mix)
+    );
+    assert!(!mix.consuming);
+    p.wait();
+    assert_eq!(p.pack.count(powder), 0);
+    assert_eq!(p.pack.stock[FLASK].water_ml, 500);
+}
+
+#[test]
+fn storage_gestures_resolve_the_worn_device_spare_and_remedy_without_writing_state() {
+    use StorageGesture::*;
+    let mut p = Player::new();
+    for id in [
+        BAG,
+        FLASK,
+        "frontale-compacte",
+        "piles-aaa",
+        "gps-randonnee",
+        "jumelles-4",
+        "pansement",
+    ] {
+        p.buy(id);
+    }
+    let before = json!(p.pack);
+    for (op, gesture, expected) in [
+        ("gps", Gps, "gps-randonnee"),
+        ("sight", Sight, "jumelles-4"),
+        ("light", Light, "frontale-compacte"),
+        ("battery", Battery, "piles-aaa"),
+        ("fill", Fill, FLASK),
+    ] {
+        let cue = p.pack.quick_action(&json!({"op":op})).unwrap();
+        assert_eq!((cue.gesture, cue.id), (gesture, expected));
+        assert!(!cue.consuming);
+    }
+    assert_eq!(before, json!(p.pack));
+    let original = p.pack.clone();
+    assert!(original.care_action(&p.pack).is_none());
+    p.pack.consume(&mut p.run, "pansement").unwrap();
+    let cue = original.care_action(&p.pack).unwrap();
+    assert_eq!((cue.gesture, cue.id), (Care, "pansement"));
 }
 
 #[test]
@@ -3321,7 +3475,11 @@ fn split_fruit_puree_between_pockets_and_eat_quick_portions_first() {
     p.wait();
     assert!(p.at(None, transfer("bag", "waist")).is_err());
     p.at(None, transfer("bag", "shortleft")).unwrap();
-    assert_eq!(p.pack.access_action().unwrap().slot, "bag");
+    let cue = p.pack.access_action().unwrap();
+    assert_eq!(
+        (cue.slot, cue.source, cue.target),
+        ("bag", "bag", "shortleft")
+    );
     assert_eq!(p.pack.busy_s(), 12);
     p.wait();
     assert_eq!(p.pack.mass_g(), mass);
