@@ -80,7 +80,7 @@ export function mountParaglider(command) {
   function check() {
     const s = call("check", { heading });
     heading = s.heading;
-    el("[data-wind]").textContent = `Vent du ${bearing(s.from)} · ${round(s.wind)} km/h · Rafales ${round(s.gust)} km/h`;
+    el("[data-wind]").textContent = `Vent ${round(s.wind)} km/h · Origine ${bearing(s.from)} · Rafales ${round(s.gust)} km/h`;
     el(".wing-bearing b").textContent = bearing(heading);
     el("[data-arrow]").setAttribute("transform", "rotate(" + (s.from - heading) + ")");
     el("[data-relative]").textContent = relativeWind(s);
@@ -116,7 +116,7 @@ export function mountParaglider(command) {
       metrics[1].textContent = round(f.position[2]) + " m";
       metrics[2].textContent = round(f.groundspeedMps * 3.6) + " km/h";
       metrics[3].textContent = (-f.sinkMps).toFixed(1).replace(".", ",") + " m/s";
-      el("[data-course]").textContent = `Air ${round(f.airspeedMps * 3.6)} km/h · Vent du ${bearing(from)} à ${round(wind)} km/h`;
+      el("[data-course]").textContent = `Air ${round(f.airspeedMps * 3.6)} km/h · Vent ${round(wind)} km/h · Origine ${bearing(from)}`;
     } catch (e) { done(e.message); }
   }
   function steer() {
