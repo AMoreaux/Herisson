@@ -3,6 +3,8 @@
 //! View bearings are compass bearings from the hut to the camera.
 use super::*;
 
+mod renclusa;
+
 const X: Vec3 = Vec3::X;
 const Z: Vec3 = Vec3::Z;
 const GREEN: Finish = [38, 101, 69, 3];
@@ -12,7 +14,7 @@ const IRON: Finish = [101, 115, 124, 4];
 
 pub fn model(id: &str) -> Option<Model> {
     let mut m = match id {
-        "way/220270171" => renclusa(),
+        "way/220270171" => renclusa::model(),
         "way/390374444" => llauset(),
         "way/1190012180" => venasque(),
         "way/326817179" => portillon(),
@@ -35,255 +37,38 @@ pub fn model(id: &str) -> Option<Model> {
 }
 
 impl Wing {
-    fn furnish(self, m: &mut Model, offset: Vec3, data: &[u8]) {
-        for ([a, b, c], finish) in crate::blender::triangles(data) {
-            let n = (b - a).cross(c - a).normalize();
-            // The same planar projection on both halves of a board.
-            let u = if n.y.abs() > 0.95 {
-                X
-            } else {
-                Vec3::Y.cross(n).normalize()
-            };
-            let v = n.cross(u);
-            let normal = self.rotate(n).to_array();
-            m.detail.extend([a, b, c].map(|p| Vertex {
-                position: (self.center + self.rotate(p + offset)).to_array(),
-                normal,
-                uv: [p.dot(u), p.dot(v)],
-                finish,
-            }));
-        }
-    }
-}
-
-fn renclusa() -> Model {
-    let mut m = Model::new(33., 267.);
-    let w = Wing::new(Vec3::ZERO, 61.5, [20., 8.], 6.2, 3.55);
-    let main = Wing {
-        center: w.rotate(vec3(-8., 0.35, -1.6)),
-        ..w
-    };
-    main.house(&mut m, STONE, SLATE, 0.28, 0.);
-    for x in [-8., -4., 0., 4., 8.] {
-        for bottom in [1.28, 3.97] {
-            if x == 4. && bottom == 1.28 {
-                continue; // Porch
-            }
-            // Keep the paired UV triangles used for the lit rooms at night.
-            main.panel(&mut m, Z, x, bottom, [1.10, 1.42], WINDOW);
-            main.furnish(
-                &mut m,
-                vec3(x, bottom, main.z),
-                crate::blender::WINDOW_FRAME,
-            );
-        }
-    }
-    for y in [1.32, 3.97] {
-        main.row(&mut m, -Z, y, 6, [0.98, 1.3], Some(GREEN));
-    }
-    // Small low roof lights and a stepped stone coping, on both gables.
-    for i in 0..6 {
-        let x = -7.65 + i as f32 * 2.58;
-        let point =
-            |dx: f32, z: f32| vec3(x + dx, main.eave + main.rise * (1. - z / main.z) + 0.08, z);
-        main.face(
-            &mut m.detail,
-            &[
-                point(-0.4, 2.38),
-                point(0.4, 2.38),
-                point(0.4, 3.01),
-                point(-0.4, 3.01),
-            ],
-            Vec3::Y,
-            WINDOW,
-        );
-    }
-    for end in [-main.x, main.x] {
-        for step in 0..8 {
-            main.slab(
+    /// Raised joinery around an existing opening. Leave the two glazing
+    /// triangles intact so the evening light still covers the whole pane.
+    fn frame(
+        self,
+        m: &mut Model,
+        side: Vec3,
+        at: f32,
+        bottom: f32,
+        size: [f32; 2],
+        finish: Finish,
+    ) {
+        let along = side.abs().zyx();
+        let [width, height] = size;
+        let c = side * vec3(self.x + 0.075, 0., self.z + 0.075)
+            + along * at
+            + Vec3::Y * (bottom + height * 0.5);
+        let depth = side.abs() * 0.16;
+        for sign in [-1., 1.] {
+            self.slab(
                 &mut m.detail,
-                vec3(end, 6.46 + step as f32 * 0.49, 0.),
-                vec3(0.38, 0.54, 8.35 - step as f32 * 1.09),
-                STONE,
+                c + along * (sign * (width + 0.09) * 0.5),
+                depth + along * 0.09 + Vec3::Y * height,
+                finish,
+            );
+            self.slab(
+                &mut m.detail,
+                c + Vec3::Y * (sign * (height + 0.09) * 0.5),
+                depth + along * (width + 0.18) + Vec3::Y * 0.09,
+                finish,
             );
         }
     }
-    let gable = Wing {
-        x: main.x + 0.19,
-        ..main
-    };
-    gable.panel(&mut m, -X, 0., 6.45, [0.95, 1.27], WINDOW);
-    for side in [-1., 1.] {
-        gable.panel(&mut m, -X, side * 0.7, 6.45, [0.4, 1.27], GREEN);
-    }
-    // Four collectors on a rack against the exposed gable.
-    for z in [-2.4, -0.8, 0.8, 2.4] {
-        main.face(
-            &mut m.detail,
-            &[
-                vec3(-10.22, 6.1, z - 0.77),
-                vec3(-10.22, 6.1, z + 0.77),
-                vec3(-11.98, 4.52, z + 0.77),
-                vec3(-11.98, 4.52, z - 0.77),
-            ],
-            Vec3::Y,
-            SOLAR,
-        );
-    }
-    for z in [-2.91, 2.91] {
-        main.slab(
-            &mut m.detail,
-            vec3(-11.87, 1.78, z),
-            vec3(0.12, 5.48, 0.12),
-            IRON,
-        );
-    }
-    main.slab(
-        &mut m.detail,
-        vec3(-11.88, 4.45, 0.),
-        vec3(0.2, 0.16, 6.52),
-        IRON,
-    );
-    renclusa_porch(&mut m, w, main);
-    renclusa_court(&mut m, w);
-    renclusa_annexes(&mut m, w);
-    m
-}
-
-fn renclusa_porch(m: &mut Model, w: Wing, main: Wing) {
-    // A recessed door at the back of a walkable porch. Keep the entrance
-    // marker and the GPS destination on the outside edge of its steps.
-    let threshold = vec3(-4.15, 0.24, 4.625);
-    m.entrance = Some((w.rotate(threshold + vec3(0., 1.31, 0.09)), w.rotate(Z)));
-    m.doorstep = Some(w.rotate(threshold + Z * 1.3).xz());
-    w.steps(m, Z, threshold);
-    w.landing(
-        m,
-        vec3(-4.15, -0.26, 3.5),
-        vec3(2.94, 1., 2.25),
-        BASE,
-        false,
-    );
-    main.panel(m, Z, 3.85, -0.11, [1.18, 2.14], [34, 37, 33, 0]);
-    for s in [-1., 1.] {
-        let wall = Wing::new(
-            w.rotate(vec3(-4.15 + s * 1.27, 0., 3.5)),
-            61.5,
-            [0.42, 2.25],
-            2.55,
-            0.,
-        );
-        m.wings.push(wall);
-        for (z, length, height) in [(2.51, 0.29, 2.64), (3.46, 1.61, 1.31), (4.445, 0.36, 2.64)] {
-            w.slab(
-                &mut m.shell,
-                vec3(-4.15 + s * 1.27, height / 2., z),
-                vec3(0.42, height, length),
-                STONE,
-            );
-        }
-        let roof = [
-            vec3(-4.15, 3.57, 2.34),
-            vec3(-4.15 + s * 1.72, 2.51, 2.34),
-            vec3(-4.15 + s * 1.72, 2.51, 4.87),
-            vec3(-4.15, 3.57, 4.87),
-        ];
-        let soffit = roof.map(|p| p - Vec3::Y * 0.11);
-        w.face(&mut m.shell, &roof, Vec3::Y, SLATE);
-        w.face(&mut m.shell, &soffit, -Vec3::Y, TRIM);
-        for (i, outward) in [(1, s * X), (2, Z)] {
-            w.face(
-                &mut m.shell,
-                &[roof[i], roof[i + 1], soffit[i + 1], soffit[i]],
-                outward,
-                SLATE,
-            );
-        }
-    }
-    w.furnish(m, Vec3::ZERO, crate::blender::PORCH);
-}
-
-fn renclusa_court(m: &mut Model, w: Wing) {
-    // Level stone forecourt between the porch and the return wing.
-    w.landing(m, vec3(-6., -3.32, 5.), vec3(15., 6., 5.4), BASE, false);
-    // Sample the perimeter and centre, leaving 8 cm below the deck.
-    for x in [-13.4, -6., 1.4] {
-        for z in [2.4, 5., 7.6] {
-            m.clearance_points.push(w.rotate(vec3(x, -0.4, z)));
-        }
-    }
-    w.steps(m, Z, vec3(-4.15, -0.5, 7.7));
-    // Continue below the seventh tread when the uphill edge lifts the site.
-    w.steps(m, Z, vec3(-4.15, -1.76, 9.87));
-    w.furnish(m, vec3(-0.15, -0.32, 2.95), crate::blender::BENCH);
-    w.furnish(m, vec3(-8.27, -0.32, 6.25), crate::blender::GARDEN);
-}
-
-fn renclusa_annexes(m: &mut Model, w: Wing) {
-    let east = Wing::new(
-        w.rotate(vec3(8., -0.7, -1.55)),
-        61.5,
-        [12., 10.2],
-        5.65,
-        3.3,
-    );
-    east.house(m, STONE, IRON, 0.24, 0.);
-    for side in [X, -Z, Z] {
-        east.row(m, side, 3.6, 3, [1.55, 1.12], Some(GREEN));
-        east.row(m, side, 1., 3, [1., 1.24], Some(GREEN));
-    }
-    east.panel(m, X, 0., 5.94, [1.55, 1.12], WINDOW);
-    for z in [-1.12, 1.12] {
-        east.panel(m, X, z, 5.94, [0.65, 1.12], GREEN);
-    }
-    let north = Wing::new(
-        w.rotate(vec3(5.55, -1.45, 8.7)),
-        151.5,
-        [10.4, 7.2],
-        3.7,
-        2.4,
-    );
-    north.house(m, STONE, SLATE, 0.25, 0.);
-    // The solar array occupies the outer end of the return roof.
-    for x in [2.28_f32, 4.04] {
-        let point = |dx: f32, z: f32| {
-            vec3(
-                x + dx,
-                north.eave + north.rise * (1. - z / north.z) + 0.11,
-                z,
-            )
-        };
-        north.face(
-            &mut m.detail,
-            &[
-                point(-0.85, 0.22),
-                point(0.85, 0.22),
-                point(0.85, 3.21),
-                point(-0.85, 3.21),
-            ],
-            Vec3::Y,
-            SOLAR,
-        );
-    }
-    north.row(m, Z, 2.22, 3, [1.53, 1.08], Some(GREEN));
-    north.row(m, X, 2.22, 1, [1.53, 1.08], Some(GREEN));
-    for z in [-0.95, 0.95] {
-        north.panel(m, X, z, -0.32, [1.18, 1.88], TRIM);
-    }
-    // Extend the paving beneath the long bench along the return wall.
-    w.landing(
-        m,
-        vec3(1.48, -3.325, 7.30),
-        vec3(1.12, 6., 7.62),
-        BASE,
-        false,
-    );
-    for x in [-3.02, 0.43] {
-        north.furnish(m, vec3(x, 1.13, 4.01), crate::blender::BENCH);
-    }
-    let rear = Wing::new(w.rotate(vec3(-2.4, 1.2, -7.)), 61.5, [9.1, 3.1], 3.2, 1.2);
-    rear.house(m, STONE, SLATE, 0.2, 0.);
-    rear.row(m, -Z, 1.2, 3, [1.3, 1.3], None);
 }
 
 fn llauset() -> Model {
@@ -296,11 +81,49 @@ fn llauset() -> Model {
             w.row(&mut m, side, 1.4, 7, [0.75, 2.1], None);
         }
         w.skylights(&mut m, -1., 3, 0.98);
-        w.skylights(&mut m, 1., 6, 0.34);
+        // The small roof lights run in alternating high and low groups.
+        for (i, offset) in [-0.12, 0.12, -0.12, -0.12, 0.12, -0.12, -0.12, 0.12]
+            .into_iter()
+            .enumerate()
+        {
+            let mid = (i as f32 - 3.5) * w.x * 0.212;
+            let point = |dx: f32, f: f32| {
+                let t = f + offset;
+                vec3(mid + dx, w.eave + w.rise * (1. - t) + 0.085, w.z * t)
+            };
+            w.face(
+                &mut m.detail,
+                &[
+                    point(-0.49, 0.34),
+                    point(0.49, 0.34),
+                    point(0.49, 0.62),
+                    point(-0.49, 0.62),
+                ],
+                Vec3::Y,
+                WINDOW,
+            );
+        }
         w.row(&mut m, -facade, 3.8, 1, [1.05, 2.9], None);
         w.row(&mut m, facade, 4., 4, [0.82, 2.35], None);
         // A single ribbon of glass below the four upright openings.
-        w.panel(&mut m, facade, 0., 1.56, [w.z * 1.2, 1.20], WINDOW);
+        let ribbon = [w.z * 1.2, 1.20];
+        w.panel(&mut m, facade, 0., 1.56, ribbon, WINDOW);
+        w.frame(&mut m, facade, 0., 1.56, ribbon, SLATE);
+        for i in -2..=2 {
+            w.slab(
+                &mut m.detail,
+                facade * (w.x + 0.085) + vec3(0., 2.16, i as f32 * ribbon[0] / 6.),
+                vec3(0.1, 1.20, 0.06),
+                SLATE,
+            );
+        }
+        // Dark base under the projecting silver cladding.
+        w.slab(
+            &mut m.detail,
+            facade * (w.x + 0.04) + Vec3::Y * 0.49,
+            vec3(0.12, 0.88, 2. * w.z - 0.8),
+            TRIM,
+        );
     }
     let link = Wing::new(vec3(0.1, 0., 3.), -45., [6.6, 4.2], 3.1, 0.4);
     link.house(&mut m, IRON, IRON, 0., 0.);
@@ -601,6 +424,30 @@ fn hospice() -> Model {
 fn hospice_terrace(m: &mut Model, b: Wing) {
     let wood = [173, 89, 44, 3];
     b.door(m, -Z, 0., WINDOW);
+    // The slatted timber canopy shades the western group of patio doors.
+    // Its last upright is set back from the central entrance and GPS path.
+    for x in [-12.18, -8.97, -5.42, -1.96] {
+        b.slab(
+            &mut m.detail,
+            vec3(x, 1.09, -b.z - 2.01),
+            vec3(0.16, 3.32, 0.16),
+            TIMBER,
+        );
+    }
+    b.slab(
+        &mut m.detail,
+        vec3(-7.07, 2.77, -b.z - 2.01),
+        vec3(10.75, 0.19, 0.16),
+        wood,
+    );
+    for i in 0..18 {
+        b.slab(
+            &mut m.detail,
+            vec3(-12.28 + i as f32 * 0.61, 2.92, -b.z - 1.11),
+            vec3(0.12, 0.14, 2.26),
+            TIMBER,
+        );
+    }
     b.row(m, -Z, 3.24, 7, [1.25, 1.89], Some(wood));
     for i in [-3, -2, -1, 1, 2, 3] {
         let x = i as f32 * 3.56;
@@ -669,9 +516,24 @@ fn maupas() -> Model {
         ..w
     };
     main.house(&mut m, STONE, SLATE, 0.26, 0.);
-    main.row(&mut m, X, 1.28, 4, [1.1, 1.15], Some(RED));
-    main.row(&mut m, Z, 1.28, 2, [1., 1.2], Some(RED));
+    // Three shutters in a continuous recess over the terrace wall.
+    main.panel(&mut m, X, 0., 1.36, [6.36, 1.29], TRIM);
+    main.frame(&mut m, X, 0., 1.36, [6.36, 1.29], STONE);
+    let inset = Wing {
+        x: main.x + 0.04,
+        ..main
+    };
+    for z in [-2.1, 0., 2.1] {
+        inset.panel(&mut m, X, z - 0.40, 1.45, [1.10, 1.11], WINDOW);
+        inset.panel(&mut m, X, z + 0.58, 1.45, [0.78, 1.11], RED);
+    }
     main.door(&mut m, Z, 0., RED);
+    main.frame(&mut m, Z, 0., 0.28, [1.15, 2.1], STONE);
+    Wing {
+        z: main.z + 0.07,
+        ..main
+    }
+    .panel(&mut m, Z, 0., 1.61, [0.78, 0.55], WINDOW);
     for x in [-3., 2.] {
         main.block(
             &mut m.detail,
@@ -715,6 +577,7 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
     let mut m = Model::new(7., bearing);
     let w = Wing::new(Vec3::ZERO, angle, [6.48, width], 0.86, 2.38);
     w.walls(&mut m, [STONE; 2], |_| w.eave);
+    let skin = if door == GREEN { ZINC } else { IRON };
     let point = |x, i, r| {
         let (s, c) = (std::f32::consts::PI * i as f32 / 16.).sin_cos();
         vec3(x, w.eave + (w.rise + r) * s, (w.z + r) * c)
@@ -734,7 +597,7 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
             point(-w.x, 0, 0.),
         ],
         -Vec3::Y,
-        IRON,
+        skin,
     );
     for i in 0..16 {
         w.face(
@@ -746,7 +609,7 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
                 point(-x, i + 1, 0.13),
             ],
             Vec3::Y,
-            IRON,
+            skin,
         );
         for s in [-1., 1.] {
             let end = s * w.x;
@@ -759,7 +622,7 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
                     point(s * x, i + 1, 0.13),
                 ],
                 s * X,
-                IRON,
+                skin,
             );
             w.face(
                 &mut m.shell,
@@ -775,8 +638,21 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
     }
     w.chimney(&mut m, 2.);
     w.door(&mut m, X, -0.43, door);
+    w.frame(&mut m, X, -0.43, 0.28, [1.15, 2.1], STONE);
     if door == GREEN {
-        w.panel(&mut m, X, 0.84, 1.34, [0.65, 0.72], GREEN);
+        w.panel(&mut m, X, 0.84, 1.16, [0.65, 1.02], GREEN);
+        w.frame(&mut m, X, 0.84, 1.16, [0.65, 1.02], LIGHT);
+        // Sheet overlaps on the barrel roof of Ardonés.
+        for i in [3, 6, 10, 13] {
+            let a = point(-x, i, 0.145);
+            let b = point(x, i, 0.145);
+            w.slab(
+                &mut m.detail,
+                (a + b) * 0.5,
+                vec3(2. * x, 0.038, 0.038),
+                ZINC,
+            );
+        }
     } else {
         // At La Besurta the barred light belongs to the steel door.
         let inset = Wing {
@@ -824,32 +700,76 @@ fn molieres() -> Model {
         IRON,
     );
     railing(w, &mut m, 3.84, 0., 3.45, IRON);
+    // The prefabricated sections have visible joints over the curved edge.
+    for i in -2..=2 {
+        let x = i as f32 * 1.04;
+        for side in [-1., 1.] {
+            w.slab(
+                &mut m.detail,
+                vec3(x, 1.44, side * (w.z + 0.025)),
+                vec3(0.026, 2.41, 0.047),
+                IRON,
+            );
+            let a = vec3(x, 2.63, side * 1.88);
+            let b = vec3(x, 3.10, side * 1.43);
+            let strip = X * 0.04;
+            w.face(&mut m.detail, &[a, b, b + strip, a + strip], Vec3::Y, IRON);
+        }
+        w.slab(
+            &mut m.detail,
+            vec3(x, 3.08, 0.),
+            vec3(0.04, 0.03, 2.88),
+            IRON,
+        );
+    }
+    w.slab(
+        &mut m.detail,
+        vec3(-1.66, 3.27, 0.48),
+        vec3(0.22, 0.44, 0.22),
+        IRON,
+    );
+    w.slab(
+        &mut m.detail,
+        vec3(-1.66, 3.52, 0.48),
+        vec3(0.36, 0.07, 0.36),
+        TRIM,
+    );
     m
 }
 
 fn coronas() -> Model {
     let mut m = Model::new(9., 217.);
     let w = Wing::new(Vec3::ZERO, -58.7, [8.25, 6.15], 2.85, 0.72);
-    let wall = [186, 202, 174, 0];
+    let wall = [187, 217, 201, 0];
     let slope = |p: Vec3| 3.21 - p.z * 0.117;
     w.walls(&mut m, [wall; 2], |p| slope(p) - 0.16);
-    let edge = outline(4.52, 3.75, 0.55).map(|p| p - Z * 0.35);
-    let inset = outline(4.4, 3.63, 0.43).map(|p| p - Z * 0.35);
+    // A deep, pale green soffit rests on three freestanding stone piers.
+    let edge = outline(4.52, 4.20, 0.55).map(|p| p - Z * 0.80);
+    let inset = outline(4.4, 4.08, 0.43).map(|p| p - Z * 0.80);
     let base = edge.map(|p| p + Vec3::Y * (slope(p) - 0.16));
     let top = inset.map(|p| p + Vec3::Y * slope(p));
     w.band(&mut m.shell, &base, &top, [ZINC; 2]);
-    w.face(&mut m.shell, &base, -Vec3::Y, TRIM);
+    w.face(&mut m.shell, &base, -Vec3::Y, wall);
     w.face(&mut m.shell, &top, Vec3::Y, ZINC);
     for x in [-3.91, 0., 3.91] {
         w.block(
             &mut m.shell,
-            vec3(x, 1.78, -3.3),
-            vec3(0.52, 3.6, 0.62),
+            vec3(x, 1.51, -4.46),
+            vec3(0.52, 4.13, 0.62),
             STONE,
         );
     }
     w.door(&mut m, -Z, -1.7, TIMBER);
-    w.panel(&mut m, -Z, 1.73, 0.84, [1.4, 1.91], WINDOW);
+    w.frame(&mut m, -Z, -1.7, 0.28, [1.15, 2.1], wall);
+    w.panel(&mut m, -Z, -2.83, 2.16, [0.65, 0.27], LIGHT);
+    w.panel(&mut m, -Z, 1.73, 0.68, [1.28, 1.76], WINDOW);
+    w.frame(&mut m, -Z, 1.73, 0.68, [1.28, 1.76], wall);
+    w.slab(
+        &mut m.detail,
+        vec3(1.73, 0.57, -w.z - 0.19),
+        vec3(1.56, 0.15, 0.45),
+        STONE,
+    );
     m
 }
 
@@ -865,7 +785,7 @@ fn cabin(id: &str) -> Option<Model> {
             1.06,
             5.6,
             [117, 137, 149, 3],
-            SLATE,
+            [51, 74, 73, 4], // dark green-grey roof in the PNOA orthophoto
             126.,
         ), // Cap de la Vall
         _ => return None,
@@ -884,20 +804,82 @@ fn cabin(id: &str) -> Option<Model> {
             w.chimney(&mut m, -1.5);
             w.door(&mut m, -Z, 0.65, IRON);
             w.panel(&mut m, X, 0., 1.45, [0.6, 0.55], TRIM);
+            w.frame(&mut m, X, 0., 1.45, [0.6, 0.55], STONE);
+            w.frame(&mut m, -Z, 0.65, 0.28, [1.15, 2.1], STONE);
+            // Black timber lintel over the narrow opening at Lliterola.
+            w.slab(
+                &mut m.detail,
+                vec3(0.65, 2.37, -w.z - 0.09),
+                vec3(1.59, 0.17, 0.23),
+                TRIM,
+            );
         }
         "way/192747802" => {
             w.door(&mut m, X, -1., GREEN);
             w.panel(&mut m, X, 0.9, 0.31, [1.42, 2.14], TRIM);
-            w.panel(&mut m, X, 0., 3., [0.58, 0.62], TRIM);
+            w.frame(&mut m, X, -1., 0.28, [1.15, 2.1], STONE);
+            w.frame(&mut m, X, 0.9, 0.31, [1.42, 2.14], STONE);
+            // Santa Ana has a small green hatch with a timber hood.
+            w.panel(&mut m, X, -0.31, 2.71, [0.49, 0.71], GREEN);
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 0.21, 3.52, -0.31),
+                vec3(0.51, 0.12, 0.92),
+                TIMBER,
+            );
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 0.20, 0.54, 0.10),
+                vec3(0.41, 0.17, 1.04),
+                TIMBER,
+            );
             w.row(&mut m, Z, 1.2, 2, [0.82, 1.], Some(GREEN));
         }
         "way/569386142" => {
             w.door(&mut m, X, 0.68, TIMBER);
-            w.panel(&mut m, X, -0.86, 1.25, [0.83, 0.98], TRIM);
+            w.frame(&mut m, X, 0.68, 0.28, [1.15, 2.1], TRIM);
+            w.panel(&mut m, X, -0.86, 1.25, [0.83, 0.98], TIMBER);
+            w.frame(&mut m, X, -0.86, 1.25, [0.83, 0.98], TRIM);
+            for h in [1.38, 2.09] {
+                w.slab(
+                    &mut m.detail,
+                    vec3(w.x + 0.11, h, -0.86),
+                    vec3(0.08, 0.077, 0.82),
+                    TRIM,
+                );
+            }
+            // Deep ridge post and tie beam on the timber front at Angliós.
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 0.085, 2.53, 0.),
+                vec3(0.16, 0.16, 3.86),
+                TRIM,
+            );
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 0.085, 3.47, 0.),
+                vec3(0.16, 1.82, 0.16),
+                TRIM,
+            );
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 0.1, 1.89, 0.68),
+                vec3(0.05, 0.27, 0.42),
+                LIGHT,
+            );
         }
         "way/983797423" => {
             w.chimney(&mut m, -1.73);
             w.door(&mut m, X, 0.72, RED);
+            w.frame(&mut m, X, 0.72, 0.28, [1.15, 2.1], STONE);
+            for h in [0.62, 1.95] {
+                w.slab(
+                    &mut m.detail,
+                    vec3(w.x + 0.11, h, 0.72),
+                    vec3(0.06, 0.064, 0.91),
+                    TRIM,
+                );
+            }
             w.landing(
                 &mut m,
                 vec3(w.x + 0.65, -2.39, 0.),
@@ -905,12 +887,31 @@ fn cabin(id: &str) -> Option<Model> {
                 BASE,
                 true,
             );
-            railing(w, &mut m, w.x + 1.23, -0.65, 2.5, IRON);
+            // The silver barrier stops short of the landing in front of the red door.
+            railing(w, &mut m, w.x + 1.23, -1.02, 1.85, ZINC);
+            for h in [0.75, 1.34] {
+                w.slab(
+                    &mut m.detail,
+                    vec3(w.x + 0.63, h, -1.94),
+                    vec3(1.27, 0.085, 0.085),
+                    ZINC,
+                );
+            }
         }
         _ => {
+            // Cap de la Vall. Keep the existing gable openings. Only the
+            // roof and orientation can be checked in the aerial view.
+            w.slab(
+                &mut m.detail,
+                vec3(0., w.ridge_height(), 0.),
+                vec3(2. * w.x + 0.21, 0.09, 0.35),
+                roof,
+            );
             for s in [-1., 1.] {
-                w.panel(&mut m, s * X, -0.87, 1.45, [1.3, 1.18], TRIM);
-                w.panel(&mut m, s * X, 0.87, 1.45, [1.3, 1.18], TRIM);
+                for z in [-0.87, 0.87] {
+                    w.panel(&mut m, s * X, z, 1.45, [1.3, 1.18], TRIM);
+                    w.frame(&mut m, s * X, z, 1.45, [1.3, 1.18], TIMBER);
+                }
                 let x = s * (w.x + 0.04);
                 w.face(
                     &mut m.shell,

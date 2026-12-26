@@ -136,6 +136,31 @@ mod tests {
         }
     }
     #[test]
+    fn all_glazing_keeps_paired_triangles_and_consistent_lighting() {
+        let sites =
+            pyren3d_terrain::parse_refuges(include_str!("../../assets/refuges.geojson")).unwrap();
+        for site in sites {
+            let mut building = super::super::model(&site.id).unwrap();
+            window_lights(&mut building.detail);
+            let glass: Vec<_> = building
+                .detail
+                .iter()
+                .filter(|v| v.finish[3] == 5)
+                .collect();
+            assert_eq!(glass.len() % 6, 0, "{}", site.name);
+            for pane in glass.chunks_exact(6) {
+                assert_eq!(pane[0].position, pane[3].position, "{}", site.name);
+                assert_eq!(pane[2].position, pane[4].position, "{}", site.name);
+                assert!(
+                    pane.iter().all(|v| v.finish == pane[0].finish),
+                    "{}",
+                    site.name
+                );
+            }
+        }
+    }
+
+    #[test]
     fn follows_bends_and_resamples_the_ground() {
         let party =
             Party::on_path(0, &[[0.; 3], [0.; 3], [100., 0., 0.], [100., 0., 900.]]).unwrap();

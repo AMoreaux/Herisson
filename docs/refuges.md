@@ -38,7 +38,7 @@ blender -b /tmp/pilote.blend --python-exit-code 1 -P tools/renclusa.py -- --bake
 cargo test -p pyren3d-viewer --lib
 ```
 
-Le [générateur](../tools/renclusa.py) travaille en mètres. Dans Blender, X longe la façade, Y pointe vers la terrasse et Z indique la hauteur. Le porche est dans le repère du site. La fenêtre, le banc et le rocher fleuri ont chacun une origine locale pour les placer dans [sites.rs](../crates/pyren3d-viewer/src/buildings/sites.rs). La collection `pack` utilise le repère du [coureur](trail.md) au repos. Chaque matériau porte une propriété entière `surface` de 0 à 4 et une couleur diffuse.
+Le [générateur](../tools/renclusa.py) travaille en mètres. Dans Blender, X longe la façade, Y pointe vers la terrasse et Z indique la hauteur. Le porche est dans le repère du site. La fenêtre, le banc et le rocher fleuri ont chacun une origine locale pour les placer dans [renclusa.rs](../crates/pyren3d-viewer/src/buildings/sites/renclusa.rs). La collection `pack` utilise le repère du [coureur](trail.md) au repos. Chaque matériau porte une propriété entière `surface` de 0 à 4 et une couleur diffuse.
 
 Les [fichiers intégrés au programme](../crates/pyren3d-viewer/src/blender/) sont en petit-boutiste. Un entier u16 donne le nombre de sommets, suivis des positions XYZ en millimètres (trois i16 par sommet). Chaque triangle occupe ensuite dix octets (trois indices u16, trois composantes sRGB et une surface). Le [lecteur](../crates/pyren3d-viewer/src/blender.rs) reconstruit les triangles lors de la création du bâtiment ou du changement de tenue. Le site se compile sans Blender. Conserver les fichiers générés avec les modifications du script.
 
@@ -52,7 +52,7 @@ Le parking et sa voie d’accès suivent [l’orthophoto IGN](https://data.geopf
 
 Les 16 bâtiments reprennent les points de [refuges.geojson](../crates/pyren3d-viewer/assets/refuges.geojson). Les emprises simplifiées et orientées viennent des contours [OpenStreetMap](https://www.openstreetmap.org/copyright) (© les contributeurs OpenStreetMap, ODbL). Chaque point de type `way` porte l’identifiant du contour. Pour le Maupas, le point `node/11190742937` reste la référence du jeu et le [bâtiment voisin](https://www.openstreetmap.org/way/267028254) donne les dimensions. Les orthophotos [PNOA](pnoa.md) et [IGN](ign-france.md) ont servi à vérifier l’orientation des toits.
 
-Les hauteurs, ouvertures et couleurs sont estimées à partir de vues extérieures. Lors de la passe Blender, les extérieurs de 15 bâtiments ont pu être revus. La source de Cap de la Vall était inaccessible et le modèle précédent a été conservé. Les corrections portent sur cinq refuges. La Renclusa utilise les pièces Blender, tandis que La Besurta, le Portillon, Vénasque et Artiga de Lin gardent leur géométrie générée dans le jeu. Les photos servent de références visuelles. Les matériaux sont calculés dans le [shader](../crates/pyren3d-viewer/src/buildings.wgsl) sans télécharger de texture supplémentaire.
+Les hauteurs, ouvertures et couleurs sont estimées à partir de vues extérieures. Les photos prises au sol ont permis de comparer quinze des seize refuges. Pour **Cap de la Vall**, la fiche de la cabane était inaccessible. Les [orthophotos du PNOA](pnoa.md) (niveau 20, colonne 526320, lignes 386836 et 386837) montrent la direction du faîtage et une couverture gris vert foncé. Les ouvertures reprennent la disposition du modèle précédent. Leur encadrement reste une interprétation. La Renclusa utilise les pièces Blender. Les autres bâtiments utilisent les formes paramétrées du jeu. Les photos servent de références visuelles. Les matériaux sont calculés dans le [shader](../crates/pyren3d-viewer/src/buildings.wgsl) sans télécharger de texture supplémentaire.
 
 En mode Illustré, de larges nuances de teinte remplacent le dessin de chaque pierre ou nervure. Les angles des façades et les bords des toits sont adoucis, les capteurs solaires regroupés en bandes. Les volets, pignons, porches et formes de toit restent propres à chaque refuge. Le mode Photo garde un relief visuel plus fin sur les matériaux à courte distance.
 
@@ -63,17 +63,17 @@ En Découverte, des groupes de frontales apparaissent sur certains sentiers long
 | Référence visuelle | Repères retenus |
 | --- | --- |
 | [Renclusa](https://commons.wikimedia.org/wiki/File:Benasque_-_Refugio_de_la_Renclusa_01.jpg) | Pignons à redents, capteurs, [porche ouvert](https://commons.wikimedia.org/wiki/File:Refugio_de_la_Renclusa_20170710_160941.jpg), volets verts et bancs |
-| [Cap de Llauset](https://aragondocumenta.com/inauguracion-de-cap-de-llauset/) | Deux volumes en V, tôle argentée et vitrages verticaux |
+| [Cap de Llauset](https://aragondocumenta.com/inauguracion-de-cap-de-llauset/) | Deux volumes en V, châssis de toit décalés et bandeau vitré à montants |
 | [Vénasque](https://www.refuges.info/point/8640/) et [fiche du projet](https://www.panoramabois.fr/projets/7679) | Grande baie en trois parties sur le pignon en schiste, capteurs sur une partie du toit |
 | [Portillon](https://www.komandokroketa.org/Spijeoles/Spijeoles-Portillon.html) | Lucarnes rampantes, bardage sombre, paliers et garde-corps métalliques de l’escalier extérieur |
 | [Artiga de Lin](https://www.refuges.info/point/8649/) et [vue d’ensemble](https://commons.wikimedia.org/wiki/File:Refugi_Artiga_de_Lin.jpg) | Pignon en bois et grandes baies côté terrasse, bardage métallique et volets décalés à l’opposé |
-| [Hospice de France](https://commons.wikimedia.org/wiki/File:Hospice_de_France_2011.jpg) | Corps étagés, croupes et volets bleus |
-| [Maupas](https://destination-commingespyrenees.com/hebergement/refuge-du-maupas-HLOMID031V501VQF/) | Toit peu pentu, volets bordeaux et terrasse sur muret |
-| [Besurta](https://www.refuges.info/point/5853/) et [Ardonés](https://www.refuges.info/point/5851/) | Voûtes métalliques, pignons maçonnés et ouverture grillagée sur la porte de La Besurta |
-| [Coronas](https://www.xiruca.com/blog/travesia-circular-benasque-senarta-coronas-araguells-y-creguena) | Auvent à pente douce et trois piliers de pierre |
-| [Molières](https://www.refuges.info/point/5393/) | Parois blanches à bande rouge, angles coupés et balcon |
-| [Lliterola](https://www.refuges.info/point/5847/), [Santa Ana](https://www.refuges.info/point/5874/) et [Pomero](https://www.refuges.info/point/4965/) | Cabanes en pierre, toitures et menuiseries propres à chaque site |
-| [Angliós](https://www.refuges.info/point/5878/) et [Cap de la Vall](https://www.pyrenees-refuges.com/cabane/xalet-particular-de-salenques-cap-de-la-vall-1475) | Chalet en bois et chalet en A |
+| [Hospice de France](https://commons.wikimedia.org/wiki/File:Hospice_de_France_2011.jpg) | Corps étagés, pergola en bois, croupes et volets bleus |
+| [Maupas](https://destination-commingespyrenees.com/hebergement/refuge-du-maupas-HLOMID031V501VQF/) | Toit peu pentu, bandeau de volets bordeaux et porte vitrée |
+| [Besurta](https://www.refuges.info/point/5853/) et [Ardonés](https://www.refuges.info/point/5851/) | Voûtes métalliques, porte grillagée de La Besurta et tôle claire d’Ardonés |
+| [Coronas](https://www.xiruca.com/blog/travesia-circular-benasque-senarta-coronas-araguells-y-creguena) | Auvent profond à trois piliers de pierre, enduit vert pâle |
+| [Molières](https://www.refuges.info/point/5393/) | Parois blanches à bande rouge, joints des panneaux, évent et balcon |
+| [Lliterola](https://www.refuges.info/point/5847/), [Santa Ana](https://www.refuges.info/point/5874/) et [Pomero](https://www.refuges.info/point/4965/) | Linteau sombre de Lliterola, trappe de Santa Ana et garde-corps de Pomero |
+| [Angliós](https://www.refuges.info/point/5878/) et [Cap de la Vall](https://www.pyrenees-refuges.com/cabane/xalet-particular-de-salenques-cap-de-la-vall-1475) | Charpente en bois d’Angliós et toit à forte pente de Cap de la Vall |
 
 Les [modèles](../crates/pyren3d-viewer/src/buildings/sites.rs) sont définis en mètres autour du point du jeu. Les angles des ailes se mesurent de l’est vers le nord. L’altitude suit le maillage effectivement affiché. Le soubassement descend dans le terrain, qui peut masquer une partie de la façade ou laisser apparaître davantage de fondations sur les fortes pentes. Les détails sont visibles à moins de 380 m, les volumes principaux jusqu’à 3,2 km. Un point sans modèle conserve son pictogramme.
 
