@@ -202,15 +202,41 @@ fn spreading(pine: bool, variant: u8, lod: TreeLod) -> VegMesh {
             if !leader {
                 m.branch(root, tip, 0.016, 0.);
             }
-            m.blob(
-                tip.to_array(),
-                (r * Vec3::new(1.26, 1., 1.26)).to_array(),
-                2,
-                5,
-                LEAF,
-                0.22,
-                &mut detail,
-            );
+            // Combine the two highest side tufts with the leader. Spend
+            // those faces on two staggered rings around each lower tuft:
+            // a single equator turns every clump into the same diamond.
+            if i < 5 || leader {
+                let segments = if leader { 3 } else { 4 };
+                let spread = if leader { 1.8 } else { 1.45 };
+                let start = m.vertices.len();
+                m.blob(
+                    tip.to_array(),
+                    (r * Vec3::new(spread, 1., spread)).to_array(),
+                    3,
+                    segments,
+                    LEAF,
+                    0.26,
+                    &mut detail,
+                );
+                let turn = detail.next_f32() * TAU;
+                for vert in &mut m.vertices[start..] {
+                    let delta = Vec3::from(vert.position) - tip;
+                    let rotation = turn
+                        + if delta.y > 0. {
+                            TAU / (2 * segments) as f32
+                        } else {
+                            0.
+                        };
+                    let (s, c) = rotation.sin_cos();
+                    vert.position = (tip
+                        + Vec3::new(
+                            c * delta.x - s * delta.z,
+                            delta.y,
+                            s * delta.x + c * delta.z,
+                        ))
+                    .to_array();
+                }
+            }
         }
     }
     m.finish(Some(([0., (base + 1.) * 0.5, 0.], 0.54)))
