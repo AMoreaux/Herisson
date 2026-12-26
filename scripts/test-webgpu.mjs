@@ -66,7 +66,7 @@ try {
     }, loss);
     await page.goto(origin + "/?qualite=eco#course/venasque");
     const button = name => page.getByRole("button", { name, exact: true });
-    await button("Mon sac").click();
+    await button("Mon sac").first().click();
     await page.getByText("Kit léger", { exact: true }).first().click();
     await button("Essayer avec un profil fictif").click();
     await page.locator("#course [data-do=launch]:enabled").click();
