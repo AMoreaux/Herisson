@@ -92,6 +92,8 @@ begin
 end $$;
 
 \i scripts/test-adventure-relay.sql
+\i supabase/migrations/20261226090000_analytics.sql
+\i scripts/test-analytics.sql
 SQL
 if [[ "${1:-}" == "--relay" ]]; then
   (cd multiplayer && node build-terrain.mjs --check && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs journal.test.mjs)

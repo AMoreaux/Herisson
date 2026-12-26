@@ -1,0 +1,118 @@
+-- Disposable database from test-adventure-party.sh, no production data.
+begin;
+set local timezone = 'UTC';
+insert into auth.users(id) select ('10000000-0000-0000-0000-00000000000' || i)::uuid
+    from generate_series(0,7) i;
+insert into auth.identities(user_id, provider)
+    select id,'custom:coros' from auth.users where id::text like '10000000-%';
+update auth.users set is_anonymous = true where id = '10000000-0000-0000-0000-000000000007';
+insert into herisson_analytics.settings(creator) values ('10000000-0000-0000-0000-000000000000');
+insert into herisson_analytics.excluded values ('10000000-0000-0000-0000-000000000006');
+
+set local role anon;
+do $$
+begin
+    assert public.analytics_massif() is null;
+    assert not has_function_privilege('public.analytics_record(uuid,uuid,jsonb)', 'execute');
+    assert not has_function_privilege('public.analytics_dashboard()', 'execute');
+    assert not has_schema_privilege('herisson_analytics', 'usage');
+end $$;
+reset role;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+do $$ begin assert not public.analytics_allowed(); end $$;
+update herisson_analytics.settings set enabled = true, publish = true;
+
+set local role authenticated;
+do $$
+declare
+    uid uuid;
+    batch uuid := gen_random_uuid();
+    payload jsonb := '{"menu":3,"adventure":27,"competition":0,"trail":0,"stories":0,"load_ms":1200,
+        "ascent_m":8,"distance_m":70,"achievement":true,"purchase":true,"peaks":[4252339778,4252339778]}';
+    bad jsonb;
+    dashboard jsonb;
+begin
+    assert not has_schema_privilege('herisson_analytics', 'usage');
+    begin
+        perform public.analytics_dashboard();
+        raise exception 'non-creator has access';
+    exception when insufficient_privilege then null;
+    end;
+    uid := '10000000-0000-0000-0000-000000000001';
+    assert not public.analytics_record(gen_random_uuid(),batch,payload);
+    foreach bad in array array['{"gps":[1,2]}'::jsonb, '{"distance_m":-1}', '{"peaks":[2]}',
+        '{"adventure":null}', '{"trail":"0"}', '{"menu":14400}', '{"purchase":"yes"}'] loop
+        begin
+            perform public.analytics_record(uid, batch, payload || bad);
+            raise exception 'unexpected input accepted %', bad;
+        exception when invalid_parameter_value then null;
+        end;
+    end loop;
+    for i in 0..7 loop
+        uid := ('10000000-0000-0000-0000-00000000000' || i)::uuid;
+        perform set_config('request.jwt.claim.sub', uid::text, true);
+        assert public.analytics_allowed() = (i between 1 and 5);
+        assert public.analytics_record(uid,batch,payload) = (i between 1 and 5);
+        assert public.analytics_record(uid,batch,payload) = (i between 1 and 5);
+        if i < 5 then assert public.analytics_massif() is null; end if;
+    end loop;
+    -- A concurrent tab must not add another 30 seconds.
+    uid := '10000000-0000-0000-0000-000000000005';
+    perform set_config('request.jwt.claim.sub',uid::text,true);
+    assert public.analytics_record(uid,gen_random_uuid(),payload || '{"delay":30,"distance_m":0,"peaks":[],"ascent_m":0}');
+    perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000000',true);
+    dashboard := public.analytics_dashboard();
+    assert dashboard->'funnel' = '{"players":5,"world":5,"movement":5,"achievement":5,"purchase":5,"summit":5}';
+    assert dashboard->>'online' = '5';
+    assert dashboard#>>'{periods,0,newcomers}' = '5';
+    assert dashboard#>>'{periods,1,seconds}' = '150';
+    assert dashboard#>>'{periods,2,load_ms}' = '7200';
+    assert jsonb_array_length(dashboard->'daily') = 30;
+    assert dashboard#>>'{daily,29,players}' = '5';
+    assert dashboard#>>'{retention,0,eligible}' = '0';
+    assert dashboard::text not like '%10000000-%';
+end $$;
+
+set local role anon;
+do $$ begin
+    assert public.analytics_massif() =
+        '{"distance_m":350,"ascent_m":40,"summits":10,"aneto":10,"top_id":4252339778}'::jsonb;
+end $$;
+reset role;
+
+-- A completed cohort and a cohort for which J+1 is still in progress.
+update herisson_analytics.players set joined = current_date - 31, return_days = '{1,30}', seen = now() - interval '91 seconds'
+    where player = '10000000-0000-0000-0000-000000000001';
+update herisson_analytics.players set joined = current_date - 1
+    where player = '10000000-0000-0000-0000-000000000002';
+insert into herisson_analytics.days
+    select '10000000-0000-0000-0000-000000000001', current_date - i, 1,1,0,0,0,0,0,0,0,0,0,0
+    from unnest(array[31,30,1]) i;
+insert into herisson_analytics.excluded values ('10000000-0000-0000-0000-000000000005');
+do $$
+declare dashboard jsonb := public.analytics_dashboard();
+begin
+    assert public.analytics_massif() is null;
+    assert dashboard->>'online' = '3';
+    assert dashboard#>>'{periods,1,players}' = '4';
+    assert dashboard#>>'{periods,0,newcomers}' = '2';
+    assert dashboard->'retention' = '[{"days":1,"eligible":1,"returned":1},
+        {"days":7,"eligible":1,"returned":0},{"days":30,"eligible":1,"returned":1}]';
+    delete from auth.users where id = '10000000-0000-0000-0000-000000000001';
+    assert public.analytics_dashboard()#>>'{funnel,players}' = '3';
+end $$;
+update herisson_analytics.players set seen = now() - interval '90 seconds'
+    where player = '10000000-0000-0000-0000-000000000002';
+do $$
+declare
+    uid uuid := '10000000-0000-0000-0000-000000000002';
+    payload jsonb := '{"menu":0,"adventure":30,"competition":0,"trail":0,"stories":0,"ascent_m":0,"distance_m":0,"peaks":[]}';
+begin
+    perform set_config('request.jwt.claim.sub',uid::text,true);
+    assert public.analytics_record(uid,gen_random_uuid(),payload || '{"delay":60}');
+    assert public.analytics_record(uid,gen_random_uuid(),payload || '{"adventure":60}');
+    assert (select return_days from herisson_analytics.players where player = uid) = '{1}';
+    assert not exists (select from herisson_analytics.days where day < current_date-29);
+    assert (select seconds from herisson_analytics.days where player = uid and day = current_date) = 120;
+end $$;
+rollback;

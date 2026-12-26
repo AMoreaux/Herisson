@@ -1624,6 +1624,10 @@ impl App {
         // which pocket held the last serving.
         let mut show_access = false;
         if let Some(a) = self.trail.adventure.as_mut() {
+            // Exclude free equipment, sponsored orders and failed saves.
+            if op == "buy" && a.journey.drops < journey.drops {
+                publish_feed(json!({"kind":"purchase"}));
+            }
             if !a.book.indoors && !a.pack.camped() && guarded.is_none() {
                 show_access = a.pack.access_action().is_some() && pack.access_action().is_none();
                 if show_access || matches!(op, "move" | "eat" | "drink" | "battery") {

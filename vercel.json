@@ -3,6 +3,9 @@
   "buildCommand": "bash scripts/vercel-build.sh",
   "installCommand": "",
   "outputDirectory": "crates/pyren3d-viewer/dist",
+  "redirects": [
+    { "source": "/admin/analytics", "destination": "/?admin=analytics", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/version.json",
