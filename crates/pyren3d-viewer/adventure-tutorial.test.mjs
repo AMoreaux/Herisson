@@ -28,6 +28,9 @@ test("Du parking au journal, les gestes font progresser les dix étapes", () => 
   s.walkName = "À vue";
   s.walkRemaining = 60;
   expect(3);
+  assert.equal(lesson(p, s, "")[2], "#av-goal");
+  s.walkName = "Col";
+  assert.match(lesson(p, s, "")[1], /Arrêter le guidage/);
   s.walkName = "Hospice de France";
   expect(4);
   s.journal.door = { ready: true };
@@ -53,6 +56,30 @@ test("Du parking au journal, les gestes font progresser les dix étapes", () => 
   assert.equal(p.mode, "playing");
   s.journal.room = "refuge:way/63820853";
   expect(10, "outings");
+  assert.equal(p.mode, "choice");
+});
+
+test("l’enregistrement en pause peut reprendre ou se terminer au refuge", () => {
+  const s = state();
+  const p = { mode: "playing", step: 9 };
+  assert.equal(lesson(p, s, "")[2], '[data-action="start"]');
+  s.journal.recording = { paused: false };
+  assert.match(lesson(p, s, "")[1], /point orange/);
+  s.journal.recording.paused = true;
+  assert.equal(lesson(p, s, "")[2], '[data-action="resume"]');
+  assert.doesNotMatch(lesson(p, s, "")[1], /point orange/);
+  assert.equal(lesson(p, s, "book")[2], '[data-av="close"]');
+  s.journal.lifetime[0] = 1000;
+  advance(p, s, "feats");
+  s.journal.room = "refuge:way/63820853";
+  for (const paused of [true, false]) {
+    s.journal.recording.paused = paused;
+    advance(p, s, "outings");
+    assert.equal(p.mode, "playing");
+    assert.equal(lesson(p, s, "outings")[2], '[data-av="finish-outing"]');
+  }
+  s.journal.recording = null;
+  advance(p, s, "outings");
   assert.equal(p.mode, "choice");
 });
 

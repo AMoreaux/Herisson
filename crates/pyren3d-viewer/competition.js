@@ -1099,6 +1099,10 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       if (["join", "prepare"].includes(op)) root.parentElement.scrollTop = 0;
       if (op === "cheer") notify("Encouragement envoyé");
       if (op === "prepare") notify("Plan sauvegardé");
+      if (op === "act" && fields.action === "pace") {
+        notify("Effort confirmé · " + fields.value + " %");
+        return data;
+      }
       if (op === "act") notify("Consigne appliquée");
     } catch (error) {
       if (stopped || pending !== task) return;
@@ -1107,8 +1111,9 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           ? "Connexion interrompue."
           : error.message;
       if (writing) {
-        if (["digestion", "weather", "injury", "cramp"].includes(fields.action)) refreshPending = true;
-        notify(message);
+        if (["digestion", "weather", "injury", "cramp", "pace"].includes(fields.action)) refreshPending = true;
+        notify(fields.action === "pace" ? "Effort non confirmé. " + message : message);
+        return false;
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");
         network.hidden = false;

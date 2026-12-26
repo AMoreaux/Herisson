@@ -35,6 +35,7 @@ impl App {
             .ok_or("Bilan indisponible.")?;
         let analysis = b.analysis.as_ref().ok_or("Bilan sans analyse.")?;
         let mut result = json!({
+            "demo":self.sortie.demo,"retry":self.sortie.retry,
             "name":b.name,"seconds":b.totals.total_s,"distance":b.totals.distance_m,
             "ascent":b.totals.ascent_m,"descent":b.totals.descent_m,
             "moving":b.totals.moving_s,"pace":b.totals.pace_s_per_km,"averageHr":b.totals.hr_avg,
@@ -595,6 +596,7 @@ impl App {
                     "comfort":run.rt.thermal.as_ref().filter(|t|t.active() && t.last.is_some()).map(|t|t.state().key()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 });
+                state["demo"] = self.sortie.demo.into();
                 let surface = route.filter(|r| run.auto && !r.pts.is_empty()).map_or_else(
                     || {
                         self.trail

@@ -121,6 +121,9 @@ pub(super) struct SortieState {
     profiles: Vec<(String, RouteProfile)>,
     guard: bool,
     home_after_bilan: bool,
+    /// Scoped to the current planner run and its immediate report.
+    pub(super) demo: bool,
+    pub(super) retry: Option<serde_json::Value>,
     pub bilan: Option<StoredBilan>,
     pub(super) bilan_open: bool,
     /// Real time at the finish. The report is already saved while the shot plays.
@@ -186,6 +189,8 @@ impl SortieState {
             profiles: Vec::new(),
             guard: false,
             home_after_bilan: false,
+            demo: false,
+            retry: None,
             bilan,
             bilan_open: false,
             finish_at: None,
@@ -311,6 +316,11 @@ impl App {
     }
 
     fn return_after_bilan(&mut self) {
+        self.sortie.retry = None;
+        if std::mem::take(&mut self.sortie.demo) {
+            self.sortie.bilan = page::load_bilan();
+            self.sortie.played = None;
+        }
         if std::mem::take(&mut self.sortie.home_after_bilan) {
             self.switch_mode(CameraMode::Flight);
             self.request_home();
@@ -944,7 +954,9 @@ impl App {
                 }
             }
             SortieAction::DeleteBilan => {
-                page::delete_bilan();
+                if !self.sortie.demo {
+                    page::delete_bilan();
+                }
                 self.sortie.bilan = None;
                 self.sortie.bilan_open = false;
                 self.sortie.played = None;
@@ -1337,6 +1349,9 @@ impl App {
 
     /// The provisional « Interrompue » bilan (hidden tab).
     fn sortie_write_interrupted(&mut self) {
+        if self.sortie.demo {
+            return;
+        }
         let Some(b) = self.sortie_bilan_of_run(true) else {
             return;
         };
@@ -1403,7 +1418,7 @@ impl App {
             name: b.name.clone(),
             weather,
         });
-        if worth_keeping(Params::v1(), &b.totals) {
+        if !self.sortie.demo && worth_keeping(Params::v1(), &b.totals) {
             page::save_bilan(&b);
         }
         page::set_provisional(None);
@@ -1564,7 +1579,7 @@ impl App {
         let now = now_s();
         if now >= self.sortie.provisional_at {
             self.sortie.provisional_at = now + 5.0;
-            let json = if self.run_in_progress() {
+            let json = if !self.sortie.demo && self.run_in_progress() {
                 self.sortie_bilan_of_run(true)
                     .filter(|b| worth_keeping(Params::v1(), &b.totals))
                     .map(|b| b.to_json())
@@ -1584,6 +1599,8 @@ impl App {
 
     /// Sign-out or profile removed: the bilan goes (6.3).
     pub(super) fn sortie_forget_bilan(&mut self) {
+        self.sortie.retry = None;
+        self.sortie.demo = false;
         page::delete_bilan();
         self.sortie.bilan = None;
         self.sortie.bilan_open = false;

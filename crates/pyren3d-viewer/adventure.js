@@ -123,7 +123,8 @@ export function packStatus(j) {
   return [c?.alert && c.label, protection, lampStatus(j), lighting].filter(Boolean).join(" · ");
 }
 
-export function nextStep(j, gps) {
+export function nextStep(j, gps, walkName) {
+  const canApproach = gps == null || walkName === "À vue";
   if (j.distress) return "Secours · " + clock(Math.ceil(j.distress.remaining));
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.camp && j.rest?.kind === "nap") return "Sieste · " + clock(Math.ceil(j.rest.remaining));
@@ -135,7 +136,7 @@ export function nextStep(j, gps) {
     : "Bivouac · " + j.camp.name;
   if (j.door && !j.busy && !j.rest) {
     if (j.door.ready) return "Entrer au refuge";
-    if (gps == null) return "Vers la porte · " + metres(j.door.distance);
+    if (canApproach) return "Vers la porte · " + metres(j.door.distance);
   }
   if (j.waiting) return "Cordée en attente";
   if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / 3.25);
@@ -148,7 +149,7 @@ export function nextStep(j, gps) {
       clock(Math.ceil(j.rest.remaining))
     );
   if (j.guarded) return "Refuge · Boutique";
-  if (j.goal && gps == null)
+  if (j.goal && canApproach)
     return "Rejoindre · " + (j.goal.name || "Hospice de France") + " · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
   return j.snow ? j.snow + " · " + j.technique : "";
 }
@@ -186,6 +187,12 @@ export function consumablePreview(pack, item, count = 1) {
     if (item.defaultSlot === "bag") after.room -= count * item.volumeMl;
   }
   return { before, after };
+}
+
+function finishOuting(load, command, notice, quest) {
+  command("record", { id: "finish" });
+  load("outings", "");
+  notice(quest ? "Sortie enregistrée. L’expédition continue." : "Sortie enregistrée.");
 }
 
 export function mountActivity(load, command, notice, warning = () => "", shared = () => "") {
@@ -271,11 +278,8 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
         return showExpedition();
       }
       if (action === "outings") return load(action, "");
+      if (action === "finish") return finishOuting(load, command, notice, quest);
       command("record", { id: action });
-      if (action === "finish") {
-        load("outings", "");
-        notice(quest ? "Sortie enregistrée. L’expédition continue." : "Sortie enregistrée.");
-      }
     } catch (e) {
       error.textContent = e.message;
     }
@@ -623,9 +627,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
       trail.length = 0;
     }
     if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
+    const guide = tutorial.progress();
+    const firstKm = !keep && view === "feats" && state.journey.achievements?.includes("1 km") &&
+      (section === "first-km" || (guide.mode === "playing" && guide.step === 9));
     if (!keep) {
       sections = {};
-      const completed = view === "rewards" || (page === "rewards" && view === "feats") ? gear.completed : false;
+      const completed = firstKm || ((view === "rewards" || (page === "rewards" && view === "feats")) && gear.completed);
+      if (firstKm) section = "first-km";
       gear = { section, quest, completed };
     }
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
@@ -643,6 +651,10 @@ export function adventureDesk(stopWalk, showControls, offer) {
           !state.traverses?.some(t => t.id === gear.quest) && !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
     }
     paint(keep);
+    if (firstKm) {
+      feed.dismissReward();
+      at('.av-achievements [data-first-km] [aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
   }
   // Keep this breakpoint in sync with .av-workbench in adventure.css.
   const compactShop = window.matchMedia("(max-width: 800px), (max-height: 510px)");
@@ -960,7 +972,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     return !id || !state.journey.pin || state.journey.pin === id ||
       window.confirm("Remplacer l’objectif actuel ? La progression de sa prime sera réinitialisée.");
   }
-  function travel(id, op = "gps", activate = false, path) {
+  function travel(id, op = "gps", { activate, path, record } = {}) {
     const current = live.suspendedWalk || (live.walkRemaining != null && live.walkName !== "À vue" && live.walkName);
     if (current && !window.confirm("Remplacer l’itinéraire « " + current + " » par ce trajet ?")) return;
     let activated = false;
@@ -970,7 +982,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         command("pin", { id });
         activated = true;
       }
-      command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id, wall: path });
+      command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id, wall: path, record });
       if (op === "gps" && id.startsWith("hospice-")) tutorial.event("loop");
       compass.aim(null);
       if (live.paused) document.getElementById("rh-pause").click();
@@ -1040,6 +1052,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
         result.hidden = !!trial.left;
         result.innerHTML = trial.left ? "" : climbingTrial(trial);
         (trial.left ? start.querySelector("button") : result).focus();
+        return;
+      }
+      if (av === "finish-outing") {
+        finishOuting(load, command, notice, state.journey.pin);
+        at(".av-entries [aria-pressed=true]")?.focus();
         return;
       }
       if (av === "entry") {
@@ -1114,7 +1131,14 @@ export function adventureDesk(stopWalk, showControls, offer) {
         dialog.close();
         return party.proposeQuest(id);
       }
-      if (av === "quest-start") return travel(id, "gps", true);
+      if (av === "quest-start") return travel(id, "gps", { activate: true });
+      if (av === "loop-override") {
+        const choices = el.closest(".av-depart").querySelector("[data-override]");
+        choices.hidden = false;
+        el.hidden = true;
+        choices.querySelector("button").focus();
+        return;
+      }
       if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
       if (av === "school-kit") {
         if (e.detail > 1 || !state.here?.guarded || state.store) return;
@@ -1337,7 +1361,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         return;
       }
       if (["gps", "approach", "follow"].includes(av)) {
-        return travel(id, av);
+        return travel(id, av, { record: el.dataset.record });
       }
       if (av === "stop") {
         document.querySelector('[data-h="stop-walk"]').click();
@@ -1563,7 +1587,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (rock) return ["rock", wallLabel(rock), rock.action === "rappel"];
     if (cable?.closed) return ["sacs", "Voie fermée", true];
     if (cable) return ["sacs", cable.active ? "Demi-tour" : cable.forward ? "Sacs · Grimper" : "Sacs · Désescalader"];
-    return ["suggest", nextStep(s.journal, s.walkRemaining ?? (s.suspendedWalk ? 0 : null))];
+    return ["suggest", nextStep(s.journal, s.walkRemaining ?? (s.suspendedWalk ? 0 : null), s.walkName)];
   }
 
   function wallLabel({ action, section, total, closure, name, ice, belayed, belayedAscent, relay }) {
@@ -1668,7 +1692,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
           if (block) { status.textContent = block; return; }
           if (!window.confirm(button.textContent + " · " + metres(preview.metres) + " · ≈ " + clock(preview.seconds) + " ?")) return;
           placeCard.close();
-          travel(id, "gps", false, path);
+          travel(id, "gps", { path });
         } catch (error) { status.textContent = error.message; }
       };
     }
@@ -1991,6 +2015,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     lastReport = j.rest?.kind;
     if (dialog.open) {
       if (page === "outings") {
+        if (!!state.status.recording !== !!j.recording) return load("outings", "");
         if ((j.trip && state.trip !== j.trip) || state.status.climbRev !== j.climbRev) return load("outings", "", true);
         if (state.status.rev !== j.rev) {
           const fresh = command("info", { view: "book" });
@@ -2001,6 +2026,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
           const html = journalHighlights(fresh.journey, feed.moments);
           if (highlights && highlights.innerHTML !== html) highlights.innerHTML = html;
         }
+        state.status.recording = j.recording;
         setText(at("[data-trip-label]"), activityLabel(j.recording));
         setText(at("[data-trip]"), j.recording ? activitySummary(j.recording) : "");
       }

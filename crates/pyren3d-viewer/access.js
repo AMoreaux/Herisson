@@ -232,6 +232,7 @@ export function accessMarkup() {
       <h1>Connexion</h1>
       <p role="status">Vérification en cours…</p>
       <div class="entry-sports">
+        <p>Explore les Pyrénées en 3D, simule une sortie de trail ou participe à une course en ligne.</p>
         <div class="entry-providers">
           <button type="button" class="hm-primary" data-email disabled>Continuer avec un e-mail</button>
           ${sportButtons()}

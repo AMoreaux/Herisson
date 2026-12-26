@@ -157,6 +157,7 @@ function line(row) {
 }
 
 const discoveries = { sommet: "Première ascension", lac: "Lac découvert", refuge: "Premier passage au refuge", col: "Col franchi" };
+const firstKm = (kind, name) => kind === "badge" && name === "1 km";
 
 export function highlight({ kind, name, count, target, promotion, amount, family, alt, estimated, returnBonus }) {
   if (kind === "place" && Object.hasOwn(discoveries, family)) {
@@ -172,6 +173,7 @@ export function highlight({ kind, name, count, target, promotion, amount, family
   if (kind !== "badge") return null;
   if (target && count === target)
     return ["Niveau Légende atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
+  if (firstKm(kind, name)) return [promotion ? "Nouveau statut · " + promotion : "Succès débloqué", "1 km cumulé", "Voir le sac de 5 L ›"];
   if (promotion) return ["Nouveau statut · " + count + " succès", promotion, name];
   const progress = count < target ? count + " / " + target + " succès vers le niveau Légende" : "";
   return ["Succès débloqué", name, progress];
@@ -189,10 +191,12 @@ function celebrations(controls) {
     timer = null;
     box.replaceChildren();
     if (!queue.length) return;
-    const { kind, labels, family } = queue.shift();
+    const { kind, labels, family, reward } = queue.shift();
     const card = document.createElement("div");
     const icon = family ? questArt(family) : `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>`;
-    card.innerHTML = icon + "<small></small><strong></strong><span></span>";
+    card.innerHTML = icon + "<small></small><strong></strong>" + (reward
+      ? '<button type="button" data-av="feats" data-section="first-km" aria-label="1 km cumulé · Voir le sac de 5 L"></button>'
+      : "<span></span>");
     if (family) {
       card.className = "av-stamp";
       window.dispatchEvent(new Event("adventure-stamp"));
@@ -204,9 +208,14 @@ function celebrations(controls) {
   }
   return {
     box,
-    push(kind, labels, family) {
-      queue.push({ kind, labels, family });
+    push(kind, labels, family, reward) {
+      queue.push({ kind, labels, family, reward });
       if (!timer) next();
+    },
+    dismissReward() {
+      if (!box.querySelector("button")) return;
+      clearTimeout(timer);
+      next();
     },
     clear() {
       clearTimeout(timer);
@@ -243,7 +252,7 @@ export function mountFeed(controls, progress) {
       if (moments.length > 12) moments.pop();
     }
     const labels = event && highlight(event);
-    if (labels) return awards.push(event.kind, labels, event.family);
+    if (labels) return awards.push(event.kind, labels, event.family, firstKm(event.kind, event.name));
     clearTimeout(timer);
     const now = performance.now();
     advanceFeed(rows, now, event);
@@ -268,6 +277,7 @@ export function mountFeed(controls, progress) {
   });
   return {
     announce: paint,
+    dismissReward: awards.dismissReward,
     welcome: labels => awards.push("visit", labels),
     moments,
     update(s) {
@@ -278,6 +288,11 @@ export function mountFeed(controls, progress) {
     move(host, overlay) {
       const front = overlay || host || controls;
       if (awards.box.parentNode !== front) front.append(awards.box);
+      if (awards.box.firstChild) {
+        const guide = document.getElementById("av-tutorial");
+        const top = guide ? guide.getBoundingClientRect().bottom + 14 + "px" : "";
+        if (awards.box.style.top !== top) awards.box.style.top = top;
+      }
       const parent = host || controls;
       if (box.parentNode !== parent) parent.append(box);
     },

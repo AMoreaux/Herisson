@@ -69,19 +69,106 @@ test("race and solo lighting panels keep all controls even when the battery runs
   assert.match(q("[data-charge]").textContent, /12 s/);
 });
 
-function effort() {
+function effort(send) {
   const me = { state: { status: "running", pace: 62 }, revision: 1 };
-  const sent = [], output = {};
+  const sent = [], output = {}, controller = new AbortController();
   const slider = Object.assign(new EventTarget(), {
-    min: "30", max: "95", style: { setProperty() {} }, setAttribute() {}, removeAttribute() {},
+    min: "30", max: "95", style: { setProperty() {} },
+    setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; },
   });
   Object.defineProperty(slider, "valueAsNumber", { get: () => Number(slider.value) });
   const q = (selector) => selector === "[data-pace-slider]" ? slider : output;
-  const sync = bindPace(q, () => me, (op, fields) => sent.push({ op, ...fields }), new AbortController().signal);
+  const sync = bindPace(q, () => me, (op, fields) => {
+    sent.push({ op, ...fields });
+    return send?.();
+  }, controller.signal);
   sync();
   const fire = (type, fields) => slider.dispatchEvent(Object.assign(new Event(type), fields));
-  return { slider, output, me, sync, sent, fire };
+  function change(value) {
+    slider.value = String(value);
+    fire("input");
+    fire("change");
+  }
+  return { slider, output, me, sync, sent, fire, change, controller };
 }
+
+test("the last released pace waits for confirmation, then uses the new revision and real second", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(performance, "now", () => 1000);
+  const replies = [];
+  const { change, sent, me, sync, output, slider } = effort(() => new Promise(resolve => replies.push(resolve)));
+  change(72);
+  change(65);
+  me.state.pace = 72;
+  me.revision++;
+  sync();
+  assert.equal(output.textContent, "65 %");
+  assert.equal(slider["aria-busy"], "true");
+  replies.shift()({ start: 10000, now: 14500, timeScale: 60 });
+  await Promise.resolve();
+  t.mock.timers.tick(499);
+  await Promise.resolve();
+  assert.equal(sent.length, 1);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  assert.deepEqual(sent, [
+    { op: "act", action: "pace", value: 72, revision: 1 },
+    { op: "act", action: "pace", value: 65, revision: 2 },
+  ]);
+  me.state.pace = 65;
+  me.revision++;
+  replies.shift()({ start: 10000, now: 15000 });
+  await Promise.resolve();
+  assert.equal(output.textContent, "65 %");
+  assert.equal(slider["aria-busy"], undefined);
+});
+
+test("a later touch can restore the original target and supersede intermediate edits", async () => {
+  const first = Promise.withResolvers();
+  const { change, sent, me, slider, fire, output } = effort(() => first.promise);
+  change(72);
+  change(80);
+  slider.value = "62";
+  fire("input");
+  fire("touchend");
+  me.state.pace = 72;
+  me.revision++;
+  first.resolve();
+  await Promise.resolve();
+  assert.deepEqual(sent.map(s => s.value), [72, 62]);
+  assert.equal(output.textContent, "62 %");
+});
+
+test("the second pace can be refused, restoring the first confirmed target", async () => {
+  const first = Promise.withResolvers();
+  const { change, sent, me, slider, output } = effort(() => sent.length === 1 ? first.promise : false);
+  change(72);
+  change(65);
+  me.state.pace = 72;
+  me.revision++;
+  first.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(sent.map(s => s.value), [72, 65]);
+  assert.equal(output.textContent, "72 %");
+  assert.equal(slider["aria-busy"], undefined);
+});
+
+test("a rejected, aborted or finished race never replays a queued pace", async () => {
+  for (const reason of ["rejected", "aborted", "finished"]) {
+    const first = Promise.withResolvers();
+    const { change, sent, me, controller, output } = effort(() => first.promise);
+    change(72);
+    change(65);
+    if (reason === "aborted") controller.abort();
+    if (reason === "finished") me.state.status = "finished";
+    me.revision++;
+    first.resolve(reason !== "rejected");
+    await Promise.resolve();
+    assert.equal(sent.length, 1, reason);
+    if (reason === "rejected") assert.equal(output.textContent, "62 %");
+  }
+});
 
 test("a WebKit track tap commits once on touchend even without change", async () => {
   const { slider, output, me, sync, sent, fire } = effort();
