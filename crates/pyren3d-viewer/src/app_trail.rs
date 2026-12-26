@@ -3445,7 +3445,7 @@ impl App {
         {
             // Keep both soles fitted through the last step. Special poses,
             // running and rock contacts retain their own leg corrections.
-            let fit_idle = storage.is_none()
+            let fit_idle = storage.is_none_or(|motion| motion.quick())
                 && st
                     .adventure
                     .as_ref()
@@ -3549,6 +3549,19 @@ impl App {
         if let Some(y) = detail {
             feet.y = y;
         }
+        // Match the boots and bag to the same paved triangles. Keep the
+        // navigation and recorded elevation in trail.feet unchanged.
+        let pavement = self
+            .gpu
+            .as_ref()
+            .and_then(|gpu| gpu.buildings.pavement())
+            .filter(|_| standing && !staging && !surface.water);
+        let paved = |x, z, y: f32| {
+            pavement
+                .and_then(|p| p.height(glam::vec2(x, z)))
+                .map_or(y, |h| h.max(y))
+        };
+        feet.y = paved(feet.x, feet.z, feet.y);
         // Lower only the visual rig. IK, shadows and navigation keep the terrain datum.
         let sink = if standing && !surface.water {
             0.115 * crate::footprints::loose(cover)
@@ -3580,8 +3593,12 @@ impl App {
                     drawn_ground(layout, heights, drawn, stride, f64::from(x), f64::from(z))
                 })
                 .unwrap_or(feet.y);
-            self.refuge_state
-                .surface(super::app_refuges::sites(self.gpu.as_ref()), x, z, terrain)
+            self.refuge_state.surface(
+                super::app_refuges::sites(self.gpu.as_ref()),
+                x,
+                z,
+                paved(x, z, terrain),
+            )
         };
         let normal_at = |x, z| crate::lidar::surface_normal(x, z, 1., height);
         let relative = |mx: f32, mz: f32| {
