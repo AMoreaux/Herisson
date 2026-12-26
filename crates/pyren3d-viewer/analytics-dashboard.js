@@ -7,7 +7,7 @@ const updated = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 const periods = [1, 7, 30];
-const modes = { adventure: "Aventure", trail: "Sortie solo", competition: "Compétition", stories: "Parenthèses" };
+const modes = { adventure: "Aventure", trail: "Trail", competition: "Compétition", stories: "Parenthèses" };
 const stages = {
   players: "Ouverture du jeu", world: "Chargement de la 3D", movement: "Premier pas en Aventure",
   achievement: "Premier succès", summit: "Premier sommet",

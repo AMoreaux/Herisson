@@ -358,7 +358,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       }
       if (s.paused || s.swimming || s.finished || s.ready) audio.stop();
       else audio.play(s.velocity * 3.6, { reserve: s.breath * 100, footing: s.footing, slope: s.slope });
-      put("h1", (s.demo ? "Profil fictif · " : "") + (s.name || "Sortie solo"));
+      put("h1", (s.demo ? "Profil fictif · " : "") + (s.name || "Trail"));
       q('[data-h="follow"]').hidden = s.auto || !s.free || !s.canFollow;
       put("[data-distance]", fmt(s.cursor));
       if (first) put("[data-length]", "sur " + fmt(length));
