@@ -11,7 +11,7 @@ const [foot, top] = catalogue.walls.find(w => w.id === "prairie").anchors;
 const html = await readFile(join(dist, "index.html"), "utf8");
 const [, js, wasm] = html.match(/await start\("([^"]+)", "([^"]+)"\)/);
 
-async function boot(page, mobile, rain) {
+async function boot(page, mobile, rain, map) {
   // Bypass account startup. No request leaves this ephemeral browser context.
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -23,7 +23,7 @@ async function boot(page, mobile, rain) {
     return route.fulfill({ path: join(dist, file) }).catch(() => route.abort());
   });
   await page.clock.setFixedTime(new Date(rain ? "2026-12-25T06:40:00Z" : "2026-12-21T01:20:00Z"));
-  await page.goto("http://localhost/?qualite=eco#aventure");
+  await page.goto(`http://localhost/?qualite=eco${map ? "&rendu=2d" : ""}#aventure`);
   await page.evaluate(async ({ js, wasm, mobile }) => {
     // Headless Chromium can lack a presentable WebGPU surface. Skip only
     // landscape submissions. The wall uses its normal 2D canvas and controls.
@@ -52,6 +52,7 @@ async function boot(page, mobile, rain) {
     dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm: instance } }));
   }, { js, wasm, mobile });
   await page.waitForFunction(() => window.pyren3dCourse || !document.querySelector("#fatal").hidden);
+  assert.equal(await page.locator("#viewport").getAttribute("data-backend"), map ? "2d" : "webgpu");
   await page.evaluate(({ foot: [x, y, h], mobile }) => {
     window.command = (action, extra = {}) => {
       const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...extra })));
@@ -82,7 +83,7 @@ function step(page, count = 0) {
   }, count);
 }
 
-async function play(page, mobile, rain) {
+async function play(page, mobile, rain, map, reference) {
   const wall = page.locator("#prairie-climb");
   const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
   async function checkStartingArms(arms) {
@@ -114,7 +115,7 @@ async function play(page, mobile, rain) {
     assert.deepEqual(status.position, anchor.slice(0, 2));
     return status.rock;
   }
-  await boot(page, mobile, rain);
+  await boot(page, mobile, rain, map);
   const initial = await step(page, 5);
   assert.equal(initial.rock.id, "prairie");
   assert.equal(initial.weather.snowing, false);
@@ -152,6 +153,8 @@ async function play(page, mobile, rain) {
   }
   const first = await step(page, 30);
   assert.equal(first.rock.action, "climb");
+  // The actual ground at the approach determines the first pitch length.
+  if (map) assert.equal(first.rock.pitch.length, reference, "Même longueur en carte et en 3D");
   assert.notDeepEqual(first.position, initial.position);
   assert.ok(Math.round(first.arms * 100) > Math.round(ready.arms * 100));
   await waitForArmFloor(first.arms);
@@ -223,6 +226,7 @@ async function play(page, mobile, rain) {
   assert.ok(!classic.rock.manual);
   assert.equal(await wall.count(), 0);
   await finishAt(top);
+  return first.rock.pitch.length;
 }
 
 const browser = await chromium.launch({
@@ -230,15 +234,18 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
 });
 try {
-  for (const [mobile, rain] of [[false, false], [false, true], [true, true]]) {
+  let reference;
+  for (const [mobile, rain, map = false] of [[false, false], [false, true], [false, true, true], [true, true]]) {
     const viewport = mobile ? { width: 390, height: 774 } : { width: 970, height: 660 };
     const page = await browser.newPage({ viewport, hasTouch: mobile, isMobile: mobile, serviceWorkers: "block" });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await play(page, mobile, rain);
+    const length = await play(page, mobile, rain, map, reference);
+    if (rain && !map && !mobile) reference = length;
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(mobile ? "OK · geste tactile sous la pluie, éclaircie en paroi, fatigue et reprise"
+    console.log(map ? "OK · même paroi et même progression en carte 2D sous la pluie"
+      : mobile ? "OK · geste tactile sous la pluie, éclaircie en paroi, fatigue et reprise"
       : `OK · ${rain ? "pluie" : "sec"}, progression, sommet, rappel, fatigue au départ suivant et montée classique`);
   }
 } finally {

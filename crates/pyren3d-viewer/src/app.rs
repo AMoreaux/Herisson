@@ -1264,8 +1264,8 @@ impl App {
         self.last_time = time_ms;
         if let Some(gpu) = &mut self.gpu {
             gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
-            self.relief_frame_start(frame_ms);
         }
+        self.relief_frame_start(frame_ms);
         self.resize_if_needed(frame_ms);
         self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
@@ -1561,11 +1561,9 @@ impl App {
         } else {
             self.camera.matrices(aspect, ground)
         };
-        let selected = if self.gpu.is_some() {
-            self.select_for_draw()
-        } else {
-            Vec::new()
-        };
+        // The simulation samples the triangles of the selected tiles, even
+        // when there is no 3D pass. An empty selection changes the elevation.
+        let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
             if id.is_some() {
