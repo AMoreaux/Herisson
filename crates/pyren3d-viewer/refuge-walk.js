@@ -32,24 +32,27 @@ export function viewpoint(position, yaw, pitch, width, height) {
     if (depth < .16) return null;
     return [width/2 + focal*(dx*y-dy*x)/depth, height/2 - focal*(dz*c-forward*s)/depth];
   }
-  function ground(u,v) {
+  function ray(u,v) {
     const up = height/2 - v, side = u - width/2;
-    const down = -up*c - focal*s;
-    if (down <= 0) return null;
-    const d = eye[2]/down, forward = focal*c - up*s;
-    return [eye[0]+d*(x*forward+y*side), eye[1]+d*(y*forward-x*side)];
+    const forward = focal*c - up*s;
+    return [x*forward+y*side, y*forward-x*side, up*c+focal*s];
   }
-  return { eye, camera, width, height, focal, project, ground };
+  function ground(u,v) {
+    const [dx,dy,dz] = ray(u,v);
+    if (dz >= 0) return null;
+    return [eye[0]-eye[2]*dx/dz, eye[1]-eye[2]*dy/dz];
+  }
+  return { eye, camera, width, height, focal, project, ground, ray };
 }
 
 const distance = ([x,y],[a,b]) => Math.hypot(x-a,y-b);
 const clamp = (n,low,high) => Math.max(low,Math.min(n,high));
 const directions = ["z","w","s","a","q","d","arrowup","arrowdown","arrowleft","arrowright"];
 
-export function walk(room, draw, signal) {
+export function walk(room, { draw, pick }, signal) {
   const find = sel => room.querySelector(sel);
   const canvas = find(".hut-stage canvas"), stick = find(".hut-stick");
-  const stop = find("[data-stop]"), turn = find("[data-turn]");
+  const stop = find("[data-stop]"), turn = find("[data-turn]"), controls = find(".hut-controls");
   const markers = stations.map(([key,label,anchor,point]) =>
     ({ key, label, anchor, point, button: find('nav [data-av="'+key+'"]') }));
   const dot = find(".hut-point");
@@ -95,22 +98,38 @@ export function walk(room, draw, signal) {
     const sectionLabel = Math.cos(yaw) > 0 ? "Coin nuit" : "Accueil";
     if (section.textContent !== sectionLabel) section.textContent = sectionLabel;
     const occupied = [];
+    const bottom = controls.offsetTop - 34;
+    const priority = m => m === goal || m.button.hasAttribute("data-lesson-target") ? 0
+      : distance(position,m.point) < .96 ? 1 : m.key === "advice" || m.key === "exit" ? 2 : 3;
     const visible = markers.map(marker => ({ marker, xy: view.project(marker.anchor) }))
       .filter(({xy}) => xy && xy[0] > 0 && xy[0] < width && xy[1] > 0 && xy[1] < height)
-      .sort((a,b) => Math.abs(a.xy[0]-width/2)-Math.abs(b.xy[0]-width/2));
+      .sort((a,b) => priority(a.marker)-priority(b.marker) || Math.abs(a.xy[0]-width/2)-Math.abs(b.xy[0]-width/2));
     for (const {marker, xy:[u,v]} of visible) {
       if (width < 490 && occupied.length === 3) break;
       const w = marker.width/2;
-      const x = clamp(u, w+6, width-w-6);
-      for (const offset of [0,-68,68]) {
-        const y = clamp(v-29+offset,30,height-(height < 400 ? 83 : 122));
-        if (stickEdge && x-w < stickEdge && y+35 > stickTop) continue;
-        if (occupied.some(p => Math.abs(p.x-x)<p.w+w+6 && Math.abs(p.y-y)<(Math.abs(p.x-x)<Math.max(w,p.w)+7 ? 65 : 48))) continue;
-        occupied.push({x,y,w,marker});
-        marker.button.style.setProperty("--x", x+"px");
-        marker.button.style.setProperty("--y", y+"px");
-        break;
+      const base = clamp(u, w+6, width-w-6);
+      const top = clamp(v-29,30,bottom);
+      // Try both sides of each neighbour. Keep a sign close to its object,
+      // especially when the tutorial leaves very little vertical space.
+      const xs = [base, ...occupied.flatMap(p => [p.x-p.w-w-7,p.x+p.w+w+7])];
+      let best, cost = Infinity;
+      for (const x of xs) {
+        if (x < w+6 || x > width-w-6 || Math.abs(base-x)>30) continue;
+        const limit = stickEdge && x-w < stickEdge ? Math.min(bottom,stickTop-36) : bottom;
+        if (limit < 30) continue;
+        const gaps = occupied.filter(p => Math.abs(p.x-x)<p.w+w+6)
+          .map(p => [p.y, Math.abs(p.x-x)<Math.max(w,p.w)+7 ? 65 : 48]);
+        for (const y of [Math.min(top,limit), ...gaps.flatMap(([cy,gap]) => [cy-gap,cy+gap])]) {
+          if (y < 30 || y > limit || Math.abs(top-y)>80) continue;
+          if (gaps.some(([cy,gap]) => Math.abs(cy-y)<gap-.01)) continue;
+          const d = Math.hypot((base-x)*1.5,top-y);
+          if (d < cost) { best = { x,y,w,marker }; cost = d; }
+        }
       }
+      if (!best) continue;
+      occupied.push(best);
+      marker.button.style.setProperty("--x", best.x+"px");
+      marker.button.style.setProperty("--y", best.y+"px");
     }
     for (const m of markers) {
       m.button.toggleAttribute("data-away", !occupied.some(p => p.marker === m));
@@ -224,6 +243,12 @@ export function walk(room, draw, signal) {
     }
   }
 
+  function approach(marker) {
+    if (!marker || marker.button.disabled || !active() || distance(position,marker.point)<.96) return false;
+    go(marker.point,marker);
+    return true;
+  }
+
   on(stop, "click", () => { cancel(); canvas.focus(); });
   on(turn,"click", () => {
     if (!active()) return;
@@ -249,11 +274,12 @@ export function walk(room, draw, signal) {
   });
   on(room,"keyup", e => keys.delete(e.key.toLowerCase()));
   on(canvas,"pointerdown", e => {
-    if (e.button || !active() || drag) return;
+    if (e.button || !active()) return;
+    if (drag) { drag.multi = true; return; }
     canvas.focus({preventScroll:true});
     canvas.setPointerCapture(e.pointerId);
     cancel();
-    drag = { id:e.pointerId, x:e.clientX, y:e.clientY, yaw, pitch, moved:false };
+    drag = { id:e.pointerId, x:e.clientX, y:e.clientY, yaw, pitch, moved:false, multi:thumb != null || !e.isPrimary };
   });
   on(canvas,"pointermove", e => {
     if (e.pointerId !== drag?.id) return;
@@ -265,12 +291,27 @@ export function walk(room, draw, signal) {
     start();
   });
   on(canvas,"pointerup", e => {
-    if (e.pointerId !== drag?.id || drag.moved || !view) return;
+    if (e.pointerId !== drag?.id || drag.moved || drag.multi || !view || !active()) return;
     const r = canvas.getBoundingClientRect();
-    const point = view.ground(e.clientX-r.left,e.clientY-r.top);
-    if (point && floor.free(point)) go(point);
+    const u = e.clientX-r.left, v = e.clientY-r.top;
+    const hit = pick(view.eye,view.ray(u,v));
+    if (hit === "floor") {
+      const point = view.ground(u,v);
+      if (point && floor.free(point)) go(point);
+    } else if (hit) {
+      // Only click on arrival. A nested click on the same button is ignored
+      // by the browser if reduced motion makes arrival synchronous.
+      const marker = markers.find(m => m.key === hit);
+      if (!approach(marker)) marker?.button.click();
+    }
   });
-  on(canvas,"lostpointercapture", () => { drag = null; start(); });
+  function endDrag(e) {
+    if (e.pointerId !== drag?.id) return;
+    drag = null;
+    start();
+  }
+  on(canvas,"lostpointercapture",endDrag);
+  on(canvas,"pointercancel",endDrag);
   function joystick(e) {
     if (e.pointerId !== thumb) return;
     const box = stick.getBoundingClientRect();
@@ -286,16 +327,20 @@ export function walk(room, draw, signal) {
     cancel();
     e.preventDefault();
     canvas.focus({preventScroll:true});
+    if (drag) drag.multi = true;
     thumb = e.pointerId;
     stick.setPointerCapture(thumb);
     joystick(e);
   });
   on(stick,"pointermove",joystick);
-  on(stick,"lostpointercapture", () => {
+  function endStick(e) {
+    if (e.pointerId !== thumb) return;
     thumb = null;
     strafe = forward = 0;
     stick.firstElementChild.style.transform = "";
-  });
+  }
+  on(stick,"lostpointercapture",endStick);
+  on(stick,"pointercancel",endStick);
 
   flicker = setInterval(() => {
     if (!active() || frame || reduced.matches || !view) return;
@@ -307,15 +352,7 @@ export function walk(room, draw, signal) {
   return {
     cancel, reset,
     approach(button) {
-      if (opening || !active()) return false;
-      const marker = markers.find(m => m.button === button);
-      if (!marker) return false;
-      if (distance(position,marker.point)<.96) {
-        cancel();
-        return false;
-      }
-      go(marker.point,marker);
-      return true;
+      return !opening && approach(markers.find(m => m.button === button));
     },
     update(s) {
       const j = s.journal;

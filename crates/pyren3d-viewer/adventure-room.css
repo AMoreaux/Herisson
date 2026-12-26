@@ -46,7 +46,8 @@
 #av-room button:hover:enabled { background: #375566; }
 #av-room .hut-pan {
   position: relative;
-  flex: 1 0 240px;
+  flex: 1 1 240px;
+  min-height: 170px;
   overflow: hidden;
   isolation: isolate;
   background: #172730;
@@ -98,7 +99,8 @@
 }
 #av-room nav button[data-av="exit"] svg, #av-room:not([data-list]) nav button[data-near] svg { color: inherit; }
 #av-room nav button[data-av="exit"]:hover { background: #ffd2a3; }
-#av-room:not([data-list]) [data-away] { visibility: hidden; }
+#av-room:not([data-list]) [data-away],
+#av-room[data-quiet]:not([data-list]) nav { visibility: hidden; }
 #av-room .hut-controls {
   position: absolute;
   bottom: 42px;
@@ -109,7 +111,16 @@
   gap: 8px;
 }
 #av-room .hut-controls button { pointer-events: auto; background: #112634eb; }
-#av-room .hut-controls:has([data-stop]:not([hidden])) [data-turn] { display: none; }
+#av-room .hut-controls [data-signs] { width: 44px; padding: 0; }
+#av-room [data-signs][aria-pressed=false] svg { color: #c5d2d7; }
+#av-room [data-signs][aria-pressed=false]::after {
+  content: "";
+  position: absolute;
+  width: 23px;
+  border-top: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+#av-room .hut-controls:has([data-stop]:not([hidden])) :is([data-turn],[data-signs]) { display: none; }
 #av-room .hut-controls [data-stop] { color: #ffca94; }
 .hut-point {
   position: absolute;
@@ -138,7 +149,7 @@
 .hut-controls { z-index: 1; }
 
 #hut-help span+span, .hut-stick, .hut-stage .hut-loading { display: none; }
-#av-room:not([data-list]).hut-loading :is(nav, .hut-stick, #hut-help, [data-turn]) { display: none; }
+#av-room:not([data-list]).hut-loading :is(nav, .hut-stick, #hut-help, [data-turn], [data-signs]) { display: none; }
 #av-room:not([data-list]).hut-loading .hut-stage .hut-loading {
   display: block;
   position: absolute;
@@ -146,11 +157,11 @@
   width: 100%;
   text-align: center;
 }
-#av-room[data-list] .hut-pan { display: flex; flex-direction: column; overflow: auto; }
-#av-room[data-list] .hut-stage { height: auto; margin: auto; }
-#av-room[data-list] :is(.hut-stage canvas, #hut-help, [data-turn], .hut-stick),
+#av-room[data-list] .hut-pan { display: flex; flex-direction: column; }
+#av-room[data-list] .hut-stage { height: auto; margin: auto; min-height: 0; overflow: auto; }
+#av-room[data-list] :is(.hut-stage canvas, #hut-help, [data-turn], [data-signs], .hut-stick),
 #av-room.hut-offline .hut-controls { display: none; }
-#av-room[data-list] .hut-controls { position: static; padding: 8px 0; }
+#av-room[data-list] .hut-controls { position: static; flex: none; padding: 6px 0; }
 #av-room[data-list] nav {
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr));
@@ -207,8 +218,10 @@
   }
   #av-room .hut-pan button { font-size: 13px; gap: 6px; }
 
-  #av-room[data-list] nav { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  #av-room[data-list] nav button:last-child { grid-column: 1 / -1; }
+  @media (max-width: 480px) {
+    #av-room[data-list] nav { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    #av-room[data-list] nav button:last-child { grid-column: 1 / -1; }
+  }
 }
 #av-room .hut-visitors { display: flex; overflow: auto; gap: 6px; max-width: 62%; }
 #av-room .hut-visitors button { display: flex; align-items: center; padding: 0 10px 0 3px; white-space: nowrap; }
@@ -277,6 +290,31 @@
 @media (max-height: 480px) {
   #av-room .hut-gift { padding-block: 3px; font-size: 12px; }
   .hut-gift small { display: none; }
+  #av-room[data-list] nav { padding: 8px; gap: 6px; }
+}
+@media (max-height: 480px) and (min-width: 480px) {
+  #av-room .hut-gift { flex-wrap: nowrap; }
+  #av-room .hut-gift > div { width: auto; }
+  #av-room .hut-stick { width: 74px; height: 74px; }
+  #av-room .hut-pan { min-height: 152px; }
+  /* The first visit has both the tutorial and a starter kit. Keep the
+     walking controls on screen beside the instructions in landscape. */
+  #av-room[open]:has(> #av-tutorial) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) clamp(206px, 38vw, 290px);
+    grid-template-rows: auto minmax(0,1fr) auto auto auto;
+  }
+  #av-room > header { grid-area: 1 / 1 / 2 / -1; }
+  #av-room > .hut-pan { grid-area: 2 / 1 / 4 / 2; }
+  #av-room > #av-tutorial { grid-area: 2 / 2; max-height: none; min-height: 0; }
+  #av-room > #av-tutorial ~ .hut-gift { grid-area: 3 / 2; flex-wrap: wrap; gap: 4px; padding: 5px 2px; }
+  #av-room > #av-tutorial ~ .hut-gift > div { width: 100%; text-align: center; }
+  #av-room > #av-tutorial ~ .hut-gift button { padding-inline: 4px; }
+  #av-room > #av-tutorial ~ .hut-pan .hut-stick { bottom: 64px; }
+  #av-room > #av-tutorial ~ .hut-pan button { padding-inline: 7px; }
+  #av-room > #av-tutorial ~ .hut-pan .hut-controls { bottom: 8px; gap: 5px; }
+  #av-room > footer { grid-area: 4 / 1 / 5 / -1; }
+  #av-room > #adventure-party { grid-area: 5 / 1 / 6 / -1; }
 }
 
 #hut-rest {
