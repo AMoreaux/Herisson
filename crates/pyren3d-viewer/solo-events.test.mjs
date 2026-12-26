@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { soloLight, nextIncident } from "./solo-events.js";
+import { soloLight, nextIncident, soloDecisions } from "./solo-events.js";
 
 test("the solo kit uses the mass and compatible cells of the chosen catalogue model", () => {
   assert.deepEqual(soloLight("frontale-compacte",1,2,true), {hours:[12,4,1], grams:126, spares:1, mode:2, auto:true});
@@ -18,6 +18,21 @@ test("solo notifies once per pending episode and clears resolved prompts", () =>
   assert.equal(nextIncident(state).id,4);
   state.raceEvents.at(-1).headlamp.swapAt=39;
   assert.equal(nextIncident(state),undefined);
+});
+
+test("solo decisions explain the simulated deadline while the dialog holds the clock", () => {
+  const event = { id: 2, kind: "cramp", start: { m: 1500, at: 90 }, cramp: { deadline: 210, fallback: "slow" } };
+  const state = { raceEvents: [event] };
+  for (const asking of [false, true]) {
+    const html = soloDecisions(state, asking);
+    assert.match(html, /Sans réponse.*consigne.*2 minutes simulées/);
+    assert.match(html, /décompte reprend avec la course/);
+    assert.match(html, /data-deadline="210"/);
+    assert.equal(html.includes("Me demander"), asking);
+  }
+  event.cramp.decision = { choice: "walk" };
+  assert.doesNotMatch(soloDecisions(state, false), /Sans réponse/);
+  assert.equal(soloDecisions({ raceEvents: [{ id: 3, headlamp: {} }] }, false), "");
 });
 
 test("a cramp prompts only until answered, even during recovery", () => {

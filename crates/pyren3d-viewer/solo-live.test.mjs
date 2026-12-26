@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { soloJournal } from "./race-journal.js";
-import { courseLimit, elevationMeters, grade, nextStop, routeProgress, runnerNotice, soloActionLabel, soloCamera } from "./solo-live.js";
+import { courseLimit, elevationMeters, grade, nextStop, routeProgress, runnerNotice, soloActionLabel, soloCamera, stationPlan } from "./solo-live.js";
 
 test("accelerating the solo clock does not shorten Auto shots or override manual views", () => {
   for (const multiplier of [1, 50]) {
@@ -75,6 +75,33 @@ test("only the nearest upcoming stop interrupts the main screen within 175 m", (
   assert.equal(nextStop(476, aid, null), "Ravito dans 24 m");
   assert.equal(nextStop(501, aid, null), "");
   assert.equal(nextStop(500, null, false), "");
+});
+
+test("the next stop reminder anticipates ten real seconds at the current simulation speed", () => {
+  const aid = { m: 2000 };
+  const runner = { velocity: 10 / 3.6, speed: 5 }; // 10 km/h, ×50
+  assert.equal(nextStop(611, aid, null, runner), "");
+  assert.equal(nextStop(612, aid, null, runner), "Ravito dans 1,39 km");
+  assert.equal(nextStop(612, aid, { m: 1200, title: "Refuge" }, runner), "Refuge dans 588 m");
+  runner.speed = 3; // ×10 after a slowdown
+  assert.equal(nextStop(1722, aid, null, runner), "");
+  assert.equal(nextStop(1723, aid, null, runner), "Ravito dans 277 m");
+  for (const velocity of [0, 0.3, NaN, undefined]) {
+    assert.equal(nextStop(1824, aid, null, { velocity, speed: 5 }), "");
+    assert.equal(nextStop(1825, aid, null, { velocity, speed: 5 }), "Ravito dans 175 m");
+  }
+});
+
+test("the solo station can be planned during a normal pause but not during a blocking decision", () => {
+  const aid = { m: 500 };
+  const paused = { cursor: 499, auto: true, free: true, paused: true };
+  assert.equal(stationPlan(paused, aid).editable, true);
+  assert.match(stationPlan(paused, aid).note, /pause.*passage/i);
+  assert.equal(stationPlan({ ...paused, paused: false }, aid).editable, true);
+  assert.equal(stationPlan({ ...paused, free: false }, aid).editable, false);
+  assert.equal(stationPlan({ ...paused, auto: false }, aid).editable, false);
+  assert.equal(stationPlan({ ...paused, cursor: 500 }, aid).editable, false);
+  assert.equal(stationPlan(paused, null).editable, false);
 });
 
 test("short, actionable race warnings take precedence over a comfortable reading", () => {

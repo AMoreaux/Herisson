@@ -562,7 +562,7 @@ impl App {
         name: String,
     ) -> Result<(), &'static str> {
         let remembered = self.remember_walk();
-        let result = self.begin_walk(line, name, true);
+        let result = self.begin_walk(line, name, true, None);
         if remembered && result.is_err() {
             self.trail.adventure.as_mut().unwrap().suspended = None;
         }
@@ -576,7 +576,7 @@ impl App {
         line: Vec<[f64; 2]>,
         name: String,
     ) -> Result<(), &'static str> {
-        self.begin_walk(line, name, false)
+        self.begin_walk(line, name, false, None)
     }
 
     fn begin_walk(
@@ -584,6 +584,7 @@ impl App {
         line: Vec<[f64; 2]>,
         name: String,
         detour: bool,
+        record: Option<&str>,
     ) -> Result<(), &'static str> {
         if let Some(a) = &mut self.trail.adventure {
             if a.journey.on_climb()
@@ -598,16 +599,29 @@ impl App {
                 return Err("Replie ton abri avant de repartir.");
             }
             let inside = a.book.indoors;
-            if inside {
-                if a.pack.busy_s() > 0 {
-                    return Err(BUSY);
-                }
-                a.book.indoors = false;
+            if inside && a.pack.busy_s() > 0 {
+                return Err(BUSY);
             }
+            // Save the recording and the route together, before the first step.
+            let previous_journey = if let Some(action) = record {
+                let previous = a.journey.clone();
+                if !matches!(action, "start" | "resume")
+                    || !a.journey.record(action, a.physio.run.scene_unix_s())
+                {
+                    return Err("La sortie a changé.");
+                }
+                Some(previous)
+            } else {
+                None
+            };
+            a.book.indoors = false;
             let previous = if detour { None } else { a.suspended.take() };
             if let Err(e) = self.persist_adventure(Some((&line, &name))) {
                 let a = self.trail.adventure.as_mut().unwrap();
                 a.book.indoors = inside;
+                if let Some(journey) = previous_journey {
+                    a.journey = journey;
+                }
                 if !detour {
                     a.suspended = previous;
                 }
@@ -1429,7 +1443,12 @@ impl App {
                     Value::Null
                 };
                 if op == "gps" {
-                    self.start_walk(line, name.clone())?;
+                    let record = if kind == "loop" {
+                        v["record"].as_str()
+                    } else {
+                        None
+                    };
+                    self.begin_walk(line, name.clone(), false, record)?;
                     if self.nav.overview() {
                         self.nav_select("trail");
                     }

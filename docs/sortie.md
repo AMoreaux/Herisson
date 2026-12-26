@@ -171,6 +171,24 @@ default. The checkpoint follows the race atlas for the Aneto and Paderna loops
 and sits halfway along other routes. It operates independently of springs
 and refuges. Circuits retain their existing resupply every 5 km.
 
+En suivi automatique, ouvre **Ravito** avant le point de passage. À vitesse
+accélérée, mets la course en pause pour choisir ou retirer des services à ton
+rythme. Un clic, un toucher ou la touche Espace sur un bouton sélectionne
+ou désélectionne ce service. Le chrono reste arrêté. Choisis **Reprendre**
+pour continuer la sortie. Les services sélectionnés s’appliquent au passage.
+Si une alerte bloque la course, réponds d’abord à cette alerte.
+
+Le rappel du prochain ravitaillement, refuge ou point d’eau apparaît à
+175 m, ou plus tôt si tu peux y arriver en 10 secondes réelles à l’allure
+et à la vitesse de simulation actuelles. À 10 km/h, cela représente environ
+278 m à ×10 et 1,39 km à ×50. La distance s’adapte si le jeu ralentit.
+
+Si tu actives les [imprévus](evenements-course.md#sortie-solo), le coureur
+applique la consigne prévue après 2 minutes simulées sans réponse si
+l’imprévu persiste. **Me demander** met la course en pause et ouvre le
+panneau de décision. En **Auto**, ouvre-le depuis le journal ou l’alerte.
+Le décompte reste suspendu pendant la consultation et reprend avec la course.
+
 ### Mobile controls
 
 Solo and competition share Course, Carte and Journal. Only competitions

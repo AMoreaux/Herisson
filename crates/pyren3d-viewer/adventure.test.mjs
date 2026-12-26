@@ -75,6 +75,8 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };
   assert.match(nextStep(trail, null), /^Rejoindre · Hospice de France · 1,35 km S$/);
   assert.equal(nextStep(trail, 2200), "");
+  assert.match(nextStep(trail, 60, "À vue"), /^Rejoindre · Hospice de France/);
+  assert.equal(nextStep(trail, 60, "Hospice de France"), "");
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);
   assert.match(nextStep({ incident: { title: "Froid" } }, 12), /Froid/);
@@ -823,6 +825,7 @@ test("l’approche du refuge propose le GPS puis l’entrée au seuil", () => {
   const door = { distance: 19, ready: false };
   assert.equal(nextStep({ door }, null), "Vers la porte · 19 m");
   assert.equal(nextStep({ door }, 12), "");
+  assert.equal(nextStep({ door }, 12, "À vue"), "Vers la porte · 19 m");
   door.ready = true;
   assert.equal(nextStep({ door }, 1), "Entrer au refuge");
   assert.match(nextStep({ door, busy: 65 }, null), /Équipement/);

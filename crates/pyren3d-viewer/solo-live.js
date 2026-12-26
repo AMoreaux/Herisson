@@ -72,10 +72,23 @@ export function runnerNotice(vitals) {
   return { froid: "Froid", chaud: "Chaud" }[vitals.current.comfort] ?? "";
 }
 
-export function nextStop(cursor, aid, near) {
+// The HUD reports the current multiplier index, including automatic slowdowns.
+const multipliers = [1, 2, 5, 10, 20, 50];
+export function nextStop(cursor, aid, near, { velocity, speed } = {}) {
   const site = aid?.m > cursor && (!near || aid.m <= near.m) ? { m: aid.m, title: "Ravito" } : near;
-  if (!site || site.m <= cursor || site.m - cursor > 175) return "";
+  const tenRealSeconds = Number.isFinite(velocity) ? 10 * velocity * (multipliers[speed] ?? 1) : 0;
+  if (!site || site.m <= cursor || site.m - cursor > Math.max(175, tenRealSeconds)) return "";
   return site.title + " dans " + fmt(Math.max(1, site.m - cursor));
+}
+
+export function stationPlan(s, aid) {
+  const ahead = aid?.m > s.cursor;
+  const editable = ahead && s.auto && s.free;
+  const note = !ahead || !s.free ? ""
+    : !s.auto ? "Reprends le suivi automatique pour planifier l’arrêt."
+    : s.paused ? "Course en pause. Choisis les services à utiliser au passage."
+    : "À faire au passage";
+  return { ahead, editable, note };
 }
 
 const markup = (mobile) => `
@@ -250,6 +263,11 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   }
   const camera = q("[data-camera]");
   if (camera) camera.onchange = () => select(camera.value);
+  // Keep native button activation without sending Space to the viewer's pause shortcut.
+  view.addEventListener("keydown", e => {
+    if (e.code === "Space" && e.target.closest("[data-stop], [data-open-aid], [data-pane=aid]"))
+      e.stopPropagation();
+  });
   view.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -342,8 +360,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       const html = raceConditions(s.weather, snapshot?.dark ?? s.dark, snapshot?.lamp);
       if (html !== lastConditions) q("[data-conditions]").innerHTML = lastConditions = html;
 
-      const ahead = aid && aid.m > s.cursor;
-      const upcoming = s.auto ? nextStop(s.cursor, aid, near) : "";
+      const { ahead, editable, note } = stationPlan(s, aid);
+      const upcoming = s.auto ? nextStop(s.cursor, aid, near, s) : "";
       q("[data-open-aid]").hidden =
         !upcoming || !s.free || !q("#rh-river").hidden || view.dataset.screen !== "run";
       put("[data-open-aid]", upcoming);
@@ -353,16 +371,13 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       const water = s.capacity ? number(s.water * 1000) + " ml d’eau" : "Sans flasque";
       const food = s.portions + (s.portions === 1 ? " portion" : " portions");
       put("[data-stock]", "Dans le sac · " + water + " · " + food);
-      const planNote = !s.auto ? "Reprends le suivi automatique pour planifier l’arrêt."
-        : s.paused ? "Reprends la course pour modifier l’arrêt."
-        : "À faire au passage";
-      put("[data-plan-note]", ahead ? planNote : "");
+      put("[data-plan-note]", note);
       q("[data-stops]").hidden = !ahead;
       if (!ahead) put("[data-error]", "");
       if (ahead)
         for (const b of view.querySelectorAll("[data-stop]")) {
           b.hidden = b.dataset.stop === "refill" && !s.capacity;
-          b.disabled = !s.auto || !s.free || s.paused;
+          b.disabled = !editable;
           b.setAttribute("aria-pressed", !!s.station?.[b.dataset.stop]);
         }
       kit(actions);

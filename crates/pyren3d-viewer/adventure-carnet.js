@@ -435,6 +435,7 @@ function outings(s, selection) {
     <div class="av-current"><small data-trip-label>${activityLabel(current)}</small>
     <b data-trip>${current ? activitySummary(current) : ""}</b>
     <span data-earned>${drops(j.earned || 0)}</span>
+    ${current ? main("finish-outing", "Terminer et voir le bilan") : ""}
     ${s.track?.points?.length > 1 ? mapLink(s, "live") : ""}</div>
     <div data-highlights>${journalHighlights(j, s.moments)}</div>
     ${climbingHistory(s.climbs)}
