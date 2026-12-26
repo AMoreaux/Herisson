@@ -274,6 +274,15 @@ pub struct Session {
 }
 
 impl Session {
+    /// Start a new walking leg without charging the change of height in flight.
+    pub(crate) fn resume_elevation(&mut self, h: f64) {
+        self.elevation = Some(Elevation {
+            up: self.ascent_m,
+            down: self.descent_m,
+            ..Elevation::new(h)
+        });
+    }
+
     pub(crate) fn seed_elevation(&mut self, h: f64) {
         self.elevation.get_or_insert_with(|| Elevation::new(h));
     }

@@ -2591,3 +2591,121 @@ body[data-mobile] #av-quick:has(#av-celebration > div) #av-feed { visibility: hi
   .av-flight strong { margin: 6px; font-size: 16px; }
   .av-flight button { margin: 4px; }
 }
+
+/* Hike & Fly. The sky between instruments and controls is draggable. */
+#av-wing {
+  box-sizing: border-box;
+  width: min(390px, 100vw - 24px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 18px;
+  border-radius: 20px;
+  border: 1px solid #ffffff32;
+  color: #f3f8fc;
+  background: #0b1c2bfa;
+  font: 600 14px/1.4 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+#av-wing [hidden], #av-wing:not([open]) { display: none !important; }
+#av-wing::backdrop { background: #00142359; }
+#av-wing h2, #av-wing p { margin: 0; }
+#av-wing button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 12px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  font: inherit;
+  color: inherit;
+  background: #234057;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#av-wing button:focus-visible { outline: 2px solid white; }
+#av-wing button:disabled { opacity: .46; cursor: default; }
+#av-wing .wing-check, #av-wing .wing-done { display: grid; gap: 12px; }
+#av-wing header, .wing-bearing, .wing-metrics, #av-wing [data-pilot] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#av-wing [data-do=launch], #av-wing .wing-done button, #av-wing button.held {
+  background: #ff9957;
+  color: #102135;
+  font-weight: 800;
+}
+#av-wing header strong { margin-right: auto; }
+#av-wing [role=status] { color: #76e8bc; }
+#av-wing .wing-check:has(:disabled) [role=status] { color: #ffb79b; }
+#av-wing small, .wing-bearing span, .wing-metrics span, #av-wing [data-course] {
+  font-size: 12px;
+  color: #b6cede;
+}
+.wing-bearing { padding: 10px; background: #132d41; border-radius: 14px; text-align: center; }
+#av-wing b { display: block; font-size: 16px; color: white; }
+body:has(#av-wing[open][data-mode=flight]) :is(
+  #race-hud, #av-quick, #mode-switch, #labels, #leaders, #refuge-markers,
+  #water-markers, #track-markers, #discover-markers, #dest-pins, #feedback-open, #av-compass
+) { visibility: hidden; }
+#av-wing[data-mode=flight] {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#av-wing[data-mode=flight], #av-wing[data-mode=flight]::backdrop { background: transparent; box-shadow: none; }
+.wing-flight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: 100%;
+  padding: max(10px, env(safe-area-inset-top)) 8px max(16px, env(safe-area-inset-bottom));
+}
+.wing-readings {
+  box-sizing: border-box;
+  display: grid;
+  gap: 6px;
+  width: min(400px, 100%);
+  border: 1px solid #ffffff32;
+  background: #071b2cf0;
+  padding: 8px 12px;
+  border-radius: 18px;
+}
+.wing-readings header strong { color: #ffa865; }
+#av-wing .wing-pilot button {
+  padding: 12px 24px;
+  min-height: 56px;
+  background: #071b2cf2;
+  font-size: 17px;
+  touch-action: none;
+}
+#av-wing .wing-pilot button.held { background: #ff9957; }
+@media (max-width: 390px) {
+  #av-wing .wing-readings button { padding: 6px; font-size: 12px; }
+  #av-wing .wing-readings b { font-size: 14px; }
+  #av-wing .wing-pilot button { padding: 10px 16px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .wing-flight { padding-inline: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .wing-readings { align-self: flex-start; width: min(340px, 47vw); }
+  #av-wing .wing-readings button { padding: 4px; font-size: 12px; }
+  #av-wing .wing-readings b { font-size: 13px; }
+  .wing-pilot { align-self: flex-end; }
+}
+.wing-bearing svg { display: block; margin: 0 auto 4px; }
+#av-wing [data-relative] { color: #83e9ff; }
+@media (max-height: 570px) {
+  .wing-bearing svg { display: none; }
+  #av-wing .wing-check { gap: 6px; }
+}

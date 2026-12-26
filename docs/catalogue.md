@@ -30,6 +30,7 @@ millilitres indique ce qu’un contenant ou un sac peut accueillir.
 | 2 frontales et 2 recharges | Réglage des imprévus | Courses avec éclairage | Boutique |
 | 19 articles de bivouac | Indisponibles | Indisponibles | Boutique |
 | 8 objets d’escalade | Indisponibles | Indisponibles | Coffre du refuge |
+| 6 articles alpins et 1 parapente | Indisponibles | Indisponibles | Coffre du refuge |
 | 37 autres objets du jeu | Indisponibles | Indisponibles | Boutique ou service du refuge |
 
 Les objets fictifs sont déclarés dans
@@ -47,7 +48,7 @@ les contenants s’achètent vides et le remplissage reste limité aux points d�
 Le sac y mesure son volume réellement occupé. La course estime l’encombrement à partir
 de la charge. Les règles de passage et de cordée restent propres au parcours.
 
-Sur les 137 références d’Aventure, 125 sont communes aux six refuges gardés. Chaque refuge dispose aussi de deux exclusivités, dont une carte. La ration Café et tartines est commune à tous. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
+Sur les 144 références d’Aventure, 132 sont communes aux six refuges gardés. Chaque refuge dispose aussi de deux exclusivités, dont une carte. La ration Café et tartines est commune à tous. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
 
 La [grille de la boutique](../crates/pyren3d-viewer/adventure-inventory.js) présente d’abord un choix de familles différentes pour éviter que les aliments les moins chers occupent tout le premier écran. Le tri par prix ou poids remplace cet ordre. Le solde détermine les quantités achetables sans masquer les offres trop chères. Les goûts équivalents partagent une fiche. Le choix du goût détermine la référence achetée et chaque référence conserve son stock.
 
@@ -68,6 +69,12 @@ Pour ajouter une référence, contrôler `npm run catalogue:verifier` et les tes
 des quatre accessoires d’éclairage et son ordre pour les compétitions existantes.
 Le [test de compatibilité](../server/simulation.test.mjs) contrôle séparément
 l’empreinte persistée des courses et celle des fichiers embarqués.
+
+## Parapente en Aventure
+
+Après le succès **Premier sommet**, ouvre le coffre d’un refuge gardé et choisis **Technique** pour retirer gratuitement le **Parapente de montagne**. Le jeu regroupe la voile, la sellette et le parachute de secours dans un même article. Sa masse de 3,8 kg et son volume de 16 L sont des hypothèses de simulation. Le sac de randonnée de 20 L se débloque avec le même succès. Si le parapente reste dans le coffre faute de place, équipe un sac assez grand puis range le parapente dans son compartiment principal.
+
+Pour préparer le décollage, porte aussi le **Casque de montagne** débloqué au **Premier col**. Termine le rangement du sac et libère tes deux mains. Le vol est réservé à l’exploration solo hors suivi vérifié et hors traversée. Le secours fait partie du poids du kit. Son déploiement n’est pas simulé.
 
 ## Matériel d’escalade en Aventure
 

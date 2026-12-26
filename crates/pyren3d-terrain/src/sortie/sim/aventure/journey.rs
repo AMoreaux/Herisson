@@ -475,6 +475,23 @@ impl Journey {
             .count() as u8
     }
 
+    /// The next stride starts here. Neither a glacier crossing nor a retreat
+    /// path can span the airborne section of a hike.
+    pub fn resume_after_flight(&mut self, run: &mut Sortie, [x, y, h]: [f64; 3]) {
+        if let Some(last) = run.samples.last_mut().or(run.origin.as_mut()) {
+            last.x = x;
+            last.y = y;
+            last.h = h;
+            last.speed_mps = 0.;
+            last.moving = false;
+            last.slope = 0.;
+        }
+        run.rt.session.resume_elevation(h);
+        self.crossing = Default::default();
+        self.backtrack.clear();
+        self.outing.last_move = None;
+    }
+
     /// Exact counters for intermediate milestones, without rounding near a threshold.
     pub fn lifetime_metres(&self) -> [f64; 2] {
         [self.distance_m, self.ascent_m]

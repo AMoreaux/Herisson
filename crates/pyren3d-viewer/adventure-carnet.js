@@ -916,6 +916,9 @@ function objectives(s) {
     ${status.room && s.here?.guarded ? actions(main("board", "Tableau des expéditions")) : ""}
     ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
     ${primarySummit ? "" : !s.ambition && (intro || mainGoal) ? actions(button("summit", "Choisir mon sommet")) : summit}
+    <h3>Marche et vol</h3>
+    ${note("Au coffre du refuge, récupère le casque après ton premier col, puis la voile et le sac de 20 L après ton premier sommet.")}
+    ${actions(button("paraglider", "Parapente · Vérifier le décollage"))}
     </section><section><h3>Défis secondaires</h3>
     ${quests.filter(q => q.id !== j.pin).map(q => `<div class="av-challenge">${questArt(q.id)}<div>
       <b>${esc(q.name)}</b><span>${esc(q.goal)}${q.prize ? " · " + drops(q.prize) : ""}</span>
