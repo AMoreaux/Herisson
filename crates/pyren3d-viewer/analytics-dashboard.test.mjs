@@ -100,6 +100,44 @@ test("the funnel distinguishes a flat step, total drop-off and an empty cohort",
   assert.match(chart(), /Aucune ouverture/);
 });
 
+test("only an initial permission denial shows the verified account’s short reference as text", async () => {
+  const view = fixture();
+  const uid = "DeaDBeef-1234-497a-9c33-000000000001";
+  const calls = [];
+  const client = {
+    rpc(...args) {
+      calls.push(args);
+      return { status: 403, error: { code: "42501", message: "private" } };
+    },
+  };
+  await mountDashboard(view.root, client, undefined, uid);
+  assert.deepEqual(calls, [["analytics_dashboard"]]);
+  assert.match(view.status.textContent, /Référence de ton compte.*deadbeef1234$/);
+  assert.doesNotMatch(view.status.textContent, /497a|private/);
+  assert.doesNotMatch(view.root.innerHTML, /deadbeef/i);
+  await view.refresh.onclick();
+  assert.doesNotMatch(view.status.textContent, /Référence|deadbeef/i);
+});
+
+test("no reference for invalid accounts, signed-out clients or failed requests", async () => {
+  const uid = "deadbeef-1234-497a-9c33-000000000001";
+  const denied = () => ({ error: { code: "42501" } });
+  for (const [account, rpc] of [
+    [undefined, denied], [uid.slice(0, 13), denied], [uid + "<img>", denied],
+    [uid, () => ({ ...denied(), status: 401 })], [uid, () => { throw Error("offline"); }],
+    [uid, () => ({ data: snapshot() })],
+  ]) {
+    const view = fixture();
+    await mountDashboard(view.root, { rpc }, undefined, account);
+    assert.doesNotMatch(view.status.textContent, /Référence|deadbeef/i);
+  }
+  const view = fixture();
+  const controller = new AbortController();
+  await mountDashboard(view.root, { rpc: denied }, controller.signal, uid);
+  controller.abort();
+  assert.doesNotMatch(view.status.textContent, /Référence|deadbeef/i);
+});
+
 test("refresh clears private aggregates on lost permission and can recover after a network error", async () => {
   const view = fixture();
   let response = { data: snapshot() };
