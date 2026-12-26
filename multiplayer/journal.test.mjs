@@ -477,13 +477,15 @@ test(
         await page.locator("body[data-adventure]").waitFor();
         const free = page.getByText("Explorer librement", { exact: true });
         if (await free.isVisible()) await free.click();
-        if (mobile) await page.touchscreen.tap(159, 304);
-        else await page.mouse.move(370, 320);
-        for (const name of ["book", "collections", "records"])
-          await page
-            .locator("[data-av=" + name + "]:visible")
-            .first()
-            .click();
+        // A tap on the 2D map starts walking away from the verified start.
+        const map = mobile && await page.evaluate(() => document.documentElement.dataset.renderMode === "2d");
+        if (mobile && !map) await page.touchscreen.tap(159, 304);
+        else if (!mobile) await page.mouse.move(370, 320);
+        for (const name of ["book", "collections", "records"]) {
+          const button = page.locator("[data-av=" + name + "]:visible").first();
+          if (map && name === "book") await button.tap();
+          else await button.click();
+        }
         await page.locator("summary").filter({ hasText: "Vérifier cette expédition" }).click();
         await page.getByText("Activer le suivi", { exact: true }).click();
         await page.getByText("Arrêter le suivi", { exact: true }).waitFor();

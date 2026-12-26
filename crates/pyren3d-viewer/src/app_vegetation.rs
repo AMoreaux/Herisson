@@ -564,17 +564,16 @@ impl App {
         } else {
             deadline
         };
-        self.gpu
-            .ortho
-            .classify_pending(&|| now_ms() < classify_until);
-        let classified = self.gpu.ortho.take_classified();
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.ortho.classify_pending(&|| now_ms() < classify_until);
+        let classified = gpu.ortho.take_classified();
 
         if !settings.enabled {
-            self.gpu.vegetation.active = false;
-            self.gpu.understory = [0.0; 4];
+            gpu.vegetation.active = false;
+            gpu.understory = [0.0; 4];
             let off = *self.vegetation.off_since_ms.get_or_insert(start);
             if !self.vegetation.released && start - off >= RELEASE_AFTER_MS {
-                self.gpu.vegetation.release();
+                gpu.vegetation.release();
                 self.vegetation.clear_elements();
                 self.vegetation.released = true;
             }
@@ -712,8 +711,9 @@ impl App {
         // Lists and draws.
         let density = settings.density.factor() * deg.density_factor;
         if !visible {
-            self.gpu.vegetation.active = false;
-            self.gpu.understory = [0.0; 4];
+            let Some(gpu) = &mut self.gpu else { return };
+            gpu.vegetation.active = false;
+            gpu.understory = [0.0; 4];
         } else {
             let view = BinView {
                 pos: cam.to_array(),
@@ -734,6 +734,7 @@ impl App {
                     })
                 });
             let pass = self.nearby_pass();
+            let Some(gpu) = &self.gpu else { return };
             let key = hash_of(&(
                 self.relief.lidar.revision,
                 pass.map(|(_, center)| {
@@ -747,13 +748,12 @@ impl App {
                 }),
                 clearing.map(|at| at.map(f32::to_bits)),
                 density.to_bits(),
-                self.gpu
-                    .buildings
+                gpu.buildings
                     .station
                     .as_ref()
                     .map(|(a, _)| [a.center.x.to_bits(), a.center.z.to_bits()]),
                 (self.tufts_enabled(height), self.vegetation_tier()),
-                self.gpu.vegetation.runner_fade[3] > 2.,
+                gpu.vegetation.runner_fade[3] > 2.,
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
             ));
@@ -1001,10 +1001,11 @@ impl App {
             let Some(active) = self.vegetation.job.as_mut() else {
                 return;
             };
+            let Some(gpu) = &self.gpu else { return };
             let env = JobEnv {
                 ctx: &active.ctx,
                 base: &base,
-                grids: &self.gpu.ortho.photo_grids,
+                grids: &gpu.ortho.photo_grids,
                 projection: &self.layout.projection,
             };
             // At least one row per frame, whatever the classification took.
@@ -1194,7 +1195,9 @@ impl App {
         clearing: Option<[f32; 2]>,
     ) {
         let cam = self.camera.position;
-        let stand = self.gpu.buildings.station.as_ref().map(|(a, _)| a.center);
+        let Some(gpu) = &self.gpu else { return };
+        let stand = gpu.buildings.station.as_ref().map(|(a, _)| a.center);
+        let fit_rocks = gpu.vegetation.runner_fade[3] > 2.;
         let matrix = view_proj.to_cols_array_2d();
         let mode = self.mode;
         let vis = [
@@ -1347,10 +1350,7 @@ impl App {
                 // A rapid descent from the phone's drone can bring the lens
                 // right up to a rock before the background tile has snapped.
                 // Fit only the foreground draw instances to the live mesh.
-                if group == 1
-                    && self.gpu.vegetation.runner_fade[3] > 2.
-                    && inside(cam.x, cam.z, 32.)
-                {
+                if group == 1 && fit_rocks && inside(cam.x, cam.z, 32.) {
                     let Some(h) = super::app_trail::drawn_ground(
                         &self.layout,
                         &self.heights,
@@ -1559,7 +1559,8 @@ impl App {
         }
         state.instances = total;
         state.tree_reach_m = reach;
-        self.gpu.set_vegetation_instances(&flat);
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.set_vegetation_instances(&flat);
         let center = [cam.x, cam.z].map(|v| (v * 2.).round() * 0.5);
         let detailed = detailed_landscape();
         let range = if detailed {
@@ -1614,10 +1615,9 @@ impl App {
                     }
                 }
             }
-            self.gpu
-                .set_contacts(center, if active { range } else { 0. }, &pixels, detailed);
+            gpu.set_contacts(center, if active { range } else { 0. }, &pixels, detailed);
         } else {
-            self.gpu.set_contacts(center, 0., &[], false);
+            gpu.set_contacts(center, 0., &[], false);
         }
     }
 
@@ -2108,12 +2108,13 @@ impl App {
                 },
             });
         }
-        self.gpu.set_vegetation_draws(draws);
-        self.gpu.vegetation.active = self.vegetation.instances > 0;
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.set_vegetation_draws(draws);
+        gpu.vegetation.active = self.vegetation.instances > 0;
         // Understory: the photographed canopy darkens where 3D trees stand.
         let range = lod.trees[2].min(self.vegetation.tree_reach_m.max(lod.trees[1]));
         let strength = vis(HeightGroup::Trees) * density.min(1.0);
-        self.gpu.understory = if strength > 0.0 && self.vegetation.instances > 0 {
+        gpu.understory = if strength > 0.0 && self.vegetation.instances > 0 {
             [strength, range, fade_width(range), 0.0]
         } else {
             [0.0; 4]
@@ -2139,9 +2140,10 @@ impl App {
         let state = &self.vegetation;
         let count =
             |slots: std::ops::Range<usize>| -> u32 { slots.map(|i| state.slots[i].count).sum() };
-        let active = self.gpu.vegetation.active;
+        let Some(gpu) = &self.gpu else { return };
+        let active = gpu.vegetation.active;
         let (draw_calls, triangles) = if active {
-            self.gpu.vegetation.stats()
+            gpu.vegetation.stats()
         } else {
             (0, 0)
         };
@@ -2218,10 +2220,10 @@ impl App {
                 "floor400": state.regulator.floor_range(),
                 "message": state.regulator.simplified().then_some(SIMPLIFIED_MESSAGE),
             },
-            "understory": self.gpu.understory,
-            "photoGrids": self.gpu.ortho.photo_grids.len(),
-            "photoGridBytes": self.gpu.ortho.photo_grids.bytes(),
-            "classifyBacklog": self.gpu.ortho.classify_backlog(),
+            "understory": gpu.understory,
+            "photoGrids": gpu.ortho.photo_grids.len(),
+            "photoGridBytes": gpu.ortho.photo_grids.bytes(),
+            "classifyBacklog": gpu.ortho.classify_backlog(),
             "osmAreas": self.trail_state.areas.as_ref().map(|a| serde_json::json!({
                 "water": a.count(AreaKind::Water),
                 "glacier": a.count(AreaKind::Glacier),
@@ -2230,7 +2232,7 @@ impl App {
                 "forest": a.count(AreaKind::Forest) + a.count(AreaKind::Wood),
                 "roads": a.roads.len(),
             })),
-            "gpuBytes": self.gpu.vegetation.bytes(),
+            "gpuBytes": gpu.vegetation.bytes(),
             "cpuMsAvg": state.gen_ms,
             "reducedMotion": state.reduced_motion,
         });

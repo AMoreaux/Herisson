@@ -173,7 +173,7 @@ struct App {
     render_ratio: f64,
     mobile_frames: crate::graphics::MobileFrames,
     last_mobile_camera: Option<Camera>,
-    gpu: Gpu,
+    gpu: Option<Gpu>,
     layout: QuadtreeLayout,
     camera: Camera,
     home: Camera,
@@ -306,7 +306,7 @@ async fn boot() -> Result<(), String> {
         fetch_bytes(&pack_url),
         gpu::init(canvas.clone())
     );
-    let mut gpu = gpu?;
+    let mut gpu = gpu.inspect_err(|reason| device_failed(reason)).ok();
     let index = index?;
     set_status("Chargement de la Maladeta…");
     if index.format != FORMAT_NAME || index.format_version != FORMAT_VERSION {
@@ -320,9 +320,13 @@ async fn boot() -> Result<(), String> {
     }
     let layout = index.layout();
     let bounds = AreaBounds::for_layout(&layout, index.bounds_wgs84);
-    let relief_state = ReliefState::new(&index, gpu.renderer.clone(), gpu.gpu_class);
+    let (renderer, class) = gpu.as_ref().map_or_else(
+        || ("Carte 2D".into(), pyren3d_terrain::GpuClass::Software),
+        |gpu| (gpu.renderer.clone(), gpu.gpu_class),
+    );
+    let relief_state = ReliefState::new(&index, renderer, class);
     let (heights, meshes) = load_tiles(
-        &gpu,
+        gpu.as_ref(),
         &layout,
         index.samples,
         relief_state.base_max(),
@@ -330,7 +334,11 @@ async fn boot() -> Result<(), String> {
         packed.ok(),
     )
     .await?;
-    gpu.set_lake_relief(&layout, &heights, relief_state.base_max().min(4));
+    if DEVICE_FAILED.get() {
+        gpu = None;
+    } else if let Some(gpu) = &mut gpu {
+        gpu.set_lake_relief(&layout, &heights, relief_state.base_max().min(4));
+    }
     let mut home = initial_camera(&layout);
     let mut at_ground = false;
     if let Some(posed) = camera_from_hash(&layout) {
@@ -573,6 +581,10 @@ pub fn adventure_frames(enabled: bool) -> u32 {
 
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
+    WORLD.with(|world| *world.borrow_mut() = Rc::downgrade(&state));
+    if DEVICE_FAILED.get() {
+        state.borrow_mut().use_map();
+    }
     app_discover::wire_course(&state);
     app_materiel::wire(&state);
     listen(&state);
@@ -1204,7 +1216,42 @@ fn listen(state: &Rc<RefCell<App>>) {
     dbl.forget();
 }
 
+// One world per document. A device can be lost before the world is wired,
+// between frames, or while the animation loop is suspended in the background.
+thread_local! {
+    static DEVICE_FAILED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static WORLD: RefCell<std::rc::Weak<RefCell<App>>> = const { RefCell::new(std::rc::Weak::new()) };
+}
+
+pub(crate) fn device_failed(reason: &str) {
+    if DEVICE_FAILED.replace(true) {
+        return;
+    }
+    web_sys::console::warn_1(&format!("Passage en carte 2D · {reason}").into());
+    // Also cover a synchronous surface validation error inside App::frame.
+    wasm_bindgen_futures::spawn_local(async {
+        if let Some(state) = WORLD.with(|world| world.borrow().upgrade()) {
+            state.borrow_mut().use_map();
+        }
+        if let Some(window) = web_sys::window() {
+            if let Some(root) = window.document().and_then(|d| d.document_element()) {
+                let _ = root.set_attribute("data-render-mode", "2d");
+            }
+            if let Ok(event) = web_sys::Event::new("pyren3d-render-mode") {
+                let _ = window.dispatch_event(&event);
+            }
+        }
+    });
+}
+
 impl App {
+    fn use_map(&mut self) {
+        self.gpu = None;
+        self.meshes.clear();
+        self.race = None;
+        let _ = self.canvas.set_attribute("data-backend", "2d");
+    }
+
     fn frame(&mut self, time_ms: f64) {
         if self.backgrounded && self.trail.adventure.is_some() {
             return;
@@ -1215,8 +1262,10 @@ impl App {
         let frame_ms = time_ms - self.last_time;
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
         self.last_time = time_ms;
-        self.relief_frame_start(frame_ms);
-        self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
+        if let Some(gpu) = &mut self.gpu {
+            gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
+            self.relief_frame_start(frame_ms);
+        }
         self.resize_if_needed(frame_ms);
         self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
@@ -1329,6 +1378,10 @@ impl App {
         }
         self.descend_to_runner(dt);
         self.solo_finish_camera();
+        if self.gpu.is_none() {
+            self.draw_scene(frame_ms, dt);
+            return;
+        }
         if let Some((shelter, _)) = self.tent_view() {
             let previous = self.camera;
             let (mut position, heading_deg, _, _) = shelter.interior();
@@ -1340,8 +1393,10 @@ impl App {
                 pitch_deg: 7.,
                 fov_y_deg: 56.,
             };
-            self.gpu.runner.visible = false;
-            self.gpu.runner.shadow_on = false;
+            if let Some(gpu) = &mut self.gpu {
+                gpu.runner.visible = false;
+                gpu.runner.shadow_on = false;
+            }
             self.draw_scene(frame_ms, dt);
             self.camera = previous;
             return;
@@ -1481,18 +1536,20 @@ impl App {
         // Keep landscape materials at altitude in Adventure and night stories.
         let aerial = self.nav.overview() && self.trail.adventure.is_some();
         let paragliding = !aerial && self.paraglider_pose().is_some();
-        self.gpu.atlas = if aerial
-            || paragliding
-            || self.dawn.as_ref().is_some_and(|d| {
-                matches!(
-                    d.story,
-                    crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
-                )
-            }) {
-            0.
-        } else {
-            ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
-        };
+        if let Some(gpu) = &mut self.gpu {
+            gpu.atlas = if aerial
+                || paragliding
+                || self.dawn.as_ref().is_some_and(|d| {
+                    matches!(
+                        d.story,
+                        crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
+                    )
+                }) {
+                0.
+            } else {
+                ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
+            };
+        }
         // Keep nearby airborne subjects in front of the near plane even
         // when the valley floor is hundreds of metres below the camera.
         let (view_proj, inv_view_proj) = if paragliding
@@ -1504,7 +1561,11 @@ impl App {
         } else {
             self.camera.matrices(aspect, ground)
         };
-        let selected = self.select_for_draw();
+        let selected = if self.gpu.is_some() {
+            self.select_for_draw()
+        } else {
+            Vec::new()
+        };
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
             if id.is_some() {
@@ -1568,23 +1629,28 @@ impl App {
         self.dest_frame(view_proj);
         self.sortie_paint();
         self.ux_frame();
+        if self.gpu.is_none() {
+            self.world_ready();
+            return;
+        }
         // The full-screen planner still needs the terrain data, profile
         // and weather. Skip the hidden 3D draw once the world is ready.
         if self.presented && hidden {
             return;
         }
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
-        self.gpu.overview = overview;
-        self.gpu.contemplation = self.mode == CameraMode::Ground && self.race.is_none();
         let free_camera =
             matches!(self.mode, CameraMode::Flight | CameraMode::Ground) && self.race.is_none();
         let show_lakes = overview || self.walking_landscape() || free_camera;
-        self.gpu.landscape_lakes = show_lakes && (!overview || aerial);
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.overview = overview;
+        gpu.contemplation = self.mode == CameraMode::Ground && self.race.is_none();
+        gpu.landscape_lakes = show_lakes && (!overview || aerial);
         if crate::ortho::illustrated() || show_lakes {
             if let Some(areas) = self.trail_state.areas.as_deref() {
-                self.gpu.ensure_land_cover(&self.layout, areas);
+                gpu.ensure_land_cover(&self.layout, areas);
                 if show_lakes {
-                    self.gpu.ensure_map_lakes(&self.layout, areas);
+                    gpu.ensure_map_lakes(&self.layout, areas);
                 }
             }
         }
@@ -1639,7 +1705,8 @@ impl App {
                 .as_ref()
                 .is_some_and(|a| a.ridge.is_some())
             && self.canvas.has_attribute("data-panorama");
-        self.gpu.trails.view = if ridge_view {
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.trails.view = if ridge_view {
             crate::illustration::TrailView::Story
         } else {
             trail_view
@@ -1676,7 +1743,8 @@ impl App {
             None
         };
         // The illustrated ground shader already paints the runner's shadow.
-        self.gpu.runner.shadow_on &= !illustrated || path.is_none();
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.runner.shadow_on &= !illustrated || path.is_none();
         if self.seat.is_some()
             || self.dawn.as_ref().is_some_and(|d| {
                 use crate::parenthese::{dream, Story};
@@ -1689,10 +1757,10 @@ impl App {
                 }
             })
         {
-            self.gpu.runner.visible = false;
-            self.gpu.runner.shadow_on = false;
+            gpu.runner.visible = false;
+            gpu.runner.shadow_on = false;
         }
-        self.gpu.dawn_lamp = self.dawn.as_ref().is_some_and(|d| {
+        gpu.dawn_lamp = self.dawn.as_ref().is_some_and(|d| {
             if d.story == crate::parenthese::Story::Dream {
                 (crate::parenthese::dream::RISE..crate::parenthese::dream::TAKEOFF)
                     .contains(&d.seconds())
@@ -1703,7 +1771,7 @@ impl App {
                 ) && !d.in_firefly_meadow()
             }
         });
-        self.gpu.ground_mask(
+        gpu.ground_mask(
             path,
             if self.mode == CameraMode::Trail || free_camera {
                 self.trail_state.areas.as_deref()
@@ -1779,10 +1847,11 @@ impl App {
                 });
             }
         }
-        self.gpu.exploration(
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.exploration(
             exploration.map(|a| (&a.atlas, &a.book, [self.trail.free.x, self.trail.free.y])),
         );
-        let rendered = self.gpu.render(
+        let rendered = gpu.render(
             view_proj,
             inv_view_proj,
             self.camera.position,
@@ -1795,7 +1864,13 @@ impl App {
                 ADVENTURE_FRAMES.set(Some(count + 1));
             }
         }
-        if rendered && !self.presented {
+        if rendered {
+            self.world_ready();
+        }
+    }
+
+    fn world_ready(&mut self) {
+        if !self.presented {
             self.presented = true;
             if let Some(window) = web_sys::window() {
                 let _ = js_sys::Reflect::set(&window, &"__pyren3dReady".into(), &JsValue::TRUE);
@@ -1876,7 +1951,9 @@ impl App {
         let filter = self.relief.level > 0
             && self.render_ratio >= 1.
             && u64::from(width) * u64::from(height) <= 4_200_000;
-        self.gpu.resize(width, height, filter);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.resize(width, height, filter);
+        }
     }
 
     fn gpu_aspect(&self) -> f32 {
@@ -2371,7 +2448,7 @@ async fn load_index() -> Result<TileIndex, String> {
 }
 
 async fn load_tiles(
-    gpu: &Gpu,
+    gpu: Option<&Gpu>,
     layout: &QuadtreeLayout,
     samples: u32,
     base_max: u32,
@@ -2413,6 +2490,9 @@ async fn load_tiles(
     }
     set_status("Construction du relief…");
     let mut meshes = HashMap::with_capacity(total);
+    let Some(gpu) = gpu else {
+        return Ok((heights, meshes));
+    };
     let mut slice_start = now_ms();
     for id in &ids {
         if now_ms() - slice_start > 10. {
@@ -2430,6 +2510,10 @@ async fn load_tiles(
             });
             let _ = wasm_bindgen_futures::JsFuture::from(next_task).await;
             slice_start = now_ms();
+        }
+        if DEVICE_FAILED.get() {
+            meshes.clear();
+            break;
         }
         let tile = heights
             .get(id)
@@ -2486,7 +2570,9 @@ fn set_status(text: &str) {
         .and_then(|window| window.document())
         .and_then(|document| document.get_element_by_id("status"))
     {
-        element.set_text_content(Some(text));
+        if let Ok(Some(message)) = element.query_selector("p") {
+            message.set_text_content(Some(text));
+        }
     }
 }
 

@@ -162,6 +162,7 @@
     <link data-trunk rel="css" href="adventure-tutorial.css" />
     <link data-trunk rel="copy-file" href="adventure-measures.js" />
     <link data-trunk rel="copy-file" href="adventure-navigation.js" />
+    <link data-trunk rel="copy-file" href="adventure-fallback.js" />
     <link data-trunk rel="copy-file" href="adventure-exploration.js" />
     <link data-trunk rel="copy-file" href="adventure-room.js" />
     <link data-trunk rel="copy-file" href="refuge-rest.js" />
@@ -660,7 +661,16 @@
         <div id="credit-mdt05" lang="es" hidden>Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) © Instituto Geográfico Nacional / CNIG.</div>
       </details>
     </div>
-    <div id="fatal" hidden><p></p></div>
+    <div id="render-notice" role="status" hidden>3D indisponible · Carte 2D activée</div>
+    <section id="map-alternative" hidden aria-labelledby="map-title">
+      <div>
+        <h2 id="map-title">La 3D est indisponible</h2>
+        <p>Cette vue a besoin de WebGPU. Choisis une course sur la carte 2D ou ouvre Aventure depuis l’accueil.</p>
+        <a href="#courses">Choisir une course</a>
+        <a href="#accueil">Accueil</a>
+      </div>
+    </section>
+    <div id="fatal" hidden role="alert"><p></p><button id="retry-map" type="button" hidden>Redémarrer en 2D</button></div>
     <link data-trunk rel="copy-file" href="route-worker.js" />
     <link data-trunk rel="copy-file" href="route-thread.js" />
     <link data-trunk rel="rust" data-bin="pyren3d-viewer" />

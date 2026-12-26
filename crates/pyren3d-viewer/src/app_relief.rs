@@ -185,7 +185,8 @@ impl App {
                         idx.nearest([x, z], f64::from(step * 0.75 + 1.25)).is_some()
                     })
             });
-        let mesh = (count > 0).then(|| self.gpu.upload_mesh(&cpu));
+        let Some(gpu) = &self.gpu else { return };
+        let mesh = (count > 0).then(|| gpu.upload_mesh(&cpu));
         self.relief.nearby.insert(
             id,
             NearTile {
@@ -263,7 +264,9 @@ impl App {
         {
             self.set_relief_level(step_down(self.relief.level));
         }
-        self.gpu.ultra_terrain = self.relief.level == Quality::Ultra.level(self.relief.class);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.ultra_terrain = self.relief.level == Quality::Ultra.level(self.relief.class);
+        }
         self.receive_fine_tiles();
     }
 
@@ -314,7 +317,8 @@ impl App {
                 continue;
             };
             if let Ok(cpu) = build_mesh_strided(&self.layout, id, tile, self.relief.stride) {
-                self.meshes.insert(id, self.gpu.upload_mesh(&cpu));
+                let Some(gpu) = &self.gpu else { return };
+                self.meshes.insert(id, gpu.upload_mesh(&cpu));
             }
         }
     }
@@ -335,7 +339,8 @@ impl App {
                 Ok(heights) => {
                     match build_mesh_strided(&self.layout, id, &heights, self.relief.stride) {
                         Ok(cpu) => {
-                            self.meshes.insert(id, self.gpu.upload_mesh(&cpu));
+                            let Some(gpu) = &self.gpu else { return };
+                            self.meshes.insert(id, gpu.upload_mesh(&cpu));
                             self.heights.insert(id, heights);
                             self.tile_changes.push(TileChange::Loaded(id));
                             self.relief.last_used.insert(id, self.relief.frame_no);

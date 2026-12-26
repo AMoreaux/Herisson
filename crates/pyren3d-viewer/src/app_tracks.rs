@@ -137,7 +137,9 @@ impl App {
         if self.track_state.ribbons_dirty {
             self.track_state.ribbons_dirty = false;
             let ribbons = self.build_ribbons();
-            self.gpu.set_ribbons(&ribbons);
+            if let Some(gpu) = &mut self.gpu {
+                gpu.set_ribbons(&ribbons);
+            }
         }
         if self.track_state.ui_dirty {
             self.track_state.ui_dirty = false;

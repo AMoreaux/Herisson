@@ -66,6 +66,7 @@ for (const file of [
   "adventure-paraglider.js",
   "adventure-flight-log.js",
   "adventure-navigation.js",
+  "adventure-fallback.js",
   "adventure-exploration.js",
   "adventure-measures.js",
   "adventure-ui.js",

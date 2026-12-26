@@ -422,8 +422,8 @@ impl App {
                         "duvet": shelter.has_duvet(),
                         "seconds": seconds, "fabric": fabric, "tarp": tarp, "canDream": adventure.dream_remaining() > 0.,
                         "paused": adventure.playback.paused(), "still": crate::app::app_map::reduced_motion(),
-                        "sun": self.gpu.lighting.elevation_deg,
-                        "side": (self.gpu.lighting.azimuth_deg - door).to_radians().sin(),
+                        "sun": self.sun_light().elevation_deg,
+                        "side": (self.sun_light().azimuth_deg - door).to_radians().sin(),
                         "cloud": wx.map_or(0., |w| w.cloud),
                         "rain": wx.filter(|w| !w.snowing).map_or(0., |w| w.precip_mm_h),
                     });

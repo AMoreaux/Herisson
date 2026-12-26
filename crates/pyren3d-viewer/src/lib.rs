@@ -182,7 +182,21 @@ mod weather;
 
 #[cfg(target_arch = "wasm32")]
 pub fn start_viewer() {
-    console_error_panic_hook::set_once();
+    // A panic inside the WebGPU bindings aborts the Wasm instance. Normal
+    // device loss keeps the simulation running and never takes this path.
+    std::panic::set_hook(Box::new(|info| {
+        if info.location().is_some_and(|p| p.file().contains("/wgpu-"))
+            || info.to_string().contains("GPUDevice")
+        {
+            if let (Some(window), Ok(event)) = (
+                web_sys::window(),
+                web_sys::Event::new("pyren3d-render-aborted"),
+            ) {
+                let _ = window.dispatch_event(&event);
+            }
+        }
+        console_error_panic_hook::hook(info);
+    }));
     wasm_bindgen_futures::spawn_local(app::run());
 }
 

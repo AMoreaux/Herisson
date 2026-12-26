@@ -94,7 +94,7 @@ impl App {
         {
             return Err("Attends d’être au sol, en vue subjective.");
         }
-        let sun = self.gpu.lighting.elevation_deg;
+        let sun = self.sun_light().elevation_deg;
         if sun <= -5. {
             return Err("La nuit empêche de distinguer les repères éloignés.");
         }
