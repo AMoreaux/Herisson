@@ -328,7 +328,12 @@ so even at 64× the runner stays at the chosen distance.
 - **Blend:** rest below 0.2 m/s; walk from 0.2 to 2.2 m/s; walk → run from 2.2
   to 2.6 m/s; run beyond. Climb weight `smoothstep(12°, 25°, slope)` taken
   from the walk. Descent steeper than −15°: pelvis 3 cm lower, torso 6°
-  straighter. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
+  straighter. In a route simulation or replay, the local runner also opens
+  both arms with that transition when the hands are free. Reduced motion
+  disables this gesture. Adventure keeps its own walking and climbing poses.
+  The standard trail vest uses the [Blender pack](refuges.md#la-renclusa-dans-blender)
+  with the existing straps, flasks and equipment. Adventure keeps its
+  inventory-specific bags. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
   an accelerated replay the cadence is × min(multiplier, 2) and the feet
   slide beyond (accepted). Above 25 km/h recorded the animation stays a run.
 - Walking, climbing and running share one stride phase. Opposite limbs are
