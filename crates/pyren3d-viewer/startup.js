@@ -76,7 +76,7 @@ async function boot(jsUrl, wasmUrl) {
   try {
     if (location.search === "?admin=analytics") {
       const { mountDashboard } = await import("./analytics-dashboard.js");
-      return await mountDashboard(document.getElementById("home"), currentClient());
+      return await mountDashboard(document.getElementById("home"), currentClient(), undefined, accountId());
     }
     startAnalytics(currentClient(), accountId());
     // Fetch the profile binary alongside the home catalogue, only after

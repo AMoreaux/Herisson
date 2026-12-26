@@ -340,7 +340,11 @@ body:not([data-adventure]) #av-quick,
 .av-kpis b {
   margin-top: 4px;
 }
-.av-dialog[open]:has(.av-map-entry, .av-outings) { height: fit-content; }
+.av-dialog[open]:has(.av-map-entry, .av-outings),
+#av-wall[open] { height: fit-content; }
+#av-wall > button { margin: 0 14px 8px; }
+#av-wall > button:last-child { margin-bottom: 14px; }
+#av-wall .av-scroll > p { margin-bottom: 0; }
 .av-map-entry .av-search { width: 100%; }
 .av-map-entry [data-av="view-track"] { background: var(--av-gold); color: #0b1a28; }
 .av-outing {

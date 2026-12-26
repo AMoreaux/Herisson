@@ -328,6 +328,10 @@ Pour chaque voie rocheuse, prévoir une migration SQL qui reconnaît tous ses po
 - `cargo test --locked -p pyren3d-terrain --lib -- wall_benchmark sacs_both_directions` contrôle les temps et les trajets.
 - Avec les tuiles de Maladeta, `cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored` rejoue les départs. Avec PostgreSQL local, `bash scripts/test-adventure-verified.sh` contrôle aussi les relais.
 
+### S’entraîner au refuge
+
+Dans un refuge gardé, ouvre **Gardien → École de montagne** pour essayer [l’alpinisme et le parapente](sports-montagne.md). Ces exercices fictifs fournissent tout le matériel sur place. Les records restent sur ton appareil. Revenir au refuge te ramène au dialogue du gardien sans valider de sommet ni modifier ton sac. Pour voler sur le massif, il faut toujours réunir les conditions de décollage et disposer de ton propre équipement.
+
 ### Voies équipées et rappel
 
 Les cinq voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json) sont fictives. Les repères, relais et exigences de matériel sont inventés pour le jeu. Ils ne donnent aucune indication sur les possibilités d’escalade sur place.
@@ -341,6 +345,10 @@ Les cinq voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json)
 | L’Éperon des vents | 3 | 2 | 60 m |
 
 Dès l’Hospice de France, choisis **Gardien**, puis **Initiation à l’escalade** et **Emprunter le kit gratuitement**. Sans sommet ni achat préalable, le jeu fournit sur place le matériel de montée et de descente pour deux voies. La réservation reste active à la reprise de la partie. Tu peux l’annuler auprès du gardien. Elle prend fin quand tu entres à nouveau dans un refuge, en cas de secours ou de décès.
+
+Au pied du Rocher de la prairie en solo, la commande [Grimper prise par prise](escalade.md) te permet de contrôler les quatre appuis sur la voie d’initiation. La [fatigue des bras](escalade.md#lire-la-fatigue-des-bras) accumulée en Aventure se retrouve sur les deux jauges dès le départ.
+
+Pendant cette montée manuelle, [l’adhérence des prises](escalade.md#choisir-ses-prises-selon-la-météo) suit les précipitations à ton altitude, l’humidité du rocher et la neige fraîche. Les pinces marquées d’une goutte demandent davantage d’effort que les gros bacs. La montée classique et le rappel conservent leurs règles habituelles.
 
 Pour une première montée, cherche **Le Rocher de la prairie** sur la Boucle de l’Hospice, à environ 210 m à vol d’oiseau de la porte du refuge. Sa longueur unique monte de 11 m. Tu peux ensuite descendre en rappel ou désescalader. Tu peux assurer un partenaire depuis le pied ou le sommet.
 

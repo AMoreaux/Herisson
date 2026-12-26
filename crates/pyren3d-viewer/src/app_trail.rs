@@ -3835,11 +3835,7 @@ impl App {
         }
         let outfit = st.wardrobe.as_ref().map(|_| {
             let mut look = match st.sub {
-                SubMode::FreeRun
-                    if self.mobile.is_none()
-                        && !crate::ortho::illustrated()
-                        && st.swim.blend < 0.1 =>
-                {
+                SubMode::FreeRun | SubMode::Replay if st.swim.blend < 0.1 => {
                     crate::outfit::Outfit::trail_vest()
                 }
                 SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
@@ -3866,6 +3862,7 @@ impl App {
         {
             let spread = (st.posture.1 / DESCENT_TORSO_DEG) as f32;
             rig.downhill_balance(&mut pose, spread * (1. - st.swim.blend));
+            rig.uphill_push(&mut pose, weights.climb as f32 * (1. - st.swim.blend));
         }
         rig.swim_pose(&mut pose, st.swim);
         if let Some(f) = flight {
@@ -3916,7 +3913,7 @@ impl App {
             // Keep the clip bounce for the running part of a blend.
             let backpack = st.adventure.is_some() && look.gesture_gear().straps;
             let follow = if backpack { swing } else { 0. };
-            let pack_gait = if backpack && self.weather.reduced {
+            let pack_gait = if self.weather.reduced {
                 0.
             } else if look.realistic && st.swim.blend < 0.1 {
                 (weights.walk + weights.run) as f32 * 0.68

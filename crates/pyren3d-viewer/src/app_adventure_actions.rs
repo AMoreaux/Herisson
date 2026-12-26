@@ -218,6 +218,9 @@ impl Adventure {
         }
         if let Some(rock) = self.journey.rock_status(&self.physio.run) {
             status["rock"] = rock;
+            if self.manual_pitch.is_some() {
+                status["rock"]["manual"] = json!(true);
+            }
             if self.party.size() > 1 {
                 status["rock"]["relay"] =
                     json!(self.journey.belay_anchor(&self.physio.run, &self.pack));
@@ -736,6 +739,42 @@ impl App {
                 json!({"xy":Journey::SACS_START,"name":Journey::SACS_NAME,"routes":Journey::rock_routes()}),
             );
         }
+        if op == "manual-pitch" {
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            let limit = a.manual_pitch.as_mut().ok_or(INVALID)?;
+            if let Some(fraction) = v["fraction"].as_f64().filter(|x| (0. ..=1.).contains(x)) {
+                // A move only allows more ordinary one-second ticks. Keep
+                // the last stretch for the finish with both hands on top.
+                *limit = limit.max(0.95 * fraction);
+                return Ok(json!({"ok":true}));
+            }
+            let exit = v["exit"].as_str().ok_or(INVALID)?;
+            if !matches!(exit, "won" | "fell" | "playing" | "interrupt") {
+                return Err(INVALID);
+            }
+            a.manual_pitch = None;
+            if exit != "won" {
+                if !a.journey.on_climb() {
+                    a.climb_order = None;
+                } else if exit == "fell" {
+                    let retreat = aventure::ClimbOrder::Rock(aventure::RockAction::Downclimb);
+                    if !a.playback.paused()
+                        && !a.party.paused()
+                        && a.save_error.is_none()
+                        && a.journey
+                            .check_climb(&a.physio.run, &a.pack, retreat)
+                            .is_ok()
+                    {
+                        a.climb_order = Some(retreat);
+                    } else {
+                        a.playback = Playback::Paused;
+                    }
+                } else if exit == "playing" {
+                    a.playback = Playback::Paused;
+                }
+            }
+            return Ok(json!({"ok":true}));
+        }
         if matches!(op, "sacs" | "rock") {
             let order = if op == "sacs" {
                 aventure::ClimbOrder::Sacs(v["forward"].as_bool().ok_or(INVALID)?)
@@ -750,12 +789,29 @@ impl App {
             if a.sight.is_some() {
                 return Err("Range les jumelles.");
             }
+            let manual = v["manual"] == true;
+            if manual
+                && (a.party.size() != 1
+                    || a.climb_order.is_some()
+                    || a.journey.on_climb()
+                    || !matches!(
+                        order,
+                        aventure::ClimbOrder::Rock(aventure::RockAction::Climb)
+                    )
+                    || !a
+                        .journey
+                        .rock_status(&a.physio.run)
+                        .is_some_and(|r| r["id"] == "prairie" && r["section"] == 0))
+            {
+                return Err(BUSY);
+            }
             a.journey.check_climb(&a.physio.run, &a.pack, order)?;
             self.stop_walk();
             self.release_trail_input();
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
             a.suspended = None;
             a.climb_order = Some(order);
+            a.manual_pitch = manual.then_some(0.);
             return Ok(json!({"ok":true}));
         }
         if a.journey.on_climb()

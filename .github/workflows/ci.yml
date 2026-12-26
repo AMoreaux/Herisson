@@ -238,7 +238,8 @@ jobs:
         env:
           HERISSON_LIDAR: cloudfront
           HERISSON_ASSETS: cloudfront
-          HERISSON_ANALYTICS: ${{ vars.HERISSON_ANALYTICS }}
+          # Only the production site defaults to offering the choice. Set the variable to 0 to disable it.
+          HERISSON_ANALYTICS: ${{ vars.HERISSON_ANALYTICS || (github.repository == 'AMoreaux/Herisson' && github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '0') }}
           HERISSON_EXPEDITIONS: ${{ vars.HERISSON_EXPEDITIONS }}
         working-directory: crates/pyren3d-viewer
         run: |

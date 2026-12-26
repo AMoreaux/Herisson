@@ -583,3 +583,32 @@ fn diorama_rebuilds_once_and_preserves_bare_feet_and_skinning() {
     look.diorama = false;
     assert_eq!(plain.positions, redraw(&mut wardrobe, look).positions);
 }
+
+#[test]
+fn baked_tools_retain_the_catalogue_lengths_and_grip_slots() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let mut model = model();
+    let poles = "kiprun-trail-carbone-130";
+    change(&mut pack, &mut run, "buy", "sac-alpinisme-35", "worn");
+    change(&mut pack, &mut run, "buy", poles, "hand");
+    let draw = |model: &mut Wardrobe, run: &Sortie, pack: &Pack| {
+        redraw(model, Outfit::adventure(&run.rt, false, OUTFIT, pack))
+    };
+    let reach = |mesh: &GlbMesh, j: usize| {
+        mesh.joints
+            .iter()
+            .zip(&mesh.positions)
+            .filter(|(js, _)| js[0] as usize == j)
+            .map(|(_, p)| -p[1])
+            .fold(0., f32::max)
+    };
+    let held = draw(&mut model, &run, &pack);
+    for j in [LEFT, RIGHT] {
+        assert!((reach(&held, j) - 1.22).abs() < 0.001);
+    }
+    change(&mut pack, &mut run, "move", poles, "strap");
+    change(&mut pack, &mut run, "buy", "petzl-ride-45", "hand");
+    let ice = draw(&mut model, &run, &pack);
+    assert!((reach(&ice, RIGHT).max(reach(&ice, LEFT)) - 0.45).abs() < 0.001);
+}
