@@ -159,6 +159,8 @@ mod store;
 mod sync;
 #[cfg(target_arch = "wasm32")]
 mod tracks;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod trail_actions;
 #[cfg(target_arch = "wasm32")]
 mod trail_mode;
 #[cfg(target_arch = "wasm32")]

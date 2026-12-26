@@ -357,6 +357,22 @@ toes. Adventure selects equipment from the inventory. Stowed tools follow
 the pack and held tools follow the hands. The new meshes reuse the existing
 joint buffer and do not change item weights, capacity or ownership.
 
+In a live Course run, [TrailActions](../crates/pyren3d-viewer/src/trail_actions.rs)
+reads successful manual and automatic events, including station stops.
+The queue keeps up to four pending actions during accelerated playback.
+Restoring a session, replaying a trace or watching a ghost never replays
+the inventory history. Food uses the recorded form when the log lacks an
+exact product. The race vest uses its own flask and the station cup.
+
+[Adventure](aventure-marche.md#boire-manger-et-se-servir-de-son-équipement)
+uses the local pack before a transaction to retain the source pocket,
+hand and last serving. Timed access uses the saved simulation clock.
+The rig bends down before foot placement, then solves the wrist against
+the final head and spine pose. The grip and prop share a single palm
+anchor. The wrist is the last bone in each arm, so fingers wrap around
+the item once per wardrobe change. No intermediate pose is saved or
+sent to other runners. Reduced motion suppresses the gesture.
+
 The [workshop](../tools/trail.py) builds 19 editable collections in Blender
 4.3. Run from the repository root. The first command builds the scene and
 exports the parts. After editing and saving the scene, run the second to
