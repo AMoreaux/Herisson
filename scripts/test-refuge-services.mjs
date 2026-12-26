@@ -1,0 +1,86 @@
+// Exercise the real Adventure panels and the fallback service list without a game account.
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const viewer = new URL("../crates/pyren3d-viewer/", import.meta.url);
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.setDefaultTimeout(5000);
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== "https://hut.test") return route.abort();
+    const file = url.pathname.slice(1);
+    if (!file) return route.fulfill({ contentType: "text/html", body: `
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <link rel="stylesheet" href="adventure.css"><link rel="stylesheet" href="adventure-room.css">
+      <link rel="stylesheet" href="adventure-services.css"><link rel="stylesheet" href="adventure-expeditions.css">
+      <body data-adventure><section id="course" hidden></section><div id="rh-stats-info"></div>
+      <dialog id="profil-dialog" hidden></dialog>` });
+    const root = file.startsWith("supabase/") ? new URL("../", import.meta.url) : viewer;
+    if (!/\.(js|css|json|svg)$/.test(file)) return route.abort();
+    return route.fulfill({ path: fileURLToPath(new URL(file, root)) });
+  });
+  await page.goto("https://hut.test/");
+  await page.evaluate(async () => {
+    const { adventureDesk } = await import("./adventure.js");
+    const hut = "refuge:way/63820853";
+    const door = { id: hut, ready: true };
+    const journal = { position: [0, 0], heading: 0, drops: 300, at: "Hospice de France", door };
+    window.pyren3dCourse = raw => {
+      const { op } = JSON.parse(raw);
+      if (op === "enter") Object.assign(journal, { room: hut, door: null });
+      if (op === "exit") Object.assign(journal, { room: null, door, lampPct: 15 });
+      if (op !== "info") return "{}";
+      return JSON.stringify({
+        status: journal, journey: { drops: 300, rewards: {} }, offers: [],
+        here: journal.room && { id: hut, guarded: true, name: journal.at },
+        avatar: { skin: 0, hair: 0, shorts: 0 }, pack: { items: [], shop: [] },
+      });
+    };
+    const desk = adventureDesk();
+    window.tick = () => desk({ adventure: true, journal });
+    tick();
+  });
+  const room = page.locator("#av-room");
+  const dialog = page.locator("#av-dialog");
+  const back = dialog.locator('[data-av="back"]');
+  const service = key => room.locator('nav [data-av="' + key + '"]').tap();
+  await page.locator("#av-goal").tap();
+  await page.evaluate(() => tick());
+  await page.waitForSelector("#av-room.hut-offline");
+  for (const key of ["shop", "pack", "map", "kitchen", "bench", "dorm", "advice", "board"]) {
+    await service(key);
+    assert.equal(await dialog.locator(".av-notice").textContent(), "", key);
+    if (key === "shop") await dialog.locator('[data-av="section"][data-id="reserve"]').tap();
+    if (key === "map") {
+      await dialog.locator('[data-av="passages"]').tap();
+      await back.tap();
+      await dialog.locator(".av-map-entry").waitFor();
+    }
+    if (key === "bench") {
+      await dialog.locator('[data-av="dorm"]').tap();
+      assert.equal(await back.getAttribute("aria-label"), "Retour au coin du feu");
+      await back.tap();
+    }
+    assert.equal(await back.getAttribute("aria-label"), "Retour au refuge", key);
+    await back.tap();
+    assert.ok(await dialog.isHidden(), key);
+    assert.ok(await room.isVisible(), key);
+  }
+  await service("exit");
+  await page.evaluate(() => tick());
+  assert.ok(await room.isHidden());
+  assert.ok(await page.locator("#av-goal").isVisible());
+  // The headlamp warning outside the hut still leads back to the journal.
+  await page.locator('#av-quick [data-av="pack"]').tap();
+  assert.equal(await back.getAttribute("aria-label"), "Retour au carnet");
+  await back.tap();
+  await dialog.locator(".av-pages").waitFor();
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

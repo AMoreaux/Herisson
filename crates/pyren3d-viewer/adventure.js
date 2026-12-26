@@ -665,6 +665,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
   const hasList = () => page === "board" && state.here?.guarded && gear.quest && singleColumn();
   let originPage = "";
+  let fromRoom = false;
+  const backToRoom = () => state.status.room && !originPage &&
+    (questPage() || serviceView(page) || (fromRoom && ["pack", "shop", "map"].includes(page)));
   let swipe;
   content.addEventListener("touchstart", e => {
     swipe = Object.hasOwn(chapters, page) && !e.target.closest(".av-entries") && e.touches.length === 1 ? e.touches[0] : null;
@@ -681,7 +684,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (next) load(next, "");
   }, { passive: true });
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
-    if (!dialog.open || Object.hasOwn(chapters, view) || view === "character") originPage = "";
+    // The map and equipment can open either from the room or from the journal.
+    // Keep that origin when returning from a subpage such as the route conditions.
+    const journalRoot = Object.hasOwn(chapters, view) || view === "character";
+    if (!dialog.open || journalRoot) {
+      fromRoom = !journalRoot && !!live?.journal?.room;
+      originPage = "";
+    } else if (view === originPage) originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
     const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop" };
@@ -834,7 +843,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const backLabel = page === "rewards" ? "Retour aux exploits" : !parent && originPage ? "Retour · " + (chapters[originPage] || names[originPage]) : parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
       : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
-      : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
+      : parent === "refuge" || backToRoom() ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
       : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
@@ -899,7 +908,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       origin?.focus();
       return;
     }
-    if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
+    if (backToRoom()) return dialog.close();
     if (page === "rewards") return load("feats", "");
     load(originPage || "book", "");
   }

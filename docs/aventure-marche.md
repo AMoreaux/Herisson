@@ -515,9 +515,10 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 ### Se déplacer dans le refuge
 
-Dans les six refuges gardés, tu vois la salle à hauteur des yeux. Touche le nom d’un service pour le rejoindre en contournant les meubles. Sa fiche s’ouvre à l’arrivée. **Arrêter**, Échap ou une direction interrompt la marche. Tu peux aussi toucher une zone libre du sol, puis glisser pour regarder autour de toi.
+Dans les six refuges gardés, tu vois la salle à hauteur des yeux. Touche le gardien, une couchette, la carte au mur ou le nom d’un service pour le rejoindre en contournant les meubles. Sa fiche s’ouvre à l’arrivée. **Retour au refuge** te ramène au même endroit dans la salle. Tu peux aussi toucher une zone libre du sol, puis glisser pour regarder autour de toi. **Arrêter**, Échap ou une direction interrompt la marche.
 
-- Sur téléphone, pousse le joystick à gauche de l’écran pour marcher. Glisse sur le décor avec l’autre main pour regarder.
+- Sur téléphone, pousse le joystick à gauche de l’écran pour marcher. Glisse sur le décor avec l’autre main pour regarder. En paysage, le tutoriel se place à côté de la salle.
+- Le bouton en forme d’œil masque ou réaffiche les repères. Tu peux toujours toucher le décor pour interagir. Vise la porte pour sortir, le poêle pour une sieste ou l’ardoise pour consulter le menu. Si une table cache un objet, déplace-toi pour le voir.
 - Au clavier, avance et recule avec ↑ et ↓, tourne avec ← et →. ZQSD et WASD permettent aussi les pas de côté. À proximité d’un service, son repère devient orange. Appuie sur E pour l’utiliser.
 - **Coin nuit** cadre les lits, le poêle et la sortie. **Accueil** ramène à la vue du comptoir.
 - **Services** donne directement accès aux neuf actions, même si le décor est indisponible. **Intérieur** retrouve le point de vue précédent. Avec la réduction des animations, le déplacement guidé est instantané.
