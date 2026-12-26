@@ -39,6 +39,27 @@ test("Historique manuel, anciennes sorties et traces de navigation restent disti
   assert.match(show(), /Nuit.*01:02 · 100 m · D\+ 40 m · D− 20 m/s);
 });
 
+test("Au refuge, le Journal permet de terminer une sortie en cours ou en pause puis montre son bilan", () => {
+  const recording = { meters: 1140, up: 14, down: 14, seconds: 750, profile: [[0, 1300], [1140, 1300]] };
+  const state = {
+    status: { room: "refuge:way/63820853" }, journey: { pin: "isard" },
+    recordings: [{ ...recording, meters: 240, at: 100, end: "Nuit" }],
+  };
+  const show = () => renderBook("outings", state);
+  assert.doesNotMatch(show(), /data-av="finish-outing"/);
+  for (const paused of [false, true]) {
+    state.status.recording = { ...recording, paused };
+    const html = show();
+    assert.match(html, paused ? /Sortie en pause/ : /Sortie en cours/);
+    assert.match(html, /data-av="finish-outing"[^>]*>Terminer et voir le bilan/);
+  }
+  state.status.recording = null;
+  state.recordings.push({ ...recording, at: 200, end: "Terminée" });
+  const html = show();
+  assert.doesNotMatch(html, /data-av="finish-outing"/);
+  assert.match(html, /data-id="0" aria-pressed="true".*Sortie · Terminée.*12:30 · 1,14 km.*Sortie · Nuit/s);
+});
+
 test("Les passages en paroi restent distincts des sorties et des traces GPS", () => {
   const state = { status: {}, journey: {}, recordings: [], history: [], tracks: [], places: [] };
   const show = () => renderBook("outings", state);

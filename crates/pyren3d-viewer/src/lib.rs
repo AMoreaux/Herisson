@@ -12,6 +12,8 @@ mod adventure_clock;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_encounter;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_fog;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_follow;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_gaze;
@@ -47,6 +49,8 @@ mod celestial;
 mod cinema;
 #[cfg(any(target_arch = "wasm32", test))]
 mod cinema_range;
+#[cfg(any(target_arch = "wasm32", test))]
+mod crown;
 #[cfg(any(target_arch = "wasm32", test))]
 mod diorama;
 #[cfg(test)]

@@ -31,7 +31,11 @@ fn personal(v: &Value) -> Personal {
 }
 // A race can override the stored starting reserve, never the saved profile or pack.
 fn course_profile(request: &Value) -> Option<Profile> {
-    let mut profile = crate::profil::active_profile()?;
+    let mut profile = if request["demo"] == true {
+        Profile::from_local_json(r#"{"mass_kg":70,"vo2max":50,"hr_max":185,"hr_rest":55}"#)?
+    } else {
+        crate::profil::active_profile()?
+    };
     if let Some(reserve) = request["reserve"].as_str().and_then(Carbs::parse) {
         profile.carbs = reserve;
         profile.carb_stock_g = None;
@@ -508,7 +512,7 @@ impl App {
                 let conditions = weather.values_at_position(start_unix_s, xy);
                 route_estimator_with_kit(
                     &net.graph,
-                    crate::profil::active_profile(),
+                    Some(profile.clone()),
                     conditions,
                     Some((bag.clone(), gear.clone())),
                 )(&mut selected);
@@ -577,11 +581,24 @@ impl App {
         let conditions = self
             .sim_weather(None, start)
             .values_at_position(start, Some((x, y)));
-        route_estimator(&net.graph, crate::profil::active_profile(), conditions)(&mut selected);
+        route_estimator(&net.graph, Some(profile.clone()), conditions)(&mut selected);
+        // The leg key is stable across changes to the estimates and their order.
+        // A start at the moving camera cannot be reconstructed from a place ID.
+        let retry = match self.discover.start {
+            Start::Place(i) => Some(json!({
+                "start": net.places[i].id, "key": key, "custom": selected.id == usize::MAX,
+                "via": self.discover.via, "back": self.discover.back,
+            })),
+            _ => None,
+        };
+        self.trail.launch_profile = Some(profile);
         self.start_selected_route(index, selected.time.seconds);
+        self.trail.launch_profile = None;
         if !self.trail_realiste_active() {
             return Err("Départ impossible. Vérifiez le profil.");
         }
+        self.sortie.demo = v["demo"] == true;
+        self.sortie.retry = retry;
         self.sortie.mult_index = multiplier_index(&Params::v1().sortie, speed);
         self.sortie.gestion = if v["ask"].as_bool() == Some(true) {
             Gestion::Ask
@@ -589,12 +606,6 @@ impl App {
             Gestion::Auto
         };
         if let Some(run) = self.trail_run_mut() {
-            // start_selected_route starts from the saved profile. Recreate the runner
-            // before the first tick so the engine, session and report agree.
-            if v["reserve"].is_string() {
-                run.rt =
-                    realiste_for_with(&profile, &crate::sac::current(), &crate::sac::materiel());
-            }
             run.rt.personal = personal(v);
             run.rt.control.set_intensity(intensity(v, 65));
             let max_s = if selected.circuit.is_some() {
@@ -780,6 +791,7 @@ impl App {
             "kind":r.kind.key(),"type":r.kind.label(),"target":r.dest_kind.key(),
             "m":r.distance_m.round(),"up":r.ascent_m.round(),"down":r.descent_m.round(),"max":r.max_altitude_m.round(),
             "seconds":r.time.seconds.round(),"source":r.time.source.key(),"grade":r.difficulty.grade().unwrap_or("NC"),
+            "gradeName":r.difficulty.name(),
             "water":d.water.get(index).map_or(0, |w|w.points),"uncertain":d.water.get(index).map_or(0,|w|w.non_guaranteed),
             "refuges":refs.map(|r|&r.open),"unverified":refs.map(|r|&r.unverified),
             "needs":gear.map(|g|g.missing_items(&MaterielSac::default()).iter().map(|i|i.key()).collect::<Vec<_>>()),

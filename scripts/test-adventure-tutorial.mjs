@@ -2,8 +2,28 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
+import { renderBook } from "../crates/pyren3d-viewer/adventure-carnet.js";
 
 const viewer = new URL("../crates/pyren3d-viewer/", import.meta.url);
+function flaskPage() {
+  const flask = { id: "salomon-soft-flask-500-42", name: "Salomon Soft Flask 500 ml", kind: "bottle",
+    qty: 1, slot: "strap", waterMl: 350, capacityMl: 500, massG: 42 };
+  return renderBook("pack", {
+    here: { guarded: true }, pack: { items: [flask], waterMl: 350, capacityMl: 500, massG: 350 },
+  }, { section: "pack", selected: flask.id });
+}
+function loopPage(light, waterMl, daylightS = 0) {
+  const id = "hospice-loop";
+  return renderBook("board", {
+    here: { guarded: true, id: "hut" }, status: { room: "hut", size: 1 },
+    offers: [{ id, kind: "loop", name: "Boucle de l’Hospice", prize: 0 }],
+    journey: { rewards: {} }, fatigue: { legs: 0.1 }, daylightS,
+    pack: { light, items: [{ id: "lamp", kind: "lamp", qty: 1, slot: "worn", chargePct: 90, remainingRealS: 600 }] },
+  }, { quest: id }, () => ({
+    seconds: 300, metres: 1140, up: 22, access: { minimum: 1 },
+    supplies: { waterMl, needMl: 250, carbsG: 30, needG: 10 },
+  }));
+}
 for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640], [chromium, 740, 360]]) {
   const browser = await engine.launch();
   try {
@@ -44,6 +64,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     };
     assert.equal(await panel.count(), 0);
     await page.evaluate(() => join("first", true));
+    assert.match(await panel.innerText(), /Carnet › Guide/);
     await act("start");
     await act("fold");
     assert.equal(await panel.locator("progress").count(), 0);
@@ -92,7 +113,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       state.quick = { fill: { allowed: true } };
       update();
     });
-    assert.match(await panel.innerText(), /Remplis tes flasques/);
+    assert.match(await panel.innerText(), /Profite de la source/);
     await act("dismiss");
     await page.evaluate(() => {
       state.quick = {};
@@ -117,6 +138,32 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       state.capacity = 0.5;
       state.water = 0.35;
       tutorial.event("drink");
+    });
+    await page.evaluate(html => {
+      const dialog = document.querySelector("dialog");
+      dialog.removeAttribute("data-book");
+      dialog.toggleAttribute("data-gear", true);
+      dialog.querySelector(".av-scroll").innerHTML = html;
+      dialog.showModal();
+      tutorial.tick(state, "pack");
+    }, flaskPage());
+    const fill = page.locator('.av-detail [data-av="fill"][data-lesson-target]');
+    for (const viewport of [{ width, height }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.av-detail [data-av="fill"][data-lesson-target]');
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+      });
+      assert.equal(await fill.innerText(), "Remplir gratuitement");
+    }
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      dialog.close();
+      dialog.removeAttribute("data-gear");
+      dialog.toggleAttribute("data-book", true);
       tutorial.handle("pause");
       state.water = 0.5;
       tutorial.event("fill");
@@ -127,14 +174,36 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     assert.match(await panel.innerText(), /6\/10/);
     await page.evaluate(() => join("first"));
     assert.match(await panel.innerText(), /6\/10/);
+    for (const [html, action] of [
+      [loopPage(0, 500), "light"], [loopPage(1, 0), "quest-pack"],
+      [loopPage(1, 500), "gps"], [loopPage(0, 500, 3600), "gps"],
+    ]) {
+      await page.evaluate(html => {
+        const dialog = document.querySelector("dialog");
+        dialog.querySelector(".av-scroll").innerHTML = html;
+        dialog.showModal();
+        tutorial.tick(state, "board");
+      }, html);
+      const target = page.locator("[data-lesson-target]");
+      assert.equal(await target.getAttribute("data-av"), action);
+      assert.doesNotMatch(await target.innerText(), /Partir quand même/);
+      if (action === "gps") assert.equal(await target.getAttribute("data-record"), "start");
+    }
     await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      dialog.close();
+      dialog.querySelector(".av-scroll").innerHTML = '<button data-av="finish-outing">Terminer et voir le bilan</button>';
       tutorial.handle("stop");
       tutorial.handle("start");
       for (let i = 0; i < 9; i++) tutorial.handle("skip");
       state.journal.room = "refuge:way/63820853";
+      state.journal.recording = { paused: true };
       document.querySelector("dialog").showModal();
       update();
     });
+    assert.equal(await page.locator("[data-lesson-target]").getAttribute("data-av"), "finish-outing");
+    assert.equal(await page.evaluate(() => tutorial.progress().mode), "playing");
+    await page.evaluate(() => { state.journal.recording = null; update(); });
     assert.equal(await panel.locator("button").count(), 4);
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1));
     await act("meadow");

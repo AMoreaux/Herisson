@@ -6,7 +6,7 @@ Pour reconnaître un sommet sans toponyme, le jeu utilise son altitude arrondie 
 
 ## Accès depuis l’accueil
 
-Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte 3D affiche la boucle en bleu clair pour cette session. Au refuge, choisis **Sortir et voir la carte** pour l’afficher. Le personnage garde sa position et son GPS. Pour partir du début de la boucle en mode solo, choisis **Sortie solo**.
+Sur le **Parcours du jour**, choisis **Voir dans Aventure** pour ouvrir la carte ou **Simuler ce parcours** pour préparer une sortie solo. Dans Aventure, sauf incident en cours, la carte 3D affiche la boucle en bleu clair pour cette session. Au refuge, choisis **Sortir et voir la carte** pour l’afficher. Le personnage garde sa position et son GPS.
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
@@ -25,11 +25,12 @@ Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponibl
 Les dix étapes se déroulent dans ta partie. Les actions ont leurs effets habituels. Le tutoriel ne dépense rien pour toi, ne change pas tes objectifs et n’ajoute pas de récompense.
 
 1. Tourne la caméra ou change de vue, puis avance de quelques mètres. Sur téléphone, le volet se replie pour dégager le terrain et s’ouvre sur le guidage quand tu en as besoin.
-2. Choisis **Rejoindre**, puis **Entrer au refuge**. Ouvre ton équipement, sélectionne ta flasque et bois une gorgée. Reviens à la liste pour remplir ta flasque.
-3. Vérifie les provisions et lance la **Boucle de l’Hospice**. Si tu as déjà le succès des 1 km, le guide propose la **Boucle des prairies**. Ajuste ta consigne, puis ouvre le carnet.
-4. Si tu souhaites un bilan, choisis **Enregistrer ma sortie** dans **Activité et guidage**. Le guidage seul ne lance pas l’enregistrement. À 1 km cumulé, consulte tes exploits. Termine l’enregistrement si tu en as lancé un, entre au refuge et ouvre le **Journal**. Le gardien propose ensuite une autre boucle, l’isard, un sommet ou l’exploration libre.
+2. Choisis **Rejoindre**, même en pleine marche **À vue**, puis **Entrer au refuge**. Le gardien équipe ton personnage. Choisis **Voir mon kit**, sélectionne ta flasque et bois une gorgée. Sur la même fiche, **Remplir gratuitement** fait le plein de toutes les flasques que tu portes. Celle du kit revient à 500 ml.
+3. Ouvre la **Boucle de l’Hospice** ou, si tu as déjà le succès des 1 km, la **Boucle des prairies**. Vérifie les provisions. Si une partie du trajet est prévue de nuit, tu peux régler ta frontale depuis la fiche de la boucle quand tu la portes et qu’elle est chargée. **Préparer mon sac** permet de compléter ton équipement. **Partir quand même** conserve les risques signalés.
+4. Choisis **Suivre et enregistrer** pour inclure les premiers mètres dans ton bilan ou **Suivre seulement** pour le guidage seul. Une sortie en cours continue. Si elle est en pause, tu peux reprendre l’enregistrement au départ ou garder la pause. Ajuste ta consigne, puis ouvre le carnet.
+5. Touche le message **1 km cumulé** ou choisis **Exploits** dans le tutoriel pour voir le sac de 5 L. Tous tes pas comptent pour ce succès, même si tu as suspendu l’enregistrement. Au refuge, ouvre le **Journal**. Si ta sortie est encore ouverte, choisis **Terminer et voir le bilan** ou ferme le Journal pour la poursuivre. Après la clôture, le gardien propose une autre boucle, l’isard, un sommet ou l’exploration libre.
 
-Le bouton **−** réduit la consigne. **Passer** saute une étape et **Suspendre** masque le tutoriel sans interrompre la marche. Si tu as bu pendant le tutoriel puis rempli ta flasque pendant la suspension, la reprise passe directement au choix de la boucle. Lors d’une reprise loin de l’Hospice ou sans l’équipement demandé, passe les étapes qui ne correspondent plus à ta situation. Rejouer ne déplace pas le personnage.
+Le bouton **−** réduit la consigne. **Passer** saute une étape et **Suspendre le guide** masque le tutoriel sans interrompre la marche. Si tu as bu pendant le tutoriel puis rempli ta flasque pendant la suspension, la reprise passe directement au choix de la boucle. Lors d’une reprise loin de l’Hospice ou sans l’équipement demandé, passe les étapes qui ne correspondent plus à ta situation. Rejouer ne déplace pas le personnage.
 
 Ce navigateur conserve les étapes et les conseils lus pour chaque personnage de chaque compte. Si tu restaures un autre personnage, tu retrouves ses propres étapes. Ces données restent indépendantes de la sauvegarde et ne suivent pas le personnage sur un autre appareil. Les anciens réglages sans identifiant de personnage sont ignorés.
 
@@ -452,6 +453,8 @@ En marche, le fil signale notamment un changement de météo, un point d’eau o
 
 Dans **Carnet > Collections**, quatre cartes indiquent les lieux visités, les exploits accomplis, les espèces observées et les chronos enregistrés. La liste des chronos peut contenir plusieurs tentatives sur un même parcours.
 
+Pour retrouver le sac de 5 L, ouvre **Exploits > Accomplis > 1 km cumulé**. Dans un refuge gardé, une fois le succès validé, choisis **Retirer au coffre**. Vérifie la destination du sac, puis confirme avec **Retirer gratuitement**.
+
 Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Choisis **Accomplis** pour retrouver tes succès. Touche une vignette sous un exploit pour voir le matériel associé et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
 
 Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Collections > Faune** et les lieux découverts dans **Passeport**.
@@ -767,6 +770,8 @@ Touche **Enregistrer ma sortie** où tu veux. **Pause** dans ce panneau suspend 
 
 La mention **Expéditions au refuge** accompagne la suggestion de rejoindre le premier refuge et l’accès à la porte lorsque tu n’as pas d’objectif. Pour démarrer ou remplacer une expédition, entre dans un refuge gardé et ouvre **Expéditions**. Il faut franchir la porte, même pour les défis et les lieux déjà visités. Le gardien propose aussi de nouveaux lieux. Prépare ton sac, puis touche **En solo** ou **Accepter sans partir** selon les options disponibles. Une sortie commence si nécessaire. Une sortie déjà en cours ou en pause reste telle quelle. La distance à vol d’oiseau t’indique la proximité du lieu. Seule l’arrivée validée par le jeu compte. En chemin, la fiche donne accès au trajet, à la faune ou aux aptitudes selon l’objectif. Pour arrêter la quête, touche **Abandonner** puis **Confirmer l’abandon**. L’abandon conserve ta sortie et ses compteurs. Le guidage reste disponible séparément.
 
+Depuis **Carnet > Journal**, **Terminer et voir le bilan** clôt aussi une sortie en pause. Le bilan s’ouvre sur la dernière sortie. Tu peux rester au refuge et conserver ton expédition.
+
 Changer de trajet, entrer au refuge ou faire une sieste conserve la sortie et l’expédition. Une nuit complète clôt la sortie et garde la quête. Les secours interrompent la sortie et annulent une expédition vers un lieu. Les défis conservent leurs propres conditions. Les 1 500 m de montée doivent être cumulés avant la nuit ou les secours, indépendamment de l’enregistrement. Terminer et recommencer une sortie ne donne ni récupération ni nouvelle prime. La sauvegarde conserve aussi une pause d’enregistrement. Les anciennes parties reprennent en exploration avec leur éventuel objectif.
 
 ## Partir en groupe
@@ -959,17 +964,21 @@ Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre 
 
 **Navigation** masque les calques et recentre la vue sur le trajet en cours. Dans **Carnet > Journal**, sélectionne **Voir sur la carte** sur une ancienne sortie avec trace. Les nouvelles sorties conservent leurs compteurs et leur profil. Au refuge, **Sortir et voir la carte** quitte le bâtiment sans démarrer la marche.
 
-Le **Passeport** rassemble tes dernières découvertes, les lieux visités et les espèces observées. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
+Le **Passeport** rassemble tes dernières découvertes, les lieux visités et les espèces observées. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Apercevoir un lieu ne donne aucun tampon.
+
+En marchant, tu découvres le relief et les sentiers visibles autour de toi. De jour, la portée atteint 100 m en forêt, 300 m à découvert, 500 m sur une crête dégagée et 2 km à l’arrivée au sommet. Le jeu reconnaît une crête quand le terrain descend d’au moins 15 m à 50 m de part et d’autre du marcheur. Le brouillard réduit la portée. La nuit, elle se limite à 15 m, ou 80 m avec la frontale allumée.
 
 Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. Le départ depuis le refuge lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Ajouter à la carte** mémorise le lieu et **Accepter sans partir** indique son cap. Au refuge, les actions pour compléter tes provisions apparaissent sous les besoins concernés. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
 
 Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
-Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue masque les chemins et les lieux inconnus, sauf les refuges gardés ou non et les 15 sommets emblématiques. Leurs icônes restent visibles pour t’orienter. Touche une icône pour lire le nom, l’altitude et la distance, même si le nom manque de place sur la carte. Cela ne dévoile pas le terrain, ne donne aucun tampon et ne débloque pas de trajet.
+Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Les secteurs parcourus apparaissent en clair. Un léger voile bleu distingue les alentours que tu as seulement aperçus. La carte garde ces observations d’une sortie à l’autre. Elle se dévoile par carrés de 100 m dont le centre est visible depuis le marcheur. Un versant peut donc cacher une partie de la vallée. Déplacer la caméra ne découvre rien.
+
+La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue masque les chemins et les lieux inconnus, sauf les refuges gardés ou non et les 15 sommets emblématiques. Leurs icônes restent visibles pour t’orienter. Touche une icône pour lire le nom, l’altitude et la distance, même si le nom manque de place sur la carte. Cela ne dévoile pas le terrain, ne donne aucun tampon et ne débloque pas de trajet.
 
 À l’échelle de 500 m ou plus, la carte privilégie ces repères, ton objectif et les autres joueurs. En zoomant, les sommets nommés, lacs et cols apparaissent, puis les détails locaux (sources, voies, pointes sans nom) sous l’échelle de 200 m. Les filtres d’**Explorer** restent prioritaires. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
-Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, même sans GPS et sans limite de distance. La marche reprend si le jeu était en pause. Toucher la brume laisse le trajet en cours intact.
+Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, même sans GPS et sans limite de distance. La marche reprend si le jeu était en pause. Toucher une zone seulement aperçue ou encore dans la brume laisse le trajet en cours intact.
 
 Quand la pente dépasse 50° dans le sens de la marche, le guidage et le suivi d’un partenaire cherchent un lacet sur le relief chargé. Le marcheur vérifie chaque pas avec son équipement, sa fatigue et les contraintes de la cordée. Si aucun passage proche ne convient, il s’arrête. Le suivi prend fin ou le guidage se met en pause. Tu peux te déplacer à la main pour chercher un autre passage.
 

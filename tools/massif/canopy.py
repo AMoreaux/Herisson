@@ -2,8 +2,10 @@
 
 from pathlib import Path
 
+import forest_stands
 import numpy as np
 import rasterio
+from crown_width import measure, width_codes
 from imagery import CENTER, SCALE
 from rasterio.transform import from_origin
 from rasterio.warp import reproject, transform_bounds
@@ -187,14 +189,17 @@ def crowns(height, source):
     return np.concatenate(records)
 
 
-def pack(points):
-    """80×80 tile offsets then three bytes per crown (east, north, source|m)."""
+def pack(points, taxa, diameters):
+    """CHM2: palette, 80×80 tile offsets, then five bytes per crown."""
     x, y, h, provider = points.T
     if (
         np.any((x < -HALF) | (x >= HALF))
         or np.any((y < -HALF) | (y >= HALF))
         or np.any((h < 4) | (h > 45))
         or np.any((provider < 0) | (provider > 3))
+        or np.any((taxa & 63) >= len(forest_stands.TAXA))
+        or np.any(((diameters & 127) < 4) | ((diameters & 127) > 96))
+        or np.any((provider == SATELLITE) & (diameters < 128))
     ):
         raise ValueError("Invalid crown")
     tile = (y // 256 + 40) * 80 + x // 256 + 40
@@ -202,13 +207,17 @@ def pack(points):
     order = np.lexsort((x, y, tile))
     if np.any((np.diff(x[order]) == 0) & (np.diff(y[order]) == 0)):
         raise ValueError("Duplicate crown")
-    data = np.column_stack((x % 256, y % 256, h + 64 * provider))
+    data = np.column_stack((x % 256, y % 256, h + 64 * provider, taxa, diameters))
     return (
-        np.r_[0, offsets].astype("<u4").tobytes() + data[order].astype("u1").tobytes()
+        b"CHM2"
+        + bytes([len(forest_stands.TAXA)])
+        + forest_stands.palette()
+        + np.r_[0, offsets].astype("<u4").tobytes()
+        + data[order].astype("u1").tobytes()
     )
 
 
-def below_treeline(points):
+def elevations(points):
     # The local treeline varies by aspect. Above this generous upper limit
     # a canopy detection is more likely to be an outcrop or a steep face.
     dem = ROOT / "data/cache/Copernicus_DSM_COG_10_N42_00_E000_00_DEM.tif"
@@ -216,16 +225,43 @@ def below_treeline(points):
     with rasterio.open(dem) as src:
         col, row = ~src.transform * (CENTER[0] + x / SCALE[0], CENTER[1] - y / SCALE[1])
         ground = src.read(1)[row.astype(int), col.astype(int)]
-    return points[ground <= 2450]
+    return ground
+
+
+def enrich(points, ground, widths):
+    x, y, h, provider = points.T
+    # Prefer the MFE25 inventory in the small overlaps at the border.
+    paths = [HD / "stands-fr.geojson", HD / "stands-es.geojson"]
+    mixes, direct = forest_stands.stands_at(
+        paths, GRID, (SIDE, SIDE), HALF - 1 - y, HALF + x
+    )
+    taxa, used = forest_stands.classify(points, ground, mixes, direct)
+    diameter = width_codes(widths, h)
+    for code, label in enumerate(LABELS):
+        count = np.count_nonzero(provider == code)
+        print(f"{label}: {count} crowns")
+        if count == 0:
+            raise ValueError(f"Missing input for {label}")
+    print(f"{len(points)} crowns, median height {np.median(h)} m")
+    print(
+        f"Median span {np.median(diameter & 127) / 4} m, {np.sum(diameter < 128)} from profiles"
+    )
+    print("Estimated / group / mixed / single:", np.bincount(taxa >> 6, minlength=4))
+    print("Of the estimates, altitude only:", np.count_nonzero(used == 0))
+    return pack(points, taxa, diameter)
+
+
+def build():
+    height, source = mosaic()
+    points = crowns(height, source)
+    z = elevations(points)
+    keep = z <= 2450
+    points = points[keep]
+    widths = measure(height, source, HALF - 1 - points[:, 1], HALF + points[:, 0])
+    return enrich(points, z[keep], widths)
 
 
 if __name__ == "__main__":
     with rasterio.Env(GDAL_CACHEMAX=256 * 1024**2):
-        pts = below_treeline(crowns(*mosaic()))
-    print(f"{len(pts)} crowns, median {np.median(pts[:, 2])} m")
-    for code, label in enumerate(LABELS):
-        count = np.count_nonzero(pts[:, 3] == code)
-        print(f"{label}: {count} crowns")
-        if count == 0:
-            raise ValueError(f"Missing input for {label}")
-    OUTPUT.write_bytes(pack(pts))
+        data = build()
+    OUTPUT.write_bytes(data)

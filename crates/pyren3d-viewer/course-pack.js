@@ -61,21 +61,48 @@ export function packRows({ bag, gear }, t) {
 
 // Presets only add absent items to the draft. Never replace custom gear or portions.
 export function completePack(inventory, mountain) {
-  const { bag, catalog } = inventory;
-  const additions = [];
+  return applyKit(inventory, mountain)?.added ?? null;
+}
+
+export function applyKit({bag, catalog}, mountain, fill) {
+  const additions = [], gaps = [], details = [];
+  let increase;
   for (const {id, qty} of kitPreset(mountain)) {
     const entry = catalog.find(e => e.id === id);
     const type = ["water", "food", "layer"].find(k => entry?.[k]);
     if (!type) return null;
     const {field, limit} = groups[type];
-    const settings = type === "water" ? {quantite:qty, plein_au_depart:true}
-      : type === "food" ? {quantite:qty} : {portee_au_depart:false};
-    if (bag[field].some((item) => item.reference?.id === id)) continue;
-    if (bag[field].length >= limit) return null;
-    additions.push([field, { ...entry[type], ...settings }]);
+    const matches = bag[field].filter(item => item.reference?.id === id);
+    const previous = matches.reduce((n, item) => n + (item.quantite ?? 1), 0);
+    const missing = Math.max(0, qty - previous);
+    const extra = !previous || fill === type ? missing : 0;
+    if (!previous) {
+      if (bag[field].length >= limit) return null;
+      const settings = type === "water" ? {quantite:qty, plein_au_depart:true}
+        : type === "food" ? {quantite:qty} : {portee_au_depart:false};
+      additions.push([field, { ...entry[type], ...settings }]);
+    } else if (extra) {
+      increase = {item:matches[0], extra};
+    }
+    if (type === "layer") {
+      const label = mountain ? "Veste de pluie" : "Coupe-vent";
+      details.unshift(label + (extra ? " ajouté" : " conservé") + (mountain ? "e" : ""));
+      continue;
+    }
+    const label = type === "water" ? "flasque" : "gel";
+    const n = extra || previous;
+    const suffix = (type === "water" ? "e" : "") + (n > 1 ? "s" : "");
+    let detail = count(n, label) + (extra ? " ajouté" : " conservé") + suffix;
+    if (extra && previous) detail += " (" + (previous + extra) + " au total)";
+    if (type === "water" && matches.some(w => !w.plein_au_depart))
+      detail += " · vérifie le remplissage dans Eau";
+    details.push(detail);
+    if (missing > extra) gaps.push({type, target:count(qty, label)});
   }
+  // Validate all products and slots before modifying the player's bag.
   for (const [field, item] of additions) bag[field].push(item);
-  return additions.map(([, item]) => item.nom);
+  if (increase) increase.item.quantite += increase.extra;
+  return {added:additions.map(([, item]) => item.nom), message:details.join(" · "), gaps};
 }
 
 export function reserveControl(athlete, reserve) {
@@ -91,7 +118,7 @@ export function reserveControl(athlete, reserve) {
 const groups = {
   gear: { label:"Matériel", types:equipment },
   layer: { label:"Tenue", field:"vetements", limit:12,
-    types:{base:"Première couche", intermediaire:"Polaire", isolante:"Doudoune", externe:"Veste"} },
+    types:{base:"Première couche", warm:"Polaires et doudounes", intermediaire:"Polaire", isolante:"Doudoune", externe:"Veste"} },
   water: { label:"Eau", field:"contenants", limit:10, max:9,
     types:{flasque:"Flasque", flasque_filtrante:"Flasque filtrante", poche:"Poche à eau", bouteille:"Bouteille"} },
   food: { label:"Vivres", field:"articles", limit:30, max:99,
@@ -123,7 +150,7 @@ export function catalogue(catalog, {group, type, brand, query = "", sort} = {}) 
     if (!key || (group && group !== key)) continue;
     const meta = product(entry.id);
     const kind = productType(entry, meta);
-    if (type && type !== kind) continue;
+    if (type === "warm" ? !["intermediaire", "isolante"].includes(kind) : type && type !== kind) continue;
     if (brand && !(brand === "decathlon" ? entry.decathlon : meta?.marque === brand)) continue;
     const item = entry.gear?.[1] ?? entry[key];
     const terms = tokens([item.nom, inventoryGroups[key], groups[key].types[kind],

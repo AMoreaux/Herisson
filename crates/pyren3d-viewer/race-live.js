@@ -181,22 +181,22 @@ export function nextInstruction(plan, s, course) {
     (s.missed ? " · " + s.missed + (s.missed === 1 ? " action manquée" : " actions manquées") : "")
   );
 }
-// A live frame can arrive while a runner is dragging the thumb. Keep the
-// preview local until release, then restore the confirmed pace even on error.
+// The thumb previews the current gesture. Only the last released value waits
+// for a free write slot, even when live frames arrive during the request.
 export function bindPace(q, current, request, signal) {
   const slider = q("[data-pace-slider]");
   if (!slider) return;
   const output = q("[data-pace]");
-  let editing = false, keyboard = false, sending = false;
+  let editing = false, keyboard = false, target, nextSend = 0;
   function paint() {
     const label = slider.value + " %";
     output.textContent = label;
-    slider.setAttribute("aria-valuetext", label);
+    slider.setAttribute("aria-valuetext", target == null ? label : label + " en attente");
     slider.style.setProperty("--fill", 100 * (slider.valueAsNumber - slider.min) / (slider.max - slider.min) + "%");
   }
   function sync() {
-    if (editing || sending) return;
-    slider.value = current().state.pace;
+    if (editing || signal.aborted) return;
+    slider.value = target ?? current().state.pace;
     paint();
   }
   function cancel() {
@@ -204,22 +204,35 @@ export function bindPace(q, current, request, signal) {
     sync();
   }
   async function commit() {
-    const { state, revision } = current();
-    const value = slider.valueAsNumber;
     keyboard = editing = false;
-    if (sending || state.status !== "running" || value === state.pace) return sync();
-    sending = true;
+    const pending = target != null;
+    target = slider.valueAsNumber;
+    if (pending) return;
     slider.setAttribute("aria-busy", "true");
+    paint();
     try {
-      await request("act", { action: "pace", revision, value });
+      while (target !== current().state.pace && current().state.status === "running") {
+        const delay = Math.ceil(nextSend - performance.now());
+        if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+        if (signal.aborted) break;
+        const { state, revision } = current();
+        const value = target;
+        if (state.status !== "running" || value === state.pace) break;
+        const frame = await request("act", { action: "pace", revision, value });
+        if (signal.aborted || frame === false || current().revision <= revision) break;
+        // The server accepts one command per bib per real second since the start,
+        // even at ×60. Only the server's acknowledgement sets the next boundary.
+        if (frame) nextSend = performance.now() + 1000 - (frame.now - frame.start) % 1000;
+        if (target === value) break;
+      }
     } finally {
-      sending = false;
+      target = undefined;
       slider.removeAttribute("aria-busy");
       sync();
     }
   }
   slider.addEventListener("input", () => {
-    editing = slider.valueAsNumber !== current().state.pace;
+    editing = slider.valueAsNumber !== (target ?? current().state.pace);
     paint();
   }, { signal });
   slider.addEventListener("keydown", (e) => {
