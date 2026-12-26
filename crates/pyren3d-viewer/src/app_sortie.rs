@@ -1448,6 +1448,7 @@ impl App {
             let rt = physio.run.rt.clone();
             let zone = rt.control.target;
             physio.run_id = crate::tracks::new_uuid();
+            physio.actions = Default::default();
             physio.readings = Default::default();
             physio.run = Sortie::new(
                 rt,

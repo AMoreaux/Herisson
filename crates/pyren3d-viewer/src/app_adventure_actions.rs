@@ -1170,6 +1170,7 @@ impl App {
                     }
                     a.pack.hand_check(v, a.hand_context(false))?;
                     a.sight = Some(previous);
+                    a.storage.start(a.pack.quick_action(v));
                     self.nav_select("eyes");
                 }
                 return Ok(json!({"ok":true}));
@@ -1538,6 +1539,11 @@ impl App {
                         None
                     };
                     self.begin_walk(line, name.clone(), false, record)?;
+                    if let Some(a) = &mut self.trail.adventure {
+                        if let Some(action) = a.pack.quick_action(v) {
+                            a.storage.start(Some(action));
+                        }
+                    }
                     if self.nav.overview() {
                         self.nav_select("trail");
                     }
@@ -1731,17 +1737,28 @@ impl App {
         // The transaction has been saved. The swapped-out pack still knows
         // which pocket held the last serving.
         let mut show_access = false;
+        let mut show_gesture = false;
         if let Some(a) = self.trail.adventure.as_mut() {
-            if !a.book.indoors && !a.pack.camped() && guarded.is_none() {
-                show_access = a.pack.access_action().is_some() && pack.access_action().is_none();
-                if show_access || matches!(op, "move" | "eat" | "drink" | "battery") {
-                    let quick = if a.pack.busy_s() == 0 {
-                        pack.quick_action(v)
-                    } else {
-                        None
-                    };
-                    show_access |= quick.is_some_and(|action| action.consuming);
-                    a.storage.start(quick);
+            let timed = a.pack.access_action().is_some() && pack.access_action().is_none();
+            if timed {
+                a.storage.start(None);
+                show_access = !a.book.indoors && !a.pack.camped() && guarded.is_none();
+            } else if a.pack.access_action().is_none() {
+                let quick = if op == "decide" {
+                    pack.care_action(&a.pack)
+                } else {
+                    pack.quick_action(v)
+                };
+                if let Some(mut action) = quick {
+                    pack.resolve_mix(&mut action, &run);
+                    show_gesture = !self.weather.reduced
+                        && !a.book.indoors
+                        && (action.consuming
+                            || matches!(
+                                op,
+                                "eat" | "fill" | "battery" | "care" | "cook" | "blanket"
+                            ));
+                    a.storage.start(Some(action));
                 }
             }
         }
@@ -1862,6 +1879,9 @@ impl App {
         }
         if show_access {
             return Ok(json!({"ok":true,"access":true}));
+        }
+        if show_gesture {
+            return Ok(json!({"ok":true,"gesture":true}));
         }
         if starter {
             return Ok(json!({"ok":true,"starter":true}));

@@ -612,3 +612,5 @@ fn baked_tools_retain_the_catalogue_lengths_and_grip_slots() {
     let ice = draw(&mut model, &run, &pack);
     assert!((reach(&ice, RIGHT).max(reach(&ice, LEFT)) - 0.45).abs() < 0.001);
 }
+
+mod actions;
