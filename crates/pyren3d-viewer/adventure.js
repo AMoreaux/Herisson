@@ -8,7 +8,8 @@ import { climbingTrial } from "./adventure-inventory.js";
 import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
-import { mountFeed, trailEvents } from "./adventure-feed.js";
+import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
+import { fieldAdvice } from "./adventure-guide.js";
 import { adventureProgress, analyticsEnabled } from "./analytics.js";
 import { adventureRoute, loadSport } from "./home.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
@@ -19,7 +20,7 @@ import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js"
 import { esc } from "./course.js";
 import { expeditionCard, expeditionProgress, groupBriefing, previewOffers, traverseStages } from "./adventure-expeditions.js";
 import {
-  activityLabel, activityProfile, activityStats, activitySummary, renderBook, journalHighlights, journalMission, summitChoices, chapters, milestones,
+  activityLabel, activityProfile, activityStats, activitySummary, adviceCard, renderBook, journalHighlights, journalMission, summitChoices, chapters, milestones,
   routePreview,
   metres,
   num,
@@ -107,7 +108,7 @@ export function mapPlace(place, route, enter = false) {
   const info = '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
     '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
     '</strong>';
-  if (place.referenceOnly && !enter) return info;
+  if (place.referenceOnly && !enter) return info + "<p>Repère non visité. Passe sur place pour débloquer le retour depuis la carte.</p>";
   const services = place.ice
     ? `Cascade fictive · ${Number(place.total)} longueurs. En hiver, le gel doit atteindre le pied de la voie. Vérifie le kit Glace raide dans ton sac. Retour en désescalade uniquement.`
     : place.school
@@ -176,6 +177,20 @@ export function packStatus(j) {
   const lantern = j.camp?.lantern;
   const lighting = lantern && "Lanterne · " + lanternTime(lantern.remaining);
   return [c?.alert && c.label, protection, lampStatus(j), lighting].filter(Boolean).join(" · ");
+}
+
+export function fieldGoal(s, book) {
+  const j = s.journal;
+  const quest = j.quest && j.objective?.id === j.quest ? j.objective.name : expeditionProgress(j);
+  if (quest) return quest;
+  if (book?.journey?.pendingReturn) return "Retour au refuge";
+  if (s.walkRemaining > 0 && s.walkName && s.walkName !== "À vue") return s.walkName;
+  if (book?.ambition && !book.ambition.done) return book.ambition.name;
+  if (j.goal) return j.goal.name || "Premier refuge";
+  const next = nextGoals(j.lifetime ? {
+    distanceM: j.lifetime[0], ascentM: j.lifetime[1], nextBadges: book?.journey?.nextBadges,
+  } : book?.journey)[0];
+  return next ? next.title + " · encore " + metres(next.remaining) + (next.axis ? " D+" : "") : "Choisir mon sommet";
 }
 
 export function nextStep(j, gps, walkName) {
@@ -357,7 +372,12 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
         ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : goal);
       setText(card.querySelector(".av-shared"), shared(quest));
       if (meter && meter.value !== Math.floor(j.climbed)) meter.value = Math.floor(j.climbed);
-      const blocked = !!(j.rest || j.busy || j.incident);
+      const reason = j.incident ? "Règle l’imprévu avant d’abandonner." : j.rest ? "Attends la fin du repos pour abandonner." :
+        j.busy ? "Attends la fin du geste pour abandonner." : "";
+      const blocked = !!reason;
+      const hold = card.querySelector(".av-hold");
+      setText(hold, reason);
+      hold.hidden = !blocked;
       for (const button of abandonButtons) {
         if (button.disabled !== blocked) button.disabled = blocked;
       }
@@ -525,6 +545,40 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   wing.textContent = "Parapente";
   wing.hidden = true;
   controls.append(wing);
+  const direction = document.createElement("div");
+  direction.id = "av-direction";
+  direction.hidden = true;
+  direction.innerHTML = '<button type="button" data-av="field-goal"><small>Objectif<em></em></small><strong></strong></button>' +
+    '<button type="button" data-av="field-action" hidden></button>';
+  const [objectiveButton, suggestionButton] = direction.children;
+  controls.append(direction);
+  let objectiveInfo;
+  function updateDirection(s) {
+    const j = s.journal, guide = tutorial.progress();
+    const show = !dialog.open && !j.room && !j.rest && !j.sight && !j.incident && !j.distress && !j.camp &&
+      !j.campPreview && !j.rock && !j.sacs && !j.evening && !j.wake && !j.departure && !s.idlePaused &&
+      s.camera !== "map" && !["playing", "welcome", "choice"].includes(guide.mode);
+    direction.toggleAttribute("hidden", !show);
+    if (!show) return;
+    // The full journal is only needed at a checkpoint, never on every HUD frame.
+    if (!objectiveInfo || objectiveInfo.status?.rev !== j.rev || objectiveInfo.status?.trip !== j.trip) {
+      try { objectiveInfo = flat.book() || command("info", { view: "book" }); }
+      catch { objectiveInfo = null; }
+    }
+    const label = fieldGoal(s, objectiveInfo);
+    setText(objectiveButton.querySelector("strong"), label);
+    const title = "Voir les objectifs · " + label;
+    if (objectiveButton.title !== title) objectiveButton.title = title;
+    const suggestion = guide.tips && fieldAdvice(s, objectiveInfo);
+    setText(objectiveButton.querySelector("em"), suggestion ? " · " + suggestion.title : "");
+    suggestionButton.toggleAttribute("hidden", !suggestion);
+    if (suggestion) {
+      const [id, action] = suggestion.actions[0];
+      if (suggestionButton.dataset.id !== id) suggestionButton.dataset.id = id;
+      if (suggestionButton.title !== suggestion.detail) suggestionButton.title = suggestion.detail;
+      setText(suggestionButton, suggestion.title + " · " + action);
+    }
+  }
   let partyUI;
   const paraglider = mountParaglider((op, data) => {
     if (data.command === "launch" && partyUI?.partyRequestPending())
@@ -547,6 +601,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   let returning = false;
   window.addEventListener("adventure-joined", e => {
     onTrail(null);
+    objectiveInfo = null;
     returning = !e.detail.created;
   });
   const warning = () => partyUI?.abandonWarning() || "";
@@ -752,6 +807,15 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       try { command("climb-trial", { id: "close" }); } catch { /* Session already closed. */ }
     }
   }
+  function updateAdvice() {
+    const suggestion = at(".av-route-advice");
+    if (!suggestion) return;
+    const html = adviceCard(state, live);
+    if (suggestion.dataset.last !== html) {
+      suggestion.innerHTML = html;
+      suggestion.dataset.last = html;
+    }
+  }
   function paint(keep, focus, change) {
     closeTrial();
     resetInventoryDrag();
@@ -771,7 +835,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const fieldPack = page === "pack" && !state.here?.guarded;
     at("#av-balance").parentElement.hidden = fieldPack;
     const inBook = Object.hasOwn(chapters, page);
-    at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
+    at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" :
+      page === "map" && live?.map2d ? "Carte 2D" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", inBook);
     dialog.toggleAttribute("data-character", page === "character");
     const emergency = !!state.status.distress;
@@ -809,6 +874,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       workbench.removeAttribute("data-selected");
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
+    if (page === "book") updateAdvice();
     const expedition = trail.at(-1);
     if (isGear && expedition?.need && !panelOnly && change !== "filter") {
       const strip = document.createElement("button");
@@ -1136,6 +1202,27 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "field-goal") return load("book", "");
+      if (av === "field-action") {
+        if (id === "map") return live?.camera === "map" && dialog.open ? dialog.close() : toggleMap();
+        if (id === "light" || id === "water") {
+          load("pack", "");
+          if (page !== "pack") return;
+          if (id === "water") {
+            const fill = at('[data-av="fill"]');
+            if (!fill) return notice("Le point d’eau n’est plus à portée.");
+            fill.scrollIntoView({ block: "nearest" });
+            fill.focus();
+            return;
+          }
+          const lamps = state.pack.items.filter(i => i.kind === "lamp" && i.qty);
+          const lamp = lamps.find(i => i.slot === "worn") || lamps[0];
+          if (!lamp) return notice("Aucune frontale emportée. Consulte ton coffre au refuge.");
+          gear.selected = gear.origin = lamp.id;
+          return paint(true, ".av-info", "selection");
+        }
+        return load(id, "");
+      }
       if (av === "sequence-stop") {
         stopSequence.hidden = true;
         return sequence.stop();
@@ -1728,7 +1815,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if ((rock || cable) && s.paused) return ["resume", "Reprendre"];
     if (info?.checkPack) return ["pack", "Ouvrir le sac"];
     if (rock) return ["rock", wallLabel(rock), rock.action === "rappel"];
-    if (cable?.closed) return ["sacs", "Voie fermée", true];
+    if (cable?.closed) return ["sacs", "Voie fermée · Orage ou vent fort", true];
     if (cable) return ["sacs", cable.active ? "Demi-tour" : cable.forward ? "Sacs · Grimper" : "Sacs · Désescalader"];
     return ["suggest", nextStep(s.journal, s.walkRemaining ?? (s.suspendedWalk ? 0 : null), s.walkName)];
   }
@@ -1740,7 +1827,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       return station + " · Assurage en cours";
     }
     if (belayedAscent) return `Longueur ${section + 1}/${total} · Assuré · Grimper`;
-    if (action === "rappel") return "En rappel";
+    if (action === "rappel") return "Attends la fin du rappel";
     if (action !== "rest") return "Demi-tour";
     if (section > 0 && section < total) return `Relais ${section} · Choisir`;
     if (closure) return ice ? "Glace fermée · Détails" : "Voie fermée · Détails";
@@ -2094,6 +2181,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     else syncParty?.(s);
     if (!s?.journal || !s.adventure) {
+      objectiveInfo = null;
       paraglider.close();
       if (wall.open) wall.close();
       if (changeSession) feed.clear();
@@ -2111,6 +2199,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (brief && !s.idlePaused && !adventureRoute && !dialog.open) feed.welcome(brief);
     }
     updateActivity(j);
+    updateDirection(s);
     if (!group) enableGroup();
     controls.toggleAttribute("hidden", false);
     marker.toggleAttribute("hidden", !j.sight);
@@ -2234,6 +2323,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
             }
           }
         }
+        updateAdvice();
         const distance = at("[data-target-distance]");
         if (distance && j.objective) setText(distance, metres(j.objective.distance) + " à vol d’oiseau");
         const ascent = at("[data-ascent]");

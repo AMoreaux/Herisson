@@ -447,7 +447,7 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 - **Glucides** compare les portions et les boissons préparées aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. La capacité du contenant doit atteindre le volume indiqué sur la poudre.
 - Le GPS estime un aller à effort constant, sans arrêt ni point d’eau intermédiaire. Les expéditions du refuge incluent aussi le retour pour les lacs, cols et sommets. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
 
-Une gorgée prélève jusqu’à 150 ml dans la gourde choisie. Pour sortir et utiliser une provision rangée à l’intérieur du sac, garde une main libre. Le jeu la range après utilisation. Prépare les boissons dans le sac. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
+Une gorgée prélève jusqu’à 150 ml dans la gourde choisie. Pour sortir et utiliser une provision rangée à l’intérieur du sac, garde une main libre. Le jeu la range après utilisation. Prépare les boissons dans le sac. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. À une source non balisée, vérifie le traitement. Sans filtre ni pastille, l’eau reste non traitée.
 
 Dans **Mon sac**, les pastilles de purification se trouvent parmi les objets du sac. Glisse une pastille ou une poudre directement sur un contenant dans le sac, en poche ou sur le personnage. Sur écran tactile, pars de l’image de l’objet. Tu peux aussi sélectionner une poudre puis le contenant, ou ouvrir le contenant et choisir la poudre. Un contenant vide accepte la poudre et une pastille avant le remplissage. La poudre reste à sec et la pastille attend le premier remplissage. Si le contenant est partiellement rempli, la poudre se répartit dans le volume présent. Son contenu indique la boisson, le volume et les glucides restants. Boire ailleurs laisse la préparation intacte. Compléter le niveau dilue les glucides restants. Tu peux préparer plusieurs boissons en même temps, à raison d’une dose par contenant. Termine une boisson avant de remettre une poudre dans ce même contenant. Le raccourci **3** privilégie la dernière boisson préparée ou bue, puis la suivante encore disponible. Si une ancienne sauvegarde contient une préparation sans contenant, le jeu choisit celui dont le volume est le plus proche et suffisant. Si aucun ne convient, cette dose reste répartie sur la réserve comme auparavant.
 
@@ -512,6 +512,15 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
 
 Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédition active, ton sommet personnel prend cette place s’il reste à atteindre. Au début de l’aventure, le carnet te guide vers le premier refuge. Le défi des 1 500 m de D+ indique ce qu’il reste à monter.
+
+Après le tutoriel ou en exploration libre, touche **Objectif** sur le terrain pour retrouver cette page. Le bouton rappelle l’expédition, le retour au refuge après un sommet, le trajet suivi ou la prochaine étape de ta progression. Il laisse la place au guide, aux passages techniques et à la carte en grand.
+
+Quand les conseils en chemin sont activés, un raccourci propose une action selon les conditions. Sur un petit écran, touche **Objectif** pour voir le conseil complet. Les suggestions restent consultables dans **Carnet > Objectifs** même si tu coupes les conseils en chemin.
+
+- À 15 % d’eau ou moins, ouvre la carte pour chercher un ravitaillement. À portée d’un point d’eau, vérifie le traitement dans ton sac avant de choisir **Remplir**.
+- Si la nuit approche ou que ton arrivée est prévue après le coucher du soleil, vérifie ta frontale ou repère un abri sur la carte.
+- En cas d’orage ou de vent fort, **Examiner le repli** ouvre la carte. Consulte aussi **État des voies** pour décider de la suite. Ces commandes ne calculent aucun itinéraire de secours et ne garantissent pas le passage.
+- Au sommet, prépare le retour ou choisis **Prochain sommet**. Le jeu attend ton choix avant de modifier ton objectif.
 
 Dans **Carnet > Journal**, les trois dernières découvertes viennent du passeport et de la faune. Touche un lieu pour retrouver son tampon dans la bonne catégorie. Les six refuges, les neuf cabanes et le gîte ont chacun une vignette qui reprend la silhouette du bâtiment en jeu. Elle apparaît aussi dans le passeport dès que le nom du lieu est connu. Les **Temps forts de la sortie** gardent les douze derniers événements de la session en cours, dont les défis, les rangs et le matériel débloqué. La liste repart à zéro au changement de sortie ou au rechargement. Les tampons, les observations et les bilans restent dans la sauvegarde.
 
@@ -1061,6 +1070,8 @@ La carte reste éclairée de jour, même pendant une sortie nocturne. La brume b
 À l’échelle de 500 m ou plus, la carte privilégie ces repères, ton objectif et les autres joueurs. En zoomant, les sommets nommés, lacs et cols apparaissent, puis les détails locaux (sources, voies, pointes sans nom) sous l’échelle de 200 m. Les filtres d’**Explorer** restent prioritaires. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
 Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, même sans GPS et sans limite de distance. La marche reprend si le jeu était en pause. Toucher une zone seulement aperçue ou encore dans la brume laisse le trajet en cours intact.
+
+En carte 2D, toucher le sol pendant une pause, un repos, un geste ou un passage technique laisse le trajet intact. Le fil indique ce qui empêche de marcher. Par exemple, choisis **Reprendre** pour sortir de la pause avant de toucher de nouveau la carte. Un lieu qui sert uniquement de repère doit encore être découvert sur place.
 
 Quand la pente dépasse 50° dans le sens de la marche, le guidage et le suivi d’un partenaire cherchent un lacet sur le relief chargé. Le marcheur vérifie chaque pas avec son équipement, sa fatigue et les contraintes de la cordée. Si aucun passage proche ne convient, il s’arrête. Le suivi prend fin ou le guidage se met en pause. Tu peux te déplacer à la main pour chercher un autre passage.
 

@@ -1,4 +1,4 @@
-import { advice, cues, tipText } from "./adventure-guide.js";
+import { advice, cues, fieldAdvice, tipText } from "./adventure-guide.js";
 
 const firstHut = "refuge:way/63820853";
 const distance = s => s.journal.lifetime?.[0] ?? 0;
@@ -282,7 +282,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     let html, target;
     const waiting = p.mode === "playing" && p.step === 9 && !p.small && distance(live) < 1000 && j.recording && !j.recording.paused;
     const available = !["playing", "choice", "welcome"].includes(p.mode) || waiting;
-    if (available && p.tips && host === document.body && !live.paused && currentTip()) {
+    if (available && p.tips && host === document.body && !live.paused && (waiting || !fieldAdvice(live)) && currentTip()) {
       const [title] = advice[tip];
       const text = tipText(tip, live);
       html = `<strong>${title}</strong><p>${text}</p><div>${button("guide", "Ouvrir le guide")}${button("dismiss", "Compris")}</div>`;

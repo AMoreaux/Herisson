@@ -546,7 +546,8 @@ export function itinerary(s) {
   const ready = ids.every(Boolean);
   const cost = plan.stays?.reduce((sum, stay) => sum + (stay ? plan.rates[stay.service] : 0), 0);
   return (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · " + plan.limit + " étapes maximum. Ravitaillement aux sources accessibles et aux refuges gardés intermédiaires.") +
-    '<div class="av-stages">' + fields.join("") + (plan.result ? "" : hutBudget(cost, s.status.drops)) + actions(
+    '<div class="av-stages">' + fields.join("") + (plan.result ? "" : hutBudget(cost, s.status.drops)) +
+    (ready ? "" : note("Choisis une arrivée pour chaque étape avant de poursuivre.")) + actions(
       ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
       button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +
     actions(saved?.ids.length ? button("plan-cancel", "Annuler") : "",
@@ -1268,7 +1269,8 @@ export function inventory(s, view, ui = {}) {
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock, sellsTablets) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${shop && !ui.query && !ui.category && !ui.sort ? departmentsBar(ui, stock) : ""}
-      ${tablet ? button("tablet", tabletName + " · 1 goutte", "", s.journey?.drops >= 1 ? "" : "disabled") : ""}
+      ${tablet ? button("tablet", tabletName + " · 1 goutte", "", s.journey?.drops >= 1 ? "" : "disabled") +
+        (s.journey?.drops >= 1 ? "" : note("Il te manque 1 goutte pour acheter une pastille.")) : ""}
       ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
       ${tiles ? `<div class="av-grid">${tiles}</div>` : tablet ? "" : empty(s, { ...ui, section })}
       </div>

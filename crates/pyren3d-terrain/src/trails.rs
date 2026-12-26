@@ -30,7 +30,9 @@ pub const TRAIL_HALO_PX: f32 = 12.0;
 pub const DASH_CHUNK_M: f32 = 150.0;
 
 /// Difficulty from `sac_scale` only (design spec table).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Difficulty {
     /// Missing or unknown `sac_scale`: « non coté ».
     Unrated,

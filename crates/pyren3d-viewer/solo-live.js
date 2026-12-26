@@ -96,6 +96,7 @@ const markup = (mobile) => `
   <button data-h="home" aria-label="Retour à l’accueil">${icon("arrow-left")}</button>
   <div><h1></h1></div>
 </header>
+<small class="solo-save" role="status"></small>
 <section class="tv-stage">
   <div class="hm-relief">
     <canvas class="race-map" aria-label="Parcours et position du coureur"></canvas>
@@ -359,6 +360,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       if (s.paused || s.swimming || s.finished || s.ready) audio.stop();
       else audio.play(s.velocity * 3.6, { reserve: s.breath * 100, footing: s.footing, slope: s.slope });
       put("h1", (s.demo ? "Profil fictif · " : "") + (s.name || "Trail"));
+      q(".solo-save").toggleAttribute("data-paused", s.paused);
       q('[data-h="follow"]').hidden = s.auto || !s.free || !s.canFollow;
       put("[data-distance]", fmt(s.cursor));
       if (first) put("[data-length]", "sur " + fmt(length));

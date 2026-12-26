@@ -10,11 +10,25 @@ export function projection([east, north], [cx, cy], metres) {
   };
 }
 
-export function walkAllowed(s) {
+export function walkBlock(s) {
   const j = s?.journal;
-  return !!(s?.adventure && j?.position && !s.paused && !s.idlePaused && !s.fall && !j.room && !j.rest &&
-    !j.incident && !j.distress && !j.sight && !j.campPreview && !j.busy && !j.waiting && !j.camp);
+  if (!s?.adventure || !j?.position) return "Attends que la carte soit prête.";
+  if (j.distress) return "Ouvre SOS pour choisir comment rentrer.";
+  if (j.incident) return "Règle l’imprévu avant de repartir.";
+  if (j.room) return "Sors du refuge pour marcher.";
+  if (s.idlePaused || s.paused) return "Jeu en pause. Choisis Reprendre pour marcher.";
+  if (j.waiting) return "Attends que la cordée soit de nouveau réunie.";
+  if (j.sight) return "Range les jumelles pour marcher.";
+  if (j.campPreview) return "Ferme l’aperçu du bivouac pour marcher.";
+  if (j.rest) return "Attends la fin du repos pour marcher.";
+  if (j.busy) return "Attends la fin du geste en cours.";
+  if (j.camp) return "Replie ton abri pour repartir.";
+  if (s.fall) return "Attends que ton personnage se relève.";
+  if (j.sacs?.active || j.rock?.pitch || (j.rock?.section > 0 && j.rock.section < j.rock.total))
+    return "Termine le passage technique pour marcher.";
+  return "";
 }
+export const walkAllowed = s => !walkBlock(s);
 
 function drawLayers(ctx, layers, screen) {
   for (const [key, colour] of Object.entries({
@@ -66,7 +80,8 @@ export function fallbackMap(command, notify, gesture) {
     if (!live || !origin) return;
     if (scale) return zoom(scale);
     if (tap) {
-      if (!walkAllowed(live)) return;
+      const reason = walkBlock(live);
+      if (reason) return notify(reason);
       try {
         command("map-walk", { xy: project().world(x, y) });
         version = null;
@@ -241,7 +256,9 @@ export function fallbackMap(command, notify, gesture) {
     }
     const bottom = document.getElementById("rh-mobile")?.getBoundingClientRect().top || canvas.clientHeight;
     const guide = document.getElementById("av-tutorial")?.getBoundingClientRect();
-    const top = guide?.right > canvas.clientWidth / 2 ? guide.bottom : 100;
+    const direction = document.getElementById("av-direction")?.getBoundingClientRect();
+    const top = guide?.right > canvas.clientWidth / 2 ? guide.bottom :
+      direction?.right > canvas.clientWidth / 2 ? Math.max(100, direction.bottom) : 100;
     origin = [canvas.clientWidth / 2, Math.min(canvas.clientHeight * 0.6, (top + bottom) / 2)];
     const key = [j.trip, j.rev, s.walkName, s.walkRemaining != null, j.objective?.id, j.goal?.id].join("/");
     if (version !== key) {
@@ -272,5 +289,5 @@ export function fallbackMap(command, notify, gesture) {
     }
     return command(op, data);
   }
-  return { update, control };
+  return { update, control, book: () => snapshot };
 }

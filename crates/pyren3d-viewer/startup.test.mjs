@@ -1,10 +1,85 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { accountReturn, installRenderRecovery, isMobileDevice, loaders, start } from "./startup.js";
+import { accountReturn, installRenderRecovery, isMobileDevice, loaders, renderPreferences, start } from "./startup.js";
+
+function graphicsWindow(search = "") {
+  const win = new EventTarget();
+  const values = new Map();
+  win.localStorage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
+  win.document = { documentElement: { dataset: {} } };
+  win.location = new URL("https://game.test/" + search + "#accueil");
+  win.history = { replaceState: (state, title, url) => { win.location = url; } };
+  win.navigator = { gpu: { requestAdapter: async () => ({}) } };
+  return win;
+}
+
+test("the browser remembers an explicit map, with no adapter request or automatic restart", async () => {
+  const win = graphicsWindow();
+  let probes = 0;
+  win.navigator.gpu.requestAdapter = async () => { probes++; return {}; };
+  assert.equal(renderPreferences(win).choose("2d"), true);
+  const settings = renderPreferences(win);
+  await settings.checkAdapter();
+  assert.equal(probes, 0);
+  assert.equal(settings.canUse3D, false);
+  assert.equal(settings.begin(false), true);
+  settings.choose("3d");
+  assert.equal(settings.active, "2d");
+  assert.equal(settings.canSwitch, true);
+  assert.equal(renderPreferences(win).begin(false), false);
+});
+
+test("Auto uses the map when WebGPU is missing or refuses an adapter, 3D still allows recovery", async () => {
+  for (const gpu of [undefined, { requestAdapter: async () => null }, { requestAdapter: async () => { throw Error(); } }]) {
+    const win = graphicsWindow();
+    win.navigator.gpu = gpu;
+    const auto = renderPreferences(win);
+    await auto.checkAdapter();
+    assert.equal(auto.value, "auto");
+    assert.equal(auto.canUse3D, false);
+    assert.equal(auto.begin(false), true);
+    const preferred = renderPreferences(win);
+    preferred.choose("3d");
+    assert.equal(preferred.begin(false), false);
+    win.document.documentElement.dataset.renderMode = "2d";
+    assert.equal(preferred.active, "2d");
+    assert.equal(preferred.canUse3D, false);
+  }
+});
+
+test("a map URL takes precedence without changing the saved choice or other parameters", () => {
+  const win = graphicsWindow("?qualite=eco");
+  renderPreferences(win).choose("3d");
+  win.location.searchParams.set("rendu", "2d");
+  const settings = renderPreferences(win);
+  assert.equal(settings.value, "2d");
+  assert.equal(win.localStorage.getItem("pyren3d.renderMode"), "3d");
+  settings.choose("auto");
+  assert.equal(win.location.search, "?qualite=eco");
+  assert.equal(win.location.hash, "#accueil");
+  assert.equal(settings.canUse3D, true);
+  assert.equal(settings.begin(false), false);
+  settings.choose("2d");
+  assert.equal(settings.active, "3d");
+  assert.equal(settings.canSwitch, true);
+});
+
+test("an offline URL is untouched even when preferences cannot be saved", () => {
+  const win = graphicsWindow("?aventure=" + "a".repeat(24));
+  win.location.hash = "#aventure";
+  const url = win.location.href;
+  Object.defineProperty(win, "localStorage", { get() { throw Error("blocked"); } });
+  const settings = renderPreferences(win);
+  assert.equal(settings.choose("2d"), false);
+  assert.equal(settings.begin(false), true);
+  assert.equal(win.location.href, url);
+});
 
 test("a lost device keeps the page alive, a WebGPU panic offers an explicit one-shot 2D restart", () => {
   const win = new EventTarget();
+  win.navigator = { gpu: { requestAdapter: async () => ({}) } };
+  win.localStorage = { getItem: () => "3d" };
   const nodes = new Map();
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, { hidden: true, dataset: {} });
@@ -21,6 +96,7 @@ test("a lost device keeps the page alive, a WebGPU panic offers an explicit one-
   win.document = { getElementById: node, documentElement: node("root"), querySelector: node };
   win.setTimeout = () => {};
   installRenderRecovery(win);
+  assert.equal(node("viewport").dataset.forceMap, undefined);
   win.dispatchEvent(new Event("pyren3d-render-mode"));
   assert.equal(node("fatal").hidden, true);
   assert.equal(node("render-notice").hidden, false);
@@ -103,6 +179,7 @@ test("legacy visitor and offline URLs never load a game without an account", asy
   const redirects = [];
   const body = { dataset: {} };
   const globals = {
+    window: new EventTarget(),
     document: { body, documentElement: { dataset: {} } },
     matchMedia: () => ({ matches: false }),
     localStorage: { getItem: () => null },

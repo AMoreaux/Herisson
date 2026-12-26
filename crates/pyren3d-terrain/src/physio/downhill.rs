@@ -1,7 +1,7 @@
 //! Repeated eccentric exposure and residual strain. See docs/resistance-descente.md.
 //! Only observed descent contributes. Missing history preserves the population model.
 
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Downhill {
     protection: f64,
     recent: f64,

@@ -27,6 +27,8 @@ test("home separates adventure, stories, route selection and daily weather", () 
     assert.match(html, /href="#aventure".*Aventure.*Commencer/);
     assert.doesNotMatch(html, /href="#vallee"|Contemplatif|Explorer la vallée/);
     assert.match(html, /href="#vallee\/recits".*Parenthèses.*13 récits · 3 à 10 min/);
+    assert.match(html, /Parenthèses.*3D requise/);
+    assert.deepEqual([...html.matchAll(/<option value="(.*?)">/g)].map(m => m[1]), ["auto", "3d", "2d"]);
     assert.doesNotMatch(html, /Découverte/);
     assert.match(html, /href="#escalade".*Escalade.*Rocher de la prairie/);
     assert.match(html, /href="#alpinisme".*Alpinisme.*En cordée/);

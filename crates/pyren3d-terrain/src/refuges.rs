@@ -26,7 +26,7 @@ pub const MARKER_MARGIN_PX: f32 = 40.0;
 pub const MARKER_LIFT_M: f32 = 2.0;
 
 /// Type of a hut (design spec table).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum RefugeKind {
     /// Refuge gardé: solid ocre house.
     Garde,

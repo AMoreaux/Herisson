@@ -43,7 +43,7 @@ use super::scenario_series::series_of;
 pub const SCENARIO_FILE_VERSION: u32 = 2;
 
 /// One cell's hourly rows (hourly, in order), frozen.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CellSeries {
     pub cell: CellKey,
     /// Centre where the values hold (lat, lon).
@@ -107,7 +107,7 @@ impl CellSeries {
 
 /// Where a frozen series comes from (the determinism key, the bilan, the
 /// GPX).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum SeriesOrigin {
     /// « Du jour »: the cached forecast, issued (fetched) at this instant.
     Live { issued_ms: f64 },
@@ -131,7 +131,7 @@ impl SeriesOrigin {
 
 /// Local metres → (lat, lon), linearised once at the start point (cells of
 /// 0,1° ≈ 11 × 8 km: the error over a run is far below a cell).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LocalGeo {
     pub x0: f64,
     pub y0: f64,
@@ -173,7 +173,7 @@ impl LocalGeo {
 }
 
 /// The frozen series of a run.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WeatherSeries {
     pub origin: SeriesOrigin,
     /// At least one; `cells[0]` is the cell of the start.

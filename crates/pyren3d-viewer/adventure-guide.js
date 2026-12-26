@@ -59,6 +59,54 @@ export function cues(s, nearby = false) {
   ].filter(Boolean);
 }
 
+// These suggestions open existing controls. The map only shows places
+// disclosed by the simulation and never guarantees a route or a refuge.
+export function fieldAdvice(s, book) {
+  const j = s?.journal;
+  if (!s?.adventure || !j || j.incident || j.distress || j.camp || j.rest || j.busy || j.sight ||
+      j.waiting || j.campPreview || j.rock?.pitch || j.sacs?.active || s.fall) return null;
+  const completed = book?.ambition?.done;
+  if (!j.room) {
+    if (/orage/i.test(s.weather?.label) || s.weather?.wind >= 50) return {
+      title: /orage/i.test(s.weather?.label) ? "Orage" : "Vent fort",
+      detail: "Compare les voies et repère les abris sur la carte avant de décider du repli.",
+      actions: [["map", "Examiner le repli"], ["passages", "État des voies"]],
+    };
+    const fill = s.quick?.fill;
+    if (fill?.allowed) return {
+      title: fill.raw ? "Eau non traitée" : "Point d’eau",
+      detail: fill.raw ? "Boire sans traitement risque de provoquer des nausées." : tipText("spring", s),
+      actions: [["water", fill.raw || fill.tablet ? "Vérifier le traitement" : "Préparer le plein"]],
+    };
+    if (s.capacity > 0 && s.water <= 0.15 * s.capacity) return {
+      title: s.water > 0 ? "Eau rare" : "Plus d’eau",
+      detail: "Cherche un point d’eau connu ou un refuge gardé. Vérifie le traitement avant de boire.",
+      actions: [["map", "Chercher de l’eau"], ["pack", "Voir mes réserves"]],
+    };
+    const dark = Number.isFinite(s.daylightS) && s.daylightS <= 0;
+    const late = !s.walkPaused && s.walkRemaining > 0 && Number.isFinite(s.adventureEtaS) && s.adventureEtaS > s.daylightS;
+    if (Number.isFinite(s.daylightS) && (late || s.daylightS <= 300) && (!j.lamp || j.lampPct <= 20)) {
+      const lamp = j.lampPct != null || s.quick?.equipment?.items?.some(i => i.kind === "lamp");
+      return {
+        title: dark ? "Nuit" : late ? "Arrivée de nuit" : "Le jour baisse",
+        detail: j.lampPct === 0 ? "La frontale est vide. Vérifie si tu as une batterie de rechange." : tipText("night", s),
+        actions: lamp ? [["light", "Vérifier la frontale"], ["map", "Repérer un abri"]] :
+          [["map", "Repérer un abri"], ["pack", "Vérifier le sac"]],
+      };
+    }
+    if (book?.journey?.pendingReturn || s.ridge === "sommet") return {
+      title: "Sommet atteint",
+      detail: "Vérifie tes réserves et les conditions du retour. Tu peux aussi choisir un autre sommet.",
+      actions: [["map", "Prévoir le retour"], ["summit", "Prochain sommet"]],
+    };
+  }
+  if (completed && !j.quest && !j.traverse) return {
+    title: "Sommet atteint", detail: "Choisis ton prochain sommet et consulte les étapes conseillées.",
+    actions: [["summit", "Prochain sommet"]],
+  };
+  return null;
+}
+
 const topics = [
   ["Prendre les commandes", "chaussures", "En Drone ou Poursuite, glisse pour tourner et pince ou utilise la molette pour zoomer. Change de vue avec le sélecteur ou C. Avance au joystick, avec les flèches ou ZQSD. Pause fige la simulation."],
   ["Carte et guidage", "col", "Ouvre la carte avec la boussole. Le triangle blanc donne la direction du regard, la flèche orange ton cap. Touche le sol pour avancer à vue. Une direction manuelle interrompt le guidage. La montre affiche la mini-carte, le GPS de randonnée calcule des trajets.", "map", "Voir la carte"],

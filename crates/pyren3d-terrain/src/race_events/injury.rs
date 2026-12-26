@@ -22,7 +22,7 @@ pub enum InjuryChoice {
     Rest,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct InjuryPolicy {
     pub fall: InjuryChoice,
     pub blister: InjuryChoice,

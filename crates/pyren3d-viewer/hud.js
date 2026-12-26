@@ -6,6 +6,7 @@ import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
+import { soloRecorder } from "./solo-recovery.js";
 import { packEditor } from "./pack-editor.js";
 import { adventureViews, initialMobileCamera, mobileView, setMobileViews } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
@@ -2206,9 +2207,15 @@ function init() {
     if (menu && raceMenuBlocked(live.free)) panel();
     if (dialog.open && !live.free) closeStrategy(false, true);
     if (!dialog.open) paint(live);
+    soloRecorder.tick(live);
     panorama(live, !by("rh-options").hidden || (menu && !defaultReadings) || (live.adventure && resourceWarning(live)));
   }
   new MutationObserver(tick).observe(body, { attributes: true, attributeFilter: ["data-trail-live"] });
+  window.addEventListener("solo-ended", e => soloRecorder.end(e.detail));
+  window.addEventListener("pagehide", soloRecorder.flush);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) soloRecorder.flush();
+  });
   setInterval(tick, 160);
 }
 if (typeof document !== "undefined") init();

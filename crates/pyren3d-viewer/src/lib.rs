@@ -102,6 +102,8 @@ mod shadow_fit;
 #[cfg(any(target_arch = "wasm32", test))]
 mod snowpack;
 #[cfg(any(target_arch = "wasm32", test))]
+mod solo_checkpoint;
+#[cfg(any(target_arch = "wasm32", test))]
 mod storm;
 #[cfg(any(target_arch = "wasm32", test))]
 mod terrain_pack;

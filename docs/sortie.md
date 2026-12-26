@@ -144,6 +144,14 @@ fallback at ×50.
 - Loops finish when the runner reaches the last metre of the route.
 - The solo clock supports ×1 to ×50. Competition uses the live clock.
 
+### Reprendre une sortie solo
+
+Si le navigateur se ferme, reviens sur **Accueil** ou **Itinéraires** avec le même compte, sur le même navigateur et le même appareil. **Reprendre ma sortie** indique le parcours, la distance et l’heure du dernier enregistrement. La course revient en pause. Vérifie la carte et les réserves, puis choisis **Reprendre**. Le temps écoulé pendant ton absence ne compte pas.
+
+Le navigateur conserve dans IndexedDB une seule sortie du planificateur par compte, avec son tracé, son historique, son profil de simulation, son équipement, ses imprévus et sa météo. Le jeu enregistre au départ, environ toutes les 15 secondes réelles, aux changements de pause et, si possible, quand la page passe en arrière-plan. À partir de 30 km, l’intervalle passe à 30 secondes pour limiter le coût de la sauvegarde. Une interruption brutale peut perdre les dernières secondes. Une sortie très longue ou un refus de stockage peut empêcher l’enregistrement. Le jeu le signale et la course continue.
+
+**Effacer** supprime cette copie après confirmation. Le jeu demande aussi confirmation avant de la remplacer au départ d’une autre sortie. Elle expire après sept jours et disparaît à l’arrivée, à l’arrêt confirmé, à la déconnexion ou au retrait du profil. Le bilan reste indépendant de la reprise. Un essai avec profil fictif, une Aventure et une compétition ne prennent jamais cette place.
+
 ### Live solo view
 
 Once the run starts, solo uses the same tactical map, course profile, camera

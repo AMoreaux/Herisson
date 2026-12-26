@@ -1,5 +1,5 @@
 import { renderFlightLog } from "./adventure-flight-log.js";
-import { advice, fieldGuide } from "./adventure-guide.js";
+import { advice, fieldAdvice, fieldGuide } from "./adventure-guide.js";
 import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
@@ -899,6 +899,13 @@ function chapter(current, body) {
     <div class="av-page">${body}</div>`;
 }
 
+export function adviceCard(s, live) {
+  const suggestion = fieldAdvice(live, s);
+  if (!suggestion) return "";
+  return `<strong>${esc(suggestion.title)}</strong>${note(suggestion.detail)}${actions(...suggestion.actions.map(
+    ([id, label]) => button("field-action", label, id)))}`;
+}
+
 function objectives(s) {
   const { journey: j, status } = s;
   const quests = challenges(s);
@@ -919,6 +926,7 @@ function objectives(s) {
     ${target.prize && target.goal ? " · " + drops(target.prize) : ""}
     ${target.id === "dplus1500" ? ascent : ""}</div></div>` : "";
   return `<div class="av-log-grid"><section>
+    <div class="av-route-advice"></div>
     ${objective || (primarySummit ? summit : intro)}
     ${j.pendingReturn ? note("Retour au refuge sans secours · +" + drops(j.pendingReturn)) : ""}
     <div class="av-mission">${journalMission(status, {}, j.pin)}</div>

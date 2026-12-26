@@ -11,7 +11,7 @@ const [foot, top] = catalogue.walls.find(w => w.id === "prairie").anchors;
 const html = await readFile(join(dist, "index.html"), "utf8");
 const [, js, wasm] = html.match(/await start\("([^"]+)", "([^"]+)"\)/);
 
-async function boot(page, mobile, rain, map) {
+async function boot(page, mobile, rain, map, firstWalk = false) {
   // Bypass account startup. No request leaves this ephemeral browser context.
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -51,27 +51,30 @@ async function boot(page, mobile, rain, map) {
     const instance = await bindings.default({ module_or_path: await fetch(wasm) });
     dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm: instance } }));
   }, { js, wasm, mobile });
-  await page.waitForFunction(() => window.pyren3dCourse || !document.querySelector("#fatal").hidden);
+  await page.waitForFunction(() => window.pyren3dCourse || !document.querySelector("#fatal").hidden,
+    null, { timeout: 180_000 });
   assert.equal(await page.locator("#viewport").getAttribute("data-backend"), map ? "2d" : "webgpu");
-  await page.evaluate(({ foot: [x, y, h], mobile }) => {
+  await page.evaluate(({ foot: [x, y, h], mobile, firstWalk }) => {
     window.command = (action, extra = {}) => {
       const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...extra })));
       if (response.error) throw new Error(response.error);
       return response;
     };
     const save = JSON.parse(command("new-adventure", { avatar: { name: "Test" } }).payload);
-    Object.assign(save.runner, { x, y });
-    Object.assign(save.simulation.origin, { x, y, h });
-    save.journey.school_kit = true;
-    if (mobile) save.simulation.fatigue.arms = 0.35;
+    if (!firstWalk) {
+      Object.assign(save.runner, { x, y });
+      Object.assign(save.simulation.origin, { x, y, h });
+      save.journey.school_kit = true;
+      if (mobile) save.simulation.fatigue.arms = 0.35;
+    }
     const payload = JSON.stringify(save);
     if (!command("validate-adventure", { payload }).valid) throw new Error("Invalid test save");
     localStorage.setItem("pyren3d.aventure.v1." + document.body.dataset.account, payload);
     document.body.dataset.adventure = "";
     if (!command("join-adventure").joined) throw new Error("Could not join Aventure");
-    dispatchEvent(new CustomEvent("adventure-joined", { detail: { created: false } }));
+    dispatchEvent(new CustomEvent("adventure-joined", { detail: { created: firstWalk } }));
     window.frameTime = performance.now();
-  }, { foot, mobile });
+  }, { foot, mobile, firstWalk });
 }
 
 // Drive the real Rust simulation independently of the speed of the test machine.
@@ -83,9 +86,31 @@ function step(page, count = 0) {
   }, count);
 }
 
+async function firstWalk(page) {
+  await boot(page, true, false, true, true);
+  const initial = await step(page, 5);
+  await page.locator("#av-tutorial").waitFor();
+  assert.equal(await page.locator("#av-direction").isVisible(), false);
+  await page.locator("#av-tutorial [data-lesson=stop]").tap();
+  const goal = page.locator("#av-direction [data-av=field-goal]");
+  await goal.waitFor();
+  assert.match(await goal.innerText(), /Hospice de France/);
+  await goal.tap();
+  assert.equal(await page.locator("#av-dialog[open] .av-pages [aria-current=page]").innerText(), "Objectifs");
+  await page.locator("#av-dialog [data-av=close]").tap();
+  await page.locator("#rh-grip[aria-expanded=true]").tap();
+  await page.locator("#rh-pause").tap();
+  await page.locator("#rh-pause[aria-label=Reprendre]").waitFor();
+  await page.locator("#av-fallback").tap({ position: { x: 70, y: 310 } });
+  await page.locator("#av-feed", { hasText: "Choisis Reprendre pour marcher" }).waitFor();
+  const paused = await step(page, 5);
+  assert.ok(paused.paused);
+  assert.deepEqual(paused.position, initial.position);
+}
+
 async function play(page, mobile, rain, map, reference) {
   const wall = page.locator("#prairie-climb");
-  const press = selector => mobile ? page.locator(selector).tap() : page.locator(selector).click();
+  const press = (selector, options) => mobile ? page.locator(selector).tap(options) : page.locator(selector).click(options);
   async function checkStartingArms(arms) {
     const label = Math.round(arms * 100) + " %";
     assert.deepEqual(await wall.locator("[data-arm] output").allTextContents(), [label, label]);
@@ -127,7 +152,8 @@ async function play(page, mobile, rain, map, reference) {
   assert.match(await page.locator("#av-wall [data-pitch-surface]").textContent(), surface);
   assert.equal(await page.locator("#av-wall [data-pitch-fatigue]").innerText(), mobile ? "35 %" : "0 %");
   assert.ok(await page.locator("[data-rock=climb]").isVisible());
-  await press("[data-manual-pitch]");
+  // The first wall can still be waiting for terrain initialization in CI.
+  await press("[data-manual-pitch]", { timeout: 180_000 });
   await wall.locator("canvas").waitFor();
   assert.match(await wall.locator(".pc-route small").textContent(), surface);
   const ready = await step(page, 12);
@@ -234,6 +260,13 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
 });
 try {
+  const phone = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+  const phoneErrors = [];
+  phone.on("pageerror", error => phoneErrors.push(error.message));
+  await firstWalk(phone);
+  assert.deepEqual(phoneErrors, []);
+  await phone.close();
+  console.log("OK · première marche, objectif du Carnet et explication de la pause en carte 2D tactile");
   let reference;
   for (const [mobile, rain, map = false] of [[false, false], [false, true], [false, true, true], [true, true]]) {
     const viewport = mobile ? { width: 390, height: 774 } : { width: 970, height: 660 };

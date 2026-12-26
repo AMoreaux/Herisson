@@ -170,6 +170,25 @@ impl SortieState {
         self.camera_heading = None;
     }
 
+    pub(super) fn restore_solo(&mut self, run: &Sortie, retry: Option<serde_json::Value>) {
+        self.reset_clock();
+        self.demo = false;
+        self.retry = retry;
+        self.gestion = run.setup.gestion;
+        self.mult_index = run.mult_index;
+        self.hold_weather = run.auto;
+        self.auto_paused = false;
+        self.resume_at = None;
+        self.ready_due = false;
+        self.interrupted_pill = false;
+        self.far = None;
+        page::take_hidden();
+        if let (Some(choice), Some(profile)) = (&self.route, &run.route) {
+            self.profiles.retain(|(key, _)| key != &choice.key);
+            self.profiles.push((choice.key.clone(), profile.clone()));
+        }
+    }
+
     pub fn new() -> Self {
         let p = sp();
         let ready_due = false;
@@ -1407,6 +1426,20 @@ impl App {
     /// (kept when worth it, shown until closed), the 1 s recording kept for
     /// the export. Called by `trail_realiste_end` before the Réaliste resets.
     pub(super) fn sortie_finish(&mut self) {
+        // Even a voluntary stop before the first full second has no resume.
+        if !self.sortie.demo
+            && self.trail.adventure.is_none()
+            && self.race.is_none()
+            && self
+                .sortie
+                .route
+                .as_ref()
+                .is_some_and(|r| r.source == "itineraire")
+        {
+            if let Some(p) = &self.trail.physio {
+                page::solo_event("solo-ended", Some(&p.run_id));
+            }
+        }
         let Some(b) = self.sortie_bilan_of_run(false) else {
             return;
         };
