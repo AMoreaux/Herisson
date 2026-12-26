@@ -84,20 +84,21 @@ impl Wardrobe {
             }
         }
         for (p, j) in mesh.positions.iter_mut().zip(&mesh.joints) {
-            let (pivot, scale) = if j[0] == self.head || j[0] >= portrait::EYES {
-                (portrait::ORIGIN, portrait::SCALE)
-            } else if mask & 2 != 0
-                && p[1] < 0.23
-                && (self.feet.contains(&j[0])
-                    || self
-                        .names
-                        .get(j[0] as usize)
-                        .is_some_and(|s| s.starts_with("ball_")))
-            {
-                (v(p[0].signum() * 0.096, 0., 0.03), v(1.22, 1.13, 1.18))
-            } else {
-                continue;
-            };
+            let (pivot, scale) =
+                if j[0] == self.head || (portrait::EYES..=portrait::TAIL).contains(&j[0]) {
+                    (portrait::ORIGIN, portrait::SCALE)
+                } else if mask & 2 != 0
+                    && p[1] < 0.23
+                    && (self.feet.contains(&j[0])
+                        || self
+                            .names
+                            .get(j[0] as usize)
+                            .is_some_and(|s| s.starts_with("ball_")))
+                {
+                    (v(p[0].signum() * 0.096, 0., 0.03), v(1.22, 1.13, 1.18))
+                } else {
+                    continue;
+                };
             *p = (pivot + (Vec3::from_array(*p) - pivot) * scale).to_array();
         }
     }

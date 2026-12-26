@@ -72,8 +72,8 @@ impl PackMotion {
 }
 
 impl Gestures {
-    pub fn footing(&mut self, dt: f32, contact: Option<usize>, ice: bool, spikes: bool) {
-        self.balance.advance(dt, contact, ice, spikes);
+    pub fn footing(&mut self, dt: f32, contact: Option<usize>, ice: bool, spikes: bool, wet: bool) {
+        self.balance.advance_surface(dt, contact, ice, spikes, wet);
         if self.balance.recovering() {
             if self.motion.is_some_and(|m| m.gesture == Collar) && self.collar < 1. {
                 self.collar = 0.;
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(play(&mut state, w, 30), Some(Collar));
         assert!(state.collar > 0. && state.collar < 1.);
         for foot in [0, 1, 0] {
-            state.footing(0.1, Some(foot), true, false);
+            state.footing(0.1, Some(foot), true, false, false);
         }
         assert!(state.balance.recovering());
         assert_eq!(state.collar, 0.);

@@ -12,6 +12,7 @@ pub use clearance::ClimbStep;
 mod footholds;
 pub use footholds::Footholds;
 pub mod gesture;
+pub mod habit;
 mod walking;
 pub use walking::{WalkContacts, WalkFrame, WalkMomentum};
 
@@ -995,6 +996,20 @@ impl Rig {
     /// slightly inwards. Solve for the wrist *after* orienting the grip so
     /// tipping a bottle does not displace its mouthpiece.
     pub fn reach_grip(&self, pose: &mut Pose, left: bool, target: Vec3, up: Vec3, weight: f32) {
+        self.reach_turning_grip(pose, left, target, up, weight, 0.);
+    }
+
+    /// Roll the wrist around a handle's axis in radians, solving the arm
+    /// after the rotation so the palm stays centred on the handle.
+    pub fn reach_turning_grip(
+        &self,
+        pose: &mut Pose,
+        left: bool,
+        target: Vec3,
+        up: Vec3,
+        weight: f32,
+        roll: f32,
+    ) {
         if weight <= 0. {
             return;
         }
@@ -1005,7 +1020,7 @@ impl Rig {
         let side = if left { 1. } else { -1. };
         let weight = weight.min(1.);
         let up = up.normalize_or(Vec3::Y);
-        let fingers = Quat::from_axis_angle(up, -0.36 * side)
+        let fingers = Quat::from_axis_angle(up, roll - 0.36 * side)
             * (side * Vec3::X).cross(up).normalize_or(side * Vec3::Z);
         let grip = Quat::from_mat3(&glam::Mat3::from_cols(fingers, up.cross(fingers), up));
         let bind = self.inverse_bind[hand];

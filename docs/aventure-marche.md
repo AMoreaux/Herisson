@@ -116,7 +116,39 @@ Dans une montée soutenue, observe ses épaules se soulever et écoute les deux 
 
 Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent davantage. À cadence maximale, la marche conserve la longueur de pas nécessaire pour que les pieds restent calés sur le sol. La fatigue des jambes et du cœur incline aussi le buste. Ces mouvements restent visibles sur ton appareil et suivent tes jauges sans changer ta vitesse ni le coût de l’effort. La réduction des animations les désactive.
 
+### Choisir un geste à l’arrêt
+
+Arrête-toi sur le sentier et ouvre **Mon sac → Gestes à l’arrêt**. Choisis par exemple **Refaire les lacets**. Le jeu revient en vue Poursuite et le traileur se baisse, tend les deux brins du lacet gauche puis se relève. Reprends la marche pour interrompre le geste. Sans intervention, au bout de quelques secondes, il observe aussi le paysage, se gratte la tête ou ajuste sa tenue.
+
+Les gestes dépendent de ce que tu portes. Il faut une montre au poignet pour lire l’heure, une casquette sans frontale pour en ajuster la visière et des manches longues pour les remonter. Les lacets et le nettoyage des chaussures demandent une pente modérée et des chaussures sans crampons. Les mains occupées, tu peux encore regarder autour de toi. Les animations réduites désactivent ces gestes.
+
+La transpiration du modèle d’effort et la pluie foncent le haut. Sur un sentier mouillé, les pas projettent de la boue. Les chaussures et les mollets gardent aussi des traces de neige. Pour les enlever, brosse les deux chaussures ou traverse l’eau. Les traces s’atténuent avec le temps. Elles sont locales à la partie et au vêtement porté. Elles ne changent ni la protection de la tenue ni le stock.
+
+### Mains, sac et ravitaillement
+
+- En Aventure, les doigts se replient légèrement au repos. La jonction du poignet conserve le poids original de l'avant-bras. Avant une prise, le regard précède le mouvement de la main vers la poche ou l'objet porté.
+- Les bretelles et les accessoires attachés suivent la foulée avec un léger décalage. Le balancement s'arrête pendant la manipulation, à l'arrêt et en mouvements réduits. Lors d’un accès au sac, la tirette suit une glissière adaptée au volume du sac et à l’ouverture utilisée. La paume vise la tirette avant de fouiller.
+- Les bouteilles rigides du catalogue se dévissent à hauteur de poitrine avant de boire. La main libre pivote, retient le bouchon et le replace. Si elle est occupée, le bouchon bascule sur le côté du goulot. Les flasques souples et la pipette conservent leur geste spécifique.
+- Pendant la consommation d’une barre, l’emballage recule, deux bouchées raccourcissent la barre et le papier se replie. La main retourne vers la poche ou le sac. Pour une barre consommée directement en main, elle ramène le papier à la hanche.
+- Les trois articulations disponibles (61 à 63) servent aux pièces mobiles. Leur pose est calculée sur la chronologie de l’action, y compris lors de la reprise au milieu d’un accès au sac. Le rendu réutilise le maillage entre deux images.
+
+Les bouchées et le retour du papier sont visuels. Ils ne créent aucun déchet dans l’inventaire et ne changent ni les doses ni la durée des actions. La découpe du bouchon reprend les dimensions des modèles de bouteilles du catalogue. Les autres aliments, les préparations et les simples transferts d'une poche à l'autre n'utilisent pas ces gestes de déballage.
+
+### Photo et rejeu
+
+Dans une Aventure solo en 3D, choisis Poursuite ou Drone sur le sentier et appuie sur **P**. Sur téléphone comme sur ordinateur, la commande **Photo et rejeu** est aussi dans les Réglages du HUD, sous Options sur les petits écrans. L’aventure se met en pause. **Fermer**, **Échap** ou **P** rend la main au joueur. Une pause déjà active est conservée.
+
+- **Photo** conserve la pose visible. Les mains libres, tu peux choisir Salut, Victoire ou À l’horizon. L’angle, la distance et la hauteur se règlent séparément. Aperçu replie les réglages. Le bouton d’enregistrement télécharge localement le canevas 3D au format PNG, sans les commandes du jeu.
+- **Rejeu** est disponible après une seconde de jeu. Pause, lecture et déplacement du curseur permettent d’enregistrer aussi une image du film. En réduction des animations, le film s’ouvre en pause, sans mouvement orbital de la caméra.
+- **Plans rapprochés** règle pour l’aventure en cours les inserts sur les gestes et l’accès au sac. En vue Poursuite, sans rotation manuelle ni réduction des animations, la caméra suit par exemple la main qui porte la flasque aux lèvres ou les lacets à refaire. Les gestes de repos spontanés restent dans la vue courante. Sur un sommet, marque une halte pour voir le cadrage rapproché au premier souffle puis le recul au-dessus de la vallée. Reprends la marche pour en sortir.
+
+Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain, la météo et la lumière sont ceux du rendu courant. La mémoire est limitée à 721 images du squelette et de la tenue, plus la pose photo courante. Le film est local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo est réservée aux passages ordinaires du sentier, hors refuge, repos, bivouac, nage, vol, cordée et escalade. Elle exige le modèle 3D chargé et une vue extérieure.
+
 ### Marcher sur le relief fin
+
+Sur les pierres affichées au sol, chaque semelle cherche son appui séparément. Pendant la marche, le pied qui avance sonde aussi le sol devant la pointe pour franchir les petites marches. Le calcul utilise un volume simplifié des pierres proches. Il ne suit pas chaque facette du maillage.
+
+Près d’un bloc ou d’une paroi rocheuse à portée de bras, le traileur peut garder une main sur le même point pendant qu’il passe. Sur la roche humide, dans les éboulis mouillés ou en descente sous la pluie, une petite glissade peut faire partir le pied de côté avant le rétablissement. Ces mouvements ne modifient ni l’itinéraire, ni la vitesse, ni le risque de chute du simulateur.
 
 Dans le style **Réaliste**, lorsque le [relief LiDAR](massif.md) est disponible, chaque chaussure et chaque pointe de bâton suit la surface affichée. Sans LiDAR, y compris sur téléphone, les mains et les chaussures tiennent aussi compte des petits reliefs ajoutés au sol près du personnage. Les genoux et le bassin compensent la différence de hauteur entre les appuis.
 
@@ -532,6 +564,16 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 ### Franchir la porte et préparer sa sortie
 
 À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
+
+### Vie au refuge
+
+Dans les six refuges gardés, le bouton **À table** propose de s’asseoir avec Maïa. Les sujets **Le chemin** et **Ton sac** lancent deux échanges locaux. Ils ne contactent personne, ne donnent aucun bonus et n’envoient aucun message dans **Rencontres**.
+
+À l’arrivée, le personnage pousse la porte, entre, dépose le matériel visible de sa tenue près du banc, s’assoit et se déchausse. Les objets déposés restent visibles pendant la visite. La commande **Sortir** de la vue intérieure montre le rééquipement et la sortie. **Passer** ou Échap abrège une scène, y compris au départ. En dehors des scènes, Échap conserve son raccourci de sortie.
+
+La cuisine montre le bol ou la tasse après validation d’un service de repas, d’un repas solidaire ou d’un verre d’eau. Le repos reprend le minuteur réel. La sieste se déroule sur le banc près du poêle et la nuit dans la couchette du bas. **Voir le refuge** ferme la vue et laisse le repos se poursuivre. Le réveil apparaît si la vue du dortoir reste ouverte jusqu’à la fin du sommeil.
+
+Les repères de la porte, du banc, de la table et du premier lit suivent [tools/huts.py](../tools/huts.py). Les poses sont calculées dans [refuge-actors.js](../crates/pyren3d-viewer/refuge-actors.js), avec le visage de l’aperçu du vestiaire et les couleurs du catalogue. Les modèles du sac, des chaussures et des vêtements sont simplifiés pour ces plans. La pose du matériel est purement visuelle et ne modifie aucun emplacement d’inventaire. Le mobilier vient du maillage Blender déjà chargé. Les scènes partagent le contexte WebGL et son éclairage. Un changement de refuge, une perte du contexte ou un incident interrompt la scène. L’option système de réduction des animations conserve la discussion et le repos en pose fixe. La liste des services et le mode de secours sans WebGL conservent leurs actions directes et le dessin de repos.
 
 ### Se déplacer dans le refuge
 

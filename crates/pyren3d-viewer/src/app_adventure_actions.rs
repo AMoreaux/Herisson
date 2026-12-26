@@ -357,6 +357,13 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        if view == "pack" && !self.book.indoors {
+            state["habits"] = json!(self
+                .walker_outfit(false)
+                .break_kit()
+                .choices()
+                .collect::<Vec<_>>());
+        }
         if view == "flights" {
             state["hikeAscent"] = json!(self.book.hike_ascent(run.rt.session.ascent_m));
         }
@@ -691,6 +698,9 @@ impl App {
     }
 
     pub(in crate::app) fn adventure_command(&mut self, v: &Value) -> Reply {
+        if v["op"] == "cinema" {
+            return self.cinema_command(v);
+        }
         if v["op"] == "presence" {
             return self.adventure_presence(v);
         }
@@ -736,6 +746,57 @@ impl App {
             && !matches!(op, "info" | "party-now" | "radar" | "visited" | "sacs-map")
         {
             return Err("Termine ton vol avant cette action.");
+        }
+        if op == "habit" {
+            if self.weather.reduced {
+                return Err("Les gestes sont désactivés avec la réduction des animations.");
+            }
+            let [x, _, z] = self.trail.feet;
+            let water = self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|areas| areas.flags_at(x, z).water)
+                || self
+                    .waterways
+                    .crossing(
+                        glam::Vec2::new(x as f32, z as f32),
+                        self.trail.heading as f32,
+                    )
+                    .inside;
+            if self.trail.speed.abs() > 0.
+                || self.trail.free.swimming
+                || self.trail.swim.blend > 0.
+                || water
+                || a.gestures.balance.recovering()
+                || a.wind_brace > 0.
+                || a.ledge.turn() != 0.
+                || a.encounter.hiker.is_some_and(|h| h.greeting > 0.)
+                || a.book.indoors
+                || a.journey.on_climb()
+                || a.journey.waiting()
+                || a.journey.resting()
+                || a.pack.camped()
+                || a.playback.paused()
+                || a.party.paused()
+                || a.ridge.is_some()
+                || a.fall.is_some()
+                || a.departure.is_some()
+                || a.evening.is_some()
+                || a.wake.is_some()
+                || a.pack.busy_s() > 0
+                || a.storage.sample(&a.pack).is_some()
+                || a.habits.manual()
+                || self.dawn.is_some()
+                || self.seat.is_some()
+            {
+                return Err("Arrête-toi sur le sentier, hors pause et sans action en cours.");
+            }
+            let kit = a.walker_outfit(false).break_kit();
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            a.habits.request(kit, id, self.trail.slope)?;
+            a.gestures.motion = None;
+            return Ok(json!({"gesture":true}));
         }
         if op == "hand-plan" {
             let guarded = a.shelter(p).is_some_and(|s| s.guarded());

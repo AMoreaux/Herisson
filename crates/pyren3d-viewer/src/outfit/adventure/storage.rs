@@ -12,6 +12,11 @@ use pyren3d_terrain::{
     vegetation::smoothstep as ease,
 };
 
+mod closures;
+pub(in crate::outfit) use closures::Seal;
+pub(in crate::outfit) use closures::ZIP;
+#[cfg(test)]
+pub(in crate::outfit) use closures::{BITE, COVER};
 mod handling;
 mod presence;
 pub(crate) use presence::RemoteHandling;
@@ -34,6 +39,7 @@ fn duration(action: StorageAction) -> f32 {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::outfit) struct Details {
     pub item: Article,
+    pub seal: Seal,
     pub opening: &'static str,
     pub second: Article,
     pub hand: usize,
@@ -135,7 +141,7 @@ impl Motion {
             let from_hand = self.action.source == "hand";
             let to_hand = self.action.target == "hand";
             let up = if from_hand {
-                ease(0., 0.37, t)
+                ease(0.045, 0.37, t)
             } else {
                 ease(0.20, 0.45, t)
             };
@@ -230,8 +236,20 @@ impl Motion {
             0.
         };
         rig.apply_posture(pose, 0., (6. + height * 12.) * down + rise);
-        rig.pack_shelter(pose, 0.88 * down, reach, |back| {
+        let mut pull = Vec3::ZERO;
+        let slider = self.slider_transform(a.bag, look.load.bag);
+        // The side and rear pockets sit well below the lid. Sink a little
+        // farther at the knees while fastening, without moving planted feet
+        // or changing the neutral pose shared by two queued actions.
+        let rail_height = height + ground + slider.w_axis.y - 1.292;
+        let low = (0.48 - rail_height).clamp(0., 0.26);
+        // Reach a little lower too when a tool occupies the nearest hand.
+        let across = (0.05 - self.side() * slider.w_axis.x).max(0.);
+        let outside = (slider.w_axis.x.abs() - 0.155).max(0.);
+        let bend = (0.90 + (1.34 * low + 0.60 * across + outside) * working * (1. - lift)) * down;
+        rig.pack_shelter(pose, bend, reach, |back| {
             let bag = self.destination(back, height, ground);
+            pull = (bag * slider).transform_point3(v(0., 0.036, -0.017));
             let rim = bag.transform_point3(match self.action.slot {
                 "rear" | "strap" => v(0., 1.33, a.bag.rear(look.load.bag) - 0.01),
                 "sideleft" => v(0.157, 1.33, -0.155),
@@ -246,21 +264,38 @@ impl Motion {
                 let work = if s != self.side() {
                     rim + v(s * 0.127, 0.039, 0.014)
                 } else {
-                    let zip = rim + v(s * (0.117 - 0.193 * open), 0.047, -0.028);
                     let search =
                         rim + v(s * (0.042 - 0.055 * wave), -0.032 + 0.041 * wave.abs(), 0.);
-                    zip.lerp(search, open)
+                    pull.lerp(search, ease(0.82, 1., open))
                 };
                 set_down
                     .lerp(follow, grip)
                     .lerp(work, working * ease(0.82, 1., arc))
             })
         });
-        rig.glance(pose, 0., -0.42 * down * (1. - lift));
+        // pack_shelter aims the wrists. Re-centre the working palm on
+        // the pull until the fingers dip through the open pocket.
+        let fastening = working * ease(0.82, 1., arc) * (1. - ease(0.82, 1., open));
+        rig.reach_turning_grip(
+            pose,
+            self.hand() == 0,
+            pull,
+            v(0., 1., 1.1),
+            fastening,
+            -0.4 * self.side(),
+        );
+        let focus = down * (1. - lift);
+        rig.glance(pose, slider.w_axis.x * 0.85 * focus, -0.42 * focus);
     }
 }
 
 impl Motion {
+    /// A short insert from the working hand's side. Cut back to the
+    /// ordinary chase view before the hand returns to the pocket.
+    pub fn detail(self) -> Option<f32> {
+        (self.quick() && (0.17..0.86).contains(&self.progress())).then(|| self.side())
+    }
+
     pub fn camera(self, feet: Vec3, bearing: f32, aspect: f32) -> Option<(Vec3, f32, f32)> {
         if self.quick() {
             return None;
@@ -293,6 +328,7 @@ impl Motion {
         let arc = self.travel();
         let bag = self.destination(back, a.bag.height(), ground(0.035, 0.615));
         joints[BAG] = bag.to_cols_array();
+        joints[ZIP] = (bag * self.slider_transform(a.bag, look.load.bag)).to_cols_array();
         let loosen = ease(0.21, 0.56, arc);
         joints[STRAPS] = (bag
             * Mat4::from_translation(v(0., -0.077, -0.104) * loosen)

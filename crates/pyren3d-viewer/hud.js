@@ -1,3 +1,4 @@
+import { mountStudio } from "./adventure-studio.js";
 import { hungerAdvice } from "./adventure-guide.js";
 import { coursePip } from "./course-pip.js";
 import { actionEffect, pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
@@ -512,6 +513,7 @@ const markup = () => `
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
   ${press("settings", "Réglages", 'aria-controls="reglages-drawer"')}
+  ${press("studio", "Photo et rejeu · P", 'id="rh-studio" hidden aria-haspopup="dialog" aria-keyshortcuts="P"')}
   ${press("feedback", "Donner un avis", 'id="rh-feedback" hidden')}
   ${press("layout", "Déplacer les commandes")}
   ${press("home", "Retour à l’accueil")}
@@ -1123,6 +1125,7 @@ function init() {
     inside => { adventureCommand(inside ? "camp-inside" : "camp-dream"); tick(); },
   );
   const panorama = adventurePanorama(by("viewport"));
+  const studio = mountStudio(adventureCommand, by("viewport"));
   const renderReadings = mountReadings(by("rh-readings"), true);
   const summary = root.querySelector("#rh-summary");
   const updateReadings = state => renderReadings(state, summary?.getAttribute("aria-expanded") === "false");
@@ -1495,6 +1498,11 @@ function init() {
       if (!by("rh-options").hidden) showOptions(false);
       if (action === "layout") return layout.start();
     }
+    if (action === "studio") {
+      showOptions(false);
+      showViews(false);
+      return studio.open();
+    }
     if (action === "incidents") {
       panel();
       return incidents.open(live);
@@ -1630,6 +1638,7 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (studio.key(e)) return;
       if (layout.open) return;
       if (e.target.closest?.("#av-wing")) return;
       if (dream.key(e)) return;
@@ -1701,6 +1710,12 @@ function init() {
         return activate(live.adventure ? "gear" : "bag");
       }
       if (inPanel || raceMenuBlocked(live.free)) return;
+      if (live.adventure && !live.map2d && e.code === "KeyP" && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) return activate("studio");
+        return;
+      }
       if (live.adventure && e.key.toLowerCase() === "m" && !document.querySelector("dialog[open]")) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1857,6 +1872,7 @@ function init() {
     const preparing = discovery || !!s.ready;
     const bag = by("rh-bag");
     by("rh-feedback").hidden = !s.adventure;
+    by("rh-studio").hidden = !s.adventure || !!s.map2d;
     bag.hidden = discovery;
     bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
@@ -2170,6 +2186,7 @@ function init() {
     }
     live = next;
     dream.update(live?.journal);
+    studio.update(live);
     adventure(live);
     const access = live?.journal?.packAccess && !live.journal.incident && !live.journal.distress &&
       !live.journal.camp && live.camera !== "map" && !matchMedia("(prefers-reduced-motion: reduce)").matches;

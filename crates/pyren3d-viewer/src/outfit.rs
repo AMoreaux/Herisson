@@ -340,6 +340,8 @@ impl Wardrobe {
         }
         // The adventure bag follows the spine unless a camp shot lifts it.
         joints[BAG] = joints[self.back as usize];
+        joints[STRAPS] = joints[BAG];
+        joints[FLAP] = joints[BAG];
         joints[COLLAR] = joints[self.back as usize];
         self.fingers(look, joints, None);
         self.face(look, joints, Expression::default());

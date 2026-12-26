@@ -90,6 +90,8 @@ impl Wardrobe {
         }
         if outfit.adventure.is_none() {
             kit.part(blender::SHADES, Vec3::ZERO, Vec3::ONE, [TEAL, YELLOW, ICE]);
+        }
+        if outfit.adventure.is_none_or(|a| a.watch) {
             if let Some(wrist) = self.names.iter().position(|name| name == "lowerarm_l") {
                 kit.joint = wrist as u8;
                 kit.part(
@@ -112,6 +114,23 @@ impl Wardrobe {
             let start = kit.mesh.positions.len();
             let x = if i == 0 { 0.096 } else { -0.096 };
             kit.part(blender::SHOE, Vec3::X * x, Vec3::ONE, palette);
+            if outfit.adventure.is_some() {
+                // Extend the crossed laces of the Blender shoe from the top
+                // eyelets. Only the free ends of the left boot follow the tug.
+                for side in [-1., 1.] {
+                    kit.rod(
+                        Vec3::new(x, 0.121, 0.026),
+                        Vec3::new(x + side * 0.041, 0.132, 0.051),
+                        0.003,
+                        palette[0],
+                    );
+                    if i == 0 {
+                        for tip in kit.mesh.colors.iter_mut().rev().take(8) {
+                            tip[3] = -2.;
+                        }
+                    }
+                }
+            }
             if let Some(toe) = self.names.iter().position(|n| n == ["ball_l", "ball_r"][i]) {
                 // Both sides of a shared edge get identical weights, even
                 // where the sole and upper have separate material vertices.

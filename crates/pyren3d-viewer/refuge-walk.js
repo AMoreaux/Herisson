@@ -1,3 +1,4 @@
+import { refugeLife } from "./refuge-life.js";
 import { floorPlan } from "./refuge-path.js";
 
 // [action, label, sign in Blender XYZ, approach in floor XY]. Keep the same
@@ -49,13 +50,13 @@ const distance = ([x,y],[a,b]) => Math.hypot(x-a,y-b);
 const clamp = (n,low,high) => Math.max(low,Math.min(n,high));
 const directions = ["z","w","s","a","q","d","arrowup","arrowdown","arrowleft","arrowright"];
 
-export function walk(room, { draw, pick }, signal) {
+export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
   const find = sel => room.querySelector(sel);
   const canvas = find(".hut-stage canvas"), stick = find(".hut-stick");
   const stop = find("[data-stop]"), turn = find("[data-turn]"), controls = find(".hut-controls");
   const markers = stations.map(([key,label,anchor,point]) =>
     ({ key, label, anchor, point, button: find('nav [data-av="'+key+'"]') }));
-  const dot = find(".hut-point");
+  const dot = find(".hut-point"), seat = find("[data-seat]");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const keys = new Set();
   const on = (el, type, fn) => el.addEventListener(type, fn, { signal });
@@ -63,7 +64,7 @@ export function walk(room, { draw, pick }, signal) {
   const section = find("[data-turn] span");
   let width, height, view, light, storm, locked, frame, previous, flicker;
   let drag, thumb, strafe = 0, forward = 0, path = [], goal, opening;
-  const active = () => !locked && !room.hasAttribute("data-list") && !document.hidden &&
+  const active = () => !locked && !room.dataset.shot && !room.hasAttribute("data-list") && !document.hidden &&
     room.open && (room.contains(document.activeElement) || document.activeElement === document.body);
 
   function cancel() {
@@ -121,6 +122,7 @@ export function walk(room, { draw, pick }, signal) {
           .map(p => [p.y, Math.abs(p.x-x)<Math.max(w,p.w)+7 ? 65 : 48]);
         for (const y of [Math.min(top,limit), ...gaps.flatMap(([cy,gap]) => [cy-gap,cy+gap])]) {
           if (y < 30 || y > limit || Math.abs(top-y)>80) continue;
+          if (!seat.hidden && x+w > width-seat.offsetWidth-15 && y < 82) continue;
           if (gaps.some(([cy,gap]) => Math.abs(cy-y)<gap-.01)) continue;
           const d = Math.hypot((base-x)*1.5,top-y);
           if (d < cost) { best = { x,y,w,marker }; cost = d; }
@@ -144,18 +146,25 @@ export function walk(room, { draw, pick }, signal) {
   }
 
   function render(time) {
-    if (!width || !height || room.hasAttribute("data-list")) return;
+    if (!width || !height || room.dataset.shot || room.hasAttribute("data-list")) return;
     view = viewpoint(position,yaw,pitch,width,height);
+    view.faces = life.equipment;
     draw(view,light,storm,reduced.matches ? 0 : time*.001, path.length || thumb || keys.size || drag);
     place();
   }
 
+  const life = refugeLife(room,signal,reduced,readLook,refugeActors,(actors,kind,time) => {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    if (width && height) draw(actors.shot(kind,time,width,height),light,storm,time,!reduced.matches);
+  },() => render(performance.now()));
   const resize = new ResizeObserver(() => {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
     // data-away uses visibility so even off-camera labels can be measured.
-    for (const m of markers) m.width = m.button.offsetWidth;
+    for (const m of markers) if (m.button.offsetWidth) m.width = m.button.offsetWidth;
+    life.resize();
     render(performance.now());
   });
   resize.observe(canvas);
@@ -350,7 +359,7 @@ export function walk(room, { draw, pick }, signal) {
     }
   },180);
   return {
-    cancel, reset,
+    cancel: () => life.stop(true) || cancel(), reset, life,
     approach(button) {
       return !opening && approach(markers.find(m => m.button === button));
     },
@@ -366,6 +375,7 @@ export function walk(room, { draw, pick }, signal) {
         storm = wet;
         render(performance.now());
       }
+      life.update(s);
     },
   };
 }
