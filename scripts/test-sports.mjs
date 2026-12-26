@@ -24,14 +24,24 @@ async function setup(page, mobile) {
     if (mobile) (await import("./mobile.js")).installMobile();
     const { mountHome } = await import("./home.js");
     const unexpected = () => { throw Error("Practice must not start the world or athlete profile"); };
-    await mountHome(mobile, unexpected, unexpected);
+    // Trail loads the 3D world. Stop at its loading screen in this WebGPU-free test.
+    await mountHome(mobile, () => location.hash === "#course" ? false : unexpected(), unexpected);
   }, mobile);
 }
 
 async function fromHome(page, press, mobile) {
-  for (const sport of ["escalade", "alpinisme", "parapente"]) {
-    assert.equal(await page.locator(`.hm-actions [href="#${sport}"]`).count(), 1);
+  for (const [name, links] of [
+    ["Modes de jeu", ["#aventure", "#competitions", "#vallee/recits"]],
+    ["Disciplines", ["#course", "#escalade", "#alpinisme", "#parapente"]],
+  ]) {
+    const group = page.getByRole("region", { name, exact: true });
+    assert.deepEqual(await group.getByRole("link").evaluateAll(items => items.map(a => a.hash)), links);
   }
+  await press(".hm-prepare");
+  await page.locator("#world-loading[open]").waitFor();
+  assert.equal(new URL(page.url()).hash, "#course");
+  assert.equal(await page.locator("#world-loading h2").textContent(), "Trail");
+  await press("#world-loading button");
   await press(".hm-climb");
   await press("#prairie-climb [data-op=leave]");
   await press(".hm-alpine");

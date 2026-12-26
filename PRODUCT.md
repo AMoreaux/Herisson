@@ -4,13 +4,18 @@ Hérisson est le nom visible du jeu. Le hérisson sur fond orange permet de reco
 
 ## Sept façons de jouer
 
+### Modes de jeu
+
+- **Commencer une aventure.** Le joueur part sans équipement sur le parking de l’Hospice de France, débloque son matériel par des succès et achète ses consommables en gouttes de sueur. Il remplit son passeport, progresse au fil des expéditions et peut rejoindre une cordée avec un compte connecté. Voir [le premier achat et les conditions du jeu](docs/aventure-marche.md).
+- **Courir ensemble.** Un joueur connecté peut rejoindre une compétition, prendre des décisions en course, retrouver son dossard sur un autre appareil et consulter le classement. Les spectateurs peuvent suivre la course. Le replay dépend des traces disponibles. Voir [les compétitions](docs/competition-aneto.md).
 - **Regarder un récit.** [Parenthèses](docs/decouverte.md) propose des voyages guidés dans le massif.
+
+### Disciplines
+
+- **Préparer une sortie en solo.** En Trail, le joueur choisit un itinéraire, règle les conditions, adapte son profil et prépare son sac. Il compare des prévisions, lance la simulation puis examine son bilan. L’intérêt est de comprendre comment ses décisions influencent l’effort au fil du parcours. Voir [la préparation](docs/preparation-course.md) et [la sortie](docs/sortie.md).
 - **Grimper au Rocher de la prairie.** Le [mode Escalade](docs/escalade.md) propose cinq voies en entraînement. Les mêmes gestes sont disponibles sur la voie d’initiation en Aventure solo.
 - **Guider une cordée.** En [Alpinisme](docs/sports-montagne.md#alpinisme), le joueur choisit ses passages et son rythme selon la météo et la fatigue. Après le sommet, il doit ramener les trois alpinistes au refuge à temps.
 - **Piloter une voile.** En [Parapente](docs/sports-montagne.md#parapente), le joueur compense le vent pour traverser trois anneaux et se poser au centre d’une cible.
-- **Commencer une aventure.** Le joueur part sans équipement sur le parking de l’Hospice de France, débloque son matériel par des succès et achète ses consommables en gouttes de sueur. Il remplit son passeport, progresse au fil des expéditions et peut rejoindre une cordée avec un compte connecté. Voir [le premier achat et les conditions du jeu](docs/aventure-marche.md).
-- **Préparer et comprendre une course.** Le joueur choisit un itinéraire, règle les conditions, adapte son profil et prépare son sac. Il compare des prévisions, lance la simulation puis examine son bilan. L’intérêt est de comprendre comment ses décisions influencent l’effort au fil du parcours. Voir [la préparation](docs/preparation-course.md) et [la sortie](docs/sortie.md).
-- **Courir ensemble.** Un joueur connecté peut rejoindre une compétition, prendre des décisions en course, retrouver son dossard sur un autre appareil et consulter le classement. Les spectateurs peuvent suivre la course. Le replay dépend des traces disponibles. Voir [les compétitions](docs/competition-aneto.md).
 
 ## Repères pour concevoir une évolution
 

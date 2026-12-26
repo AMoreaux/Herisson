@@ -32,7 +32,7 @@ test("home separates adventure, stories, route selection and daily weather", () 
     assert.match(html, /href="#alpinisme".*Alpinisme.*En cordée/);
     assert.match(html, /href="#parapente".*Parapente.*Vol de précision/);
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
-    assert.match(html, /class="hm-prepare" href="#course".*Sortie solo<small>Préparer ma sortie/);
+    assert.match(html, /class="hm-prepare" href="#course".*Trail<small>Préparer ma sortie/);
     assert.match(html, /Parcours du jour/);
     assert.match(html, /m D\+ estimé au catalogue/);
     assert.ok(html.includes('href="#aventure" data-daily="' + route.id + '"'));
@@ -182,7 +182,7 @@ test("old preparation links skip the redundant briefing, including the empty lin
   assert.equal(shareURL(new URL("https://example.org/#accueil"), routes[0], "pluie"), "https://example.org/#course/aneto/pluie");
 });
 
-test("Sortie solo preselects the displayed daily loop at its own start", () => {
+test("Trail preselects the displayed daily loop at its own start", () => {
   for (const route of routes) {
     const today = { route, day: localDay(), weather: null };
     const html = hero(today);
@@ -282,7 +282,8 @@ test("the first 3D frame names the destination without displaying URL input", as
   assert.equal(worldTitle("#vallee/lac"), "Le lac à l’envers");
   assert.equal(worldTitle("#vallee"), "La Maladeta");
   assert.equal(worldTitle("#aventure"), "Aventure");
-  assert.equal(worldTitle("#course/aneto"), "Sortie solo");
+  assert.equal(worldTitle("#course"), "Trail");
+  assert.equal(worldTitle("#course/aneto"), "Trail");
   assert.equal(worldTitle("#bilan"), "Bilan de la sortie");
   assert.equal(worldTitle("#vallee/inconnu"), "La Maladeta");
 });

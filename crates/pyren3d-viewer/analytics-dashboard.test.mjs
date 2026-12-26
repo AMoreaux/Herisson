@@ -29,7 +29,7 @@ function snapshot() {
       day: new Date(Date.UTC(2026, 1, 28 + index)).toISOString().slice(0, 10), players: index,
     })),
     periods: [1, 7, 30].map(days => ({
-      days, players: days, newcomers: 1, seconds: 4200, modes: { adventure: 2100 },
+      days, players: days, newcomers: 1, seconds: 4200, modes: { adventure: 1800, trail: 300 },
       loads: 2, errors: 1, load_ms: 7500, distance_m: 2345, ascent_m: 300, summits: 1,
     })),
     funnel: { players: 120, world: 100, movement: 60, achievement: 30, summit: 12 },
@@ -49,6 +49,7 @@ test("the dashboard uses a single UTC snapshot, distinguishes active time and me
   assert.doesNotMatch(view.names.innerHTML, /<img>/);
   assert.match(view.status.textContent, /29 mars.*23:00 UTC/);
   assert.match(view.grid.innerHTML, /Par joueur actif<\/dt><dd>10 min/);
+  assert.match(view.grid.innerHTML, /Trail<\/span><b>5 min/);
   assert.match(view.grid.innerHTML, /Menus<\/span><b>35 min/);
   assert.match(view.grid.innerHTML, /2,3 km/);
   assert.match(view.grid.innerHTML, /3,8 s/);
