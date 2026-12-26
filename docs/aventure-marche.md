@@ -1066,6 +1066,12 @@ Deux à quatre partenaires peuvent se rejoindre dans une [cordée](aventure-cond
 
 La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe position, virages GPS, pas incomplet, digestion, état thermique, imprévus, matériel et progression. Elle intervient au départ, toutes les quinze secondes actives, aux étapes importantes et en quittant le jeu. Une panne d’écriture suspend la marche. Garder l’onglet ouvert et réessayer depuis le carnet. Un achat n’est confirmé qu’après l’enregistrement simultané de l’objet et du débit.
 
+### Passer du téléphone à l’ordinateur
+
+Ouvre Aventure avec le même compte et choisis **Reprendre ici** si une session est active. L’autre appareil met le jeu en pause et tente d’envoyer tes derniers pas. Si tu vois **Derniers pas non confirmés**, tu peux annuler et rouvrir le jeu sur le premier appareil. Dans **Carnet**, touche le statut en bas puis **Synchroniser maintenant**. Attends **Synchronisé à…** avant de changer d’appareil.
+
+Si tu choisis **Reprendre la dernière sauvegarde**, tu repars de la copie du compte. Les pas encore sur le téléphone peuvent manquer sur l’ordinateur. Si les deux progressions diffèrent au retour, compare le lieu, l’altitude, la distance, la durée et les gouttes avant de choisir. L’heure de l’appareil ne décide jamais de la version à garder. Le statut donne aussi accès à **Historique des sauvegardes**.
+
 Le [guide de compte](supabase-auth.md#8-sauvegarde-privée-daventure) explique la synchronisation, les conflits et le cache hors connexion. Un compte connecté peut croiser jusqu’à neuf autres joueurs si les services sont configurés. Les [records et fantômes](aventure-records.md) ont des autorisations de partage distinctes. Une trace locale seule ne donne aucun résultat public.
 
 Consulter la [recette](aventure-recette.md) pour les commandes, les essais de reprise et les limites de la branche. La [spécification V1](aventure-v1.md) conserve les décisions de conception.

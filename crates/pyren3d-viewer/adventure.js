@@ -497,7 +497,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
     <div class="av-scroll" tabindex="-1"></div>
     <button data-av="resume" class="av-primary" hidden>Pause automatique · Reprendre</button>
     <p class="av-notice" role="status" hidden></p>
-    <footer><button type="button" data-av="sync" id="adventure-sync"><span id="adventure-status">Enregistré sur cet appareil</span> ›</button></footer>`;
+    <footer><button type="button" data-av="sync" id="adventure-sync">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a5 5 0 0 1-.7-9.95A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1M12 20V10m-4 4 4-4 4 4"/></svg>
+      <span id="adventure-status">Enregistré sur cet appareil</span> ›</button></footer>`;
   const party = document.createElement("section");
   party.id = "adventure-party";
   party.hidden = true;

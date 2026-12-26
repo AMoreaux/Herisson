@@ -2074,7 +2074,11 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 #av-quick .av-shortcuts [data-av=character] svg { display:block; }
 #av-quick .av-shortcuts [data-av=rescue] { color:#ffb198; font-size:12px; }
 body[data-mobile] #av-quick .av-shortcuts [data-av=book] :is(span,svg) { display:none; }
-.av-dialog[data-book] footer { display:none; }
+.av-dialog[data-book] > footer { padding:0 10px; }
+#adventure-sync { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; }
+#adventure-sync svg { width:20px; height:20px; flex:none; }
+#adventure-sync span { flex:1; }
+#adventure-status[data-synced] { color:#82dfc4; }
 .av-dialog[data-book][open] { width:min(820px,calc(100vw - 16px)); height:fit-content; }
 .av-dialog[data-book] .av-scroll { padding:0; flex:1; }
 .av-pages { position:sticky; top:0; z-index:2; background:#0b1a28; display:flex; border-bottom:1px solid var(--av-line); }

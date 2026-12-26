@@ -228,7 +228,7 @@ La [migration Aventure](../supabase/migrations/20261219120000_adventure_saves.sq
 ajoute une ligne privée par compte et la fonction `adventure_sync`. La fonction
 vérifie l’identité sportive ou l’adresse e-mail confirmée et compare l’identifiant du compte demandé à
 `auth.uid()`. Les rôles du navigateur n’ont aucun droit direct sur la table.
-Aucune diffusion Realtime n’est nécessaire. Le jeu exige un compte.
+La sauvegarde passe par les fonctions SQL. Le jeu exige un compte.
 Après connexion, le joueur peut encore rattacher une ancienne sauvegarde
 visiteur à son compte.
 
@@ -245,18 +245,16 @@ Une ancienne copie ne peut plus publier le personnage précédent.
 Appliquer la [migration des sessions](../supabase/migrations/20261222120000_adventure_sessions.sql)
 avant de servir le nouveau client. À l’ouverture en ligne, le jeu réserve la session
 et lit la sauvegarde dans la même requête. Une progression locale seule est envoyée
-avant la reprise. La session se renouvelle toutes les 30 secondes et un autre
-appareil peut la reprendre sans confirmation après 90 secondes sans renouvellement.
-Un retour dans le même navigateur réutilise la preuve locale sous verrou Web Locks.
-Un changement d’appareil explicite invalide immédiatement les écritures de
-l’ancienne session. Celle-ci se met en pause au prochain contrôle. Une panne réseau
-n’empêche pas de jouer sur la copie locale. Deux appareils hors ligne peuvent
-encore diverger et le joueur doit alors choisir la progression à reprendre.
+avant la reprise. Les échanges renouvellent la session. En leur absence, le jeu la renouvelle toutes les 30 secondes. Un autre appareil peut reprendre après 90 secondes sans renouvellement. Un retour dans le même navigateur réutilise la preuve locale sous verrou Web Locks.
+
+Lors d’un [changement d’appareil](aventure-marche.md#passer-du-téléphone-à-lordinateur), **Reprendre ici** demande au premier appareil de se mettre en pause. Il attend tout envoi en cours, synchronise la dernière position et libère la session après confirmation. Le second appareil la réserve à son tour et lit la sauvegarde. Sans confirmation sous trois secondes, le joueur peut annuler ou reprendre la dernière version du compte. Une reprise forcée invalide les anciennes écritures. L’ancien jeu se met en pause au prochain contrôle. Deux copies hors ligne peuvent diverger.
+
+Appliquer la [migration de reprise](../supabase/migrations/20261226115847_adventure_handoff.sql) après les migrations existantes. Le [canal Realtime privé](../crates/pyren3d-viewer/adventure-handoff.js) du compte transporte seulement un identifiant aléatoire de demande et sa confirmation. Un canal indisponible laisse la reprise forcée accessible. La variante [Cloudflare](aventure-relais.md) utilise sa connexion existante.
+
+Le [client](../crates/pyren3d-viewer/adventure-sync.js) réutilise les écritures locales toutes les quinze secondes en mouvement pour les parties allant jusqu’à 65 536 caractères. À l’arrêt et pour les parties plus volumineuses, les envois ordinaires restent espacés d’environ une minute. Une étape importante, le passage en arrière-plan, une sortie ou une demande de reprise déclenchent un envoi anticipé. Une simple réécriture de la date ne déclenche ni nouvel envoi ni conflit. Le navigateur peut suspendre le jeu avant la confirmation.
 
 Dans le carnet, toucher le statut puis **Historique des sauvegardes**.
-Le compte garde les cinq versions précédentes, y compris une copie locale
-écartée lors d’un conflit ordinaire. Chaque nouvelle sauvegarde synchronisée
-peut évincer la plus ancienne. Restaurer demande confirmation, conserve la
+Le compte garde cinq points de restauration, y compris la copie écartée lors d’un conflit ordinaire. PostgreSQL archive la version précédente à chaque écriture et réserve jusqu’à deux places aux dernières arrivées en refuge et réussites d’expédition. Restaurer demande confirmation, conserve la
 version courante et crée un nouvel identifiant d’aventure. Une corde prêtée
 ou une différence de compteur de transferts empêche la restauration.
 Les tests locaux sont `bash scripts/test-adventure-sync.sh` (PostgreSQL)

@@ -4,29 +4,34 @@ import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const browser = await chromium.launch();
+async function device(width) {
+  const page = await browser.newPage({ viewport: { width, height: 720 } });
+  page.setDefaultTimeout(4000);
+  await page.route("**/*", async route => {
+    const file = new URL(route.request().url()).pathname.slice(1);
+    const stubs = {
+      "access.js": 'export const accountId = () => "alice", offlineOwner = accountId;',
+      "auth.js": `export const currentClient = () => ({ channel: window.channel, auth: { getSession: async () => ({
+        data: { session: { user: { id: "alice" }, access_token: "test" } }
+      }) } });`,
+      "project.js": 'export const member = () => true, SUPABASE_URL = "", SUPABASE_PUBLISHABLE_KEY = "";',
+      "adventure-presence.js": "export function connectPeople() {}",
+    };
+    if (!file) return route.fulfill({ contentType: "text/html",
+      body: '<link rel="stylesheet" href="adventure-sync.css"><body data-account="alice"><span id="adventure-status"></span>' });
+    if (!(file in stubs) && !/^adventure-(cloud|handoff|sync)\.(js|css)$/.test(file)) return route.abort();
+    await route.fulfill({
+      contentType: file.endsWith(".css") ? "text/css" : "text/javascript",
+      body: stubs[file] ?? await readFile(new URL("../crates/pyren3d-viewer/" + file, import.meta.url)),
+    });
+  });
+  await page.goto("https://game.test/");
+  return page;
+}
+
 try {
   for (const width of [1280, 360]) {
-    const page = await browser.newPage({ viewport: { width, height: 720 } });
-    page.setDefaultTimeout(4000);
-    await page.route("**/*", async route => {
-      const file = new URL(route.request().url()).pathname.slice(1);
-      const stubs = {
-        "access.js": 'export const accountId = () => "alice", offlineOwner = accountId;',
-        "auth.js": `export const currentClient = () => ({ auth: { getSession: async () => ({
-          data: { session: { user: { id: "alice" }, access_token: "test" } }
-        }) } });`,
-        "project.js": 'export const member = () => true, SUPABASE_URL = "", SUPABASE_PUBLISHABLE_KEY = "";',
-        "adventure-presence.js": "export function connectPeople() {}",
-      };
-      if (!file) return route.fulfill({ contentType: "text/html",
-        body: '<link rel="stylesheet" href="adventure-sync.css"><body data-account="alice">' });
-      if (!(file in stubs) && file !== "adventure-cloud.js" && !/^adventure-sync\.(js|css)$/.test(file)) return route.abort();
-      await route.fulfill({
-        contentType: file.endsWith(".css") ? "text/css" : "text/javascript",
-        body: stubs[file] ?? await readFile(new URL("../crates/pyren3d-viewer/" + file, import.meta.url)),
-      });
-    });
-    await page.goto("https://game.test/");
+    const page = await device(width);
     await page.evaluate(async () => {
       const { startAdventure, saveKey } = await import("./adventure-sync.js");
       const payload = x => JSON.stringify({ runner: { x, y: 1 }, simulation: {} });
@@ -53,6 +58,7 @@ try {
     });
     const click = name => page.getByRole("button", { name, exact: true }).click();
     await click("Reprendre ici");
+    await click("Reprendre la dernière sauvegarde");
     await page.evaluate(async () => { window.game = await opening; window.managing = game.manage(); });
     await click("Historique des sauvegardes");
     await click("Restaurer cette sauvegarde");
@@ -102,6 +108,87 @@ try {
     await page.close();
     console.log("Session, restauration et reprise hors ligne validées à", width, "px");
   }
+  await switchDevices();
 } finally {
   await browser.close();
+}
+
+// Two separate browser contexts with independent storage and the real client.
+// Hold the first upload in flight while the phone takes its last steps.
+async function switchDevices() {
+  const phone = await device(360), desktop = await device(1280);
+  let holder, row = { revision: 1, id: "id", write: "initial",
+    payload: '{"format":2,"rules":1,"trip_id":"abc","saved_s":1,"runner":{"x":1,"speed":1}}' };
+  const writes = [], first = Promise.withResolvers();
+  for (const [page, other] of [[phone, desktop], [desktop, phone]]) {
+    await page.exposeFunction("relay", async message => {
+      await other.evaluate(m => { void window.handlers[m.event](m); }, message);
+      return "ok";
+    });
+    await page.exposeFunction("sync", async f => {
+      if (f.p_action === "claim" && !holder) holder = f.p_session;
+      if (f.p_session !== holder) return { revision: 0, busy: true };
+      if (f.p_action === "release") {
+        holder = null;
+        return { revision: 0 };
+      }
+      if (f.p_write) {
+        assert.equal(f.p_revision, row.revision);
+        writes.push(JSON.parse(f.p_payload).runner.x);
+        if (writes.length === 1) await first.promise;
+        row = { revision: row.revision + 1, id: row.id, write: f.p_write, payload: f.p_payload,
+          updated: new Date().toISOString() };
+      }
+      return row;
+    });
+    await page.evaluate(async () => {
+      const { startAdventure, saveKey } = await import("./adventure-sync.js");
+      window.handlers = {};
+      window.channel = () => ({
+        on: (_, { event }, handler) => { handlers[event] = handler; },
+        subscribe: callback => callback("SUBSCRIBED"),
+        send: window.relay,
+      });
+      window.fetch = async (_, options) => Response.json(await sync(JSON.parse(options.body)));
+      const key = saveKey("alice");
+      window.paused = false;
+      window.save = () => {
+        const save = JSON.parse(localStorage.getItem(key));
+        save.runner.x = window.x;
+        save.saved_s++;
+        localStorage.setItem(key, JSON.stringify(save));
+        window.dispatchEvent(new Event("adventure-saved"));
+      };
+      window.pyren3dCourse = raw => {
+        const { action } = JSON.parse(raw);
+        if (action === "join-adventure") window.x = JSON.parse(localStorage.getItem(key)).runner.x;
+        if (action === "hud-control") window.paused = true;
+        if (action === "save-adventure") save();
+        return JSON.stringify({ paused: window.paused });
+      };
+      window.start = () => { window.opening = startAdventure().then(game => window.game = game); };
+    });
+  }
+  await phone.evaluate(() => { start(); });
+  await phone.waitForFunction(() => window.game && x === 1);
+  await phone.evaluate(() => { window.x = 2; save(); });
+  await phone.waitForFunction(() => !!JSON.parse(localStorage.getItem("pyren3d.aventure.v1.alice.receipt")).pending);
+  await phone.evaluate(() => { window.x = 3; });
+  await desktop.evaluate(() => { start(); });
+  await desktop.getByRole("button", { name: "Reprendre ici" }).click();
+  await phone.waitForFunction(() => paused);
+  first.resolve();
+  await desktop.waitForFunction(() => window.game && x === 3);
+  assert.deepEqual(writes, [2, 3]);
+  assert.match(await desktop.locator("#adventure-status").textContent(), /Synchronisé à \d\d:\d\d/);
+  assert.match(await phone.evaluate(() => game.status()), /autre appareil/);
+
+  // Return from the phone's still-open notebook. Its timestamp alone changed.
+  await desktop.evaluate(() => { window.x = 4; });
+  await phone.evaluate(() => { void game.manage(); });
+  await phone.getByRole("button", { name: "Reprendre ici" }).click();
+  await phone.waitForFunction(() => x === 4);
+  assert.deepEqual(writes, [2, 3, 4]);
+  await Promise.all([desktop.close(), phone.close()]);
+  console.log("Téléphone → ordinateur → téléphone validé pendant un envoi");
 }
