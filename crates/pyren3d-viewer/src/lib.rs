@@ -48,6 +48,8 @@ mod cinema;
 #[cfg(any(target_arch = "wasm32", test))]
 mod cinema_range;
 #[cfg(any(target_arch = "wasm32", test))]
+mod crown;
+#[cfg(any(target_arch = "wasm32", test))]
 mod diorama;
 #[cfg(test)]
 mod exploration_bench;

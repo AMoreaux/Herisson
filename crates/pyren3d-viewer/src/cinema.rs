@@ -87,7 +87,8 @@ pub fn meadow() -> VegMesh {
 }
 
 /// Two crossed planes per branch. The integer part of the material encodes
-/// the four corners, its fraction stores the branch tint. Zero is bark.
+/// the four corners, its fraction stores the branch tint. Zero is the
+/// trunk, 0.25 tags woody branches that scale with their sprays.
 pub fn pine(seed: i32, distant: bool) -> VegMesh {
     build_pine(seed, distant, false)
 }
@@ -138,9 +139,9 @@ fn build_pine(seed: i32, distant: bool, woody: bool) -> VegMesh {
                     -lateral * 0.5 + Vec3::Y * 0.866,
                     -lateral * 0.5 - Vec3::Y * 0.866,
                 ] {
-                    vertex(&mut mesh, from + normal * r, normal, 0.);
+                    vertex(&mut mesh, from + normal * r, normal, 0.25);
                 }
-                vertex(&mut mesh, to, Vec3::Y, 0.);
+                vertex(&mut mesh, to, Vec3::Y, 0.25);
                 mesh.indices
                     .extend([0, 1, 3, 1, 2, 3, 2, 0, 3].map(|j| base + j));
             }
@@ -246,10 +247,15 @@ pub fn stone_width(gap: f32, bump: f32, rank: f32, seed: f32) -> f32 {
 
 /// The red channel is stone contact. Green stores a local crown footprint,
 /// projected in the direction of sunlight by the shader.
-pub fn canopy(pixels: &mut [u8], offset: [f32; 2], height: f32) {
+pub fn canopy(pixels: &mut [u8], offset: [f32; 2], height: f32, diameter: f32) {
     let side = crate::illustration::CONTACT_SIDE;
     let [x, z] = offset.map(|v| v * 8. + side as f32 * 0.5 - 0.5);
-    let radius = (height * 1.65).clamp(1., 38.);
+    // The local contact map has eight pixels per metre.
+    let radius = if diameter > 0. {
+        diameter * 4.
+    } else {
+        (height * 1.65).clamp(1., 38.)
+    };
     let bounds = |v: f32| ((v - radius).max(0.) as usize)..((v + radius + 1.) as usize).min(side);
     for j in bounds(z) {
         for i in bounds(x) {
@@ -299,9 +305,22 @@ mod tests {
     #[test]
     fn crown_never_overwrites_rock_contact() {
         let mut pixels = vec![0; 2 * crate::illustration::CONTACT_SIDE.pow(2)];
-        canopy(&mut pixels, [0., 0.], 6.);
+        canopy(&mut pixels, [0., 0.], 6., 0.);
         assert!(pixels.chunks_exact(2).any(|p| p[1] > 200));
         assert!(pixels.chunks_exact(2).all(|p| p[0] == 0));
+    }
+    #[test]
+    fn contact_uses_measured_crown_diameter_in_metres() {
+        let side = crate::illustration::CONTACT_SIDE;
+        for diameter in [1, 6, 12, 24] {
+            let mut pixels = vec![0; 2 * side.pow(2)];
+            canopy(&mut pixels, [0., 0.], 15., diameter as f32);
+            let line = &pixels[side * side..side * side + 2 * side];
+            assert_eq!(
+                line.chunks_exact(2).filter(|p| p[1] > 0).count(),
+                diameter * 8
+            );
+        }
     }
     #[test]
     fn cinema_models_are_repeatable_and_indexed() {
