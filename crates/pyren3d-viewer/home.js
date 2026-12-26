@@ -30,7 +30,7 @@ export function worldTitle(hash) {
   if (hash === "#vallee/recits") return "Parenthèses";
   if (hash === "#aventure") return "Aventure";
   if (hash === "#bilan") return "Bilan de la sortie";
-  if (/^#course(\/|$)/.test(hash)) return "Sortie solo";
+  if (/^#course(\/|$)/.test(hash)) return "Trail";
   return stories.find(s => hash === "#vallee/" + s.id)?.title ?? "La Maladeta";
 }
 
@@ -207,15 +207,19 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
         <a href="#course/${r.id}" aria-describedby="hm-daily-name" class="hm-primary">Simuler ce parcours</a>
       </div>
     </section>
-    <div class="hm-actions">
+    <section class="hm-actions hm-modes" aria-labelledby="hm-modes-title">
+      <h2 class="hm-kicker" id="hm-modes-title">Modes de jeu</h2>
       <a class="hm-adventure" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
-      <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
       <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
+      <a class="hm-valley hm-story" href="#vallee/recits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 10 min</small></span></a>
+    </section>
+    <section class="hm-actions" aria-labelledby="hm-disciplines-title">
+      <h2 class="hm-kicker" id="hm-disciplines-title">Disciplines</h2>
+      <a class="hm-prepare" href="#course">${icon("route")}<span>Trail<small>Préparer ma sortie</small></span></a>
       <a class="hm-climb" href="#escalade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="5" r="2"/><path d="m3 20 4-6 4 2-1 6m-3-8 3-5 5 1 4-7M10 9 5 8 4 4m16 2-2 8 3 7"/></svg><span>Escalade<small>Rocher de la prairie</small></span></a>
       <a class="hm-alpine" href="#alpinisme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 20 9-17 5 10 2-4 5 11H2Zm5-9 3 2 2-3 3 2M11 3V1h5l-2 2 2 2h-4"/></svg><span>Alpinisme<small>En cordée</small></span></a>
       <a class="hm-wing" href="#parapente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 11C1 0 23 0 23 11Q12 4 1 11Zm2-1 7 7M7 8l3 9m11-7-7 7m3-9-3 9m-4 0 2 4 3-2"/><circle cx="12" cy="15" r="1.3"/></svg><span>Parapente<small>Vol de précision</small></span></a>
-      <a class="hm-valley hm-story" href="#vallee/recits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 10 min</small></span></a>
-    </div>
+    </section>
   </main>`;
 }
 

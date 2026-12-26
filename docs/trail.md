@@ -1,7 +1,7 @@
 # Mode Trail (US-22)
 
-Choose an activity from the main menu on desktop or mobile. Switching
-between Carte and Trail only changes the camera.
+On the home screen, choose **Disciplines → Trail** (`#course`) to [prepare a solo run](preparation-course.md).
+During a session, switching between Carte and Trail only changes the camera.
 
 - [**Aventure**](aventure-marche.md) (`#aventure`) offers a short approach to La Rencluse
   or a start at La Besurta. Returning players resume their own expedition.

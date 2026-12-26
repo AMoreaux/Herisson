@@ -1339,7 +1339,7 @@ function wire() {
     opened = performance.now();
     terrainDeadline = undefined;
     root.hidden = false;
-    root.innerHTML = `<div class="rc-loading"><h2>Sortie solo</h2><p role="status">Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
+    root.innerHTML = `<div class="rc-loading"><h2>Trail</h2><p role="status">Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
     root.querySelector("button").textContent = backLabel();
     root.querySelector("button").onclick = () => exit(false);
     init();
