@@ -20,7 +20,7 @@ Utiliser Rust stable avec les composants du [toolchain](rust-toolchain.toml), No
 
 ## Choisir les contrôles selon la modification
 
-Depuis la racine, reprendre les commandes des jobs `tests`, `benchmarks`, `competition` et `site` de la [CI](.github/workflows/ci.yml). Cette sélection aide à cibler les tests locaux.
+Depuis la racine, reprendre les commandes des jobs `tests`, `benchmarks`, `competition`, `adventure` et `site` de la [CI](.github/workflows/ci.yml). Cette sélection aide à cibler les tests locaux.
 
 | Périmètre | Commandes |
 | --- | --- |
@@ -28,6 +28,7 @@ Depuis la racine, reprendre les commandes des jobs `tests`, `benchmarks`, `compe
 | Navigateur | `node --test crates/pyren3d-viewer/*.test.mjs`, `cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings`, `(cd crates/pyren3d-viewer && trunk build --release)` |
 | Modèle de course | `python3 -B scripts/validation/test_score.py` puis `python3 -B scripts/validation/score.py` |
 | Compétition | Après installation npm, `cargo build --release --bin aneto`, `bash scripts/build-aneto-140.sh`, `bash scripts/build-aneto-171.sh` puis `node --test server/*.test.mjs` |
+| Aventure | Avec les tuiles de la Maladeta et PostgreSQL, suivre les [contrôles de non-régression](docs/aventure-recette.md#contrôles-de-non-régression). |
 | Catalogue | `npm run catalogue:verifier` |
 | Documentation | Vérifier les liens relatifs, les chemins et les commandes citées. Contrôler le diff avec `git diff --check` et, après ajout à l’index, `git diff --cached --check`. |
 

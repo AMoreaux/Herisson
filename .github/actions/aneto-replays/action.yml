@@ -1,0 +1,59 @@
+name: Aneto replay workers
+description: Restore or build the pinned Aneto 140 and 171 executables for one target.
+inputs:
+  target:
+    description: Rust target triple, empty for native competition tests
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Identify replay build
+      id: build
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        # Each script pins its own source commit and includes any replay patches.
+        fingerprint=$({ rustc -vV && sha256sum scripts/build-aneto-{140,171}.sh; } | sha256sum)
+        echo "key=aneto-replays-v1-${TARGET:-native}-${fingerprint%% *}" >> "$GITHUB_OUTPUT"
+        echo "dir=target/${TARGET:+$TARGET/}release" >> "$GITHUB_OUTPUT"
+    - name: Restore replay workers
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.build.outputs.key }}
+        path: |
+          ${{ steps.build.outputs.dir }}/aneto-140
+          ${{ steps.build.outputs.dir }}/aneto-171
+    - name: Get pinned Aneto 140 replay sources
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e
+        path: target/aneto-140-source
+        persist-credentials: false
+    - name: Get pinned Aneto 171 replay sources
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: 94be0b1a4dc076a505360effa769354a8acc1b96
+        path: target/aneto-171-source
+        persist-credentials: false
+    - name: Compile replay workers
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ANETO_140_REPO: target/aneto-140-source
+        ANETO_171_REPO: target/aneto-171-source
+        TARGET: ${{ inputs.target }}
+      run: |
+        bash scripts/build-aneto-140.sh "$TARGET"
+        bash scripts/build-aneto-171.sh "$TARGET"
+    - name: Save replay workers from main
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.build.outputs.key }}
+        path: |
+          ${{ steps.build.outputs.dir }}/aneto-140
+          ${{ steps.build.outputs.dir }}/aneto-171
