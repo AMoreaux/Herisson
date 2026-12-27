@@ -55,7 +55,7 @@ in vec3 tint;
 flat in int surface;
 uniform sampler2D wood, stone, tile, peaks, shade, print, directions;
 uniform vec3 eye, accent;
-uniform float daylight, storm, time, door;
+uniform float daylight, storm, time, door, wing;
 uniform bool dynamicMesh, snow, hospice, large;
 out vec4 color;
 
@@ -71,18 +71,19 @@ float ambient() {
     if (abs(p.z)<.001) uv = vec2(p.x+17.,p.y+4.);
     else if (p.x>=6. && abs(p.z-2.9)<.001) uv = vec2(p.x-6.,p.y+16.);
     else if (p.x<6. && abs(p.y-4.)<.001) uv = vec2(p.x+17.,8.+p.z);
-    else if (p.x>=6. && abs(abs(p.y)-4.)<.001) uv = vec2(p.x+1.,(p.y>0.?12.:16.)+p.z-2.9);
-    else if (abs(p.x-6.)<.001 && p.z<3.35) uv = vec2(p.y+18.,12.+p.z);
-    else if (abs(p.x-13.)<.001) uv = vec2(p.y+18.,16.+p.z-2.9);
+    else if (p.x>=6. && abs(abs(p.y)-4.)<.001) uv = vec2(p.x-6.+wing,(p.y>0.?12.:16.)+p.z-2.9);
+    else if (abs(p.x-6.)<.001 && p.z<3.35) uv = vec2(p.y+4.+2.*wing,12.+p.z);
+    else if (abs(p.x-6.-wing)<.001) uv = vec2(p.y+4.+2.*wing,16.+p.z-2.9);
     else return .81 + .19*smoothstep(0.,.31,p.z-(p.x>6.?2.9:0.));
-    return .27 + .73*texture(shade,uv/vec2(24,20)).r;
+    return .27 + .73*texture(shade,uv*32./vec2(textureSize(shade,0))).r;
   }
   if (abs(p.z) < .001) uv = vec2(p.x+6.,p.y+4.);
-  else if (abs(p.z-3.35) < .001) uv = vec2(p.x+18.,p.y+4.);
-  else if (abs(abs(p.y)-4.) < .001) uv = vec2(p.x+(p.y>0.?6.:18.),8.+p.z);
-  else if (abs(abs(p.x)-6.) < .001) uv = vec2(p.y+(p.x<0.?4.:12.),12.+p.z);
+  else if (p.z<4. && abs(abs(p.y)-4.) < .001) uv = vec2(p.x+6.,(p.y>0.?8.:12.)+p.z);
+  else if (p.z<4. && abs(p.x+6.) < .001) uv = vec2(p.y+4.,16.+p.z);
+  else if (p.z<4. && abs(p.x-6.-wing)<.001) uv = vec2(p.y+12.,16.+p.z);
+  else if (p.z<4. && abs(p.x-6.) < .071) uv = vec2(p.y+20.,16.+p.z);
   else return .82 + .18*smoothstep(0.,.28,p.z);
-  return .27 + .73 * texture(shade,uv/vec2(24,16)).r;
+  return .27 + .73 * texture(shade,uv/vec2(24,20)).r;
 }
 
 // Water stays on the pane as the camera moves. Flakes drift past it.
@@ -168,6 +169,8 @@ void main(){
   }
   if (surface == 15) base = texture(directions,vec2(.5-(p.y+.32)/2.12,.625+(2.4-p.z)*.753)).rgb;
 
+  if (surface == 16) base = texture(directions,vec2(.5+(p.x+9.)/2.56,.75+(1.66-p.z)*.41)).rgb;
+
   float sun = daylight * (1.-.52*storm);
   vec3 lit = mix(vec3(.43,.34,.31),vec3(.56,.55,.55),sun) + n.z*.094;
   float spots = light(n,vec3(-3.2,2.,2.85)) + light(n,vec3(2.,2.,2.85))
@@ -191,10 +194,17 @@ void main(){
     lit += vec3(.63,.5,.31)*sun*max(0.,n.z)*strip*(1.-smoothstep(2.49,2.72,beam.y))
            *smoothstep(.62,1.,beam.y)*(1.-storm);
     if (!hospice) lit += vec3(.92,.78,.62)*light(n,vec3(-9.,4.4,2.51));
+  } else if (!large && p.x>=6.) {
+    // At Maupas the decks are lit from across the aisle, at Vénasque
+    // the daylight comes through the narrow windows in the end wall.
+    float x = 8.5 + 2.95*clamp(round((p.x-8.5)/2.95),0.,wing>8.?2.:1.);
+    lit += vec3(1.,.86,.68)*(light(n,vec3(x,-1.1,3.26)) + light(n,vec3(x,1.91,3.26)));
+    vec3 pane = wing>8. ? vec3(min(x,11.58),3.83,1.74) : vec3(11.88,sign(p.y)*1.56,1.55);
+    lit += vec3(.79,.91,1.)*sun*light(n,pane)*1.57;
   } else if (large && p.x>=6.) {
-    lit += vec3(1.,.8,.58)*(light(n,vec3(clamp(p.x,7.,11.84),.36,5.95))
+    lit += vec3(1.,.8,.58)*(light(n,vec3(clamp(p.x,7.,wing+4.84),.36,5.95))
         + .67*light(n,vec3(7.,-2.,5.52)) + .47*light(n,vec3(10.,-1.6,5.48)));
-    lit += vec3(.76,.9,1.)*sun*(light(n,vec3(12.6,.14,4.72))+light(n,vec3(7.,3.68,4.68)));
+    lit += vec3(.76,.9,1.)*sun*(light(n,vec3(wing+5.6,.14,4.72))+light(n,vec3(7.,3.68,4.68)));
   } else if (large && p.y < -1.6 && p.x > 1.4) {
     float x = clamp(p.x,2.22,5.38);
     lit += vec3(1.,.77,.5)*light(n,vec3(x,-1.96,1.82+(x-1.6)*2.9/4.4));
@@ -249,16 +259,27 @@ function wayfinding(house) {
   panel.width = 1024;
   panel.height = 512;
   const c = panel.getContext("2d");
-  const spanish = house === "renclusa";
-  const dining = spanish ? "COMEDOR" : "RESTAURANT";
-  const beds = spanish ? "DORMITORIO" : "DORTOIR";
+  const spanish = house === "renclusa" || house === "llauset";
+  const dining = spanish ? "COMEDOR" : house === "portillon" ? "BIBLIOTHÈQUE" : "RESTAURANT";
+  const beds = house === "llauset" ? "HABITACIONES" : spanish ? "DORMITORIO" : "DORTOIR";
   c.fillStyle = spanish ? "#183847" : "#1d5247";
   c.fillRect(0,0,1024,512);
   c.fillStyle = "#fff1ce";
   c.textAlign = "center";
   c.font = "bold 61px sans-serif";
   for (const [i, label] of [`←  ${dining}    ·    ${beds}  →`, `←  ${beds}    ·    ${dining}  →`,
-    "TAQUILLAS     /     CASIERS"].entries()) c.fillText(label,512,86+i*128,953);
+    house === "llauset" ? "ZAPATERO     /     CASIERS" : "TAQUILLAS     /     CASIERS"].entries()) c.fillText(label,512,86+i*128,953);
+  if (house === "portillon") {
+    c.fillStyle = "#1f302f";
+    c.fillRect(0,256,1024,256);
+    c.fillStyle = "#f8edd3";
+    c.font = "italic 55px Georgia, serif";
+    c.fillText("La table du Portillon",512,325);
+    c.fillRect(247,345,530,2);
+    c.font = "italic 41px Georgia, serif";
+    c.fillText("Soupe     ·     Omelette     ·     Sandwich",512,405);
+    c.fillText("Petit-déjeuner      /      Épicerie",512,475);
+  }
   return panel;
 }
 
@@ -317,18 +338,33 @@ export function roomGeometry(common, room, house) {
         return X < 310 ? "restaurant" : "bedroom";
       if (X >= 6000 && Z >= 2899 && Z <= 2920) return "floor";
       if (X >= 1580 && X < 6000 && Y < -1650 && Z < 280+(X-1600)*2.9/4.4) return "floor";
-      if (X > 8130 && X < 12830 && (Y < -2700 || Y > 2650 && X > 10500)
-          && Math.abs(Y)<3950 && Z < 5180) return "dorm";
-      if (house === "renclusa" && X >= 1550 && X < 2630 && Y >= -1500 && Y < 860 && Z < 2600)
+      const bridge = house === "llauset";
+      const u = X - (bridge ? 2000 : 0);
+      if (u > 8130 && u < 12830 && Math.abs(Y)<3950 && Z < 5180 &&
+          (Y < -2700 || (bridge ? Y > 2770 && X > 11600 || Y > 1580 && X > 13800 : Y > 2650 && X > 10500)))
+        return "dorm";
+      if ((house === "renclusa" || bridge) && X >= 1550 && X < 2630 && Y >= -1500 && Y < 860 && Z < 2600)
         return "locker";
-      if (X < -6360 && Y > 2950 && Z < (house === "renclusa" ? 2310 : 1510)) return "buffet";
+      if (house === "portillon" && X < -7340 && X > -11640 && Y > 2950 && Z < 2340)
+        return Z < 1050 ? "guide" : "buffet";
+      if (X < -6360 && Y > 2950 && Z < (house === "hospice" ? 1510 : 2310)) return "buffet";
       if (X < -6750 && X > -9460 && Y > -1700 && Y < 390 && Z < 1320) return "seat";
       return null;
     }
     if (hit === shell) {
       if (Z < 1) return "floor";
-      // The bunks vary by hut. Exclude the partition, rear wall and skirting.
-      if (X > 1800 && X < 5860 && Y < -2740 && Y > -3930 && Z < 2230) return "dorm";
+      // Both single-storey huts have a flush threshold, on opposite sides of the hall.
+      const decks = house === "maupas";
+      if (Math.abs(X-6000)<190 && Math.abs(Y-(decks ? 1588 : -1475))<(decks ? 810 : 340) &&
+          Z>2380 && Z<2870) return "bedroom";
+      if (decks) {
+        if (X > 6660 && X < 14940 && Y < -1730 && Y > -3960 && Z < 3220) return "dorm";
+        if (Y > 3570 && X > -450 && X < 3430) return X > 1450 ? "map" : "board";
+        if (Y > 1910 && X < -660 && Z < 1050) return X < -3920 ? "kitchen" : X > -2360 ? "shop" : "advice";
+      } else if (house === "venasque" && Z < 2310 && (
+        X > 7620 && X < 11900 && Math.abs(Y) > 2720 && Math.abs(Y)<3950 ||
+        X > 6120 && X < 7330 && Y > -350 && Y < 3850)) return "dorm";
+      if (X>2580 && X<5230 && Y>-1700 && Y<380 && Z<1320) return "seat";
     }
     if (hit !== furniture) return null;
     if (Y < 0) return X < -1000 ? "bench" : Z < 22 ? "floor" : "exit";
@@ -346,7 +382,7 @@ export async function interior(canvas, journal, signal) {
   const [name, accent] = huts[journal.room] || huts["refuge:way/63820853"];
   const large = multiLevel(name);
   const [common, room, shade, wood, stone, tile, peaks, atlas] = await Promise.all([
-    "common.bin", name + ".bin", large ? "shade-"+name+".webp" : "shade.webp", "oak_wood_planks.webp", "rustic_stone_wall.webp",
+    "common.bin", name + ".bin", "shade-"+name+".webp", "oak_wood_planks.webp", "rustic_stone_wall.webp",
     "brown_floor_tiles.webp", "view-" + name + ".webp", "map.webp",
   ].map(file => resource(file, signal)));
   signal.throwIfAborted();
@@ -370,6 +406,7 @@ export async function interior(canvas, journal, signal) {
   gl.uniform3fv(uniform("accent"), accent);
   gl.uniform1i(uniform("hospice"), name === "hospice");
   gl.uniform1i(uniform("large"), large);
+  gl.uniform1f(uniform("wing"), name === "llauset" || name === "maupas" ? 9 : name === "venasque" ? 6 : 7);
   const images = { wood, stone, tile, peaks, shade, print: signs(journal.at, atlas) };
   if (large) images.directions = wayfinding(name);
   Object.entries(images).forEach(([key, image], i) => {

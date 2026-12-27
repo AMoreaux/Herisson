@@ -34,11 +34,11 @@ test("tapping the floor uses the same camera as the markers, including in portra
   }
 });
 
-for (const name of ["hospice","renclusa"]) {
-  test(name + " connects all services, the landing and the meals on foot", () => {
-    const { floor, stations, bedroom, restaurant, height, visible, meal, locker } = layoutFor(name);
-    const points = [[0,-3.15], ...stations.map(s => s[3]), [-9.98,-.61],
-      bedroom.point, restaurant.point, meal.point, ...(locker ? [locker.point] : [])];
+for (const name of ["hospice","renclusa","llauset","portillon","venasque","maupas"]) {
+  test(name + " connects the entrance to all services, tables and beds on foot", () => {
+    const { floor, stations, bedroom, restaurant, height, visible, meal, locker, guide, seat, night } = layoutFor(name);
+    const points = [[0,-3.15], ...stations.map(s => s[3]), seat, bedroom.point,
+      ...[restaurant,meal,locker,guide].filter(Boolean).map(m => m.point)];
     for (const from of points) for (const to of points) {
       let last = from;
       const path = floor.route(from, to);
@@ -57,12 +57,22 @@ for (const name of ["hospice","renclusa"]) {
       }
     }
     assert.equal(height([0,-3]),0);
+    assert.ok(night(bedroom.point) && !night([0,-3.15]));
+    assert.ok(!visible([0,name === "maupas" ? -3.15 : 2.9],bedroom.point));
+    if (name === "maupas" || name === "venasque") {
+      const door = name === "maupas" ? 1.55 : -1.5;
+      assert.ok(floor.free([6,door]));
+      assert.ok(!floor.free([6,-door]));
+      assert.equal(height(bedroom.point),0);
+      assert.equal(floor.free([0,-.7]),name === "maupas");
+      assert.ok(!floor.free([8.76,-3.04]));
+      return;
+    }
     assert.ok(Math.abs(height([3.8,-2.8])-1.45)<1e-6);
     assert.equal(height(bedroom.point),2.9);
-    assert.ok(!visible([0,0],bedroom.point));
     assert.ok(!floor.free([8,1]));
     assert.ok(floor.free([8,-1.5]));
-    assert.equal(floor.free([2,-.4]),name !== "renclusa");
+    assert.equal(floor.free([2,-.4]),!["renclusa","llauset"].includes(name));
     assert.equal(floor.free([-7.65,1.15]),name !== "hospice");
   });
 }
