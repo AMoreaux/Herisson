@@ -376,6 +376,12 @@ impl App {
             }
             free.x = before.x + delta[0] * scale;
             free.y = before.y + delta[1] * scale;
+            // A shortened rope step can stop on the deck before reaching
+            // the water, or just short of the deck while still swimming.
+            if scale < 1. {
+                free.swimming = world.in_water(free.x, free.y);
+                free.on_glacier = !free.swimming && world.in_glacier(free.x, free.y);
+            }
             free.speed *= scale;
             step *= scale;
             let dest = [free.x, free.y];
