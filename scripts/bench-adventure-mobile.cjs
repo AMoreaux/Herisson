@@ -512,14 +512,20 @@ async function exerciseStorageDrag(page, engine) {
     await checkEnd([]);
 
     const viewport = page.viewportSize();
-    await page.setViewportSize({width:320,height:568});
+    async function resizeForDrag(size) {
+      await page.setViewportSize(size);
+      // Raw pointer coordinates bypass Playwright's layout and hit checks.
+      // Wait until the resized tile can receive the gesture without tapping it.
+      await art.tap({ trial: true });
+    }
+    await resizeForDrag({ width: 320, height: 568 });
     const origin = await start();
     await move({...origin, y:origin.y-31});
     await tag.waitFor();
     assert.equal(await page.locator('[data-drop=over]').count(), 0, "Shortcut under pickup point");
     await release();
     await checkEnd([]);
-    await page.setViewportSize(viewport);
+    await resizeForDrag(viewport);
 
     await drag();
     await move(await center(page.locator(jacket)));
