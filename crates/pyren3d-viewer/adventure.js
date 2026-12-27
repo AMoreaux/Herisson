@@ -1113,7 +1113,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       origin?.focus();
       return;
     }
-    if (backToRoom()) return dialog.close();
+    if (backToRoom()) {
+      room.refreshOutfit();
+      return dialog.close();
+    }
     if (page === "rewards") return load("feats", "");
     load(originPage || "book", "");
   }
@@ -1526,7 +1529,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (await checkDeparture()) command("exit");
         return;
       }
-      if (av === "close") return dialog.close();
+      if (av === "close") {
+        // The inventory can have changed since the last HUD frame.
+        if (state.status.room) room.refreshOutfit();
+        return dialog.close();
+      }
       if (av === "back-trip") {
         gear.selected = gear.kit = null;
         return goBack();

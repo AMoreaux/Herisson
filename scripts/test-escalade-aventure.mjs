@@ -245,11 +245,17 @@ async function refuge(page) {
   await press("Se déchausser");
   await step(page, 25);
   assert.ok(!(await carried()).some(([k]) => k === "shoes"));
+  await action("close");
+  assert.match(await room.locator(".hut-gift b").innerText(), /Tenue incomplète/);
+  await service("pack");
+  await action("wardrobe");
   await desk.locator(".av-foot-check summary").tap();
   assert.match(await desk.innerText(), /Aucune ampoule signalée/);
   await press("Se rechausser");
   await step(page, 25);
   assert.ok((await carried()).some(([k, slot]) => k === "shoes" && slot === "worn"));
+  await action("close");
+  assert.ok(!await room.locator(".hut-gift[data-missing]").isVisible());
   await service("kitchen");
   await desk.locator(".av-meal-tip").waitFor();
   assert.match(await desk.innerText(), /Soupe de l’Hospice/);

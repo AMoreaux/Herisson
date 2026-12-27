@@ -211,7 +211,20 @@ export function refugeRoom(action, party, readLook, readItems, command, readPlan
   const visitors = el(".hut-visitors");
   const exit = el('[data-av="exit"]');
   const label = el(".hut-state span");
-  let modules, lastRoom, lastGuests, outfitRevision;
+  let modules, lastRoom, lastGuests, outfitRevision, outfitBusy;
+  function refreshOutfit() {
+    if (!room.open || !readItems) return;
+    const { missing, ready } = departureOutfit(readItems());
+    const first = room.hasAttribute("data-starter");
+    const banner = el(".hut-gift");
+    banner.hidden = !first && !missing.length;
+    banner.toggleAttribute("data-missing", !!missing.length);
+    show(el(".hut-gift b"), missing.length ? "Tenue incomplète" : ready ? "Kit de départ équipé" : "Tenue équipée");
+    show(el(".hut-gift small"), missing.length ? "À enfiler · " + missing.join(", ")
+      : ready ? "Tenue, sac, flasque et encas" : "Vérifie ton sac et tes provisions");
+    show(el('.hut-gift [data-av="pack"]'), missing.length ? "Voir ma tenue" : "Voir mon kit");
+    el('[data-av="first-loop"]').hidden = !first;
+  }
   function show(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
@@ -300,19 +313,11 @@ export function refugeRoom(action, party, readLook, readItems, command, readPlan
         station.toggleAttribute("data-new", starter && ["advice", "board", "pack"].includes(station.dataset.av));
       enter(s);
     }
-    if (readItems && (entering || outfitRevision !== j.rev)) {
+    if (entering || outfitRevision !== j.rev || (outfitBusy && !j.busy)) {
       outfitRevision = j.rev;
-      const { missing, ready } = departureOutfit(readItems());
-      const first = room.hasAttribute("data-starter");
-      const banner = el(".hut-gift");
-      banner.hidden = !first && !missing.length;
-      banner.toggleAttribute("data-missing", !!missing.length);
-      show(el(".hut-gift b"), missing.length ? "Tenue incomplète" : ready ? "Kit de départ équipé" : "Tenue équipée");
-      show(el(".hut-gift small"), missing.length ? "À enfiler · " + missing.join(", ")
-        : ready ? "Tenue, sac, flasque et encas" : "Vérifie ton sac et tes provisions");
-      show(el('.hut-gift [data-av="pack"]'), missing.length ? "Voir ma tenue" : "Voir mon kit");
-      el('[data-av="first-loop"]').hidden = !first;
+      refreshOutfit();
     }
+    outfitBusy = !!j.busy;
     show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
     show(el("strong span"), j.guide ? "∞" : String(j.drops));
     const local = Number.isFinite(s.scene) ? adventureClock(s.scene,s.daylightS).hour : "";
@@ -336,6 +341,7 @@ export function refugeRoom(action, party, readLook, readItems, command, readPlan
     rest(s, !!room.dataset.shot && room.dataset.shot === j.rest?.kind);
     if (modules) paint(s);
   }
+  update.refreshOutfit = refreshOutfit;
   update.play = (kind, label, onEnd) => walker?.life.play(kind, label, onEnd);
   return update;
 }
