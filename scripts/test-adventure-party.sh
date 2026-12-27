@@ -113,6 +113,40 @@ begin
     end loop;
 end $$;
 
+-- Only the primary serving is held. Exchanging a different item must not
+-- rearrange supplies, and giving away that serving exposes the next pocket.
+do $$
+declare
+    puree text := 'baouw-puree-energetique-mangue-passion-gingembre';
+    bottle text := 'salomon-soft-flask-500-42';
+    split jsonb := '{"slot":"hand","carried":3,"total":4,"extra":[["waist",1],["bag",1]]}';
+    inventory jsonb := jsonb_build_object('busy',0,'stock',jsonb_build_object(
+        puree,split,bottle,'{"slot":"pocket","carried":1,"water_ml":250}'::jsonb));
+    changed jsonb;
+begin
+    changed := public.adventure_transfer_pack(inventory,'water',bottle,false);
+    assert changed->'stock'->puree = split;
+    assert changed->'stock'->bottle->>'water_ml' = '100';
+    changed := public.adventure_transfer_pack(inventory,'food',puree,false);
+    assert changed->'stock'->puree = '{"slot":"waist","carried":2,"total":3,
+        "water_ml":0,"charge":0,"extra":[["bag",1]]}'::jsonb;
+    changed := public.adventure_transfer_pack(inventory,'food',puree,true);
+    assert changed->'stock'->puree = split || '{"carried":4,"total":5,"water_ml":0,"charge":0}'::jsonb;
+    begin
+        perform public.adventure_transfer_pack(changed,'food',puree,true);
+        raise exception 'third hand accepted';
+    exception when raise_exception then
+        assert sqlerrm like 'Libère une main%';
+    end;
+    begin
+        perform public.adventure_transfer_pack(
+            jsonb_set(inventory,array['stock',puree,'extra'],'[["bag",3]]'),'water',bottle,false);
+        raise exception 'invalid split accepted';
+    exception when raise_exception then
+        assert sqlerrm like 'Répartition%';
+    end;
+end $$;
+
 create function public.avatar(i integer) returns uuid language sql immutable as $$
  select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
 $$;

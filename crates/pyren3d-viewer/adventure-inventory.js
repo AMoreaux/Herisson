@@ -1,6 +1,6 @@
 import { storageTabs, storagePanel } from "./adventure-storage.js";
 import { acceptsDose, acceptsTablet, dilution, sequenceEditor } from "./adventure-sequence.js";
-import { storageLabels } from "./adventure-drag.js";
+import { bothHands, storageItems, storageLabels } from "./adventure-drag.js";
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
 import { actions, button, gearTime, clock, drop, drops, head, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
@@ -16,7 +16,7 @@ export const slotNames = {
   jacket: "Poche de veste",
 };
 function portionLocations(item) {
-  return item.portions?.length > 1
+  return !item.fromSlot && item.portions?.length > 1
     ? item.portions.map(part => part.qty + " × " + slotNames[part.slot]).join(" · ")
     : slotNames[item.slot];
 }
@@ -831,7 +831,7 @@ function tile(group, selected, section, sort, balance) {
   const short = i.price > balance;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" ${short ? "data-short" : ""} aria-label="${drops(i.price)}${short ? ", solde insuffisant" : ""}">${drop}${num(i.price)}</span>`;
-  return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true"' : ""} ${section === "reserve" && i.reserve ? "data-stored" : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
+  return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true"' : ""} ${section === "reserve" && i.reserve ? "data-stored" : ""} ${i.fromSlot ? `data-from="${esc(i.fromSlot)}"` : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
     <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(location)}</span>`}
       <span>${unit}</span></span>
@@ -899,7 +899,8 @@ function useItem(i, s, reserve) {
         button("light", label, i.id, `data-mode="${mode}" aria-pressed="${s.pack.light === mode}"`)));
     }
   }
-  if (!reserve && i.portions) ops.push(note("Ces boutons déplacent toute la pile. Pour déplacer une portion, utilise les onglets de rangement."));
+  if (!reserve && i.portions) ops.push(note(i.slot === "hand" ? "Tu ranges une portion à la fois." :
+    "Tu prends une portion en main. Pour déplacer une seule portion entre deux poches, utilise les onglets de rangement."));
   const blocked = new Set();
   let impact = "";
   for (const move of i.moves || []) {
@@ -921,7 +922,7 @@ function useItem(i, s, reserve) {
       impact = "Certains passages exigent les crampons aux pieds. Vérifie la voie avant de les ranger.";
     if (!reserve && i.kind === "axe" && i.slot === "hand")
       impact = "Le piolet doit rester en main sur les passages qui l’exigent.";
-    if (!reserve && move.slot === "hand" && i.qty === 1 && !["poles", "rope"].includes(i.kind)) {
+    if (!reserve && move.slot === "hand" && (i.qty === 1 || i.portions) && !bothHands(i)) {
       for (const [side, label] of [["left", "Main gauche"], ["right", "Main droite"]]) {
         if (!s.pack.items.some(item => item.slot === "hand" && item.side === side))
           ops.push(button("move", label, i.id, `data-slot="hand" data-side="${side}"`));
@@ -1300,7 +1301,7 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
     const details = label.includes(fullName(i)) ? [label] : [label, fullName(i)];
     if (i.kind === "bottle") details.push(contentsLabel(i), i.untreated ? "Eau non traitée" : "");
     const hint = esc(details.filter(Boolean).join(" · "));
-    return `<button data-kind="${esc(i.kind)}" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
+    return `<button data-kind="${esc(i.kind)}" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${i.portions ? 'data-from="hand"' : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
   };
   const free = label => `<span>${label}</span>`;
   const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
@@ -1312,7 +1313,7 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
   }
   const split = Math.ceil(clothes.length / 2);
   const held = hands.some(i => i.side) ? ["left", "right"].map(side => {
-    const item = hands.find(i => i.side === side || ["poles", "rope"].includes(i.kind) || i.qty === 2);
+    const item = hands.find(i => i.side === side || bothHands(i));
     const label = side === "left" ? "Gauche" : "Droite";
     return item ? slot(item, label + " · " + fullName(item)) : free(label + " · Libre");
   }).join("") : free("Main libre").repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : fullName(i))).join("");
@@ -1330,7 +1331,7 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
 
 function fieldPack(s, ui, wait) {
   const stock = inventoryRows(s, "pack");
-  const cargo = stock.filter(i => !["worn", "hand"].includes(i.slot));
+  const cargo = storageItems({ items: stock }).filter(i => !["worn", "hand"].includes(i.slot));
   const options = { section: "pack", query: ui.query, category: ui.category };
   const rows = groups(options, cargo);
   const item = stock.find(i => i.id === ui.selected);

@@ -406,26 +406,31 @@ async function exerciseProgress(page) {
 // timings above. The native touch sequence also exercises pointer capture.
 async function exerciseStorageDrag(page, engine) {
   const bar = "clif-bar-chocolate-chip";
-  await page.evaluate(async pack => {
+  const openPack = data => page.evaluate(async ({ pack, here, after }) => {
     const { adventureDesk } = await import("/adventure.js");
     window.storageMoves = [];
     window.pyren3dCourse = raw => {
       const request = JSON.parse(raw);
       if (request.op === "move") {
         window.storageMoves.push(request);
+        if (after) {
+          pack = after;
+          return JSON.stringify({ access: true });
+        }
         pack.items.find(i => i.id === request.id).slot = request.slot;
         return "{}";
       }
       return JSON.stringify({
         avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300 },
-        here: { guarded: true, name: "Hospice de France" }, pack,
+        here, pack,
       });
     };
     adventureDesk();
     const controls = document.querySelector("#av-quick");
     controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Sac</button>');
     controls.querySelector("[data-av=pack]").click();
-  }, snapshots.pack);
+  }, data);
+  await openPack({ pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" } });
   await page.locator('.av-storage-tabs [data-id="ceinture-trail-2"]').tap();
   const source = page.locator(`.av-storage [data-av=stow][data-id="${bar}"]`);
   const art = source.locator('.av-art[data-studio="ready"]');
@@ -534,6 +539,34 @@ async function exerciseStorageDrag(page, engine) {
     await release();
     await checkEnd([{ action: "adventure", op: "move", id: bar, slot: "jacket" }]);
     assert.match(await source.getAttribute("aria-label"), /Poitrine/);
+
+    // Outside, take one pouch from a stack using the hand itself on desktop
+    // or the corresponding shortcut on a phone. Reopen after timed retrieval.
+    await page.reload();
+    if (!session) await page.setViewportSize({ width: 1440, height: 1000 });
+    await openPack(snapshots.stackedFood);
+    const { take } = snapshots.stackedFood;
+    const stack = page.locator(`.av-cargo [data-id="${take.id}"]:has([data-slot=bag])`);
+    const right = page.locator(".av-hands > :last-child");
+    assert.equal(await stack.locator("b").innerText(), "×3");
+    assert.equal(await page.locator(".av-hands > span").count(), 2);
+    const handle = stack.locator(".av-art");
+    await handle.scrollIntoViewIfNeeded();
+    const point = await start(handle);
+    await move({ ...point, x: point.x + 30 });
+    await tag.waitFor();
+    assert.equal(await right.getAttribute("data-drop"), "ready");
+    const target = session ? page.locator(".av-drop-tray [data-target=right]") : right;
+    await move(await center(target));
+    await page.locator(".av-hands > :last-child[data-drop=over]").waitFor();
+    assert.match(await tag.innerText(), /12 s/);
+    await release();
+    await checkEnd([{ action: "adventure", ...take }]);
+    await page.evaluate(() => document.querySelector("#av-quick [data-av=pack]").click());
+    assert.equal(await right.getAttribute("data-id"), take.id);
+    assert.equal(await page.locator(".av-hands > span").count(), 1);
+    assert.equal(await stack.locator("b").innerText(), "×2");
+    await page.setViewportSize(viewport);
   } finally {
     await session?.detach();
   }

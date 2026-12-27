@@ -1,5 +1,13 @@
 use super::*;
 
+fn hand_index(side: &str) -> Result<usize> {
+    match side {
+        "left" => Ok(0),
+        "right" => Ok(1),
+        _ => Err(INVALID),
+    }
+}
+
 impl Pack {
     pub(super) fn legacy_rope_pair(&self) -> bool {
         let mut held = self.carried().filter(|(_, h)| h.slot == Slot::Hand);
@@ -16,7 +24,9 @@ impl Pack {
     pub fn hands(&self) -> [Option<&'static str>; 2] {
         let mut hands = [None; 2];
         for (p, h) in self.carried().filter(|(_, h)| h.slot == Slot::Hand) {
-            if p.kind == "poles" || (p.kind == "rope" && !self.legacy_rope_pair()) || h.carried == 2
+            if p.kind == "poles"
+                || (p.kind == "rope" && !self.legacy_rope_pair())
+                || h.primary_qty() == 2
             {
                 return [Some(p.id); 2];
             }
@@ -37,35 +47,56 @@ impl Pack {
         hands
     }
 
-    pub(super) fn take_in_hand(&mut self, id: &str, side: &str) -> Result<()> {
-        let i = match side {
-            "left" => 0,
-            "right" => 1,
-            _ => return Err(INVALID),
-        };
-        let p = product(id).ok_or(UNKNOWN)?;
+    pub(super) fn take_in_hand(
+        &mut self,
+        p: &Product,
+        side: &str,
+        from: Option<Slot>,
+    ) -> Result<()> {
+        let i = hand_index(side)?;
         let h = self
             .stock
-            .get(id)
+            .get(p.id)
             .filter(|h| h.carried > 0)
             .ok_or(NOT_CARRIED)?;
         let mut hands = self.hands();
-        if h.slot == Slot::Hand {
-            if hands[i] != Some(id) {
+        if h.slot == Slot::Hand && from.is_none() {
+            if hands[i] != Some(p.id) {
                 hands.swap(0, 1);
             }
         } else {
-            let both = matches!(p.kind, "poles" | "rope") || h.carried == 2;
-            if h.carried > 2 {
-                return Err("Il faut plus de deux mains.");
-            }
-            if hands[i].is_some() || (both && hands[1 - i].is_some()) {
+            if hands[i].is_some() {
                 return Err("Main occupée. Range d’abord le matériel tenu.");
             }
-            self.relocate(p, Slot::Hand, false)?;
-            hands[i] = Some(p.id);
+            // The final load check also covers tools that need both hands.
+            if let Some(source) = from {
+                self.move_portion(p, source, Slot::Hand)?;
+            } else {
+                self.relocate(p, Slot::Hand, false)?;
+            }
+            // Two identical servings fill both hands at completion. Until
+            // then the original grip must keep the first one on its side.
+            if hands[1 - i] != Some(p.id) {
+                hands[i] = Some(p.id);
+            }
         }
         self.grip = Some(hands.map(|id| id.unwrap_or_default().into()));
+        Ok(())
+    }
+
+    pub(super) fn stow_serving(&mut self, p: &Product, side: &str, to: Slot) -> Result<()> {
+        let i = hand_index(side)?;
+        let mut hands = self.hands();
+        if hands[i] != Some(p.id) {
+            return Err(NOT_CARRIED);
+        }
+        self.move_portion(p, Slot::Hand, to)?;
+        // Two identical servings share one holding. Keep the one that wasn't
+        // dragged on its own side, including after a timed move or a reload.
+        if hands[1 - i] == Some(p.id) {
+            hands[i] = None;
+            self.grip = Some(hands.map(|id| id.unwrap_or_default().into()));
+        }
         Ok(())
     }
 }
