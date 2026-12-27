@@ -52,21 +52,21 @@ and 6; run `detail` after it.
 
 ## Layout and size
 
-Root 18 863.54 m, 65 × 65 samples, 8 450 bytes per tile, `u16` decimetres,
-65535 = nodata. Level 5 posts every 9.21 m, level 6 every 4.61 m, which is
-MDT05's own grid.
+With the northern extension to 42.75° N the root spans 19 995.50 m.
+Each tile stores 65 × 65 samples, 8 450 bytes, in `u16` decimetres,
+65535 = nodata. Level 5 posts every 9.76 m, level 6 every 4.88 m.
 
 | Level | Tiles written | Of a full square |
 | --- | --- | --- |
-| 5 | 896 (x 0–31, y 2–29) | 1 024 |
-| 6 | 3 584 (x 0–63, y 4–59) | 4 096 |
-| Total | 4 480 tiles, 37 856 000 bytes (36.1 MiB) | 5 120 tiles, 43 264 000 bytes |
+| 5 | 832 (x 0–31, y 0–25) | 1 024 |
+| 6 | 3 328 (x 0–63, y 0–51) | 4 096 |
+| Total | 4 160 tiles, 35 152 000 bytes (33.5 MiB) | 5 120 tiles, 43 264 000 bytes |
 
-The box is wider than it is tall relative to its square root tile, so the
-rows outside it are not written. Every written level-5 tile has its four
+The MDT05 strips still stop at 42.71° N. Every written level-5 tile has its four
 level-6 children, and every level-4 tile touching the box has its four level-5
 children, so the viewer can split a tile without leaving a hole. Tiles are
-static files `tiles/{level}/{x}/{y}.u16`, not part of `tiles.bin`.
+static files `tiles/{level}/{x}/{y}.u16`. The `terrain-v2.bin` pack contains
+only the base levels.
 
 ## Vertical datum: no offset applied
 
@@ -99,6 +99,12 @@ decimetres, so **no constant offset is applied**.
   wherever MDT05 has no value, the post is the parent height. Nothing is added.
   The same function of position gives the same value on both sides of a tile
   edge, so tiles of one level still share their edge posts.
+  The [quadtree](../crates/pyren3d-terrain/src/quadtree.rs) computes both
+  the posts and the parent boundaries from the root origin. Rounding each
+  tile origin separately could leave a whole column without heights on
+  the way to Maupas, creating a gap and a false slope. For older local
+  datasets, rerun `scripts/fetch-mdt05.sh --tile` from the repository root
+  and rebuild the viewer. This keeps the original GLO-30 levels.
 - **Between levels while flying.** A level-5 or 6 tile next to a coarser tile
   differs by the few metres above. The viewer's vertical skirts close the gap
   as for any level change; the heights are not blended there.
