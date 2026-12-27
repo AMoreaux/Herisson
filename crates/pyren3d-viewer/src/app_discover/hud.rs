@@ -983,6 +983,7 @@ fn explain(run: &Sortie) -> Value {
     json!({
         "endurance":rt.endurance,"powerLoss":rt.endurance.power_loss(),"strideLoss":rt.endurance.stride_loss(),
         "load":load,"fatigue":rt.visible_fatigue(),"hr":r.hr,"effort":effort(run,r.hr),
+        "poleShare":load.support.map(|s| s.pole_share),
         "rest":a.hr_rest,"max":a.hr_max,"limit":limit,
         "cap":r.vo2r-load.demand().vo2r,
         "drift":(steady-r.hr_model)/reserve,

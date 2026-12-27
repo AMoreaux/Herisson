@@ -4,7 +4,8 @@
 use super::{
     aptitudes::Aptitudes,
     model::{adapted_vo2max, braking_dose, muscle_fatigue, Conditions, Effort, Modifiers, Readout},
-    session::Realiste,
+    session::{Realiste, StepInput},
+    support::Support,
 };
 
 // Mechanical unloading at skill 75 with fresh arms and fitted poles.
@@ -54,6 +55,9 @@ pub struct Load {
     pub poles_cost: f64,
     pub leg_relief: f64,
     pub using_poles: bool,
+    /// Solved once per committed stride. Never persist a pose in a checkpoint.
+    #[serde(skip)]
+    pub support: Option<Support>,
     /// Instantaneous speed change versus level 3 at identical fatigue.
     pub skill_speed_delta: Option<f64>,
 }
@@ -165,6 +169,12 @@ impl Realiste {
     fn pole_fatigue(&self) -> f64 {
         let acute = self.fatigue.arms;
         acute + 0.20 * (self.arm_fatigue() - acute)
+    }
+
+    fn cushioning(&self, slope: f64) -> f64 {
+        self.gear
+            .as_ref()
+            .map_or(0., |g| g.cushioning((-slope / 0.18).clamp(0., 1.)))
     }
 
     // The existing three loads already affect cost, power and downhill speed.
@@ -473,7 +483,7 @@ impl Realiste {
         }
         if let Some(g) = self.gear.as_ref().filter(|_| !mods.swimming) {
             mods.stride_delta -= g.sway(mods.carried_kg, down, tech);
-            l.leg_relief = g.cushioning(down);
+            l.leg_relief = self.cushioning(at.slope);
         }
         let mut uphill_load = None;
         if l.using_poles {
@@ -584,13 +594,15 @@ impl Realiste {
 
     pub(super) fn accumulate(
         &mut self,
-        at: Conditions,
+        input: StepInput,
         r: &Readout,
-        dt: f64,
         carried_kg: f64,
         net_g: f64,
         climbing: Option<ClimbingWork>,
     ) {
+        let StepInput {
+            at, dt, moved_m, ..
+        } = input;
         let l = self.last_load;
         let skills = self.skills();
         let b = Aptitudes::bias;
@@ -611,6 +623,35 @@ impl Realiste {
         let reserve = self.state.glycogen_g / self.engine.athlete.glycogen0_g.max(1.);
         let generic = self.generic_durability();
         let downhill = self.downhill(self.mods.swimming);
+        // The wall, swimming and technical alpine steps have their own
+        // work models. A speed probe never commits a contact or any fatigue.
+        let support = (at.moving
+            && dt > 0.
+            && !self.legacy_support
+            && !self.mods.swimming
+            && climbing.is_none()
+            && self.alpine_load.is_none()
+            && !axe
+            && !self.hands_required)
+            .then(|| {
+                let pole_share = if l.using_poles {
+                    // Relief combines cushioning and pole leverage on the
+                    // remaining load. Only the latter reaches the hands.
+                    let cushion = self.cushioning(at.slope);
+                    ((l.leg_relief - cushion) / (1. - cushion)).clamp(0., 0.5)
+                } else {
+                    0.
+                };
+                Support::stride(
+                    at.slope,
+                    tech,
+                    moved_m / dt,
+                    carried_kg / self.engine.athlete.mass_kg.max(1.),
+                    pole_share,
+                    self.fatigue,
+                )
+            });
+        self.last_load.support = support;
         let q = &mut self.fatigue;
         let technical = tech * (1. - 0.35 * b(skills.technique));
         let depleted = (0.45 - reserve).max(0.);
@@ -650,7 +691,7 @@ impl Realiste {
                         + 0.54 * up * (1. - 0.40 * b(skills.climb))
                         + 0.40 * down * (1. - 0.40 * b(skills.descent))
                         + 0.25 * technical)
-                    * (1. - l.leg_relief)
+                    * support.map_or(1. - l.leg_relief, |s| s.leg_factor(l.leg_relief))
                     * long
         };
         let alpine = self.alpine_load.filter(|_| at.moving && climbing.is_none());
@@ -695,7 +736,10 @@ impl Realiste {
         } else if self.mods.swimming {
             1.15 * f
         } else if l.using_poles {
-            f * (0.34 + 0.70 * up + 0.45 * down) * (1. - 0.30 * b(skills.poles))
+            let work = support.map_or(0.34 + 0.70 * up + 0.45 * down, |s| {
+                0.34 + s.arm_factor(0.70 * up + 0.45 * down)
+            });
+            f * work * (1. - 0.30 * b(skills.poles))
         } else if axe || self.hands_required {
             0.65 * f
         } else {
@@ -775,7 +819,6 @@ mod tests {
     use crate::physio::{
         materiel::{GearRun, MaterielSac},
         model::{tests::athlete, Engine},
-        session::StepInput,
     };
 
     #[test]
@@ -1142,6 +1185,78 @@ mod tests {
             pos: [0.; 3],
             moved_m: 2.,
         }
+    }
+
+    #[test]
+    fn support_is_committed_once_and_released_at_rest() {
+        let mut r = runner(true);
+        let climb = input(0.25);
+        for _ in 0..600 {
+            r.step(climb);
+        }
+        let last = r.last_load.support.unwrap();
+        assert!(last.pole_share > 0. && last.pole_effort > 0.);
+        let loaded = r.fatigue;
+        r.speed(r.effort(false).0, input(-0.2).at);
+        r.paused = true;
+        r.step(input(0.));
+        assert_eq!(r.last_load.support, Some(last));
+        assert_eq!(r.fatigue, loaded);
+        r.paused = false;
+        let mut resumed = r.clone();
+        resumed.last_load =
+            serde_json::from_value(serde_json::to_value(r.last_load).unwrap()).unwrap();
+        assert!(resumed.last_load.support.is_none());
+        r.step(climb);
+        resumed.step(climb);
+        assert_eq!(r.fatigue, resumed.fatigue);
+        assert_eq!(r.last_load.support, resumed.last_load.support);
+        let mut rest = input(0.);
+        rest.at.moving = false;
+        rest.moved_m = 0.;
+        for _ in 0..60 {
+            r.step(rest);
+        }
+        assert!(r.last_load.support.is_none());
+        assert!(r.fatigue.legs < loaded.legs && r.fatigue.arms < loaded.arms);
+    }
+
+    #[test]
+    fn impacts_follow_the_distance_actually_covered() {
+        let mut fast = runner(false);
+        let mut slow = fast.clone();
+        let descent = input(-0.25);
+        let limited = StepInput {
+            moved_m: descent.moved_m / 4.,
+            ..descent
+        };
+        fast.step(descent);
+        slow.step(limited);
+        let load = |r: &Realiste| r.last_load.support.unwrap().leg_effort;
+        assert!(load(&fast) > load(&slow));
+    }
+
+    #[test]
+    fn specialised_movements_keep_their_own_recruitment() {
+        let work = ClimbingWork {
+            legs: 0.4,
+            arms: 0.9,
+            mental: 0.5,
+        };
+        let mut r = runner(true);
+        r.step_with_moving_time(input(0.3), true, Some(work));
+        assert!(r.last_load.support.is_none());
+        r.alpine_load = Some(work);
+        r.step(input(0.3));
+        assert!(r.last_load.support.is_none());
+        r.alpine_load = None;
+        r.mods.swimming = true;
+        r.step(input(0.));
+        assert!(r.last_load.support.is_none());
+        r.mods.swimming = false;
+        r.hands_required = true;
+        r.step(input(0.3));
+        assert!(r.last_load.support.is_none());
     }
 
     #[test]

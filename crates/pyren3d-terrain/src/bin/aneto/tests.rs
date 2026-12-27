@@ -194,6 +194,29 @@ fn cold_worker_requests_the_saved_point_before_advancing() {
 }
 
 #[test]
+fn rule_six_keeps_original_muscle_loads_after_a_cold_resume() {
+    let route = test_route();
+    let mut req = test_request("a", 60);
+    req.entry.drift_recovery = true;
+    req.entry.leg_recovery = true;
+    req.entry.arm_recovery = true;
+    req.entry.uphill_poles = true;
+    let mut live = Runner::new(&route, req.entry.clone());
+    live.advance(30);
+    assert!(live.run.rt.last_load.moving);
+    assert!(live.run.rt.last_load.support.is_none());
+
+    req.checkpoint = live.checkpoint();
+    let mut resumed = Runner::restore(&route, &req).unwrap();
+    live.advance(req.elapsed);
+    resumed.advance(req.elapsed);
+    assert!(resumed.run.rt.last_load.moving);
+    assert!(resumed.run.rt.last_load.support.is_none());
+    assert_eq!(resumed.run.rt.fatigue, live.run.rt.fatigue);
+    assert_eq!(resumed.run.cursor_d, live.run.cursor_d);
+}
+
+#[test]
 fn work_report_only_counts_actual_steps_and_does_not_change_results() {
     let route = test_route();
     let mut cache = Cache::<1>::default();

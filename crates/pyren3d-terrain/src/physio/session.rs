@@ -483,6 +483,9 @@ pub struct Realiste {
     pub legacy_arms: bool,
     #[serde(skip)]
     pub legacy_poles: bool,
+    /// Aneto races through rules v6 predate contact-based recruitment.
+    #[serde(skip)]
+    pub legacy_support: bool,
     #[serde(default)]
     pub arms: super::performance::ArmLoads,
     pub session: Session,
@@ -522,6 +525,7 @@ impl Realiste {
             legacy_legs: false,
             legacy_arms: false,
             legacy_poles: false,
+            legacy_support: false,
             arms: Default::default(),
             fuel: Fuel::default(),
             hydration: None,
@@ -938,9 +942,8 @@ impl Realiste {
                 (lipid_work / (input.dt * self.engine.fat_capacity_w()).max(1e-9)).clamp(0., 1.);
             let net_g = stores - self.state.glycogen_g + substituted * utilization;
             self.accumulate(
-                at,
+                StepInput { at, ..input },
                 &readout,
-                input.dt,
                 mods.additional_kg(),
                 net_g,
                 climbing,

@@ -3200,8 +3200,10 @@ impl App {
                     .filter(|_| st.sub == SubMode::Realistic)
                     .map(|p| &p.run)
             };
-            run.map(|r| crate::effort_pose::EffortPose::new(r.rt.visible_fatigue()))
-                .unwrap_or_default()
+            run.map(|r| {
+                crate::effort_pose::EffortPose::new(r.rt.visible_fatigue(), r.rt.last_load.support)
+            })
+            .unwrap_or_default()
         } else {
             Default::default()
         };
@@ -3929,6 +3931,13 @@ impl App {
             if let Some(target) = walk_pose {
                 rig.blend_walk(&mut pose, &target, walk_weight);
             }
+        }
+        // Both gait solvers have placed the soles. Shift the hips before
+        // hands reach the knees or the pole grips.
+        if !staging && moving && limp == 0. {
+            effort.transfer(rig, &mut pose, st.phases[1], weights, ease * (1. - ford));
+        }
+        if let Some(a) = st.adventure.as_mut().filter(|_| fall.is_none()) {
             if let Some((i, palm)) = broken.and_then(|i| rig.palm(&pose, i).map(|p| (i, p))) {
                 let out = Vec3::new(if i == 0 { 0.6 } else { -0.6 }, 0., -1.);
                 a.scree
