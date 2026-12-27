@@ -1556,7 +1556,7 @@ impl App {
             // without mutating placement records used for gameplay.
             for inst in lists.iter_mut().flatten() {
                 let [x, _, z] = inst.pos;
-                if let Some((h, _)) = self.relief.lidar.sample(glam::Vec2::new(x, z)) {
+                if let Some((h, _)) = self.relief.refined_sample(glam::Vec2::new(x, z)) {
                     inst.pos[1] += h - super::app_trail::drawn_ground(
                         &self.layout,
                         &self.heights,
@@ -1869,12 +1869,25 @@ impl App {
                 {
                     continue;
                 }
-                let size = if detailed {
+                let at = [p.x as f64, p.y as f64];
+                let Some((h, normal)) = self.rendered_surface(at[0], at[1]) else {
+                    continue;
+                };
+                if normal.y < 0.52 {
+                    continue;
+                }
+                // Occasional embedded stones within a boot's reach of the centre.
+                // Keep their density independent of the gravel lattice resolution.
+                let foothold = (0.08..0.49).contains(&gap)
+                    && (cover == 2 || h > 2100.)
+                    && rand(13) < 0.62 / (scale * scale);
+                let size = if foothold {
+                    0.25 + 0.11 * rand(4)
+                } else if detailed {
                     crate::cinema::stone_width(gap, bump, rand(4), rand(10))
                 } else {
                     width(gap, bump, rand(4))
                 };
-                let at = [p.x as f64, p.y as f64];
                 if crate::buildings::parking::clearing(p.x, p.y)
                     || clearing.is_some_and(|c| p.distance(Vec2::from(c)) < 12. + size)
                     || self
@@ -1889,12 +1902,6 @@ impl App {
                         .as_ref()
                         .is_some_and(|a| a.flags_at(at[0], at[1]).glacier)
                 {
-                    continue;
-                }
-                let Some((h, normal)) = self.rendered_surface(at[0], at[1]) else {
-                    continue;
-                };
-                if normal.y < 0.52 {
                     continue;
                 }
                 let variant = (rand(5) * 3.) as u8;
@@ -1921,6 +1928,11 @@ impl App {
                         tone + 12 + (rand(12) * 25.) as u8,
                         255,
                     ];
+                }
+                if foothold {
+                    // The same exposed crown is used by the adventure pose solver.
+                    stone.a[2] *= 0.6;
+                    stone.pos[1] = h - size * 0.055;
                 }
                 lists[slot].push(stone);
                 added += 1;

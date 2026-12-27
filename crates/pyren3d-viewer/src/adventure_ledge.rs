@@ -13,10 +13,15 @@ pub struct Ledge {
 
 // Positive means the drop is on the walker's right. A ridge, a gully,
 // an isolated cliff edge or a missing tile cannot supply both sides.
-pub fn traverse(course: f32, height: impl Fn(Vec2) -> Option<f32>) -> f32 {
+pub fn traverse(
+    course: f32,
+    height: impl Fn(Vec2) -> Option<f32>,
+    tread: impl FnOnce(Vec2) -> Option<[f32; 2]>,
+) -> f32 {
     let (s, c) = course.to_radians().sin_cos();
     let along = Vec2::new(s, c);
-    let cross = Vec2::new(c, -s) * 2.;
+    let across = Vec2::new(c, -s);
+    let cross = across * 2.;
     let Some(h) = height(Vec2::ZERO) else {
         return 0.;
     };
@@ -29,13 +34,23 @@ pub fn traverse(course: f32, height: impl Fn(Vec2) -> Option<f32>) -> f32 {
     let (Some(left), Some(right)) = (height(-cross), height(cross)) else {
         return 0.;
     };
-    if left - h > 1.35 && h - right > 1.7 {
+    let side = if left - h > 1.35 && h - right > 1.7 {
         1.
     } else if right - h > 1.35 && h - left > 1.7 {
         -1.
     } else {
-        0.
+        return 0.;
+    };
+    // A cut trail can still have a wall and a drop two metres away.
+    // Only turn sideways if the shoes also face a substantial crossfall.
+    const HALF_STANCE: f32 = 0.23;
+    let Some([left, right]) = tread(across * HALF_STANCE) else {
+        return side;
+    };
+    if side * (left - right) < 2. * HALF_STANCE * 0.35 {
+        return 0.;
     }
+    side
 }
 
 impl Ledge {
@@ -146,13 +161,34 @@ mod tests {
     #[test]
     fn only_a_cross_slope_has_a_wall_and_a_drop() {
         let h = |p: Vec2| Some(-p.x);
-        assert_eq!(traverse(0., h), 1.);
-        assert_eq!(traverse(180., h), -1.);
-        assert_eq!(traverse(90., h), 0.);
-        assert_eq!(traverse(0., |p| Some(-p.x.abs())), 0.);
-        assert_eq!(traverse(0., |p| Some(-p.x.max(0.))), 0.);
-        assert_eq!(traverse(0., |p| (p.x < 1.).then_some(-p.x)), 0.);
-        assert_eq!(traverse(0., |p| Some(-0.4 * p.x)), 0.);
+        let absent = |_| None;
+        assert_eq!(traverse(0., h, absent), 1.);
+        assert_eq!(traverse(180., h, absent), -1.);
+        assert_eq!(traverse(90., h, absent), 0.);
+        assert_eq!(traverse(0., |p| Some(-p.x.abs()), absent), 0.);
+        assert_eq!(traverse(0., |p| Some(-p.x.max(0.)), absent), 0.);
+        assert_eq!(traverse(0., |p| (p.x < 1.).then_some(-p.x), absent), 0.);
+        assert_eq!(traverse(0., |p| Some(-0.4 * p.x), absent), 0.);
+    }
+
+    #[test]
+    fn a_bench_keeps_the_walker_facing_forward_in_both_directions() {
+        for heading in [0_f32, 37., 90., 155.] {
+            let (s, c) = heading.to_radians().sin_cos();
+            let downhill = Vec2::new(c, -s);
+            let hill = |p: Vec2| Some(2290. - p.dot(downhill));
+            for (course, side) in [(heading, 1_f32), (heading + 180., -1.)] {
+                let pose = |grade: f32| {
+                    traverse(course, hill, |offset| {
+                        assert!((offset - side * downhill * 0.23).length() < 1e-5);
+                        Some([-offset, offset].map(|p| 2290. - grade * p.dot(downhill)))
+                    })
+                };
+                assert_eq!(pose(0.10), 0.);
+                assert_eq!(pose(0.65), side);
+                assert_eq!(traverse(course, hill, |_| None), side);
+            }
+        }
     }
 
     #[test]
