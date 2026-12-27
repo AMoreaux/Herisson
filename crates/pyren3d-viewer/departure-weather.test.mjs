@@ -5,7 +5,7 @@ import { raceProfile } from "../../server/sectors.mjs";
 import { catalogueEntries } from "./itineraries.js";
 import { raceAtlas } from "./race-routes.js";
 import { raceDeparture } from "./competition.js";
-import { departureWeather } from "./course.js";
+import { departureWeather, weatherTitle } from "./course.js";
 
 const json = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)));
 const entries = catalogueEntries(json("./assets/itineraries.json"));
@@ -56,4 +56,16 @@ test("solo weather uses the simulation hour, including wind and rain, not the ar
   const live = departureWeather({ ...values, day: null, precip: 1.4 }, 3403, "watch", "Dernières données");
   assert.match(live, /1,4 mm\/h/);
   assert.match(live, /Dernières données/);
+});
+
+test("the weather card and departure summary announce the actual fallback beside the temperature", () => {
+  const fallback = weatherTitle(0, "fallback");
+  assert.equal(fallback, "Beau froid · météo simulée");
+  const html = departureWeather({temp:-2, label:"Ciel clair"}, 2200, "sun", "Météo du jour indisponible", fallback);
+  assert.match(html, /Beau froid · météo simulée.*-2 °C/);
+  assert.match(html, /Météo du jour indisponible/);
+  assert.equal(weatherTitle(0, "cached"), "Dernières données disponibles");
+  assert.equal(weatherTitle(0, "live"), "Du jour");
+  assert.equal(weatherTitle(1, "scenario"), "Beau froid");
+  assert.equal(weatherTitle(2, "fallback"), "Chaud");
 });

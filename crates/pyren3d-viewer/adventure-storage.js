@@ -1,19 +1,22 @@
 import { esc } from "./course.js";
 import { product } from "./race-catalog.js";
 import { litres, num } from "./adventure-ui.js";
-import { dropAction, storageItems } from "./adventure-drag.js";
+import { zoneAction, storageItems } from "./adventure-drag.js";
 
-const kinds = { bag: "Sac", jacket: "Veste", shorts: "Short" };
+const kinds = { jacket: "Veste", shorts: "Short" };
+export const bagLabel = (bag, fallback = "Sac") => bag?.capacityMl === 2000 ? "Ceinture" : fallback;
+export const zoneLabel = (pack, slot) => pack?.storage?.flatMap(m => m.zones).find(z => z.slot === slot)?.label;
 export function storageTabs(pack, active) {
   if (!pack.storage?.length) return "";
+  const labels = { ...kinds, bag: bagLabel(pack, "Sac à dos") };
   return '<nav class="av-tabs av-storage-tabs" aria-label="Rangement">' +
     [{ kind: "", id: "" }, ...pack.storage].map(({ kind, id }) =>
-      `<button data-av="storage" data-id="${esc(id)}" aria-pressed="${(active || "") === id}">${kinds[kind] || "Tenue et objets"}</button>`
+      `<button data-av="storage" data-id="${esc(id)}" aria-pressed="${(active || "") === id}">${labels[kind] || "Tenue et objets"}</button>`
     ).join("") + "</nav>";
 }
 
 const itemLabel = i => i.name + (i.qty > 1 ? " ×" + i.qty : "");
-const location = (pack, item) => pack.storage.flatMap(m => m.zones).find(z => z.slot === item.slot)?.label || "En main";
+const location = (pack, item) => zoneLabel(pack, item.slot) || "En main";
 const access = z => z.quick ? "En marche" : z.seconds ? "Arrêt " + z.seconds + " s" : "Sac retiré";
 const cargo = pack => storageItems(pack).filter(i => i.qty && i.slot !== "worn");
 
@@ -28,11 +31,10 @@ function selectedItem(items, stow) {
 export function storageChoices(source, model) {
   return model.zones.map(zone => {
     const current = source?.slot === zone.slot;
-    const move = source?.moves?.find(m => m.slot === zone.slot);
-    const result = source && dropAction(source, zone.slot);
+    const result = source && !current && zoneAction(source, zone);
     const action = result?.op ? result : null;
-    const reason = current ? "Emplacement actuel" : result?.error || (source && !action ? "Incompatible" : "");
-    return { zone, current, action, reason, seconds: move?.seconds || 0 };
+    const reason = current ? "Emplacement actuel" : result?.error || "";
+    return { zone, current, action, reason, seconds: action?.seconds || 0 };
   });
 }
 
@@ -63,7 +65,7 @@ function inventoryStats(pack) {
 function sourceTile(pack, item, art, selected) {
   const label = itemLabel(item) + " · " + location(pack, item);
   const badge = item.kind === "bottle" ? num(item.waterMl) + " ml" : item.qty > 1 ? "×" + num(item.qty) : "";
-  return `<button data-av="stow" ${item.fromSlot ? `data-from="${esc(item.fromSlot)}"` : ""} data-id="${esc(item.id)}"
+  return `<button data-av="stow" data-kind="${esc(item.kind)}" ${item.fromSlot ? `data-from="${esc(item.fromSlot)}"` : ""} data-id="${esc(item.id)}"
       aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${selected}">${art(item)}
       ${badge ? `<b>${badge}</b>` : ""}</button>`;
 }
@@ -78,15 +80,15 @@ function storageDetail(pack, items, source, choices) {
     source.massG && num(source.massG) + " g",
     source.kind !== "bottle" && source.volumeMl && num(source.volumeMl) + " ml",
   ].filter(Boolean);
-  const destination = choices.find(c => c.action);
-  const priority = choice => choice.action ? 0 : choice.current ? 1 : 2;
+  const priority = choice => choice.current ? 0 : choice.action ? 1 : 2;
   const ordered = [...choices].sort((a,b) => priority(a) - priority(b));
-  const rows = ordered.map(({zone, current, reason, action}) => {
+  const rows = ordered.map(({zone, current, reason, action, seconds}) => {
     const {space, description} = zoneDetails(pack, zone, items);
     const desc = [description, reason].filter(Boolean).join(" · ");
+    const hint = reason || space + (seconds && seconds !== zone.seconds ? " · Déplacement " + seconds + " s" : "");
     return `<button data-zone="${zone.slot}" data-quick="${zone.quick}" title="${esc(desc)}"
-        aria-pressed="${zone === destination?.zone}" aria-disabled="${!action || !!pack.busyS}" ${current ? "data-current" : ""}>
-      <i aria-hidden="true"></i><span>${esc(zone.label)}<small>${esc(reason || space)}</small></span><b>${access(zone)}</b>
+        aria-pressed="false" aria-disabled="${!action || !!pack.busyS}" ${current ? "data-current" : ""}>
+      <i aria-hidden="true"></i><span>${esc(zone.label)}<small>${esc(hint)}</small></span>${action ? `<b>${access(zone)}</b>` : ""}
     </button>`;
   }).join("");
   return `<div class="av-store-item">
@@ -96,16 +98,15 @@ function storageDetail(pack, items, source, choices) {
       <span>${esc(facts.join(" · "))}</span>
       <small>Actuel · <b>${esc(location(pack, source))}</b>${source.fromSlot ? " · 1 portion par geste" : ""}</small>
     </div>
-    <button data-av="pick" data-id="${esc(source.id)}">Fiche</button>
+    <button data-av="pick" data-id="${esc(source.id)}" data-kind="${esc(source.kind)}">Fiche</button>
   </div>
   <div class="av-zone-heading"><b>Destination</b><span>${choices.length} zone${choices.length > 1 ? "s" : ""}</span></div>
-  <div class="av-zones" role="group" aria-label="Destination">${rows}</div>
-  <button data-transfer ${destination && !pack.busyS ? "" : "disabled"}>${esc(transferLabel(destination, pack.busyS))}</button>`;
+  <div class="av-zones" role="group" aria-label="Destination">${rows}</div>`;
 }
 
-function transferLabel(choice, busy) {
+function transferLabel(choice, choices, busy) {
   if (busy) return "Action en cours";
-  if (!choice) return "Aucun déplacement possible";
+  if (!choice) return choices.some(c => c.action) ? "Choisis une destination" : "Aucun déplacement possible";
   return "Déplacer vers " + choice.zone.label + (choice.seconds ? " · " + choice.seconds + " s" : "");
 }
 
@@ -119,13 +120,13 @@ export function storagePanel(pack, model, art, name = "", ui = {}) {
     // A pin can be a handle when there is no ambiguity about what to pick up.
     const held = contents.length === 1 && contents[0];
     const handle = held ? `data-equipped="${esc(held.id)}" ${held.fromSlot ? `data-from="${esc(held.fromSlot)}"` : ""}` : "";
-    const description = [zone.label, access(zone), zoneDetails(pack, zone, items).description,
+    const description = [zone.label, zoneDetails(pack, zone, items).description,
       held && "Glisser pour déplacer " + held.name].filter(Boolean).join(" · ");
     return `<button hidden data-zone="${zone.slot}" ${handle} title="${esc(description)}" aria-label="${esc(description)}">${held ? art(held) : ""}${esc(zone.label)}</button>`;
   });
-  const title = kinds[model.kind] || "Sac";
+  const title = kinds[model.kind] || bagLabel(pack);
   const owner = name && (/^[aeiouyàâéèêëîïôùûü]/i.test(name) ? " d’" : " de ") + name;
-  return `<section class="av-storage" data-inventory>
+  return `<section class="av-storage" data-inventory><div class="av-storage-content">
     <div class="av-storage-view">
       <div class="av-storage-title"><h3>${title}${esc(owner)}</h3><span>${esc(carrier.name)}</span></div>
       <div class="av-storage-turn">
@@ -138,13 +139,15 @@ export function storagePanel(pack, model, art, name = "", ui = {}) {
     </div>
     <div class="av-store">
       ${inventoryStats(pack)}
-      <div class="av-drag-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>Glisse un objet sur une poche ou sélectionne-le.</div>
+      <div class="av-drag-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>Choisis une poche puis confirme, ou glisse l’objet directement.</div>
       <div class="av-list" role="group" aria-label="Objets à ranger">
         ${items.map(item => sourceTile(pack, item, art, source === item)).join("")}
         ${'<i aria-hidden="true"></i>'.repeat(Math.max(0, 10 - items.length))}
       </div>
       <div class="av-store-detail">${storageDetail(pack, items, source, choices)}</div>
     </div>
+  </div>
+    ${source ? `<button aria-live="polite" data-transfer disabled>${esc(transferLabel(null, choices, pack.busyS))}</button>` : ""}
   </section>`;
 }
 
@@ -256,8 +259,10 @@ function placeLabels(pins, lines, project, points, yaw) {
 function mountChoices(root, pack, model, items, ui, commit, notice) {
   const details = root.querySelector(".av-store-detail");
   const pins = root.querySelectorAll(".av-storage-turn [data-zone]");
+  const transfer = root.querySelector("[data-transfer]");
   let source = selectedItem(items, ui.stow);
   let choices = storageChoices(source, model);
+  let destination;
   let drawThumbnail;
   function showOverflow() {
     const zones = details.querySelector(".av-zones");
@@ -265,22 +270,30 @@ function mountChoices(root, pack, model, items, ui, commit, notice) {
   }
   root.addEventListener("scroll", showOverflow, true);
   function highlight(choice) {
+    destination = choice;
     for (const button of root.querySelectorAll("[data-zone]")) {
       button.setAttribute("aria-pressed", String(button.dataset.zone === choice?.zone.slot));
     }
-    const transfer = root.querySelector("[data-transfer]");
-    if (transfer) transfer.textContent = transferLabel(choice, pack.busyS);
+    if (transfer) {
+      transfer.textContent = transferLabel(choice, choices, pack.busyS);
+      transfer.disabled = !choice || !!pack.busyS;
+    }
+    if (!choice) return;
+    const zones = details.querySelector(".av-zones");
+    if (zones.scrollHeight > zones.clientHeight)
+      zones.querySelector("[aria-pressed=true]").scrollIntoView({ block: "nearest" });
     // Reveal a destination on the other side without committing the move.
     const pin = [...pins].find(p => p.dataset.zone === choice.zone.slot);
     if (pin?.hidden) root.querySelector(".av-face button[aria-pressed=false]")?.click();
   }
   function updatePins() {
-    const destination = choices.find(c => c.action);
+    highlight(null);
     for (const [index, pin] of pins.entries()) {
       const choice = choices[index];
-      pin.setAttribute("aria-pressed", String(choice === destination));
+      pin.toggleAttribute("data-current", choice.current);
       pin.setAttribute("aria-disabled", String(!choice.action || !!pack.busyS));
-      const action = choice.action ? "Déplacer ici" + (choice.seconds ? " · " + choice.seconds + " s" : "") : choice.reason;
+      const action = choice.action ? access(choice.zone) + " · Choisir la destination" +
+        (choice.seconds && choice.seconds !== choice.zone.seconds ? " · " + choice.seconds + " s" : "") : choice.reason;
       pin.setAttribute("aria-label", [pin.title, action].filter(Boolean).join(" · "));
     }
   }
@@ -305,15 +318,15 @@ function mountChoices(root, pack, model, items, ui, commit, notice) {
       ui.stow = { id:source.id, fromSlot:source.fromSlot };
       return;
     }
-    const transfer = button.hasAttribute("data-transfer");
-    if (!transfer && !button.dataset.zone) return;
+    if (button !== transfer && !button.dataset.zone) return;
     if (pack.busyS) return notice("Action en cours.");
-    const slot = transfer ? details.querySelector('[data-zone][aria-pressed=true]')?.dataset.zone : button.dataset.zone;
-    const choice = choices.find(c => c.zone.slot === slot);
-    if (!choice?.action) return notice(choice?.reason || button.title);
-    if (button.closest(".av-zones")) return highlight(choice);
-    const { op, data, message } = choice.action;
-    ui.stow = {id:source.id, fromSlot:source.fromSlot && slot};
+    if (button !== transfer) {
+      const choice = choices.find(c => c.zone.slot === button.dataset.zone);
+      if (!choice?.action) return notice(choice?.reason || button.title);
+      return highlight(choice);
+    }
+    if (!destination) return;
+    const { op, data, message } = destination.action;
     commit(op, data, message);
   });
   return {

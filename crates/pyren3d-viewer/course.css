@@ -590,6 +590,11 @@ body.course-mode #profil-dialog {
   font-size: 22px;
   margin-right: 5px;
 }
+.rc-meteo > strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #ffbf97;
+}
 .rc-meteo > div {
   gap: 9px;
 }
@@ -853,7 +858,26 @@ body.course-mode #profil-dialog {
 #course .rc-verdict:not(:empty) { margin-bottom: 10px; color: #ffbf97; }
 #course .rc-verdict span { display: block; font-size: 13px; line-height: 1.4; }
 #course .rc-verdict:not(:empty):not(:has([data-do="demo"])) + .rc-summary { display: none; }
-#course .rc-verdict:has([data-do="demo"]) { margin: 0; text-align: center; }
+#course .rc-verdict:has([data-do="demo"]) {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+#course .rc-cold:not(:empty) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  color: #ffbf97;
+  padding: 6px 0 10px;
+}
+#course .rc-cold small { display: block; color: var(--text); }
+#course .rc-cold .rc-link { flex: 0 0 auto; max-width: 46%; text-decoration: underline; text-underline-offset: 3px; }
 #course [data-do="demo"], #course .rc-demo button {
   min-height: 44px;
   color: var(--accent);
@@ -925,6 +949,7 @@ body.course-mode #profil-dialog {
   color: #ffa773;
 }
 .rc-projection {
+  align-items: flex-start;
   justify-content: space-between;
   font-size: 11px;
   color: #b8c5d0;
@@ -1412,3 +1437,4 @@ body[data-habillage] #course {
   line-height: 1.45;
 }
 #course [data-preparation] ul { margin: 6px 0 0; padding-left: 18px; }
+#course [data-preparation] summary { cursor: pointer; color: var(--accent); padding-block: 12px; }

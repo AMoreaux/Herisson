@@ -75,7 +75,8 @@ test("une poche rapide peut demander un arrêt pour sortir une portion du fond d
   const html = storagePanel(pack, shorts, () => "", "", ui);
   assert.match(html, /En marche/);
   assert.match(html, /Actuel · <b>Compartiment principal<\/b>/);
-  assert.match(html, /Déplacer vers Short gauche · 12 s/);
+  assert.match(html, /Déplacement 12 s/);
+  assert.match(html, /data-transfer disabled>Choisis une destination/);
   const source = {...pack.items[1], ...pack.items[1].portions[1], fromSlot:"bag"};
   const [choice] = storageChoices(source, shorts);
   assert.deepEqual(choice.action.data, {id:"fruit", fromSlot:"bag", slot:"shortleft"});
@@ -229,25 +230,30 @@ test("sur les deux mannequins chaque pièce ouvre sa fiche, avec des actions de 
   assert.doesNotMatch(inventory({pack}, "pack", { selected:"trail" }), /Chaussures du coffre/);
 });
 
-test("choisir une ligne prévisualise, le bouton et les repères déplacent une seule fois", async () => {
+test("les lignes et les repères sélectionnent, seul le bouton valide un déplacement", async () => {
   const { pack, bag } = fixture();
   const moves = pack.items[2].moves;
   moves.push({slot:"waist"});
   const ui = {storage:bag.id, stow:{id:"flasque"}};
   const requests = [], notices = [];
-  const button = (zone, row = false) => ({
+  const button = zone => ({
     dataset:{zone}, title:zone,
     setAttribute(name, value) { this[name] = value; },
-    closest(selector) { return selector === "button" ? this : row; },
-    hasAttribute(name) { return !zone && name === "data-transfer"; },
+    toggleAttribute(name, value) { this[name] = value; },
+    closest(selector) { if (selector === "button") return this; },
   });
   const pins = bag.zones.map(z => button(z.slot));
   pins[1].hidden = true;
   let turns = 0;
   const turn = { click: () => { turns++; } };
-  const rows = bag.zones.map(z => button(z.slot, true));
+  const rows = bag.zones.map(z => button(z.slot));
   const submit = button();
-  const detail = {querySelector:() => rows.find(b => b["aria-pressed"] === "true")};
+  let visible;
+  const zones = {
+    scrollHeight:150, clientHeight:90,
+    querySelector:() => ({scrollIntoView:() => { visible = rows.find(row => row["aria-pressed"] === "true"); }}),
+  };
+  const detail = {querySelector:() => zones};
   // Skip the WebGL-independent drawing pass. All controls must be live before it runs.
   const root = {
     isConnected:false,
@@ -256,16 +262,59 @@ test("choisir une ligne prévisualise, le bouton et les repères déplacent une 
     addEventListener(name, fn) { this[name] = fn; },
   };
   await mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),msg => notices.push(msg));
+  assert.equal(submit.disabled,true);
+  assert.equal(pins[2]["data-current"],true);
+  assert.match(pins[0]["aria-label"], /Arrêt 12 s · Choisir la destination$/);
+  assert.doesNotMatch(pins[0]["aria-label"], /Déplacer ici/);
   root.click({target:rows[1]});
   assert.equal(requests.length,0);
   assert.equal(turns,1);
   assert.equal(pins[1]["aria-pressed"],"true");
+  assert.equal(submit.disabled,false);
   assert.equal(submit.textContent,"Déplacer vers Ceinture avant");
-  root.click({target:submit});
-  assert.deepEqual(requests,[["move",{id:"flasque",slot:"waist"}]]);
   root.click({target:pins[2]});
   assert.deepEqual(notices,["Emplacement actuel"]);
   root.click({target:pins[0]});
-  assert.deepEqual(requests[1],["move",{id:"flasque",slot:"bag"}]);
-  assert.equal(requests.length,2);
+  assert.deepEqual(requests, []);
+  assert.equal(rows[1]["aria-pressed"], "false");
+  assert.equal(rows[0]["aria-pressed"], "true");
+  assert.equal(visible, rows[0]);
+  assert.equal(submit.textContent, "Déplacer vers Compartiment principal · 12 s");
+  root.click({target:submit});
+  assert.deepEqual(requests,[["move",{id:"flasque",slot:"bag"}]]);
+});
+
+test("la poche occupée par l’objet reste mise en avant, sans suggérer un second transfert", () => {
+  const { pack } = fixture();
+  const html = inventory({pack}, "pack", {storage:"sac", stow:{id:"flasque"}});
+  const rows = html.split('class="av-zones"')[1];
+  assert.match(rows, /data-zone="pocket"[^>]*aria-disabled="true" data-current/);
+  assert.doesNotMatch(rows, /aria-pressed="true"/);
+  assert.match(rows, /data-transfer disabled>Choisis une destination/);
+});
+
+test("la flasque ne promet pas d’accès en marche dans les poches incompatibles du short", () => {
+  const { pack } = fixture();
+  const html = inventory({pack}, "pack", {storage:"short", stow:{id:"flasque"}});
+  assert.match(html, /data-av="stow" data-kind="bottle"/);
+  assert.match(html, /data-av="pick" data-id="flasque" data-kind="bottle"/);
+  const reason = "La flasque ne rentre pas dans cette poche.";
+  assert.equal(dropChoices(pack.items[2], pack).get("shortleft").error, reason);
+  assert.ok(html.includes(reason));
+  assert.doesNotMatch(html, /En marche/);
+  assert.match(html, /data-transfer disabled>Aucun déplacement possible/);
+});
+
+test("la ceinture porte le même nom sur la tenue, dans le rangement et après un déplacement", () => {
+  const { pack, bag } = fixture();
+  const s = {pack, here:{guarded:true}};
+  pack.capacityMl = pack.items[0].capacityMl = 2000;
+  Object.assign(bag.zones[0], {label:"Ceinture", quick:true, seconds:0});
+  const outfit = inventory(s, "pack");
+  assert.match(outfit, /data-av="storage" data-id="sac"[^>]*>Ceinture</);
+  assert.match(outfit, /2 × Ceinture/);
+  assert.match(outfit, /<span>Flasque<\/span>/);
+  const locker = inventory(s, "pack", {storage:"sac", stow:{id:"fruit",fromSlot:"bag"}});
+  assert.match(locker, /Actuel · <b>Ceinture<\/b>/);
+  assert.match(dropChoices(pack.items[2], pack).get("bag").message, /Flasque · Ceinture/);
 });

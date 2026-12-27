@@ -605,6 +605,7 @@ impl App {
             Start::Place(i) => Some(json!({
                 "start": net.places[i].id, "key": key, "custom": selected.id == usize::MAX,
                 "via": self.discover.via, "back": self.discover.back,
+                "name": v["catalogueName"].as_str().filter(|name| !name.is_empty() && name.len() <= 256),
             })),
             _ => None,
         };
@@ -695,7 +696,11 @@ impl App {
                 };
                 (text, kind.key())
             } else {
-                (event_label(&e.kind).unwrap_or_default(), "")
+                let code = match e.kind {
+                    EventKind::Refill { .. } | EventKind::RefugeWater { .. } => "refill",
+                    _ => "",
+                };
+                (event_label(&e.kind).unwrap_or_default(), code)
             };
             let sample = s.samples.get(e.t_s.saturating_sub(1) as usize);
             let d = if e.t_s == 0 {

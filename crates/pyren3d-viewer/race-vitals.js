@@ -191,6 +191,7 @@ export function runnerGauges(s, compact = false, summary = false) {
       track(c.gut), ["Charge · " + percent(c.gut), v.absorbingMl == null ? "" : v.absorbingMl + " ml à absorber"],
       v.digestion !== "comfortable")}
     ${thermalGauge(c, p)}
+    ${s.solo ? '<h3 class="tv-reserve-heading">Réserves disponibles</h3>' : ""}
     ${gauge("fresh", summary ? "Forme" : "Fraîcheur", (!compact && c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
       trend(c[weak], p && p[weakest(p)]), track(c[weak]))}
     ${detail}
@@ -384,7 +385,7 @@ export function mountReadings(host, compact) {
       if (field.textContent !== value) field.textContent = value;
     };
     const heading = selected === "legs" ? "Réserve des jambes"
-      : selected === "arms" && state.vitals.armLoads ? "Réserve des bras" : caption.firstChild.textContent;
+      : selected === "arms" ? "Réserve des bras" : caption.firstChild.textContent;
     set("h2", nutrition ? "Glucides et digestion" : heading);
     set("strong", title ?? (nutrition ? "" : caption.querySelector("b").lastChild.textContent));
     const scale = dialog.querySelector("[data-thermal]");
@@ -439,7 +440,8 @@ export function mountReadings(host, compact) {
           thermalDisplay(state.vitals.current, state.vitals.previous);
         const reading = thermal ? [thermal.label, thermal.direction, thermal.arrow && thermal.value].filter(Boolean).join(" · ")
           : caption.querySelector("b").textContent;
-        button.setAttribute("aria-label", caption.firstChild.textContent + " · " + reading);
+        const reserve = state.solo && Object.hasOwn(groups, button.parentElement.dataset.gauge);
+        button.setAttribute("aria-label", caption.firstChild.textContent + " · " + reading + (reserve ? " disponibles" : ""));
       }
     }
     if (dialog?.open) showDetail();

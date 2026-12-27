@@ -430,9 +430,11 @@ async function exerciseStorageDrag(page, engine) {
     controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Sac</button>');
     controls.querySelector("[data-av=pack]").click();
   }, data);
-  await openPack({ pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" } });
+  const starter = { pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" } };
+  await openPack(starter);
   await page.locator('.av-storage-tabs [data-id="ceinture-trail-2"]').tap();
   const source = page.locator(`.av-storage [data-av=stow][data-id="${bar}"]`);
+  const flaskTile = page.locator('.av-storage [data-av=stow][data-id="salomon-soft-flask-500-42"]');
   const art = source.locator('.av-art[data-studio="ready"]');
   const pocket = ".av-storage-turn button[data-zone=pocket]";
   const jacket = ".av-drop-tray [data-target=jacket]";
@@ -479,7 +481,7 @@ async function exerciseStorageDrag(page, engine) {
     assert.deepEqual(await page.evaluate(() => window.storageMoves), expected);
   }
   try {
-    await page.locator('.av-storage [data-av=stow][data-id="salomon-soft-flask-500-42"]').tap();
+    await flaskTile.tap();
     assert.equal(await source.getAttribute("aria-pressed"), "false");
     await start();
     await release();
@@ -539,6 +541,40 @@ async function exerciseStorageDrag(page, engine) {
     await release();
     await checkEnd([{ action: "adventure", op: "move", id: bar, slot: "jacket" }]);
     assert.match(await source.getAttribute("aria-label"), /Poitrine/);
+    assert.match(await page.locator("#av-dialog .av-notice").innerText(), /Poitrine/);
+    assert.ok(await source.evaluate(node => document.activeElement === node));
+
+    // Chromium can suppress the click immediately after a synthetic touch
+    // drag. Start the tap and keyboard scenario with a fresh inventory.
+    await page.reload();
+    await openPack(starter);
+    await page.locator('.av-storage-tabs button').filter({ hasText: /^Short$/ }).tap();
+    await page.locator('.av-storage-turn > canvas[data-studio="ready"]').waitFor();
+    const row = page.locator('.av-zones [data-zone=shortleft]');
+    const pin = page.locator('.av-storage-turn [data-zone=shortleft]');
+    const confirmMove = page.locator('.av-storage [data-transfer]');
+    await flaskTile.tap();
+    assert.equal(await row.getAttribute("aria-disabled"), "true");
+    assert.equal(await pin.getAttribute("aria-disabled"), "true");
+    assert.doesNotMatch(await row.innerText(), /En marche/);
+    await source.tap();
+    assert.equal(await source.getAttribute("aria-pressed"), "true");
+    assert.ok(await confirmMove.isDisabled());
+    await row.tap();
+    assert.equal(await pin.getAttribute("aria-pressed"), "true");
+    await page.locator('.av-zones [data-zone=shortright]').tap();
+    assert.equal(await pin.getAttribute("aria-pressed"), "false");
+    if (session) await pin.tap();
+    else await pin.press("Enter");
+    assert.equal(await row.getAttribute("aria-pressed"), "true");
+    await checkEnd([]);
+    await confirmMove.tap();
+    await checkEnd([{ action: "adventure", op: "move", id: bar, slot: "shortleft" }]);
+    assert.match(await source.getAttribute("aria-label"), /Short gauche/);
+    assert.ok(await source.evaluate(node => document.activeElement === node));
+    assert.equal(await row.getAttribute("data-current"), "");
+    assert.equal(await pin.getAttribute("aria-pressed"), "false");
+    assert.ok(await confirmMove.isDisabled());
 
     // Outside, take one pouch from a stack using the hand itself on desktop
     // or the corresponding shortcut on a phone. Reopen after timed retrieval.

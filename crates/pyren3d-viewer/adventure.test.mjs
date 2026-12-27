@@ -1928,7 +1928,9 @@ test("le rangement 3D propose les mêmes zones sur le modèle et au clavier", as
     const html = renderBook("pack", {pack,here}, {section:"pack", storage:bag.id});
     assert.equal(html.match(/data-zone="rear"/g).length,2);
     assert.match(html,/Arrêt 18 s/);
-    assert.match(html,/En marche/);
+    assert.match(html,/Côté gauche<small>Poche pleine\.<\/small>/);
+    assert.doesNotMatch(html,/En marche/);
+    assert.match(html,/data-transfer disabled>Choisis une destination/);
   }
   assert.deepEqual(dropAction(bar,"rear").data,{id:"bar",slot:"rear"});
   assert.equal(dropAction(bar,"sideleft").error,"Poche pleine.");
@@ -1953,6 +1955,11 @@ test("la pause manuelle propose de reprendre ou quitter sans bloquer la consulta
   dialog.close();
   update(state);
   assert.equal(dialog.open, false, "la consultation du terrain ne relance pas le menu");
+  update(state, false, true);
+  assert.equal(dialog.open, true, "la commande de menu le rouvre sans reprendre");
+  dialog.close();
+  update(state, true, true);
+  assert.equal(dialog.open, false, "le transfert reste prioritaire sur la réouverture");
   update({ ...state, paused: false });
   update(state);
   assert.equal(dialog.open, true);

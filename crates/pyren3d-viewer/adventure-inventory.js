@@ -1,4 +1,4 @@
-import { storageTabs, storagePanel } from "./adventure-storage.js";
+import { bagLabel, storageTabs, storagePanel, zoneLabel } from "./adventure-storage.js";
 import { acceptsDose, acceptsTablet, dilution, sequenceEditor } from "./adventure-sequence.js";
 import { bothHands, storageItems, storageLabels } from "./adventure-drag.js";
 import { esc } from "./course.js";
@@ -15,10 +15,11 @@ export const slotNames = {
   pocket: "Porte-flasque",
   jacket: "Poche de veste",
 };
-function portionLocations(item) {
+function portionLocations(item, pack) {
+  const location = slot => zoneLabel(pack, slot) || slotNames[slot];
   return !item.fromSlot && item.portions?.length > 1
-    ? item.portions.map(part => part.qty + " × " + slotNames[part.slot]).join(" · ")
-    : slotNames[item.slot];
+    ? item.portions.map(part => part.qty + " × " + location(part.slot)).join(" · ")
+    : location(item.slot);
 }
 
 const departments = {
@@ -806,7 +807,7 @@ function groups(ui, stock) {
   return variants(list);
 }
 
-function tile(group, selected, section, sort, balance) {
+function tile(group, selected, section, { pack, journey }, sort) {
   const i = group.find(x => x.id === selected) || group[0];
   if (i.kind === "tablet") return `<button class="av-item" data-av="tablet-pick" data-id="pastille-eau">
     <svg class="av-art" viewBox="0 0 64 64" aria-hidden="true">
@@ -827,8 +828,8 @@ function tile(group, selected, section, sort, balance) {
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
   const locked = i.reason;
   const slot = section === "reserve" ? "reserve" : i.slot;
-  const location = slot === "reserve" ? slotNames.reserve : portionLocations(i);
-  const short = i.price > balance;
+  const location = slot === "reserve" ? slotNames.reserve : portionLocations(i, pack);
+  const short = i.price > journey?.drops;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" ${short ? "data-short" : ""} aria-label="${drops(i.price)}${short ? ", solde insuffisant" : ""}">${drop}${num(i.price)}</span>`;
   return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true"' : ""} ${section === "reserve" && i.reserve ? "data-stored" : ""} ${i.fromSlot ? `data-from="${esc(i.fromSlot)}"` : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
@@ -929,7 +930,8 @@ function useItem(i, s, reserve) {
       }
       continue;
     }
-    const label = (take && i.qty ? "Reprendre une unité" : verbs[move.slot]) + (move.seconds ? " · " + move.seconds + " s" : "");
+    const verb = move.slot === "bag" && s.pack.capacityMl === 2000 ? "Ranger dans la ceinture" : verbs[move.slot];
+    const label = (take && i.qty ? "Reprendre une unité" : verb) + (move.seconds ? " · " + move.seconds + " s" : "");
     ops.push(button("move", label, i.id, `data-slot="${esc(move.slot)}"${reserve && !ops.length ? ' class="av-primary"' : ""}`));
   }
   return (impact ? note(impact) : "") + (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
@@ -989,7 +991,7 @@ function describe(i, s, ui, group) {
   const shop = ui.section === "shop" || i.offer;
   const reserve = ui.section === "reserve";
   const stock = s.pack.items?.find(a => a.id === i.id);
-  const owned = [stock?.qty && (stock.qty > 1 && !(stock.portions?.length > 1) ? stock.qty + " · " : "") + portionLocations(stock),
+  const owned = [stock?.qty && (stock.qty > 1 && !(stock.portions?.length > 1) ? stock.qty + " · " : "") + portionLocations(stock, s.pack),
     s.here?.guarded && stock?.reserve && stock.reserve + " dans le coffre"].filter(Boolean).join(" / ");
   const manage = shop && stock && !s.store && !s.pack.busyS
     ? button("manage", stock.qty ? "Voir dans l’équipement" : "Voir dans le coffre", i.id,
@@ -1268,7 +1270,7 @@ function filters(ui, stock, sellsTablets) {
 function loadout(pack, capacity) {
   return `<div class="av-load">
     <span>Charge <b>${num(pack.massG)} g</b></span>
-    <span>Sac <b>${pack.capacityMl ? litres(pack.usedMl) + " / " + litres(pack.capacityMl) : "Aucun"}</b>
+    <span>${bagLabel(pack)} <b>${pack.capacityMl ? litres(pack.usedMl) + " / " + litres(pack.capacityMl) : "Aucun"}</b>
       ${pack.capacityMl ? `<progress aria-label="Volume utilisé" value="${pack.usedMl}" max="${pack.capacityMl}"></progress>` : ""}</span>
     <span>Eau <b>${capacity ? litres(pack.waterMl) + " / " + litres(capacity) : num(pack.waterMl) + " ml"}</b></span>
   </div>`;
@@ -1277,10 +1279,11 @@ function loadout(pack, capacity) {
 function character(s) {
   const anchors = [
     ["lamp", "Lampe", "light"], ["top", "Haut", "layers"], ["middle", "Isolation", "insulation"], ["jacket", "Veste", "jackets"],
-    ["bag", "Sac", "bags"], ["bottle", "Eau", "water"], ["shorts", "Short", "shorts"], ["shoes", "Pieds", "shoes"],
+    ["bag", bagLabel(s.pack), "bags"], ["bottle", "Eau", "water"], ["shorts", "Short", "shorts"], ["shoes", "Pieds", "shoes"],
   ];
   const slots = anchors.map(([kind, label, category]) => {
     const item = s.pack.items?.find(i => i.kind === kind && i.qty && !["bag", "strap"].includes(i.slot));
+    if (kind === "bottle" && item?.capacityMl <= 500) label = "Flasque";
     const action = s.store ? "disabled" : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
       s.here?.guarded ? 'data-av="browse" data-id="' + category + '"' : "disabled";
     const hint = item ? "Fiche · " + fullName(item) : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
@@ -1318,7 +1321,7 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
     return `<button data-kind="${esc(i.kind)}" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${i.portions ? 'data-from="hand"' : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
   };
   const free = label => `<span>${label}</span>`;
-  const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
+  const clothes = worn.map(i => slot(i, i.kind === "bag" ? bagLabel(i) : wornLabels[i.kind] || i.name));
   if (portrait) {
     for (const i of hands) {
       const side = i.side === "left" ? "Gauche" : i.side === "right" ? "Droite" : "En main";
@@ -1350,15 +1353,15 @@ function fieldPack(s, ui, wait) {
   const rows = groups(options, cargo);
   const item = stock.find(i => i.id === ui.selected);
   const sections = [
-    ["Dans le sac", ["bag", "strap"]],
+    [bagLabel(s.pack, "Dans le sac"), ["bag", "strap"]],
     ["Porte-flasques", ["pocket", "flaskright"]],
     ["Poche à eau", ["hose"]],
-    ["Poches du sac", ["waist", "sideleft", "sideright", "rear"]],
+    [s.pack.capacityMl === 2000 ? "Poche de ceinture" : "Poches du sac", ["waist", "sideleft", "sideright", "rear"]],
     ["Poche de veste", ["jacket", "coatleft", "coatright"]],
     ["Poches du short", ["shortleft", "shortright", "shortback"]],
   ];
   const contents = sections.map(([title, slots]) => {
-    const cards = rows.filter(([i]) => slots.includes(i.slot)).map(group => tile(group, item?.id, "pack")).join("");
+    const cards = rows.filter(([i]) => slots.includes(i.slot)).map(group => tile(group, item?.id, "pack", s)).join("");
     return cards ? `<section><h3>${title}</h3><div class="av-grid">${cards}</div></section>` : "";
   }).join("");
   const filtered = ui.query || ui.category;
@@ -1404,7 +1407,7 @@ export function inventory(s, view, ui = {}) {
 
 
   const tabs = { pack: "Équipement", reserve: "Coffre", shop: "Boutique" };
-  const nav = s.store ? "" : `<nav class="av-tabs" aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
+  const nav = s.store ? "" : `<nav class="av-tabs av-material-tabs" aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
     return button("section", key === "shop" && outside ? "Catalogue" : title, key, `aria-pressed="${key === section}"`);
   }).join("")}</nav>`;
   const plan = kitsOpen && s.pack.plans?.find(p => p.name === ui.kit.name);
@@ -1415,7 +1418,7 @@ export function inventory(s, view, ui = {}) {
   if (compact && ui.panelOnly) return panel;
   if (model) return nav + wait + tabs3d + storagePanel(s.pack, model, art, s.avatar?.name, ui);
   const top = nav + wait + tabs3d + loadout(s.pack, s.autonomy?.capacityMl);
-  const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort, s.journey?.drops)).join("");
+  const tiles = list.map(g => tile(g, compact ? null : item?.id, section, s, ui.sort)).join("");
   const tabletName = "Pastille de purification";
   const sellsTablets = shop && !s.store && s.here?.guarded;
   const tablet = sellsTablets && (!ui.category || ui.category === "water") &&

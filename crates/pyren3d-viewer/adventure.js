@@ -465,7 +465,7 @@ function showPassage(bar, goal, info, actionable) {
   if (info.percent != null && progress.value !== info.percent) progress.value = info.percent;
 }
 
-// Open once per pause. Closing the menu leaves the map available for planning.
+// Only an explicit menu request may reopen the dialog during the same pause.
 export function idleNotice(dialog, resume, blocked = () => false) {
   let paused = false;
   let pending = false;
@@ -474,11 +474,11 @@ export function idleNotice(dialog, resume, blocked = () => false) {
     pending = true;
     resume();
   });
-  return (s, locked = false) => {
+  return (s, locked = false, reopen = false) => {
     const next = !!(s?.adventure && (s.idlePaused || (s.paused && s.journal)));
     if (locked && dialog.open) dialog.close();
     if (s?.journal?.saveError) pending = false;
-    if (paused === next) return;
+    if (paused === next && !(reopen && paused && !pending && !dialog.open)) return;
     paused = next;
     pending = false;
     if (paused) {
@@ -519,6 +519,20 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (!adventurePauseLocked()) document.getElementById("rh-pause").click();
   },
     () => document.hidden || document.querySelector("dialog[open]"));
+  const pauseMenu = document.getElementById("av-pause-menu");
+  function showPauseMenu() {
+    const available = live?.adventure && live.journal && (live.paused || live.idlePaused) &&
+      !adventurePauseLocked() && !idleDialog.open;
+    pauseMenu?.toggleAttribute("hidden", !available);
+    return available;
+  }
+  pauseMenu?.addEventListener("click", () => {
+    updateIdle(live, adventurePauseLocked(), true);
+    showPauseMenu();
+  });
+  idleDialog.addEventListener("close", () => {
+    if (showPauseMenu()) pauseMenu?.focus({ preventScroll: true });
+  });
   idleDialog.addEventListener("keydown", event => event.stopPropagation());
   idleDialog.querySelector("[data-pause=reduce]").onclick = () => idleDialog.close();
   idleDialog.querySelector("[data-pause=save]").onclick = () => {
@@ -1148,8 +1162,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (result.gesture && !live?.map2d) return dialog.close();
     if ((op === "cup" || op === "solidarity") && serving(op === "cup" ? "cup" : "meal", message))
       return dialog.close();
+    const moved = gear.storage && op === "move";
+    if (moved) gear.stow = { id: data.id, fromSlot: data.fromSlot && data.slot };
     load(page, remote, true);
     notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
+    if (moved) at(".av-storage [data-av=stow][aria-pressed=true]")?.focus();
   }
   function switchSection(section, options) {
     if (at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
@@ -2303,11 +2320,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   // only when the player starts handling a piece of worn gear.
   const resetInventoryDrag = inventoryDrag(dialog,
     () => page === "character" ? command("info", { view: "pack" }).pack : state?.pack,
-    (op, data, message) => {
-      if (gear.storage && op === "move")
-        gear.stow = { id: data.id, fromSlot: data.fromSlot && data.slot };
-      moveInventory(op, data, message);
-    }, notice);
+    moveInventory, notice);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   controls.addEventListener("inspect-pocket", ({ detail: id }) => {
@@ -2418,6 +2431,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (manualPitch && !manualPitch(s)) manualPitch = null;
     const menuOpen = idleDialog.open;
     updateIdle(s, adventurePauseLocked());
+    showPauseMenu();
     if (idleDialog.open) {
       if (!menuOpen) pauseError.textContent = "";
       const j = s.journal;

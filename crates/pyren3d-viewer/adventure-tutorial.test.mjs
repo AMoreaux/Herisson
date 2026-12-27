@@ -30,7 +30,7 @@ test("Du parking au journal, les gestes font progresser les dix étapes", () => 
   expect(3);
   assert.equal(lesson(p, s, "")[2], "#av-goal");
   s.walkName = "Col";
-  assert.match(lesson(p, s, "")[1], /Arrêter le guidage/);
+  assert.match(lesson(p, s, "")[1], /Arrêter le trajet/);
   s.walkName = "Hospice de France";
   expect(4);
   s.journal.door = { ready: true };

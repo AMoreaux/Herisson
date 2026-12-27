@@ -2,7 +2,7 @@ import { actionEffect, pocketKeys, equipmentSlots, pageAfterSwipe, storageOption
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
-import { walkBanner, gpsSummary, pipIndicators, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, hungerWarning, resourceWarning, seatWarning, trailView } from "./hud.js";
+import { walkBanner, gpsSummary, pipIndicators, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, drinkReceipt, effortSections, raceMenuBlocked, hungerWarning, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
   const still = { adventure: true, camera: "chase", velocity: 0, journal: {} };
@@ -259,6 +259,13 @@ test("worn and packed items retain their original indices and individual water l
   assert.equal((paused.match(/ disabled/g) || []).length, 6);
 });
 
+test("the drink receipt identifies the actual flask and volume, even for the final partial sip", () => {
+  assert.equal(drinkReceipt(49.9999, { name: "Flasque", number: 2 }), "Flasque n°2 · 50 ml bus · absorption progressive");
+  assert.equal(drinkReceipt(150), "150 ml bus · absorption progressive");
+});
+
+const effortMarkup = (...args) => Object.values(effortSections(...args)).join("");
+
 test("effort distinguishes cardiac points from cost and hides exertion while stopped", () => {
   const fatigue = {cardio:0.1, legs:0.2, arms:0.3, gut:0, thermal:0, mental:0};
   const d = {
@@ -292,6 +299,13 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   assert.match(html,/Range les bâtons/);
   assert.doesNotMatch(html,/NaN|undefined/);
   const downhill = {...d, load: {...d.load, grade: -0.04}, ecc: .25, penalty: 0};
+  const { overview, factors, fatigue: details } = effortSections({ ...downhill, capped: true });
+  assert.match(overview, /72 %.*En descente.*freiner/s);
+  assert.doesNotMatch(overview, /Effort cardiaque|Pente| pt/);
+  assert.match(factors, /Effort cardiaque.*Pente.*−4 pt/s);
+  assert.match(details, /Fatigue.*Jambes.*20 %/s);
+  assert.doesNotMatch(effortSections({ ...d, capped: true }).overview, /En descente/);
+  assert.match(effortSections({ ...d, limit: "Réserves basses" }).overview, /Réserves basses.*La montée augmente/);
   const crisis = {...d, debt: .32, walking: true, strainReason: "déficit hydrique persistant"};
   assert.match(effortMarkup(crisis), /Dette d’effort prolongé · 32 %.*Marche imposée · déficit hydrique/s);
   assert.match(effortMarkup({...crisis, recoveryS: 42.5}), /Récupération imposée · 43 s/);
@@ -313,6 +327,7 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   d.load.moving=false;
   d.load.using_poles=false;
   const stopped=effortMarkup(d);
+  assert.equal(effortSections(d).factors, "");
   assert.match(stopped,/Récupération/);
   assert.doesNotMatch(stopped,/Effort cardiaque|Coût \+|charge en moins|Effet des aptitudes/);
 });

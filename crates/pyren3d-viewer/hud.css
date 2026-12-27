@@ -127,6 +127,7 @@ body.rh-live
   border-color: #ffffff52;
 }
 #race-hud button:focus-visible,
+#rh-calculation summary:focus-visible,
 #rh-explore:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
@@ -1221,6 +1222,13 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   font-variant-numeric: tabular-nums;
   line-height: 1.55;
 }
+#rh-calculation summary {
+  color: #b7ddf6;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 12px 0;
+}
+#rh-calculation + #rh-strain-list > .rh-caption:first-child { margin-top: 0; }
 .rh-vitals strong {
   font-size: 30px;
   letter-spacing: -1px;
@@ -2537,7 +2545,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
   & #rh-sheet-body .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 14px; }
   & #rh-sheet-body[data-compact] .tv-gauge:is(:nth-child(3),:nth-child(n+6)):not(.is-strained) { display:none; }
   & #rh-sheet-body .rh-effort > .rh-between { min-height: 36px; }
-  & #rh-grip { height: 32px; }
+  & #rh-grip[aria-expanded=true] { min-height: 44px; }
   & #rh-grip[aria-expanded=true] #rh-trip-time:not([hidden]) {
     display:block;
     position:absolute;
@@ -2568,7 +2576,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
     display: flex;
     flex-direction: row-reverse;
     & button {
-      width: 34px; height: 32px; min-height: 0; padding: 0; border: 0; background: none;
+      width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none;
       color: #b4cada;
       &[aria-current=true] { color: #ffab70; background: #ff99551c; border-radius: 9px; }
     }
@@ -2623,7 +2631,6 @@ body[data-mobile] #race-hud[data-view="adventure"] #rh-mobile {
   & #rh-meter { margin-top: 2px; }
   & #rh-power { height: 28px; }
   & #rh-grip { height: 28px; }
-  & #rh-grip[aria-expanded=true] { min-height: 28px; }
 }
 body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-quick button {
   flex: 1 1 54px;

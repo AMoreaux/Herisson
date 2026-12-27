@@ -71,7 +71,7 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
     kind = room.dataset.shot = next;
     caption.textContent = label || captions[next] || "";
     topics.hidden = next !== "table";
-    skip.textContent = next === "table" ? "Au revoir" : "Passer";
+    skip.textContent = next === "table" ? "Au revoir" : next === "arrival" ? "Passer l’accueil" : "Passer";
     done = onEnd;
     previous = -Infinity;
     start = pauseStart = performance.now();

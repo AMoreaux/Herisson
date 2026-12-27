@@ -196,15 +196,17 @@ export function stationTiles(root, names = { refill: "Plein", cup: "Boire", bana
   }
 }
 
-export function drinkStock(button, ml, sips, untreated = false) {
+export function drinkStock(button, ml, sips, untreated = false, sip) {
   const volume = Math.round(ml) + " ml";
-  const label = "Boire · " + sips + (sips === 1 ? " gorgée" : " gorgées") + " · " + volume + (untreated ? " · risque de nausée" : "");
+  const action = sip === 0 ? "Vide" : sip ? "Boire " + Math.round(sip) + " ml" : "Boire";
+  const label = action + " · " + sips + (sips === 1 ? " gorgée" : " gorgées") + " · " + volume + (untreated ? " · risque de nausée" : "");
   if (button.dataset.short !== volume) button.dataset.short = volume;
   if (button.dataset.count !== String(sips)) button.dataset.count = sips;
   if (button.title !== label) {
     button.title = label;
     button.setAttribute("aria-label", label);
   }
+  return untreated ? action + " ⚠" : action;
 }
 
 export function raceConditions(weather, dark, lamp) {

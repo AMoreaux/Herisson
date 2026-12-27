@@ -698,8 +698,10 @@ impl App {
                     .map(|h| json!({"m":h.d,"name":h.name}))
                     .collect();
                 let points = map_points(r);
+                // Keep the catalogue title on resume without renaming the local track or exports.
+                let catalogue = self.sortie.retry.as_ref().and_then(|r| r["name"].as_str());
                 Ok(
-                    json!({"profile":profile,"water":water,"huts":huts,"points":points,"grid":self.course_grid(),"aid":run.station_site().map(|(m,banana)| json!({"m":m,"banana":banana}))}),
+                    json!({"catalogueName":catalogue,"profile":profile,"water":water,"huts":huts,"points":points,"grid":self.course_grid(),"aid":run.station_site().map(|(m,banana)| json!({"m":m,"banana":banana}))}),
                 )
             }
             "pause" if free => {
@@ -742,6 +744,7 @@ impl App {
                 let index = v["index"].as_u64().unwrap_or(u64::MAX) as usize;
                 let before = run.events.len();
                 let run = self.trail_run_mut().ok_or("Course terminée.")?;
+                let mut result = json!({});
                 match key {
                     "layer" => {
                         run.layer_by_hand(index)?;
@@ -750,7 +753,7 @@ impl App {
                         run.eat_by_hand(index)?;
                     }
                     "water" => {
-                        run.drink_unit(index)?;
+                        result["drunkMl"] = json!(run.drink_unit(index)? * 1000.);
                     }
                     "river" => {
                         self.dest_rail_action("ravitailler", "river");
@@ -763,7 +766,7 @@ impl App {
                     _ => return Err("Action indisponible."),
                 }
                 self.dest_note_manual(before, clock);
-                Ok(json!({}))
+                Ok(result)
             }
             "plan" if free => {
                 let mut plan = GhostRun::from_pause(run, run.setup.zone)

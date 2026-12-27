@@ -95,7 +95,7 @@ export function stationPlan(s, aid) {
 const markup = (mobile) => `
 <header class="tv-title">
   <button data-h="home" aria-label="Retour à l’accueil">${icon("arrow-left")}</button>
-  <div><h1></h1></div>
+  <div><h1></h1><small data-local-name></small></div>
 </header>
 <section class="solo-pause" aria-label="Pause">
   <details hidden>
@@ -151,11 +151,13 @@ const markup = (mobile) => `
     <button data-h="follow" hidden>Reprendre le suivi du tracé</button>
   </section>
   <section class="solo-state" aria-label="État" hidden>
+    <div class="solo-mobile-route"></div>
+    <p class="solo-gauge-help">Sélectionne une jauge pour voir son détail.</p>
     <div class="tv-readings"></div>
     <div data-conditions></div>
     <div class="solo-tools">
       <button data-h="athlete" aria-expanded="false" aria-controls="rh-runner">Fiche athlète</button>
-      <button data-h="effort" aria-expanded="false" aria-controls="rh-explain">Effort réel</button>
+      <button data-h="effort" aria-expanded="false" aria-controls="rh-explain" aria-describedby="rh-effort-reading">Effort réel</button>
     </div>
   </section>
   <section data-live-station aria-label="Ravitaillement" hidden>
@@ -212,6 +214,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   const updateGauges = mountReadings(gauges, true);
   const pause = q(".solo-pause details"), notice = q(".solo-save");
   let lastConditions, state;
+  const showReadings = () => updateGauges({ ...localReadings(state), solo: true });
   function pane(key) {
     if (small.matches) pause.open = false;
     view.dataset.screen = key;
@@ -220,7 +223,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     q(".tv-run").hidden = key !== "run";
     if (key !== "run") q("[data-open-aid]").hidden = true;
     q(".solo-state").hidden = key !== "stats";
-    if (key === "stats") updateGauges(localReadings(state));
+    if (key === "stats") showReadings();
     q("[data-live-station]").hidden = key !== "aid";
     rail.scrollTop = 0;
   }
@@ -358,13 +361,19 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       }
       if (b.dataset.art !== item.art) {
         b.dataset.art = item.art;
-        b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>`;
+        b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>` +
+          (item.kind === "water" ? "<small></small>" : "");
       }
-      const short = item.kind === "food" ? "Manger" : item.kind === "water" ? (state.quick?.untreated ? "Boire ⚠" : "Boire") : item.badge;
-      if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
       if (item.kind === "water") {
-        drinkStock(b, state.water * 1000, state.quick?.water?.sips ?? 0, state.quick?.untreated);
+        const { water, untreated } = state.quick;
+        const label = drinkStock(b, state.water * 1000, water?.sips ?? 0, untreated, water?.sip ?? 0);
+        const action = b.querySelector("span");
+        const stock = water ? "Stock · " + b.dataset.short : "";
+        if (action.textContent !== label) action.textContent = label;
+        if (b.lastElementChild.textContent !== stock) b.lastElementChild.textContent = stock;
       } else {
+        const short = item.kind === "food" ? "Manger" : item.badge;
+        if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
         if (item.kind === "food") b.dataset.count = item.badge === "Vide" ? "0" : item.badge.replace("×", "");
         b.title = item.label;
         b.setAttribute("aria-label", item.enabled ? soloActionLabel(item) : item.label);
@@ -398,7 +407,13 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       }
       if (s.paused || s.swimming || s.finished || s.ready) audio.stop();
       else audio.play(s.velocity * 3.6, { reserve: s.breath * 100, footing: s.footing, slope: s.slope });
-      put("h1", (s.demo ? "Profil fictif · " : "") + (s.name || "Trail"));
+      if (first || previous.name !== s.name) {
+        const title = route.catalogueName || s.name || "Trail";
+        const local = s.name && s.name !== title ? s.name : "";
+        put("h1", (s.demo ? "Profil fictif · " : "") + title);
+        put("[data-local-name]", local);
+        put(".solo-mobile-route", local ? title + " · " + local : title);
+      }
       if (first) q('[data-solo="save"]').hidden = !!s.demo;
       const paused = s.paused && s.free && !s.ready && !s.finished;
       if (pause.hidden && paused) {
@@ -459,7 +474,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       if (first || previous.cursor !== s.cursor) {
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
       }
-      if (view.dataset.screen === "stats") updateGauges(localReadings(s));
+      if (view.dataset.screen === "stats") showReadings();
     },
     destroy() {
       unwatch();

@@ -204,7 +204,7 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       <h1 id="hm-daily-name">${escape(r.name)}</h1>
       ${stats(r)}
       ${pending ? '<div class="hm-forecast">Météo en cours de chargement…</div>' : forecastLine(r, weather)}
-      <canvas aria-label="Profil altimétrique de ${escape(r.name)}" class="hm-elevation"></canvas>
+      <canvas aria-label="Profil altimétrique de ${escape(r.name)} · Point haut à ${peakOf(r)[2].toLocaleString("fr-FR")} m" class="hm-elevation"></canvas>
       <div class="hm-daily-links">
         <a href="#aventure" data-daily="${r.id}" aria-describedby="hm-daily-name">Voir dans Aventure</a>
         <a href="#course/${r.id}" aria-describedby="hm-daily-name" class="hm-primary">Simuler ce parcours</a>
@@ -277,6 +277,16 @@ function mountRenderChoice(main, graphics, signal) {
   refresh();
 }
 
+// Keep labels above the whole profile, with priority to the high point near either end.
+export function elevationLabels(width, peakX, peakWidth, startWidth, endWidth) {
+  const left = Math.max(0, Math.min(peakX - peakWidth / 2, width - peakWidth));
+  return {
+    left,
+    start: left >= startWidth + 8,
+    end: left + peakWidth + 8 <= width - endWidth,
+  };
+}
+
 // Horizontal distances, not the sample index: the terrain points are irregular.
 function elevation(canvas, points) {
   const d = distances(points);
@@ -314,13 +324,19 @@ function elevation(canvas, points) {
     ctx.fillText("0 km", 0, h - 4);
     ctx.textAlign = "right";
     ctx.fillText(distance(d.at(-1)), w, h - 4);
-    for (const i of [0, heights.indexOf(max), heights.length - 1]) {
+    const peak = heights.indexOf(max);
+    for (const i of [0, peak, heights.length - 1]) {
       ctx.beginPath();
       ctx.arc(x(i), y(heights[i]), 4, 0, 2 * Math.PI);
       ctx.fill();
-      ctx.textAlign = !i ? "left" : i === heights.length - 1 ? "right" : "center";
-      ctx.fillText(heights[i] + " m", x(i), y(heights[i]) - 11);
     }
+    const start = heights[0] + " m", summit = max + " m", end = heights.at(-1) + " m";
+    const measure = label => ctx.measureText(label).width;
+    const labels = elevationLabels(w, x(peak), measure(summit), measure(start), measure(end));
+    if (labels.end) ctx.fillText(end, w, 13);
+    ctx.textAlign = "left";
+    ctx.fillText(summit, labels.left, 13);
+    if (labels.start) ctx.fillText(start, 0, 13);
   });
   observer.observe(canvas);
   return () => observer.disconnect();
