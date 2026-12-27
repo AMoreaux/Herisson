@@ -76,6 +76,22 @@ impl App {
         let gps = can_walk
             .then(|| self.trail.walk.steering(&self.trail.free))
             .flatten();
+        let guided_stage = gps.is_some()
+            && pursuit.is_none()
+            && self.trail.adventure.as_ref().is_some_and(|a| {
+                let plan = &a.book.plan;
+                a.party.size() > 1
+                    && plan.traverse.is_some()
+                    && plan
+                        .next_id()
+                        .and_then(|id| a.atlas.get(id))
+                        .is_some_and(|site| {
+                            self.trail
+                                .free
+                                .target
+                                .is_some_and(|goal| site.at_door(goal))
+                        })
+            });
         let steering = pursuit.or(gps);
         let mut keys = keys;
         let course = if let Some((heading, _)) = steering {
@@ -342,6 +358,9 @@ impl App {
             let start = [before.x, before.y];
             let delta = [free.x - before.x, free.y - before.y];
             let mut scale = party.scale(start, delta);
+            if guided_stage {
+                scale = scale.min(party.guided_scale(&self.trail.walk, &self.nav.route, start));
+            }
             if let Some(at) = anchor {
                 scale = scale.min(pyren3d_terrain::aventure::Party::replay_scale(
                     at, start, delta,
