@@ -283,6 +283,12 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   assert.match(html,/−1 pt/);
   assert.match(html,/Coût \+6 %/);
   assert.match(html,/18 % de charge en moins/);
+  const transfer = effortMarkup({...d, poleShare: .15});
+  assert.match(transfer, /15 % du poids sur les bâtons/);
+  assert.doesNotMatch(transfer, /18 % de charge en moins/);
+  for (const poleShare of [0, null]) {
+    assert.doesNotMatch(effortMarkup({...d, poleShare}), /du poids sur les bâtons|de charge en moins/);
+  }
   assert.match(html,/Range les bâtons/);
   assert.doesNotMatch(html,/NaN|undefined/);
   const downhill = {...d, load: {...d.load, grade: -0.04}, ecc: .25, penalty: 0};

@@ -646,10 +646,10 @@ Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 400 ml. L
 
 | Prévision | Temps prévu | Marche vérifiée | Erreur absolue cumulée | Écarts maximaux à l’arrivée en glycogène, bilan hydrique et fatigue des jambes |
 | --- | ---: | ---: | ---: | --- |
-| Départ | 1 h 49 min 04 s | 1 h 48 min 33 s | 0,48 % | 3 g, 8 ml, 1 point |
-| Chaque matin | 1 h 49 min 03 s | 1 h 48 min 31 s | 0,49 % | 0 g, 10 ml, 1 point |
+| Départ | 1 h 49 min 10 s | 1 h 48 min 35 s | 0,54 % | 2 g, 5 ml, 1 point |
+| Chaque matin | 1 h 49 min 07 s | 1 h 48 min 33 s | 0,52 % | 1 g, 6 ml, 1 point |
 
-Avec le lissage sur 10 m, le plan initial surestime les deux descentes aux Ibonets de 5 et 3 secondes. Sur la semaine, la marche vérifiée diminue de 164 secondes et les remplissages de 150 ml. La somme des erreurs absolues du plan initial passe de 61 à 31 secondes.
+Le plan initial surestime les deux descentes aux Ibonets de 5 et 3 secondes. Sur la semaine, le [calcul des appuis](intensite-allure.md#charge-sur-les-jambes-et-les-bâtons) ajoute 4 secondes de marche vérifiée par rapport au même rejeu sur `6cbe887d`. La somme des erreurs absolues du plan initial passe de 33 à 35 secondes. Le volume des remplissages reste identique.
 
 Sur les 3 167 m de la première étape, comparer deux secondes simulées successives à 55 % d’effort donne 15 variations de pente d’au moins 5 points, contre 135 auparavant. La vitesse calculée par le moteur varie d’au moins 1 km/h à 25 reprises, contre 96 auparavant. La fréquence cardiaque moyenne passe de 162,6 à 162,2 bpm. Ces mesures concernent ce seul rejeu natif.
 

@@ -88,6 +88,52 @@ récupération vaut (0,08 × (1 − R) + 0,05 L) × (1 − 0,75 × aptitude cent
 avant saturation avec les autres effets. Un arrêt simulé permet de récupérer,
 la pause du jeu fige l’état. Le bilan termine la sortie et réinitialise L.
 
+### Charge sur les jambes et les bâtons
+
+En Trail solo et en Aventure, le [calcul des appuis](../crates/pyren3d-terrain/src/physio/support.rs)
+reprend la relation entre force, capacité et effort du [moteur d’escalade](https://github.com/AMoreaux/Herisson/blob/ecf073b5ea2dc3e3ee263fb378a9e17c963ad1df/crates/pyren3d-viewer/climbing/engine.js#L221-L229).
+Un pas représente l’appui sur une jambe et, quand il porte une partie du poids,
+sur le bâton opposé. Le sac augmente la force à soutenir. La fatigue, la flexion
+et la perte d’adhérence réduisent la capacité disponible.
+
+Le rapport entre force et capacité est plafonné à 1 en trail. L’effort vaut
+0,72 × rapport^1,65 × (1 + 0,4 × flexion), avec 0,015 de plus pour tenir un
+bâton en charge. Le transfert compte pour 70 % et la réception pour 30 %.
+La réception tient compte de la distance effectivement parcourue pendant le pas,
+y compris quand le groupe ralentit. La pente et la technicité servent à estimer
+les angles et l’adhérence. Les capacités et ces approximations sont des réglages
+de jeu. La simulation moyenne les deux côtés du corps.
+
+Le moteur compare la jambe chargée à celle du même coureur sans sac ni bâtons
+sur le même sol. Ce rapport remplace 5 % du facteur de charge des jambes et
+évite de compter deux fois la difficulté du terrain. L’amorti des chaussures
+ne transfère aucun poids aux mains. Pour les bras, la poussée sur le bâton
+remplace 20 % du travail lié à la pente. Le balancement garde son coût propre.
+La fatigue continue d’évoluer avec le temps simulé, même si les animations
+sont réduites. La consultation d’une prévision ne charge pas le personnage.
+
+La nage, l’escalade, les passages techniques avec les mains ou le piolet et
+les règles Aneto jusqu’à la version 6 conservent leurs calculs spécifiques.
+À la reprise, le premier pas recalcule les appuis à partir de la fatigue sauvegardée.
+
+#### Comparaison à distance égale
+
+Le test `pole_routes_compare_leg_loads_at_equal_distance` garde le même sac,
+une consigne de 65 %, une altitude de 1 500 m et un coefficient de terrain de 1,2.
+Chaque tronçon mesure 3 km à l’horizontale. Les valeurs indiquent la durée puis
+la fatigue aiguë en fin de parcours, avant (`6cbe887d`) et après intégration.
+
+| Parcours | Bâtons | Durée (s) | Jambes | Bras |
+| --- | --- | ---: | ---: | ---: |
+| +25 % | Rangés | 3 614 → 3 614 | 66,1 → 66,1 % | 0 → 0 % |
+| +25 % | Utilisés | 3 694 → 3 686 | 61,2 → 60,9 % | 68,9 → 65,4 % |
+| +25 %, plat, −25 % | Rangés | 6 550 → 6 550 | 64,7 → 64,7 % | 0 → 0 % |
+| +25 %, plat, −25 % | Utilisés | 6 649 → 6 641 | 58,3 → 58,3 % | 41,7 → 45,5 % |
+
+Sur cette montée, les bâtons soulagent les jambes mais coûtent encore 72 s
+par rapport aux bâtons rangés. Sur la boucle, les bras travaillent davantage
+à la réception en descente. Ces résultats dépendent du profil et du parcours.
+
 ### Descentes
 
 Dans [le calcul de la foulée](../crates/pyren3d-terrain/src/physio/performance.rs),

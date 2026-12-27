@@ -122,7 +122,9 @@ Quelques pas après le départ, ton personnage tire sur une bretelle du sac, pui
 
 Dans une montée soutenue, observe ses épaules se soulever et écoute les deux respirations qui accompagnent l’effort. Le volume **Ambiance de la vallée** règle aussi ce souffle. Dans les pentes raides, si ses mains sont libres, il pousse tour à tour sur ses cuisses. À l’arrêt avec des bâtons, les deux pointes se posent devant les chaussures et il s’appuie sur les poignées.
 
-Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent davantage. À cadence maximale, la marche conserve la longueur de pas nécessaire pour que les pieds restent calés sur le sol. La fatigue des jambes et du cœur incline aussi le buste. Ces mouvements restent visibles sur ton appareil et suivent tes jauges sans changer ta vitesse ni le coût de l’effort. La réduction des animations les désactive.
+À chaque appui, le bassin se déplace vers le pied qui porte le poids et le genou fléchit sous la charge du sac. Avec les bâtons, une partie de l’effort passe dans le bras opposé. Quand tu t’appuies dessus, le détail de l’effort indique la part du poids portée par les bâtons. Le [calcul des appuis](intensite-allure.md#charge-sur-les-jambes-et-les-bâtons) tient aussi compte de la pente et de la vitesse à la réception.
+
+Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent davantage. À cadence maximale, la marche conserve la longueur de pas nécessaire pour que les pieds restent calés sur le sol. La fatigue des jambes et du cœur incline aussi le buste. La réduction des animations désactive ces mouvements sur ton appareil. La simulation de l’effort reste la même.
 
 À l’arrêt, le personnage garde sa posture de repos. Tu peux boire, manger ou manipuler ton matériel depuis le sac, y compris sur la carte de secours en 2D.
 

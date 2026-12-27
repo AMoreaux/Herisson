@@ -1,9 +1,12 @@
-//! Read the existing fatigue gauges once per frame. The simulator still
+//! Read fatigue and the last simulated support once per frame. The simulator
 //! owns speed and recovery. Footprints, sounds and poles share the leg phase.
 use glam::Vec3;
 use pyren3d_terrain::{
-    physio::performance::Fatigue,
-    trail_mode::skeleton::{Pose, Rig, WalkFrame},
+    physio::{performance::Fatigue, support::Support},
+    trail_mode::{
+        anim::AnimWeights,
+        skeleton::{Pose, Rig, WalkFrame},
+    },
     vegetation::smoothstep,
 };
 
@@ -11,14 +14,44 @@ use pyren3d_terrain::{
 pub(crate) struct EffortPose {
     legs: f32,
     cardio: f32,
+    support: Option<Support>,
 }
 
 impl EffortPose {
-    pub fn new(fatigue: Fatigue) -> Self {
+    pub fn new(fatigue: Fatigue, support: Option<Support>) -> Self {
         Self {
             legs: smoothstep(0.08, 0.9, fatigue.legs as f32),
             cardio: smoothstep(0.1, 0.85, fatigue.cardio as f32),
+            support,
         }
+    }
+
+    /// The left heel strikes at phase 0, the right at 0.5. The jog clip
+    /// leaves the ground much earlier than the fitted walk. Release the
+    /// load during flight and fade both contributions into the idle clip.
+    pub fn transfer(
+        &self,
+        rig: &Rig,
+        pose: &mut Pose,
+        phase: f32,
+        weights: AnimWeights,
+        ease: f32,
+    ) {
+        let Some(support) = self.support else { return };
+        let side = if phase < 0.5 { 1. } else { -1. };
+        let t = (2. * phase).fract();
+        let walk = smoothstep(0., 0.32, t) - smoothstep(0.55, 1., t);
+        let run = smoothstep(0., 0.16, t) - smoothstep(0.23, 0.48, t);
+        let load = ease * (walk * (weights.walk + weights.climb) as f32 + run * weights.run as f32);
+        if load <= 0. {
+            return;
+        }
+        // Add only the deflection under load to the clip's natural sway.
+        // The opposite pole brings the hips inward and the trunk forward.
+        let knee = support.leg_effort as f32 * load;
+        let lateral = 0.032 * knee * side * (1. - support.pole_share as f32);
+        let lean = 5. * support.pole_effort as f32 * load;
+        rig.load_stance(pose, lateral, 0.037 * knee, lean);
     }
 
     /// Take up to 10% shorter steps at the same speed.
@@ -97,11 +130,124 @@ mod tests {
     }
 
     fn tired(load: f64) -> EffortPose {
-        EffortPose::new(Fatigue {
-            legs: load,
-            cardio: load,
-            ..Default::default()
-        })
+        EffortPose::new(
+            Fatigue {
+                legs: load,
+                cardio: load,
+                ..Default::default()
+            },
+            None,
+        )
+    }
+
+    fn loaded(leg_effort: f64, poles: bool) -> EffortPose {
+        EffortPose::new(
+            Fatigue::default(),
+            Some(Support {
+                leg_effort,
+                unladen_effort: leg_effort,
+                pole_share: if poles { 0.25 } else { 0. },
+                pole_effort: if poles { 0.35 } else { 0. },
+            }),
+        )
+    }
+
+    #[test]
+    fn hips_follow_each_support_and_the_pole_braces_the_torso() {
+        let rig = rig();
+        let joint = |name| rig.names.iter().position(|n| n == name).unwrap();
+        let hip = joint("pelvis");
+        let neck = joint("neck_01");
+        for (speed, phase) in [(1., 0.2), (3., 0.1)] {
+            let weights = target_weights(speed, 0.);
+            for (p, side) in [(phase, 1.), (phase + 0.5, -1.)] {
+                let clip = rig.blend(weights, [p; 4]);
+                let original = rig.globals(&clip);
+                let (thigh, foot) = if side > 0. {
+                    (joint("thigh_l"), joint("foot_l"))
+                } else {
+                    (joint("thigh_r"), joint("foot_r"))
+                };
+                let span = |bones: &[glam::Mat4]| bones[thigh].w_axis.distance(bones[foot].w_axis);
+                let shift = |load, poles| {
+                    let mut pose = clip.clone();
+                    loaded(load, poles).transfer(&rig, &mut pose, p, weights, 1.);
+                    let g = rig.globals(&pose);
+                    let delta = |j: usize| (g[j].w_axis - original[j].w_axis).truncate();
+                    (delta(hip), delta(neck) - delta(hip), span(&g))
+                };
+                let (_, _, light) = shift(0.25, false);
+                let (free, _, heavy) = shift(0.6, false);
+                let (braced, lean, _) = shift(0.6, true);
+                // Shorter hip-to-ankle reach means more knee flexion.
+                assert!(heavy < light && light < span(&original));
+                assert!(free.x * side > braced.x * side && braced.x * side > 0.);
+                assert!(free.y < -0.02 && lean.z > 0.01);
+            }
+        }
+    }
+
+    #[test]
+    fn effort_preserves_fitted_soles_through_push_and_landing() {
+        use glam::Mat4;
+        use pyren3d_terrain::trail_mode::skeleton::WalkContacts;
+        let rig = rig();
+        let ground = |x: f32, z: f32| 0.09 * x + 0.23 * z;
+        let normal = |_, _| Vec3::new(-0.09, 1., -0.23).normalize();
+        let effort = loaded(0.6, true);
+        for speed in [1., 3.] {
+            let weights = target_weights(speed, 13.);
+            let mut contacts = WalkContacts::default();
+            for frame in 0..48 {
+                let phase = frame as f32 / 48.;
+                let mut pose = rig.blend(weights, [phase; 4]);
+                if speed == 1. {
+                    contacts.fit(
+                        &rig,
+                        &mut pose,
+                        WalkFrame {
+                            model: Mat4::from_translation(Vec3::new(0., 0.23 * phase, phase)),
+                            phase,
+                            stride: 1.,
+                            dt: 1. / 48.,
+                        },
+                        ground,
+                    );
+                } else {
+                    rig.foot_ik(&mut pose, &ground, &normal, 1.);
+                }
+                let before = rig.globals(&pose);
+                effort.transfer(&rig, &mut pose, phase, weights, 1.);
+                let after = rig.globals(&pose);
+                for (j, name) in rig.names.iter().enumerate() {
+                    if name.starts_with("foot_") || name.starts_with("ball_") {
+                        let drift = after[j].w_axis.distance(before[j].w_axis);
+                        assert!(
+                            drift < 0.001,
+                            "{name} drift {drift} at {phase}, {speed} m/s"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn support_leaves_cadence_idle_flight_and_special_poses_unchanged() {
+        let rig = rig();
+        let effort = loaded(0.6, true);
+        assert_eq!(
+            effort.walk_pace(&rig, 1., 0., 1.),
+            tired(0.).walk_pace(&rig, 1., 0., 1.)
+        );
+        let jog = target_weights(3., 0.);
+        let mut pose = rig.blend(jog, [0.1; 4]);
+        let before = pose.clone();
+        effort.transfer(&rig, &mut pose, 0.1, AnimWeights::IDLE, 1.);
+        effort.transfer(&rig, &mut pose, 0.1, jog, 0.);
+        effort.transfer(&rig, &mut pose, 0.3, jog, 1.);
+        tired(0.7).transfer(&rig, &mut pose, 0.1, jog, 1.);
+        assert_eq!(pose, before);
     }
 
     #[test]

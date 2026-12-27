@@ -560,23 +560,39 @@ impl Rig {
     /// Choose a clear spot for each boot before the usual terrain IK.
     /// The hips stay on the route and the foot keeps its original pitch.
     pub fn ford(&self, pose: &mut Pose, weight: f32, clearance: impl Fn(Vec3) -> Vec3) {
-        self.lower_over_boots(pose, weight, 0.035, 7., clearance);
+        self.lower_over_boots(pose, weight, -Vec3::Y * 0.035, 7., clearance);
     }
 
     pub fn brace_wind(&self, pose: &mut Pose, weight: f32) {
-        self.lower_over_boots(pose, weight, 0.16, 16., |_| Vec3::ZERO);
+        self.lower_over_boots(pose, weight, -Vec3::Y * 0.16, 16., |_| Vec3::ZERO);
+    }
+
+    /// Deflect the hips towards the supporting foot in model space.
+    /// Preserve the contact point and the roll of both boots.
+    pub fn load_stance(&self, pose: &mut Pose, lateral: f32, drop: f32, lean: f32) {
+        let shift = Vec3::new(lateral, -drop, 0.);
+        self.lower_over_boots(pose, 1., shift, lean, |_| Vec3::ZERO);
     }
 
     fn lower_over_boots(
         &self,
         pose: &mut Pose,
         weight: f32,
-        drop: f32,
+        shift: Vec3,
         lean: f32,
         clearance: impl Fn(Vec3) -> Vec3,
     ) {
         let before = self.globals(pose);
-        self.apply_posture(pose, -drop * weight, -lean * weight);
+        pose.t[self.pelvis] +=
+            self.parent_rotation(&before, self.pelvis).inverse() * (shift * weight);
+        if lean != 0. {
+            self.rotate_global(
+                pose,
+                &before,
+                self.spine,
+                Quat::from_rotation_x((lean * weight).to_radians()),
+            );
+        }
         for leg in &self.legs {
             let ankle = before[leg.foot].w_axis.truncate();
             let offset = clearance(ankle + Vec3::Z * 0.075).clamp_length_max(0.14);

@@ -2362,10 +2362,17 @@ export function effortMarkup(d, adventure = false) {
   const active = factors.filter(([, v]) => Math.abs(v) >= 0.0005);
   const hint = effortHint(d);
   const costs = loads.reduce((v, [k]) => v + l.costs[k], 0);
+  let support = "";
+  if (d.poleShare > 0.005) {
+    support = ` · ${pct(d.poleShare)} du poids sur les bâtons`;
+  } else if (d.poleShare === undefined && l.leg_relief > 0.005) {
+    // Older reports give total relief, including the shoes.
+    support = ` · ${pct(l.leg_relief)} de charge en moins sur les jambes`;
+  }
   const poleLine = d.swimming ? "Nage · mains libres" : d.hands
     ? "Mains libres · passage technique"
     : l.using_poles
-      ? `Bâtons · ${signed(l.poles_cost, "%")} de coût${l.leg_relief > 0.005 ? ` · ${pct(l.leg_relief)} de charge en moins sur les jambes` : ""}`
+      ? `Bâtons · ${signed(l.poles_cost, "%")} de coût${support}`
       : d.worn
         ? "Bâtons en main"
         : "Bâtons rangés · poids toujours porté";
