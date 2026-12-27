@@ -2,6 +2,7 @@
 //! changes the player's heading, zoom, destination or simulation clock.
 
 mod ridge;
+pub(crate) mod studio;
 pub(crate) use ridge::{Ridge, Shot};
 
 pub(crate) fn next_view(current: &str) -> &'static str {

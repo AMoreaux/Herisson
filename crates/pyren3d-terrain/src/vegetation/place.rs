@@ -121,6 +121,9 @@ pub struct Placed {
     pub size: f32,
     /// Horizontal crown span in metres. Zero keeps a procedural mesh’s own width.
     pub crown_diameter: f32,
+    /// Crown insertion and branch tip lift, in hundredths of tree height.
+    /// Only mapped taxa alter the mesh's natural habit.
+    pub habit: [i8; 2],
     pub yaw: f32,
     /// Shape parameter 0..1; for a névé its thickness in metres.
     pub shape: f32,
@@ -1058,6 +1061,7 @@ impl TileJob {
             z: t.h,
             size,
             crown_diameter: peak.map_or(0., |p| p.diameter),
+            habit: peak.map_or([0; 2], |p| p.habit),
             yaw: r_yaw * std::f32::consts::TAU,
             shape: crown,
             grad: t.grad,
@@ -1145,6 +1149,7 @@ impl TileJob {
             z: t.h,
             size,
             crown_diameter: 0.,
+            habit: [0; 2],
             yaw: if seam > 0.5 {
                 t.grad[1].atan2(t.grad[0]) + std::f32::consts::FRAC_PI_2 + (r_yaw - 0.5) * 0.85
             } else {
@@ -1202,6 +1207,7 @@ impl TileJob {
             z: t.h,
             size: 4.5 + 2.5 * r_size,
             crown_diameter: 0.,
+            habit: [0; 2],
             yaw: r_yaw * std::f32::consts::TAU,
             shape: neve_thickness(strength),
             grad: t.grad,
@@ -1262,6 +1268,7 @@ impl TileJob {
                 z: t.h,
                 size,
                 crown_diameter: 0.,
+                habit: [0; 2],
                 yaw: r_yaw * std::f32::consts::TAU,
                 shape: r_size,
                 grad: t.grad,
@@ -1427,7 +1434,17 @@ mod tests {
         let full = trees(PhotoRule::Cretes, &world);
         assert!(full.len() > 32);
         let mut expected = canopy::tile(10, 28)
-            .map(|p| (p.x, p.y, p.height, p.diameter, p.family as u8, p.tint))
+            .map(|p| {
+                (
+                    p.x,
+                    p.y,
+                    p.height,
+                    p.diameter,
+                    p.family as u8,
+                    p.tint,
+                    p.habit,
+                )
+            })
             .collect::<Vec<_>>();
         let mut actual = full
             .iter()
@@ -1439,6 +1456,7 @@ mod tests {
                     p.crown_diameter,
                     p.model / VARIANTS,
                     p.tint,
+                    p.habit,
                 )
             })
             .collect::<Vec<_>>();
@@ -1451,6 +1469,7 @@ mod tests {
             for (p, q) in full.iter().zip(other) {
                 assert_eq!((p.x, p.y, p.size, p.key), (q.x, q.y, q.size, q.key));
                 assert_eq!((p.crown_diameter, p.model), (q.crown_diameter, q.model));
+                assert_eq!(p.habit, q.habit);
             }
         }
         let summit = TileJob::of_kind(JobKind::Trees, 13, -13, PhotoRule::Cretes);
@@ -1506,6 +1525,7 @@ mod tests {
         let mid = trees(1900.);
         let high = trees(2200.);
         assert_eq!(low, trees(1450.));
+        assert!(low.iter().all(|p| p.habit == [0; 2]));
         assert!(low.iter().any(|p| p.model / 3 == Species::Beech as u8));
         assert!(low.iter().any(|p| p.model / 3 == Species::Fir as u8));
         assert!(high.iter().all(|p| p.model < 3 || p.model == MODEL_SNAG));

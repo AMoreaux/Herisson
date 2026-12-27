@@ -132,6 +132,8 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 
 6. Traverser un ruisseau avec des bâtons. Comparer les contacts à ceux de la berge. Couper **Pas** doit laisser le courant audible. Sur la paroi, vérifier les frottements à chaque transfert puis le silence à l’arrêt. À Sacs, une reprise au milieu du câble ne doit pas produire un nouveau clic.
 7. Comparer une montée et la récupération, avec puis sans **Respiration**. Vérifier la concordance avec la buée par temps froid. Au refuge, écouter le loquet, le battant, les couverts et les braises. Refaire une partie du trajet en bloquant le fichier `assets/sons/massif.mp3` pour vérifier le repli sur le paysage de base.
+8. Sur un même chemin rocheux, écouter la poussée de la semelle en montée puis le raclement en descente. Au petit matin en forêt calme, vérifier la réponse des oiseaux en stéréo. Couper la piste des oiseaux pendant le premier appel doit aussi couper la réponse.
+9. En Réaliste avec le niveau Cinématique sur ordinateur, observer le bord d’un sentier boisé aux Gorgas de Alba, puis une montée rocheuse au Portillón Superior. Vérifier que les racines restent en forêt, que les marches suivent la pente et que le passage au loin atténue les deux motifs sans les faire glisser.
 
 ### Vérifier les pauses contemplatives
 
@@ -249,6 +251,23 @@ Sur ordinateur et téléphone, en Poursuite par temps calme, marcher avec un sac
 Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vérifier que le col se relève une fois, redescend progressivement après une accalmie et reste inactif si la veste est rangée. Marcher assez longtemps pour transpirer et observer la main droite balayer le front. Le salut à un autre randonneur reste prioritaire.
 
 Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
+
+### Mains, semelles et traces
+
+- Essayer **Mon sac → Gestes à l’arrêt** avec et sans montre, casquette, veste, chaussures, bâtons et crampons. Contrôler que la liste suit la tenue. Interrompre un geste en repartant. Répéter avec les animations réduites.
+- Observer les doigts au niveau du zip sur un sac de 5 L et un sac de 20 L. Boire à la gourde puis à la flasque. Suivre les deux bouchées de la barre et son emballage. Comparer les stocks et les durées avec la même action sans animations.
+- Sur une pente rocheuse, observer séparément le pied d’appui et le pied en l’air à l’approche d’une petite marche. Passer au ras d’un bloc avec les mains libres puis avec les bâtons. Vérifier la libération de la main au changement de direction.
+- Marcher dans la terre humide puis dans la neige. Comparer le bas des jambes avant et après le brossage et après un passage à gué. Essayer une descente mouillée et une autre sèche sans changer la vitesse de marche.
+
+### Arrivée, repas et nuit
+
+Entrer à l’Hospice avec chaussures, sac et bâtons, puis essayer **À table**, la cuisine, la sieste et le dortoir. Vérifier le retour au déplacement après **Passer** et le maintien du minuteur après **Voir le refuge**. Quitter par **Sortir**, puis répéter en affichage étroit avec réduction des animations. Le scénario local `node scripts/test-adventure-room.mjs` utilise Chromium sans compte et couvre six formats. Les poses et les limites du tampon se vérifient avec `node --test crates/pyren3d-viewer/refuge-actors.test.mjs`.
+
+### Photo et rejeu
+
+1. Marcher avec le sac, s’arrêter, boire et utiliser les gestes de pause. Vérifier le retour au cadre ordinaire et l’absence de rotation en vue libre ou avec la réduction des animations.
+2. Appuyer sur P, changer la pose et le cadrage, enregistrer une photo puis ouvrir le PNG. Les doigts et le visage restent attachés, les pieds sont au sol. Avec un objet en main ou un geste en cours, seule la pose courante est disponible.
+3. Revenir sur un geste dans le rejeu, reprendre la lecture, puis fermer. Vérifier la position, les ressources et l’état initial de pause. Une nouvelle aventure ne doit jamais reprendre un film précédent.
 
 ### Vérifier les frontales de nuit
 

@@ -1185,6 +1185,22 @@ export function fieldCharacter(stock, handsFree) {
   </section>`;
 }
 
+const restLabels = {
+  watch: "Consulter la montre", cap: "Ajuster la casquette",
+  sleeve: "Remonter la manche", view: "Admirer le paysage",
+  scratch: "Se gratter la tête", laces: "Refaire les lacets", brush: "Nettoyer les chaussures",
+};
+
+export function restActions(s) {
+  const actions = (s.habits || []).filter(key => Object.hasOwn(restLabels, key));
+  if (!actions.length || s.pack.busyS || s.status?.room) return "";
+  return `<details class="av-sequence av-rest-actions"><summary>Gestes à l’arrêt</summary>
+    <p>En vue poursuite, à l’arrêt. Reprends la marche pour interrompre le geste.</p>
+    <div class="av-actions">${actions.map(key =>
+      `<button type="button" data-av="habit" data-id="${key}">${restLabels[key]}</button>`
+    ).join("")}</div></details>`;
+}
+
 function fieldPack(s, ui, wait) {
   const stock = inventoryRows(s, "pack");
   const cargo = stock.filter(i => !["worn", "hand"].includes(i.slot));
@@ -1211,7 +1227,7 @@ function fieldPack(s, ui, wait) {
       <div class="av-list" tabindex="0" aria-label="Sac et équipement">
         <div class="av-cargo">
           ${!filtered || ui.steps?.length ? sequenceEditor(s, ui.steps) : ""}
-          ${!filtered ? provisions(s) : ""}
+          ${!filtered ? restActions(s) + provisions(s) : ""}
           ${contents || (filtered ? empty(s, options) : `<p class="av-empty">${stock.length ? "Sac vide" : "Aucun objet emporté."}</p>`)}
           ${!filtered && tools ? `<div class="av-field-tools">${tools}</div>` : ""}
         </div>

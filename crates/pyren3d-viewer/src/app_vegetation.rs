@@ -37,9 +37,9 @@ use pyren3d_terrain::{
 use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
-    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CLIFF, MESH_CONIFER,
-    MESH_FLOWER, MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SHRUB, MESH_SNAG_FULL,
-    MESH_SNAG_SIMPLE, MESH_TALUS, MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
+    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CLIFF, MESH_FLOWER,
+    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SHRUB, MESH_SNAG_FULL, MESH_SNAG_SIMPLE,
+    MESH_TALUS, MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
 };
 
 /// Lists are rebuilt when the camera moved this far or turned this much.
@@ -62,6 +62,8 @@ const PLAN_MOVE_M: f32 = 32.0;
 /// Draw slots: trees full (12), simplified (12), impostors, snags (2),
 /// blocks (3), clasts, névés.
 const TUFT_RANGE_M: f32 = 16.0;
+// Only Relief instantiates snow slabs. Detailed Photo uses their slot for ferns.
+const UNDERSTORY_SLOT: usize = 31;
 const TUFT_SLOT: usize = 32;
 const CLIFF_SLOT: usize = TUFT_SLOT + 1;
 const FLOWER_SLOT: usize = CLIFF_SLOT + 1;
@@ -213,6 +215,7 @@ struct BinView {
 }
 
 pub(super) struct VegetationState {
+    pub(super) trail_stones: Vec<crate::adventure_ground::Stone>,
     pub(super) river_stones: Vec<(glam::Vec2, f32)>,
     camp: Option<CampClearance>,
     records: HashMap<RecKey, Record>,
@@ -300,6 +303,7 @@ impl VegetationState {
 
     pub fn new() -> Self {
         Self {
+            trail_stones: Vec::new(),
             river_stones: Vec::new(),
             camp: None,
             records: HashMap::new(),
@@ -451,6 +455,16 @@ fn slot_of(model: u8, band: u8) -> Option<usize> {
 fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
     use crate::vegetation_gpu::{MESH_DISTANT_PINE, MESH_GRANITE, MESH_MEADOW, MESH_PINE};
     match slot {
+        6..=8 if crate::relief::cinematic() => (
+            crate::vegetation_gpu::MESH_BEECH + slot - 6,
+            DrawKind::Tree,
+            0,
+        ),
+        18..=20 if crate::relief::cinematic() => (
+            crate::vegetation_gpu::MESH_DISTANT_BEECH + slot - 18,
+            DrawKind::Tree,
+            1,
+        ),
         0..=5 | 9..=11 if crate::relief::cinematic() => (
             crate::vegetation_gpu::MESH_MOUNTAIN_PINE + slot % 2,
             DrawKind::Tree,
@@ -461,6 +475,9 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
             (MESH_DISTANT_PINE + slot % 2, DrawKind::Tree, 1)
         }
         27..=29 if detailed_landscape() => (MESH_GRANITE + slot - 27, DrawKind::Block, 0),
+        UNDERSTORY_SLOT if detailed_landscape() => {
+            (crate::vegetation_gpu::MESH_UNDERSTORY, DrawKind::Tuft, 0)
+        }
         TUFT_SLOT if detailed_landscape() => (MESH_MEADOW, DrawKind::Tuft, 0),
         BOULDER..=LOG => (
             crate::vegetation_gpu::MESH_NATURE + slot - BOULDER,
@@ -474,11 +491,9 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
             (crate::vegetation_gpu::MESH_NATURE + 4, DrawKind::Block, 0)
         }
         PEBBLE_SLOT => (MESH_CLAST, DrawKind::Block, 0),
-        0..=5 => (MESH_CONIFER + slot, DrawKind::Tree, 0),
-        12..=17 => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
         27..=29 if illustrated => (MESH_OUTCROP + slot - 27, DrawKind::Block, 0),
-        6..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
-        18..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
+        0..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
+        12..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
         24 => (MESH_IMPOSTOR, DrawKind::Impostor, 2),
         25 => (MESH_SNAG_FULL, DrawKind::Snag, 0),
         26 => (MESH_SNAG_SIMPLE, DrawKind::Snag, 1),
@@ -785,7 +800,7 @@ impl App {
                 self.rebin_vegetation(&lod, density, height, view_proj, clearing);
                 self.vegetation.binned = Some((view, self.vegetation.generation, key));
             }
-            self.vegetation_draws(&lod, height, density);
+            self.vegetation_draws(&lod, height, density, view_proj);
         }
         self.publish_vegetation(settings, height, visible);
     }
@@ -1060,16 +1075,22 @@ impl App {
             hi: f32::NEG_INFINITY,
         };
         for p in placed {
+            // Upright trees need neither slope component. Keep the two
+            // signed hundredths losslessly in a single exact f32 integer.
+            let surface = if kind_of_model(p.model) == VegKind::Tree {
+                [
+                    p.crown_diameter,
+                    f32::from(u16::from_le_bytes(p.habit.map(|v| v as u8))),
+                ]
+            } else {
+                p.grad
+            };
             rec.items.push(VegInstance {
                 pos: [p.x as f32, p.z, p.y as f32],
                 a: [p.size, p.yaw, p.shape, 0.0],
                 b: [
-                    if kind_of_model(p.model) == VegKind::Tree {
-                        p.crown_diameter
-                    } else {
-                        p.grad[0]
-                    },
-                    p.grad[1],
+                    surface[0],
+                    surface[1],
                     f32::from(p.rand) / 255.0,
                     f32::from(p.model),
                 ],
@@ -1532,6 +1553,39 @@ impl App {
             }
         }
         let state = &mut self.vegetation;
+        state.trail_stones.clear();
+        if self.trail.adventure.is_some() && vis[1] > 0. && !fit_rocks {
+            let [x, _, z] = self.trail.feet;
+            let at = glam::Vec2::new(x as f32, z as f32);
+            let detailed = detailed_landscape();
+            let distance = |p: glam::Vec3| at.distance_squared(glam::Vec2::new(p.x, p.z));
+            for slot in [27, 28, 29, PEBBLE_SLOT, BOULDER, SLAB] {
+                for item in &lists[slot] {
+                    let size = item.a[0];
+                    let base = glam::Vec3::from(item.pos);
+                    if !((0.045..=0.38).contains(&size) || (1.3..=3.1).contains(&size))
+                        || distance(base) > 36.
+                        || item.b[3] < 0.
+                    {
+                        continue;
+                    }
+                    state
+                        .trail_stones
+                        .push(crate::adventure_ground::Stone::block(
+                            base,
+                            size,
+                            (item.b[3] as u8).saturating_sub(MODEL_BLOCK) as usize,
+                            item.a[2],
+                            detailed && slot != PEBBLE_SLOT,
+                        ));
+                }
+            }
+            // Bound the per-step search even in dense scree.
+            state
+                .trail_stones
+                .sort_unstable_by(|a, b| distance(a.base).total_cmp(&distance(b.base)));
+            state.trail_stones.truncate(80);
+        }
         let mut flat: Vec<VegInstance> = Vec::with_capacity(total);
         for (slot, list) in lists.iter().enumerate() {
             let first = flat.len();
@@ -1843,6 +1897,16 @@ impl App {
         let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
         let realistic = !crate::ortho::illustrated();
         let detailed = detailed_landscape();
+        let shade = (detailed && self.mobile.is_none()).then(|| {
+            crate::nature::Shade::from_crowns(
+                glam::Vec2::new(cam.x, cam.z),
+                edge,
+                lists[..12]
+                    .iter()
+                    .flatten()
+                    .map(|tree| (glam::Vec2::new(tree.pos[0], tree.pos[2]), tree.b[0])),
+            )
+        });
         let factor = if !detailed {
             1
         } else if crate::relief::detail() == crate::lidar::Detail::Cinema {
@@ -1931,7 +1995,14 @@ impl App {
                 {
                     continue;
                 }
-                let (mut h, tint) = crate::cinema::clump(x, z, size, rank, gap);
+                let (mut h, mut tint) = crate::cinema::clump(x, z, size, rank, gap);
+                let cover = shade.as_ref().map_or(0., |grid| grid.at(x, z));
+                if cover > 0. {
+                    h *= 1. - 0.54 * cover;
+                    for (ch, target) in tint[..3].iter_mut().zip([47., 85., 43.]) {
+                        *ch = (f32::from(*ch) * (1. - 0.82 * cover) + target * 0.82 * cover) as u8;
+                    }
+                }
                 if cinema {
                     h *= 1. + 0.65 * ((x - cam.x).hypot(z - cam.z) / 50.).min(1.);
                 }
@@ -1941,16 +2012,25 @@ impl App {
                     && n.y > 0.89
                     && species > 0.998
                     && self.vegetation.camp.is_none();
+                let fern = cover > 0.34
+                    && y < 2140.
+                    && n.y > 0.72
+                    && gap > 1.3
+                    && species < (0.008 + 0.026 * cover)
+                    && self.vegetation.camp.is_none();
+                let stump = fern && species < 0.005 && gap > 1.6 && n.y > 0.82;
                 let (slot, h) = if marker {
                     (SHRUB_SLOT, 0.91 + 0.12 * rank)
                 } else if self.mobile.is_none()
-                    && species < 0.0015
+                    && species < 0.0015 + 0.001 * cover
                     && gap > 2.2
                     && n.y > 0.88
                     && y < 2140.
                     && self.vegetation.camp.is_none()
                 {
                     (LOG, 1.15 + 0.93 * rank)
+                } else if fern {
+                    (UNDERSTORY_SLOT, 0.84 + 0.54 * rank)
                 } else if self.mobile.is_none() && species < 0.018 && gap > 0.96 && y < 2350. {
                     (FLOWER_SLOT, 0.12 + 0.13 * rank)
                 } else {
@@ -1958,7 +2038,7 @@ impl App {
                 };
                 lists[slot].push(VegInstance {
                     pos: [x, y - 0.012, z],
-                    a: [h, yaw, 0., 0.],
+                    a: [h, yaw, f32::from(slot == UNDERSTORY_SLOT && stump), 0.],
                     b: [-n.x / n.y, -n.z / n.y, 0., 0.],
                     tint,
                 });
@@ -2023,7 +2103,7 @@ impl App {
     }
 
     /// Per-frame uniforms of the draws, and the understory of the terrain.
-    fn vegetation_draws(&mut self, lod: &LodDistances, height: f32, density: f32) {
+    fn vegetation_draws(&mut self, lod: &LodDistances, height: f32, density: f32, view_proj: Mat4) {
         let mode = self.mode;
         let vis = |g| height_visibility(g, mode, height);
         // US-30: the wind widens the sway (1 when calm, and from the
@@ -2034,6 +2114,13 @@ impl App {
             self.weather_sway(self.vegetation.regulator.step())
         };
         let illustrated = crate::ortho::illustrated();
+        let tuft_range = self.tuft_range();
+        let Some(gpu) = &mut self.gpu else { return };
+        let rock_focal = if illustrated {
+            0.
+        } else {
+            crate::cinema::stone_focal_px(view_proj, gpu.height_px())
+        };
         let mut draws = Vec::with_capacity(SLOTS);
         for (slot, s) in self.vegetation.slots.iter().enumerate() {
             let (mesh, kind, band) = slot_info(slot, illustrated);
@@ -2041,13 +2128,7 @@ impl App {
                 DrawKind::Tree | DrawKind::Impostor => {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
                 }
-                DrawKind::Tuft => (
-                    [self.tuft_range(), 0., 0.],
-                    1.0,
-                    HeightGroup::Trees,
-                    0.0,
-                    0.0,
-                ),
+                DrawKind::Tuft => ([tuft_range, 0., 0.], 1.0, HeightGroup::Trees, 0.0, 0.0),
                 DrawKind::Snag => (
                     [lod.snags[0], lod.snags[1], 0.0],
                     2.0,
@@ -2056,14 +2137,23 @@ impl App {
                     0.0,
                 ),
                 DrawKind::Block => (
-                    [lod.big_blocks, 0.0, 0.0],
+                    // The same pipeline also draws fallen logs and markers.
+                    [
+                        lod.big_blocks,
+                        if matches!(slot, LOG | SHRUB_SLOT) {
+                            0.
+                        } else {
+                            rock_focal
+                        },
+                        0.0,
+                    ],
                     1.0,
                     HeightGroup::Rocks,
                     lod.block_shadow,
                     0.0,
                 ),
                 DrawKind::Clast => (
-                    [lod.clasts[1], 0.0, 0.0],
+                    [lod.clasts[1], rock_focal, 0.0],
                     1.0,
                     HeightGroup::Rocks,
                     0.0,
@@ -2095,6 +2185,7 @@ impl App {
                                 LOG => 5.,
                                 FLOWER_SLOT => 6.,
                                 SHRUB_SLOT => 7.,
+                                UNDERSTORY_SLOT => 8.,
                                 TUFT_SLOT => 3.,
                                 PEBBLE_SLOT => 4.,
                                 _ => 0.,
@@ -2108,7 +2199,6 @@ impl App {
                 },
             });
         }
-        let Some(gpu) = &mut self.gpu else { return };
         gpu.set_vegetation_draws(draws);
         gpu.vegetation.active = self.vegetation.instances > 0;
         // Understory: the photographed canopy darkens where 3D trees stand.
@@ -2186,7 +2276,8 @@ impl App {
                 "blocks": if active { count(27..30) + count(BOULDER..LOG) + state.slots[CLIFF_SLOT].count + state.slots[PEBBLE_SLOT].count } else { 0 },
                 "pebbles": if active { state.slots[PEBBLE_SLOT].count } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
-                "neves": if active { count(31..32) } else { 0 },
+                "neves": if active && !detailed_landscape() { count(31..32) } else { 0 },
+                "understory": if active && detailed_landscape() {state.slots[UNDERSTORY_SLOT].count} else {0},
                 "logs": if active { state.slots[LOG].count } else { 0 },
                 "flowers": if active { state.slots[FLOWER_SLOT].count } else { 0 },
                 "markers": if active && detailed_landscape() {state.slots[SHRUB_SLOT].count} else {0},

@@ -1,0 +1,162 @@
+//! Local pose contacts only. Never change the trail's height or speed.
+//! Stones come from the same instance lists as the draw calls.
+use glam::{Mat4, Vec2, Vec3};
+
+#[derive(Clone, Copy)]
+pub struct Stone {
+    pub base: Vec3,
+    pub size: f32,
+    pub rise: f32,
+}
+
+impl Stone {
+    pub fn block(base: Vec3, size: f32, variant: usize, noise: f32, detailed: bool) -> Self {
+        // Unit diameter and top of the flattened icosphere in block_mesh.
+        // Match the vertical stretch of vegetation.wgsl, ignoring facet noise.
+        let stretch = if detailed {
+            0.36 + 0.66 * noise
+        } else {
+            0.8 + 0.4 * noise
+        };
+        Self {
+            base,
+            size,
+            rise: 0.68 * (0.6 + 0.08 * variant.min(2) as f32) * size * stretch,
+        }
+    }
+    fn centre(self) -> Vec2 {
+        Vec2::new(self.base.x, self.base.z)
+    }
+}
+
+pub fn tread(stones: &[Stone], at: Vec2, ground: f32) -> f32 {
+    let mut top = ground;
+    for stone in stones {
+        if stone.size > 0.38 {
+            continue;
+        }
+        let d2 = at.distance_squared(stone.centre());
+        let r2 = (0.45 * stone.size).powi(2);
+        if d2 >= r2 || (ground - stone.base.y).abs() > stone.size * 0.55 {
+            continue;
+        }
+        let crest = stone.base.y + stone.rise * (1. - d2 / r2).sqrt();
+        top = top.max(crest);
+    }
+    top.min(ground + 0.19)
+}
+
+#[derive(Default)]
+pub struct Brace {
+    anchor: Option<Vec3>,
+    amount: f32,
+}
+
+impl Brace {
+    // A hand stays on one world-space point through the support. A turn
+    // or a teleport releases it instead of reaching across the torso.
+    pub fn advance(
+        &mut self,
+        dt: f32,
+        model: Mat4,
+        stones: &[Stone],
+        rock: bool,
+        relative: impl Fn(f32, f32) -> f32,
+    ) -> Option<(Vec3, f32)> {
+        let inverse = model.inverse();
+        let reachable = |p: Vec3| {
+            (0.24..0.67).contains(&p.x.abs())
+                && (-0.17..0.54).contains(&p.z)
+                && (0.78..1.35).contains(&p.y)
+                && (p - Vec3::new(0.18 * p.x.signum(), 1.39, 0.)).length() < 0.66
+        };
+        if let Some(at) = self.anchor {
+            let p = inverse.transform_point3(at);
+            if reachable(p) {
+                let fade = (p.z + 0.17).min(0.67 - p.x.abs()) * 9.;
+                self.amount = (self.amount + dt * 7.).min(fade).min(1.);
+                return Some((p, self.amount));
+            }
+            *self = Self::default();
+        }
+        let mut candidate = None;
+        for stone in stones.iter().filter(|s| s.size > 1.3) {
+            let centre = inverse.transform_point3(stone.base);
+            let dir = Vec2::new(centre.x, centre.z);
+            // Keep the walk corridor clear. Only a shoulder of a visible
+            // block can support the hand, never the top of a hidden rock.
+            if dir.length() - 0.6 * stone.size < 0.13 {
+                continue;
+            }
+            let edge = dir - dir.normalize_or_zero() * (stone.size * 0.4);
+            let p = Vec3::new(edge.x, centre.y + stone.rise * 0.74, edge.y);
+            if reachable(p) && p.z > 0. {
+                candidate = Some(p);
+                break;
+            }
+        }
+        if candidate.is_none() && rock {
+            'side: for x in [0.46, -0.46, 0.56, -0.56] {
+                for z in [0.31, 0.12] {
+                    let p = Vec3::new(x, relative(x, z) + 0.029, z);
+                    if reachable(p) {
+                        candidate = Some(p);
+                        break 'side;
+                    }
+                }
+            }
+        }
+        let p = candidate?;
+        self.anchor = Some(model.transform_point3(p));
+        self.amount = (dt * 7.).clamp(0., 1.);
+        Some((p, self.amount))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn one_shoe_can_rest_on_a_block_but_not_through_snow_or_across_a_ledge() {
+        let b = Stone::block(Vec3::new(0.12, 1., 0.), 0.25, 1, 0.5, false);
+        assert!(tread(&[b], b.centre(), 1.) > 1.1);
+        assert_eq!(tread(&[b], Vec2::new(-0.12, 0.), 1.), 1.);
+        assert_eq!(tread(&[b], b.centre(), 1.3), 1.3);
+        assert_eq!(tread(&[b], b.centre(), 0.), 0.);
+    }
+    #[test]
+    fn palm_tracks_a_fixed_point_until_the_body_passes_it() {
+        let mut b = Brace::default();
+        let step = |z, arm: &mut Brace, rock| {
+            arm.advance(
+                0.06,
+                Mat4::from_translation(Vec3::Z * z),
+                &[],
+                rock,
+                |x, _| if x > 0. { 1.06 } else { 0. },
+            )
+        };
+        assert!(step(0., &mut b, false).is_none());
+        let (p, a) = step(0., &mut b, true).unwrap();
+        let (q, w) = step(0.18, &mut b, true).unwrap();
+        assert!(w > a && (p - q - Vec3::Z * 0.18).length() < 1e-5);
+        assert!(step(1., &mut b, false).is_none());
+        // The shoulder of the first block lies 75 cm from the arm root.
+        // A closer block higher on the slope is within reach.
+        let far = Stone::block(Vec3::new(-1.5, 0.34, 0.45), 2.1, 1, 0.62, true);
+        assert!(b
+            .advance(0.06, Mat4::IDENTITY, &[far], false, |_, _| 0.)
+            .is_none());
+        let rock = Stone {
+            base: Vec3::new(-1.355, 0.505, 0.39),
+            ..far
+        };
+        assert!(
+            b.advance(0.06, Mat4::IDENTITY, &[rock], false, |_, _| 0.)
+                .unwrap()
+                .0
+                .x
+                < 0.
+        );
+    }
+}

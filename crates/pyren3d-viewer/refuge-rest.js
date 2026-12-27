@@ -87,7 +87,7 @@ export function restScene(kind) {
   </svg>`;
 }
 
-export function mountRest(resume) {
+export function mountRest(resume, dismiss) {
   const panel = document.createElement("dialog");
   panel.id = "hut-rest";
   panel.setAttribute("aria-labelledby", "rest-title");
@@ -109,12 +109,12 @@ export function mountRest(resume) {
     scene.replaceChildren();
     dawn = null;
   }
-  back.onclick = hide;
+  back.onclick = () => { hide(); dismiss?.(); };
   play.onclick = resume;
-  panel.oncancel = hide;
+  panel.oncancel = back.onclick;
   panel.onkeydown = event => event.stopPropagation();
 
-  return s => {
+  return (s, film = false) => {
     const j = s?.journal;
     const kind = j?.rest?.kind;
     if (j?.incident || (kind !== "sleep" && kind !== "nap")) {
@@ -133,6 +133,7 @@ export function mountRest(resume) {
       panel.showModal();
     }
     if (!panel.open) return;
+    panel.toggleAttribute("data-film", film);
     const remaining = Math.max(0, j.rest.remaining);
     const seconds = Math.ceil(remaining);
     const label = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");

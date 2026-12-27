@@ -1,6 +1,6 @@
 //! Near-field detail in the game's east / north frame. Keep the simulation DEM
 //! immutable. Only add short-wavelength relief to the triangles used for drawing.
-use glam::{Vec2, Vec3};
+use glam::{IVec2, Vec2, Vec3};
 use pyren3d_terrain::{TerrainMesh, TerrainVertex};
 use std::collections::HashMap;
 
@@ -315,6 +315,7 @@ pub fn refine(
     let end = mesh.surface_count as usize;
     let mut output = Vec::with_capacity(mesh.indices.len());
     let mut quads = Vec::new();
+    let (mut lo, mut hi) = (IVec2::MAX, IVec2::MIN);
     let mut i = 0;
     while i < end {
         let a = mesh.indices[i];
@@ -328,6 +329,8 @@ pub fn refine(
             let mid = start + Vec2::new(0.5, -0.5) * step;
             if (mid - center).abs().max_element() <= budget.radius + step * 0.5 {
                 let key = ((a % side) as i32, (a / side) as i32);
+                lo = lo.min(key.into());
+                hi = hi.max(key.into());
                 surface.cells.insert(
                     key,
                     Cell {
@@ -350,8 +353,19 @@ pub fn refine(
     if quads.is_empty() {
         return None;
     }
-    for ((cx, cy), start, corners) in quads {
-        let first = mesh.vertices.len() as u32;
+    // The DEM already has smooth normals. Differentiate only the added relief
+    // on one shared lattice so adjacent cells use the same centred stencil.
+    // A one-sample margin also covers unshared edges, where the normal stays
+    // that of the original triangle.
+    let size = (hi - lo + IVec2::ONE).as_uvec2();
+    let pitch = size.x as usize * n + 3;
+    let mut offsets = vec![0.; pitch * (size.y as usize * n + 3)];
+    let index = |key, i, j| {
+        let d = (IVec2::from(key) - lo).as_uvec2();
+        (d.y as usize * n + j + 1) * pitch + d.x as usize * n + i + 1
+    };
+    let mut first = mesh.vertices.len();
+    for &((cx, cy), start, corners) in &quads {
         let base = corners.map(|v| v.position[1]);
         let open = |dx, dy| !surface.cells.contains_key(&(cx + dx, cy + dy));
         let edges = [open(-1, 0), open(1, 0), open(0, -1), open(0, 1)];
@@ -370,29 +384,40 @@ pub fn refine(
                     }
                 }
                 let y = triangle(base, cell.nw, u, v).0;
-                let h = y + fade * displacement(p, y);
+                let offset = fade * displacement(p, y);
+                offsets[index((cx, cy), i, j)] = offset;
+                let h = y + offset;
                 heights.push(h);
                 mesh.vertices.push(TerrainVertex {
                     position: [p.x, h, p.y],
-                    normal: [0., 1., 0.],
+                    normal: std::array::from_fn(|axis| {
+                        triangle(corners.map(|c| c.normal[axis]), cell.nw, u, v).0
+                    }),
                 });
             }
         }
-        let row = n + 1;
+    }
+    let row = n + 1;
+    for (key, _, _) in quads {
+        let cell = &surface.cells[&key];
+        let open = |dx, dy| !surface.cells.contains_key(&(key.0 + dx, key.1 + dy));
+        let [west, east, north, south] = [open(-1, 0), open(1, 0), open(0, -1), open(0, 1)];
         for j in 0..=n {
             for i in 0..=n {
-                let k = i + j * row;
-                let a = first + k as u32;
-                let l = i.min(1);
-                let r = (n - i).min(1);
-                let t = j.min(1);
-                let b = (n - j).min(1);
-                let dx = (heights[k + r] - heights[k - l]) / ((l + r) as f32 * spacing);
-                let dz = (heights[k + row * b] - heights[k - row * t]) / ((t + b) as f32 * spacing);
-                mesh.vertices[a as usize].normal = Vec3::new(-dx, 1., dz).normalize().to_array();
+                let a = first + i + j * row;
+                let base = Vec3::from_array(mesh.vertices[a].normal);
+                let border =
+                    (i == 0 && west) || (i == n && east) || (j == 0 && north) || (j == n && south);
+                let k = index(key, i, j);
+                let dx = offsets[k + 1] - offsets[k - 1];
+                let dz = offsets[k - pitch] - offsets[k + pitch];
+                let tilt = if border { 0. } else { base.y / (2. * spacing) };
+                mesh.vertices[a].normal =
+                    (base - Vec3::new(dx, 0., dz) * tilt).normalize().to_array();
                 if i == n || j == n {
                     continue;
                 }
+                let a = a as u32;
                 let c = a + row as u32;
                 let ids = if cell.nw {
                     [a, a + 1, c + 1, a, c + 1, c]
@@ -402,6 +427,7 @@ pub fn refine(
                 output.extend_from_slice(&ids);
             }
         }
+        first += row * row;
     }
     mesh.surface_count = output.len() as u32;
     output.extend_from_slice(&mesh.indices[end..]);
@@ -595,6 +621,83 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn refined_shading_follows_the_original_diagonal_and_open_edges() {
+        let corners = [[-2., 2.], [2., 2.], [-2., -2.], [2., -2.]].map(|[x, z]| TerrainVertex {
+            position: [x, 100. + x * z, z],
+            normal: Vec3::new(x * z, 4., -x).normalize().into(),
+        });
+        for nw in [true, false] {
+            let mut mesh = TerrainMesh {
+                surface_count: 6,
+                indices: if nw {
+                    vec![0, 1, 3, 0, 3, 2]
+                } else {
+                    vec![0, 1, 2, 1, 3, 2]
+                },
+                vertices: corners.to_vec(),
+            };
+            refine(
+                &mut mesh,
+                1,
+                Vec2::ZERO,
+                Detail::Ultra.budget(false, false),
+                |_, _| 0.2,
+            )
+            .unwrap();
+            for v in &mesh.vertices[4..] {
+                let [x, _, z] = v.position;
+                if x.abs() == 2. || z.abs() == 2. {
+                    let base = Vec3::new(x * z, 4., -x).normalize();
+                    assert!(Vec3::from(v.normal).distance(base) < 1e-5);
+                }
+            }
+            let center = Vec3::from(mesh.vertices[4 + 4 * 9 + 4].normal);
+            let diagonal = Vec3::new(if nw { -4. } else { 4. }, 4., 0.).normalize();
+            assert!(center.distance(diagonal) < 1e-5);
+        }
+    }
+
+    #[test]
+    fn neighbouring_cells_share_the_residual_gradient_on_both_axes() {
+        let mut mesh = TerrainMesh {
+            surface_count: 24,
+            indices: vec![
+                0, 1, 4, 0, 4, 3, 1, 2, 4, 2, 5, 4, 3, 4, 6, 4, 7, 6, 4, 5, 8, 4, 8, 7,
+            ],
+            vertices: (0..9)
+                .map(|i| {
+                    let x = (i % 3) as f32 * 4. - 4.;
+                    let z = 4. - (i / 3) as f32 * 4.;
+                    TerrainVertex {
+                        position: [x, 100. + x.abs() + z.abs(), z],
+                        normal: Vec3::Y.to_array(),
+                    }
+                })
+                .collect(),
+        };
+        let surface = refine(
+            &mut mesh,
+            2,
+            Vec2::ZERO,
+            Detail::Ultra.budget(false, false),
+            |p, _| 0.02 * p.length_squared() + 0.04 * p.x - 0.03 * p.y,
+        )
+        .unwrap();
+        let mut checked = 0;
+        for v in &mesh.vertices[9..] {
+            let [x, y, z] = v.position;
+            if (x == 0. || z == 0.) && x.abs().max(z.abs()) <= 2. {
+                let expected = Vec3::new(-0.04 * x - 0.04, 1., 0.03 - 0.04 * z).normalize();
+                assert!(Vec3::from(v.normal).distance(expected) < 1e-5);
+                assert_eq!(surface.sample(Vec2::new(x, z)).unwrap().0, y);
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 36);
+    }
+
     #[test]
     fn repeatable_gravel_preserves_the_central_tread() {
         assert_eq!(noise(40, -13, 1), noise(40, -13, 1));

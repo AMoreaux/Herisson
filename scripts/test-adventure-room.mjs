@@ -40,7 +40,10 @@ try {
       window.update = refugeRoom(event => {
         const action = event.target.closest("[data-av]")?.dataset.av;
         if (action) services.push(action);
-      }, document.createElement("div"));
+      }, document.createElement("div"), () => ({
+        style:[0,1,1,2,0,1,1],
+        models:["kiprun-run-900-pluie-h","chaussures-sentier",null,"salomon-adv-skin-5",null,null,null,null,null,"poles"],
+      }));
       window.state = {
         adventure: true, weather: { temp: 12, label: "Soleil" },
         journal: { at: "Hospice de France", room: "refuge:way/63820853", drops: 330, light: 1 },
@@ -60,9 +63,54 @@ try {
     const marker = key => 'nav [data-av="' + key + '"]';
     await page.waitForSelector("#av-room:not(.hut-loading)");
     assert.equal(await room.evaluate(r => r.classList.contains("hut-offline")), false);
+    const shot = () => room.getAttribute("data-shot");
+    if (mobile) assert.equal(await shot(), null);
+    else {
+      assert.equal(await shot(), "arrival");
+      await control("[data-skip]").evaluate(b => b.click());
+    }
     await control(marker("advice")).waitFor();
     assert.ok(await room.evaluate(r => r.scrollWidth <= r.clientWidth && r.scrollHeight <= r.clientHeight));
     if (width <= 320 || height <= 360) await control("#av-tutorial").waitFor();
+    if (!mobile || width === 390) {
+      await press("[data-seat]");
+      assert.equal(await shot(), "table");
+      await press("[data-topic=path]");
+      assert.match(await control(".hut-life span").innerText(), /gardien/);
+      await press("[data-topic=pack]");
+      assert.match(await control(".hut-life span").innerText(), /pluie/);
+      await page.keyboard.press("Escape");
+      assert.deepEqual(await page.evaluate(() => services), []);
+      for (const kind of ["cup", "meal"]) {
+        assert.equal(await page.evaluate(k => update.play(k, "Service"),kind), !mobile);
+        if (!mobile) {
+          assert.equal(await shot(), kind);
+          await control("[data-skip]").evaluate(b => b.click());
+        }
+      }
+      for (const kind of ["sleep","nap"]) {
+        await page.evaluate(k => {
+          state.journal.rest = { kind:k, remaining:20 };
+          update(state);
+        },kind);
+        assert.equal(await shot(),kind);
+        assert.equal(await page.locator("#hut-rest[data-film] time").innerText(),"0:20");
+        if (kind === "nap") {
+          await page.locator("#hut-rest button:visible").click();
+          await page.evaluate(() => update(state));
+          assert.equal(await shot(), null);
+          assert.equal(await page.locator("#hut-rest").isVisible(),false);
+        }
+        await page.evaluate(() => {
+          delete state.journal.rest;
+          update(state);
+        });
+        if (kind === "sleep" && !mobile) {
+          assert.equal(await shot(),"wake");
+          await control("[data-skip]").evaluate(b => b.click());
+        }
+      }
+    }
     const canvas = control(".hut-stage canvas");
     const list = control("button[data-list]");
     await press("button[data-list]");
@@ -116,6 +164,10 @@ try {
       assert.deepEqual(await page.evaluate(() => services), ["advice", "advice"]);
     }
     if (width === 390) {
+      // Return to the entrance before casting the floor ray. Time spent
+      // holding the stick varies with the software renderer's frame rate.
+      await press("[data-turn]");
+      await press("[data-turn]");
       const box = await control(".hut-stage canvas").boundingBox();
       const old = await desk.evaluate(b => b.style.getPropertyValue("--x"));
       await page.touchscreen.tap(box.x + box.width/2, box.y + box.height*.71);
@@ -139,6 +191,12 @@ try {
       else await page.mouse.click(x,y);
     } else await press(marker("dorm"));
     await page.waitForFunction(() => services.at(-1) === "dorm");
+    if (!mobile) {
+      await page.evaluate(() => document.querySelector('#av-room nav [data-av="exit"]').click());
+      await page.waitForSelector("#av-room[data-shot=departure]");
+      await control("[data-skip]").evaluate(b => b.click());
+      assert.equal(await page.evaluate(() => services.filter(a => a === "exit").length),1);
+    }
     await press("button[data-list]");
     assert.equal(await control("nav button:visible").count(), 9);
     await press(marker("map"));

@@ -22,6 +22,8 @@ struct RunnerU {
     snow: vec4<f32>,
     // RGB and trim, sleeve length, lower hem in undeformed coordinates.
     garment: array<vec4<f32>, 3>,
+    // Sweat, mud, snow, and signed pull (cuff or boot laces).
+    patina: vec4<f32>,
     joints: array<mat4x4<f32>, 64>,
 }
 
@@ -65,6 +67,10 @@ fn runner_bayer(p: vec2<f32>) -> f32 {
 // hands and poles attached to the original pose.
 fn runner_position(in:RunnerIn) -> vec3<f32> {
     let p = in.position;
+    // The top eyelets stay put as the two lace ends are pulled apart.
+    if in.color.a == -2. {
+        return p+max(-runner.patina.w,0.)*vec3<f32>(sign(p.x-0.096)*0.085,0.054,0.);
+    }
     if cretes() || runner.params.w<=0. { return p; }
     let chest = smoothstep(1.09,1.36,p.y)*(1.-smoothstep(1.41,1.51,p.y))
         *(1.-smoothstep(0.135,0.229,abs(p.x)))*smoothstep(-0.02,0.085,p.z);
@@ -115,7 +121,8 @@ fn stripe(d: f32, radius: f32, aa: f32) -> f32 {
 fn shirt_edge(p: vec3<f32>) -> f32 {
     let neck = length(vec2<f32>(p.x,0.92*(p.z+0.042)));
     let collar = max(neck - 0.090,1.478-p.y);
-    return min(collar,abs(runner.garment[1].w)-abs(p.x));
+    let push = select(0.,max(0.,runner.patina.w)*0.132,p.x>0.);
+    return min(collar,abs(runner.garment[1].w)-push-abs(p.x));
 }
 
 fn garment_color(p: vec3<f32>, base: vec3<f32>, aa: f32) -> vec3<f32> {
@@ -282,12 +289,28 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
             color = mix(color,trim,0.39*(1.-smoothstep(0.014,0.04,footprint)));
         }
         if runner.garment[1].w!=0. && p.y>1.02 && p.y<1.53 && abs(p.x)<0.31 {
-            let sweat = (1.-smoothstep(0.065,0.19,abs(p.x)+0.038*cloth))*smoothstep(1.13,1.42,p.y);
             let creases = sin(144.*p.y+11.*p.x+4.*cloth);
-            color *= 1.+(grain-0.5)*0.21*fine+0.068*creases*fine-0.14*sweat-0.13*frame.pad1.w;
-        } else if p.y<0.41 && abs(p.x)<0.25 {
-            let dirt = smoothstep(0.37,0.78,cloth+grain*0.48-1.6*p.y);
-            color = mix(color,vec3<f32>(0.099,0.058,0.025),dirt*(0.39+0.32*frame.pad1.w));
+            color *= 1.+(grain-0.5)*0.21*fine+0.068*creases*fine-0.13*frame.pad1.w;
+        }
+    }
+    // Marks are attached to the unposed cloth and boot coordinates, so a
+    // print neither swims while walking nor stays behind after washing.
+    if footprint<0.05 && any(runner.patina.xyz>vec3<f32>(0.)) {
+        let p=in.powder.xyz;
+        if in.body!=0u && runner.garment[1].w!=0. && p.y>1.02 && p.y<1.53 && abs(p.x)<0.31 {
+            let wet=ridge_noise(p.xy*30.);
+            let spine=1.-smoothstep(0.038,0.173,abs(p.x)+wet*0.047);
+            let pit=1.-smoothstep(0.03,0.095,length(vec2<f32>(abs(p.x)-0.175,p.y-1.346)));
+            color*=1.-0.42*runner.patina.x*max(pit,spine*smoothstep(1.07,1.34,p.y));
+        } else if p.y>0. && p.y<0.54 && abs(p.x)<0.204 && p.z> -0.14 && p.z<0.23 &&
+                    (in.body!=0u || p.y<0.2) && (runner.patina.y+runner.patina.z)>0. {
+            let uv=p.xz+p.y*vec2<f32>(0.65,0.91);
+            let speck=ridge_noise(uv*115.);
+            let clump=ridge_noise(uv*33.);
+            let dirt=smoothstep(0.29,0.70,clump+speck*0.58-1.45*p.y);
+            let crust=smoothstep(0.26,0.62,speck+clump*0.44-1.9*p.y);
+            color=mix(color,vec3<f32>(0.098,0.049,0.018),dirt*runner.patina.y*0.84);
+            color=mix(color,vec3<f32>(0.76,0.84,0.89),crust*runner.patina.z*0.92);
         }
     }
     if frame.photo_gain.w>0. && in.body!=0u && footprint<0.019 {

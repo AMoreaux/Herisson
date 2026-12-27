@@ -137,7 +137,10 @@ impl Kit<'_> {
         let depth = a.bag.depth(load.bag);
         let rear = a.bag.rear(load.bag);
         let opening = handling.map_or("", |d| d.opening);
-        let straps = if opening.is_empty() { BAG } else { STRAPS } as u8;
+        if !opening.is_empty() {
+            self.zipper(a.bag, opening, load.bag);
+        }
+        let straps = STRAPS as u8;
         self.part(
             crate::blender::BAG,
             v(0., 1.292, -0.147),
@@ -213,7 +216,9 @@ impl Kit<'_> {
             self.flask(a, i, handling, load.pockets[i]);
         }
         self.rod(v(-0.114, 1.39, 0.15), v(0.114, 1.39, 0.15), 0.009, INK);
-        self.joint = BAG as u8;
+        // The lid control is otherwise idle when the pack is worn. Let
+        // the strapped poles, crampons and axe trail the load by a few mm.
+        self.joint = if opening.is_empty() { FLAP } else { BAG } as u8;
         let z = rear - 0.049;
         if !a.strapped_spikes.is_empty() {
             self.pad(
@@ -272,6 +277,7 @@ impl Kit<'_> {
     ) {
         let prev = self.joint;
         self.joint = ITEM as u8;
+        let first = self.mesh.positions.len();
         match details.item.kind {
             "hose" => {
                 self.rod(Vec3::ZERO, Vec3::Y, 0.006, TEAL);
@@ -297,6 +303,7 @@ impl Kit<'_> {
             "" => {}
             _ => self.article(details.item, Vec3::ZERO, props[0]),
         }
+        self.openable(first, details);
         if !details.second.id.is_empty() {
             self.joint = (LEFT + 1 - details.hand) as u8;
             if details.second.kind == "trail-flask" {
@@ -357,5 +364,32 @@ impl Kit<'_> {
                 INK,
             );
         }
+    }
+}
+
+impl Wardrobe {
+    /// Apply after pack inertia and any camp placement. Shoulder straps
+    /// follow the chest while the rear accessories lag behind each footfall.
+    pub(crate) fn sway(
+        &self,
+        look: Outfit,
+        joints: &mut [[f32; 16]; JOINTS],
+        stride: f32,
+        amount: f32,
+    ) {
+        if !look.gesture_gear().straps || look.handling.is_some_and(|d| !d.opening.is_empty()) {
+            return;
+        }
+        let bag = Mat4::from_cols_array(&joints[BAG]);
+        let pivot = Vec3::new(0., 1.397, -0.164);
+        let swing = |roll: f32, pitch: f32, bounce: f32| {
+            let rotate =
+                Quat::from_rotation_z(amount * roll) * Quat::from_rotation_x(amount * pitch);
+            let at = pivot - rotate * pivot + Vec3::Y * amount * bounce;
+            (bag * Mat4::from_rotation_translation(rotate, at)).to_cols_array()
+        };
+        let rise = (2. * stride - 0.54).sin();
+        joints[STRAPS] = swing(-0.018 * stride.sin(), -0.009 * rise, 0.004 * rise);
+        joints[FLAP] = swing(0.047 * (stride - 0.52).sin(), 0.019 * rise, -0.003 * rise);
     }
 }

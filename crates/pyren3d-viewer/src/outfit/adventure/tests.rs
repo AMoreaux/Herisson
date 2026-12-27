@@ -91,7 +91,11 @@ fn redraw(model: &mut Wardrobe, look: Outfit) -> GlbMesh {
     // No dynamic jersey tint in Aventure. Only the original head can
     // request the procedural hairline, and never the cap or accessories.
     for (i, c) in mesh.colors.iter().enumerate() {
-        if c[3] != 0. {
+        if c[3] == -2. {
+            assert!(i >= model.original.positions.len());
+            assert_eq!(mesh.joints[i][0], model.feet[0]);
+            assert!(mesh.positions[i][1] < 0.14);
+        } else if c[3] != 0. {
             assert_eq!(c[3], -1.);
             assert_eq!(model.original.joints[i][0], model.head);
             assert!(model.original.colors[i][0] >= 0.02);
@@ -504,10 +508,12 @@ fn storage_pose_uses_the_real_pack_and_resumes_at_the_saved_tick() {
     clock.start(pack.quick_action(&eat));
     pack.apply(&mut run, &mut 0, None, false, &eat).unwrap();
     let mut moved = false;
+    let mut inserts = 0;
     for _ in 0..110 {
         let Some(motion) = clock.sample(&pack) else {
             break;
         };
+        inserts += usize::from(motion.detail().is_some());
         assert!(motion.quick() && motion.camera(Vec3::ZERO, 0., 1.).is_none());
         let mut pose = rig.sample(1, 0.24);
         let g = rig.globals(&pose);
@@ -526,6 +532,7 @@ fn storage_pose_uses_the_real_pack_and_resumes_at_the_saved_tick() {
         moved |= g[i] != after[i];
         clock.advance(pyren3d_terrain::aventure::frame(&mut acc, 1. / 60.));
     }
+    assert!((1..100).contains(&inserts));
     assert!(moved && clock.sample(&pack).is_none());
 }
 
@@ -637,3 +644,27 @@ fn baked_tools_retain_the_catalogue_lengths_and_grip_slots() {
 
 mod actions;
 mod volume;
+
+#[test]
+fn break_actions_follow_actual_worn_watch_and_shoes() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let mut wardrobe = model();
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    assert!(!look
+        .break_kit()
+        .choices()
+        .any(|key| matches!(key, "watch" | "laces" | "brush")));
+    change(&mut pack, &mut run, "buy", "montre-gps", "worn");
+    change(&mut pack, &mut run, "buy", "salomon-speedcross-6", "worn");
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    for key in ["watch", "laces", "brush"] {
+        assert!(look.break_kit().choices().any(|id| id == key));
+    }
+    let mesh = redraw(&mut wardrobe, look);
+    assert_eq!(mesh.colors.iter().filter(|c| c[3] == -2.).count(), 16);
+    change(&mut pack, &mut run, "move", "montre-gps", "reserve");
+    let next = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    assert!(!next.break_kit().watch);
+    assert!(redraw(&mut wardrobe, next).positions.len() < mesh.positions.len());
+}

@@ -94,6 +94,7 @@ impl App {
                 plane: [n.x, n.y, n.z, n.dot(feet)],
                 snow: [0.; 4],
                 garment: look.garment(),
+                patina: [0.; 4],
                 joints,
             };
             if let Some(slot) = secondary {

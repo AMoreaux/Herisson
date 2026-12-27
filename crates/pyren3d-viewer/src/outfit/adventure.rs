@@ -27,6 +27,7 @@ pub(super) struct Appearance {
     light: u8,
     zoom: u8,
     harness: bool,
+    pub(super) watch: bool,
     bag: Article,
     pockets: [Article; 2],
     hands: [Article; 2],
@@ -162,6 +163,21 @@ impl Outfit {
         }
     }
 
+    pub fn break_kit(&self) -> crate::adventure_habits::Kit {
+        let a = self.adventure.unwrap_or_default();
+        crate::adventure_habits::Kit {
+            watch: a.watch,
+            cap: a.has_cap() && a.lamp.is_empty(),
+            sleeves: self
+                .top
+                .is_some_and(|layer| layer != TypeCouche::MaillotCourt),
+            shirt: a.shirt,
+            shoes: a.shoes,
+            occupied: self.gesture_gear().occupied,
+            spikes: self.spikes == Place::On,
+        }
+    }
+
     pub fn gesture_gear(&self) -> crate::adventure_gestures::Gear {
         use TypeCouche::{Veste, VesteIsolante};
         crate::adventure_gestures::Gear {
@@ -242,6 +258,7 @@ impl Outfit {
             light: value["light"].as_u64()?.min(3) as u8,
             zoom: value["zoom"].as_u64()?.min(20) as u8,
             harness: value["harness"].as_bool()?,
+            watch: false,
         };
         Some(Self {
             female: style[0] != 0,
@@ -285,6 +302,7 @@ impl Outfit {
                 ("worn", "shorts") => a.shorts = id,
                 ("worn", "shoes") => a.shoes = id,
                 ("worn", "lamp") => a.lamp = id,
+                ("worn", "watch") => a.watch = true,
                 ("worn", "harness") => a.harness = true,
                 ("worn", "top" | "middle" | "jacket") => {
                     let rank = match kind {

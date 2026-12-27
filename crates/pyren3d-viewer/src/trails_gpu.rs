@@ -245,11 +245,10 @@ impl TrailsGpu {
 
     /// After the terrain, before the GPX ribbons (frame bind group set).
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, defer_route: bool) {
-        if !self.view.lines() {
-            return;
+        if self.view.lines() {
+            self.draw_map(pass);
         }
-        self.draw_map(pass);
-        if !defer_route {
+        if !defer_route && self.view.route() {
             self.draw_route(pass);
         }
     }

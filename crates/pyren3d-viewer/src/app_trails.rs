@@ -24,6 +24,7 @@ use crate::trails::{self, TrailAction};
 
 pub(super) struct TrailState {
     pub toggle: TrailsToggle,
+    pub immersive: bool,
     pub trails: Vec<Trail>,
     pub camp_paths: std::cell::OnceCell<pyren3d_terrain::trail_mode::snap::SnapIndex>,
     pub parties: Vec<crate::buildings::night::Party>,
@@ -54,6 +55,7 @@ impl TrailState {
     pub fn new() -> Self {
         Self {
             toggle: TrailsToggle::default(),
+            immersive: false,
             trails: Vec::new(),
             camp_paths: std::cell::OnceCell::new(),
             parties: Vec::new(),
@@ -98,6 +100,23 @@ impl App {
                 extract.polygons.into_iter().partition(|p| p.flowing);
             self.trail_state.channels = channels.project(&self.layout.projection);
             self.trail_state.lakes = extract.project(&self.layout.projection);
+        }
+    }
+
+    /// Change the presentation only. The layer switch still controls snapping,
+    /// the painted tread and the next map view, including after a GPS detour.
+    pub(super) fn set_immersive(&mut self, active: bool) {
+        let state = &mut self.trail_state;
+        if active == state.immersive {
+            return;
+        }
+        state.immersive = active;
+        state.hover_view = Mat4::ZERO;
+        state.ui_dirty = true;
+        if active {
+            let _ = self.canvas.set_attribute("data-immersive", "");
+        } else {
+            let _ = self.canvas.remove_attribute("data-immersive");
         }
     }
 
@@ -308,7 +327,7 @@ impl App {
     /// Trail under a point, CSS pixels: 8 px tolerance, like the GPX tracks.
     pub(super) fn pick_trail(&self, x: f32, y: f32) -> Option<usize> {
         let state = &self.trail_state;
-        if !state.shown() {
+        if state.immersive || !state.shown() {
             return None;
         }
         let css_w = self.canvas.client_width().max(1) as f32;
@@ -387,6 +406,7 @@ impl App {
             "loaded": state.loaded,
             "failed": state.failed,
             "visible": state.toggle.visible,
+            "immersive": state.immersive,
             "trails": state.trails.len(),
             "segments": state.segment_count,
             "vertices": state.world.iter().map(Vec::len).sum::<usize>(),

@@ -374,3 +374,43 @@
   to { transform: translate(26px, -160px); opacity: 0; }
 }
 @keyframes rest-drift { to { transform: translate(-78px, -42px); } }
+
+/* The same WebGL canvas frames the arrival, dining table and bunks. */
+#av-room [data-seat] { position: absolute; top: 8px; right: 8px; background: #112634eb; }
+#av-room .hut-life,
+#av-room.hut-offline [data-seat],
+#av-room[data-list] [data-seat],
+#av-room[data-shot] :is(.hut-controls, .hut-stick, [data-seat], #hut-help),
+#av-room .hut-pan :is([data-seat],[data-topics])[hidden] { display: none; }
+#av-room[data-shot] canvas { cursor: auto; }
+#av-room[data-shot]:not([data-shot=sleep],[data-shot=nap]) .hut-life {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  bottom: 8px;
+  inset-inline: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#av-room .hut-life span {
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: #ffefd8;
+  background: #102530ed;
+  font-size: 14px;
+  text-align: center;
+}
+#av-room .hut-life [data-topics] { display: flex; gap: 6px; }
+#av-room .hut-life button { background: #112634f5; }
+#av-room .hut-life [data-skip] { color: #202b2f; background: #ffbc7b; }
+#hut-rest[data-film] { background: linear-gradient(#060d20f5,transparent 34%,transparent 66%,#070b17fc); }
+#hut-rest[data-film]::backdrop { background: transparent; }
+#hut-rest[data-film] .rest-scene { display: none; }
+@media (max-width: 480px), (max-height: 430px) {
+  #av-room .hut-life span { font-size: 12px; }
+  #av-room .hut-life button { padding-inline: 8px; }
+}
+
+#av-room[data-shot] nav { visibility: hidden; }
+#av-room[data-quiet] [data-seat] { display: none; }

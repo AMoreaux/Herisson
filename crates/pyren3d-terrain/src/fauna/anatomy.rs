@@ -58,7 +58,7 @@ impl Body<'_> {
         );
         self.volume((a + b) * 0.5, m, color, taper);
     }
-    fn raptor(&mut self, a: &Animal) {
+    fn raptor(&mut self, a: &Animal, t: f32) {
         let beard = a.species == Bearded;
         let dark = if beard { 0x292c33 } else { 0x382d28 };
         let mantle = if beard { 0x4a4b51 } else { 0xab8157 };
@@ -112,9 +112,17 @@ impl Body<'_> {
         let stroke = a.gait.sin() * a.moving * 0.36;
         for side in [-1., 1.] {
             let wrist = v(side * 0.69, 0.09 + stroke * 0.56, 0.18);
+            // The primaries trail the wrist on each downstroke. In a glide
+            // the two tips make small, opposite corrections in the thermal.
+            let flex = if self.cinema {
+                -0.079 * a.gait.cos() * a.moving
+                    + side * 0.045 * (t * 1.32 + a.seed * 8.).sin() * (1. - a.moving)
+            } else {
+                0.
+            };
             let tip = v(
                 side * span,
-                0.195 + stroke,
+                0.195 + stroke + flex,
                 if beard { -0.148 } else { 0.034 },
             );
             let width = if beard { 0.204 } else { 0.282 };
@@ -364,6 +372,14 @@ impl Body<'_> {
         }
         let graze = if bear || marmot {
             0.
+        } else if self.cinema && (sheep || cow) {
+            // Grazing spreads through the herd. Each head keeps a different
+            // rhythm and gives priority to the simulation's alert response.
+            let phase = t * 0.33 + a.group as f32 * 2.4 + a.home.x * 0.055 + a.home.y * 0.035;
+            let pause = (t * 0.74 + a.seed * 72.).sin();
+            (0.66 + 0.58 * phase.sin() + 0.35 * pause).clamp(0., 1.)
+                * (1. - step)
+                * (1. - a.vigilance)
         } else {
             (0.5 + 0.69 * (t * 0.59 + a.seed * 72.).sin()).clamp(0., 1.)
                 * (1. - step)
@@ -405,9 +421,14 @@ impl Body<'_> {
             v(skull, skull * 1.1, skull * 1.26),
             if bear || marmot { coat } else { face },
         );
+        let scan = if self.cinema && (isard || marmot) {
+            sentry * 0.26 * (t * 1.52 + a.seed * 13.).sin()
+        } else {
+            0.
+        };
         let muzzle = head
             + v(
-                0.,
+                scan * skull,
                 -skull
                     * (if bear || marmot {
                         0.4
@@ -552,10 +573,16 @@ impl Body<'_> {
             }
             if self.detail {
                 let eye = head + v(side * 0.884, 0.15, 0.64) * skull;
-                self.ball(eye, Vec3::splat(skull * 0.126), 0x110e0b);
+                let open = if self.cinema {
+                    1. - 0.92 * (t * 1.25 + a.seed * 19.).cos().max(0.).powi(180)
+                } else {
+                    1.
+                };
+                let eyelid = v(1., open, 1.);
+                self.ball(eye, eyelid * (skull * 0.126), 0x110e0b);
                 self.ball(
-                    eye + v(side * 0.065, 0.055, 0.077) * skull,
-                    Vec3::splat(skull * 0.032),
+                    eye + v(side * 0.065, 0.055 * open, 0.077) * skull,
+                    eyelid * (skull * 0.032),
                     0xfff5dc,
                 );
                 self.ball(
@@ -626,7 +653,20 @@ impl Body<'_> {
         }
         if (sheep || cow) && a.seed < 0.28 && self.detail {
             let bell = front.lerp(head, 0.46) - v(0., width * 0.84, 0.);
-            self.link(bell, bell - v(0., 0.094, 0.), 0.047, 0.042, 0xa67636, -0.38);
+            let angle = if self.cinema {
+                0.41 * (cycle - 0.65).sin() * step
+            } else {
+                0.
+            };
+            let (s, c) = angle.sin_cos();
+            self.link(
+                bell,
+                bell - v(s, c, 0.) * 0.094,
+                0.047,
+                0.042,
+                0xa67636,
+                -0.38,
+            );
         }
     }
 }
@@ -679,7 +719,7 @@ fn build(
         cinema,
     };
     if bird {
-        body.raptor(a)
+        body.raptor(a, t)
     } else {
         let shadow = body.parts.len();
         body.ball(v(0., 0.024, 0.), v(0.36, 0.009, 0.68), 0);

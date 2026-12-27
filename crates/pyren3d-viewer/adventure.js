@@ -988,6 +988,20 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (page === "rewards") return load("feats", "");
     load(originPage || "book", "");
   }
+  function serving(kind, message) {
+    // Preserve the kitchen and its explicit second-serving selection. A cup
+    // requested from an itinerary must leave that itinerary open instead.
+    if (page !== "kitchen") return false;
+    return room.play(kind, message, () => {
+      if (dialog.open || !live?.journal?.room || live.journal.incident || live.journal.rest) return;
+      try {
+        load("kitchen", remote, true);
+        notice(message);
+      } catch (error) {
+        console.warn("Retour à la cuisine indisponible", error);
+      }
+    });
+  }
   function change(op, data, message) {
     const item = state?.pack?.items?.find(i => i.id === data?.id);
     const result = command(op, data);
@@ -1000,6 +1014,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       message = num(item.carbsG) + " g de glucides · Digestion";
     if (op === "drink" || op === "fill") tutorial.event(op);
     if (result.gesture) return dialog.close();
+    if ((op === "cup" || op === "solidarity") && serving(op === "cup" ? "cup" : "meal", message))
+      return dialog.close();
     load(page, remote, true);
     notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
   }
@@ -1508,6 +1524,13 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (live.journal.goal) return travel("", "approach");
         return load("start", "");
       }
+      if (av === "habit") {
+        command("habit", { id });
+        if (live?.camera !== "chase") {
+          window.pyren3dCourse(JSON.stringify({ action: "hud-control", name: "camera", value: "chase" }));
+        }
+        return dialog.close();
+      }
       if (av === "storage") {
         gear.storage = id;
         gear.yaw = 0;
@@ -1658,8 +1681,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         command("buy", { id });
         // A second serving always requires a new selection.
         gear.meal = "";
+        const label = meal.name + (meal.sponsored ? " · Offert par le Hérisson" : " · −" + drops(meal.price));
+        if (serving("meal", label)) return dialog.close();
         load(page, remote, true);
-        return notice(meal.name + (meal.sponsored ? " · Offert par le Hérisson" : " · −" + drops(meal.price)));
+        return notice(label);
       }
       if (av === "solidarity") return change(av, {}, "Repas solidaire servi");
       if (av === "cup") return change("cup", {}, "Eau du refuge · " + num(state.pack.sipMl) + " ml");
@@ -1739,7 +1764,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
   }
   let starter = false;
-  const room = refugeRoom(action, party);
+  const room = refugeRoom(action, party, () => command("presence", { event: "self" }).look);
   const tutorial = mountTutorial(dialog, (view, km) => {
     if (view === "isard") return load("board", "", false, "board", "isard");
     if (view === "loop" || view === "meadow")

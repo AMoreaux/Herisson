@@ -870,6 +870,7 @@ impl App {
                 if let Some(a) = active.filter(|_| adventure && playing) {
                     audio["cable"] = a.journey.on_sacs().into();
                     if let Some(foot) = stride.map(usize::from) {
+                        audio["slopeDeg"] = self.trail.slope.into();
                         audio["splash"] = (a.wet_step == Some(foot)).into();
                         audio["poleWater"] = (a.poles.water == Some(foot)).into();
                         audio["grip"] = a.climbing_step.into();

@@ -1,3 +1,4 @@
+import { refugeActors } from "./refuge-actors.js";
 import { previewMesh } from "./adventure-avatar.js";
 import { renderMesh } from "./gear-render.js";
 import { product } from "./race-catalog.js";
@@ -38,6 +39,8 @@ const vertex = `#version 300 es
 layout(location=0) in vec3 mm;
 layout(location=1) in vec4 paint;
 uniform vec3 eye;
+uniform float door;
+uniform bool dynamicMesh;
 uniform mat3 camera;
 uniform vec2 lens;
 out vec3 p;
@@ -45,6 +48,12 @@ out vec3 tint;
 flat out int surface;
 void main(){
   p = mm * .001;
+  // The door, its glazing and its handle all rotate around the right stile.
+  // Bounds are those of entrance() in tools/huts.py, excluding the frame.
+  if (!dynamicMesh && door > 0. && abs(mm.x) < 690. && mm.y >= -3881. && mm.y < -3650.) {
+    vec2 hinge = vec2(.685, -3.84);
+    p.xy = hinge + mat2(cos(door),-sin(door),sin(door),cos(door)) * (p.xy - hinge);
+  }
   tint = paint.rgb / 255.;
   surface = int(paint.a);
   vec3 q = (p - eye) * camera;
@@ -58,7 +67,8 @@ in vec3 tint;
 flat in int surface;
 uniform sampler2D wood, stone, tile, peaks, shade, print;
 uniform vec3 eye, accent;
-uniform float daylight, storm, time;
+uniform float daylight, storm, time, door;
+uniform bool dynamicMesh;
 out vec4 color;
 
 float light(vec3 normal, vec3 source) {
@@ -78,6 +88,7 @@ float ambient() {
 }
 
 void main(){
+  if (!dynamicMesh && door > 0. && abs(p.x) < .68 && p.y < -3.84 && p.z < 2.26) discard;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   vec3 axis = abs(n);
   vec2 uv = axis.z > .7 ? p.xy : vec2(axis.x > axis.y ? p.y : p.x, p.z);
@@ -137,6 +148,7 @@ void main(){
   float aisle = smoothstep(-2.61,-2.36,p.x);
   float table = smoothstep(.76,.81,p.z);
   lit += vec3(.54,.42,.26) * max(0.,n.z) * max(aisle,table) * beam * sun * (1.-storm);
+  if (dynamicMesh) lit += vec3(.23,.215,.21) * (.6+.4*dot(n,normalize(eye-p)));
   color = vec4(base * lit * ambient(),1.);
 }`;
 
@@ -299,7 +311,45 @@ export async function interior(canvas, journal, signal) {
     signal.addEventListener("abort", () => gl.deleteVertexArray(vao));
     return { vao, count: indices.length };
   });
-  function draw({ eye, camera, width, height, focal }, light, storm, time, moving) {
+  // Stream all moving parts in a single draw using the room vertex format.
+  const actors = gl.createVertexArray(), buffer = gl.createBuffer();
+  gl.bindVertexArray(actors);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.enableVertexAttribArray(0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(0, 3, gl.SHORT, false, 10, 0);
+  gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, false, 10, 6);
+  signal.addEventListener("abort", () => {
+    gl.deleteBuffer(buffer);
+    gl.deleteVertexArray(actors);
+  });
+  let bytes = new DataView(new ArrayBuffer(0));
+  let lastFaces;
+  function stream(faces) {
+    gl.uniform1i(uniform("dynamicMesh"), 1);
+    gl.bindVertexArray(actors);
+    if (lastFaces === faces) {
+      gl.drawArrays(gl.TRIANGLES, 0, 3*faces.length);
+      return;
+    }
+    lastFaces = faces;
+    const size = 30 * faces.length;
+    if (size > bytes.byteLength) bytes = new DataView(new ArrayBuffer(size));
+    let offset = 0;
+    for (const face of faces) {
+      const color = (parseInt(face[3].slice(1),16) << 8) | (face[4] ?? 0);
+      for (let i=0; i<3; i++) {
+        const xyz = face[i];
+        for (let j=0; j<3; j++) bytes.setInt16(offset+2*j,Math.round(xyz[j]*1000),true);
+        bytes.setUint32(offset+6,color);
+        offset += 10;
+      }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bytes.buffer,0,size), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, 3*faces.length);
+  }
+  function draw({ eye, camera, width, height, focal, door=0, faces }, light, storm, time, moving) {
     const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt((moving ? 340000 : 1500000)/(width*height)));
     const w = Math.round(width*ratio), h = Math.round(height*ratio);
     if (canvas.width !== w || canvas.height !== h) {
@@ -314,10 +364,13 @@ export async function interior(canvas, journal, signal) {
     gl.uniform1f(uniform("daylight"), light);
     gl.uniform1f(uniform("storm"), storm);
     gl.uniform1f(uniform("time"), time);
+    gl.uniform1f(uniform("door"), door);
+    gl.uniform1i(uniform("dynamicMesh"), 0);
     for (const { vao, count } of draws) {
       gl.bindVertexArray(vao);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
     }
+    if (faces) stream(faces);
   }
-  return { draw, pick };
+  return { draw, pick, refugeActors };
 }

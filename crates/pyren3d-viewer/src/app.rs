@@ -1269,6 +1269,7 @@ impl App {
         self.resize_if_needed(frame_ms);
         self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
+            self.set_immersive(false);
             // A solo replay borrows the broadcast camera. Keep the report
             // responsive without advancing the simulation behind it.
             if crate::sortie::bilan_open() {
@@ -1353,6 +1354,23 @@ impl App {
             self.dawn_frame(frame_ms / 1000.);
         }
         self.trail_frame(dt, changing_mode);
+        if self
+            .trail
+            .adventure
+            .as_ref()
+            .is_some_and(|a| a.studio.active())
+        {
+            self.draw_scene(frame_ms, dt);
+            // Snapshot this presented canvas before the browser discards
+            // the WebGPU drawing buffer. The callback never re-enters wasm.
+            if self.canvas.has_attribute("data-studio-capture") {
+                self.canvas.remove_attribute("data-studio-capture").ok();
+                if let Ok(event) = web_sys::Event::new("herisson-photo") {
+                    let _ = self.canvas.dispatch_event(&event);
+                }
+            }
+            return;
+        }
         if self.mode == CameraMode::Trail {
             if self.nav.following && self.nav.overview() {
                 let [x, y, z] = self.trail.feet;
@@ -1433,7 +1451,16 @@ impl App {
                             && !self.weather.reduced
                             && !a.pack.camped()
                             && !self.trail.free.swimming
+                            && !a.studio.disable_details
                         {
+                            if self.nav.view == app_navigation::View::Chase
+                                && self.trail.camera.yaw_offset.abs() < 1.
+                                && !a.playback.paused()
+                            {
+                                if let Some(shot) = self.interaction_detail(feet, aspect) {
+                                    return Some(shot);
+                                }
+                            }
                             if let Some(shot) = a
                                 .storage
                                 .sample(&a.pack)
@@ -1588,7 +1615,18 @@ impl App {
         }
         let hidden = self.discover.planning || self.canvas.has_attribute("data-home");
         self.track_state.view_proj = view_proj;
-        if hidden {
+        let immersive = crate::relief::immersive()
+            && self.gpu.is_some()
+            && self.mode != CameraMode::Map
+            && !self.nav.overview()
+            && !self.trail_realiste_active()
+            && self.race.is_none()
+            && self.dawn.is_none()
+            && !self.discover.open
+            && !self.dest_choosing()
+            && !hidden;
+        self.set_immersive(immersive);
+        if hidden || immersive {
             self.label_view = None;
         } else {
             self.place_labels(view_proj, overlay::hover());
@@ -1653,7 +1691,15 @@ impl App {
             }
         }
         self.flow_frame();
+        let studio_feet = self
+            .trail
+            .adventure
+            .as_ref()
+            .and_then(|a| a.studio.displayed_feet());
         let runner = (self.mode == CameraMode::Trail).then(|| {
+            if let Some(at) = studio_feet {
+                return at + Vec3::Y;
+            }
             let [x, y, z] = self.trail_feet();
             Vec3::new(x as f32, y as f32 + 1., z as f32)
         });
@@ -1673,20 +1719,21 @@ impl App {
         self.fauna_frame(view_proj, dt);
         // The illustrated terrain paints its own contact shadow. Follow
         // the rendered body during sleep and the walk from the tent.
-        let [east, _, north] =
-            if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.evening) {
-                shot.actor().0.as_dvec3().to_array()
-            } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
-                shot.actor(Vec3::from_array(self.trail.feet.map(|p| p as f32)))
-                    .0
-                    .as_dvec3()
-                    .to_array()
-            } else {
-                self.fauna
-                    .shelter
-                    .filter(|s| self.mode == CameraMode::Trail && s.sleeping)
-                    .map_or(self.trail.feet, |s| s.base.as_dvec3().to_array())
-            };
+        let [east, _, north] = if let Some(at) = studio_feet {
+            at.as_dvec3().to_array()
+        } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.evening) {
+            shot.actor().0.as_dvec3().to_array()
+        } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
+            shot.actor(Vec3::from_array(self.trail.feet.map(|p| p as f32)))
+                .0
+                .as_dvec3()
+                .to_array()
+        } else {
+            self.fauna
+                .shelter
+                .filter(|s| self.mode == CameraMode::Trail && s.sleeping)
+                .map_or(self.trail.feet, |s| s.base.as_dvec3().to_array())
+        };
         // On foot, paint all local ways even when an itinerary is selected.
         let exploring = self.mode == CameraMode::Trail
             && !self.nav.overview()
@@ -1706,6 +1753,8 @@ impl App {
         let Some(gpu) = &mut self.gpu else { return };
         gpu.trails.view = if ridge_view {
             crate::illustration::TrailView::Story
+        } else if immersive {
+            crate::illustration::TrailView::Immersive
         } else {
             trail_view
         };
@@ -2396,7 +2445,11 @@ impl App {
         if let Some([east, north]) = self.trail.free.target {
             return [east as f32, north as f32, 0.85, 1.0];
         }
-        let Some(id) = self.label_layout.selected() else {
+        let Some(id) = self
+            .label_layout
+            .selected()
+            .filter(|_| !self.trail_state.immersive)
+        else {
             return [0.0, 0.0, 150.0, 0.0];
         };
         let Some(peak) = self.peaks.iter().find(|peak| peak.id == id) else {

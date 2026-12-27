@@ -122,3 +122,8 @@ body:not([data-habillage="photo"]) :is(#realistic-detail, #credit-lidar) { displ
 #cinema-distance input { accent-color: #ffab73; margin: 0; }
 #cinema-range { width: 100%; }
 #cinema-range:disabled { opacity: .6; }
+
+/* Leave search, destination pins, other players and emergency controls available. */
+#viewport[data-immersive] ~ :is(#leaders, #labels, #refuge-markers, #water-markers, #track-markers, #discover-markers, #trail-tip) {
+  display: none;
+}
