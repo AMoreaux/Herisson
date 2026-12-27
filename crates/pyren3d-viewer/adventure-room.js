@@ -2,7 +2,7 @@ import { departureOutfit } from "./adventure-inventory.js";
 import { adventureIcon } from "./adventure-icons.js";
 import { maiaReply } from "./adventure-maia.js";
 import { mountRest } from "./refuge-rest.js";
-import { adventureClock } from "./adventure-hud.js";
+import { massifHour } from "./adventure-hud.js";
 import { clock, drop, num } from "./adventure-ui.js";
 import { walk } from "./refuge-walk.js";
 import { stations } from "./refuge-layout.js";
@@ -320,7 +320,7 @@ export function refugeRoom(action, party, readLook, readItems, command, readPlan
     outfitBusy = !!j.busy;
     show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
     show(el("strong span"), j.guide ? "∞" : String(j.drops));
-    const local = Number.isFinite(s.scene) ? adventureClock(s.scene,s.daylightS).hour : "";
+    const local = Number.isFinite(s.scene) ? massifHour(s.scene) : "";
     hour = Number.parseInt(local,10);
     show(el("time"), local ? " · " + local + (s.season ? " · " + s.season : "") : "");
     el('[data-av="incident"]').hidden = !j.incident;

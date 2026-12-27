@@ -72,6 +72,8 @@ impl CampWake {
     }
 }
 
+const DAY_MS: f64 = 86_400_000.;
+
 #[derive(Clone, Copy)]
 struct Day {
     utc_day: i64,
@@ -81,7 +83,7 @@ struct Day {
 pub(crate) struct AdventureClock {
     lat: f64,
     lon: f64,
-    cached: Cell<Option<Day>>,
+    cached: [Cell<Option<Day>>; 2],
 }
 
 impl AdventureClock {
@@ -89,16 +91,16 @@ impl AdventureClock {
         Self {
             lat,
             lon,
-            cached: Cell::new(None),
+            cached: [const { Cell::new(None) }; 2],
         }
     }
 
-    /// The HUD and the hut advisor share one solar calculation per UTC day,
-    /// the same day boundary used by sun_times in the Pyrenees.
-    pub fn daylight_s(&self, now_ms: f64) -> Option<f64> {
-        let utc_day = (now_ms / 86_400_000.).floor() as i64;
-        let day = self
-            .cached
+    // After sunset the HUD needs today's sunset and tomorrow's sunrise on
+    // every refresh. Keep consecutive UTC days in separate slots.
+    fn sun_ms(&self, now_ms: f64) -> Option<(f64, f64)> {
+        let utc_day = (now_ms / DAY_MS).floor() as i64;
+        let slot = &self.cached[utc_day.rem_euclid(2) as usize];
+        let day = slot
             .get()
             .filter(|d| d.utc_day == utc_day)
             .unwrap_or_else(|| {
@@ -106,10 +108,25 @@ impl AdventureClock {
                     utc_day,
                     sun_ms: sun_times(now_ms, self.lat, self.lon),
                 };
-                self.cached.set(Some(day));
+                slot.set(Some(day));
                 day
             });
-        let (rise, set) = day.sun_ms?;
+        day.sun_ms
+    }
+
+    /// Next sunrise as a game timestamp, in the same seconds as the HUD scene.
+    pub fn sunrise_s(&self, now_ms: f64) -> Option<f64> {
+        let (rise, _) = self.sun_ms(now_ms)?;
+        let next = if now_ms < rise {
+            rise
+        } else {
+            self.sun_ms(now_ms + DAY_MS)?.0
+        };
+        Some(next / 1000.)
+    }
+
+    pub fn daylight_s(&self, now_ms: f64) -> Option<f64> {
+        let (rise, set) = self.sun_ms(now_ms)?;
         Some(if now_ms < rise {
             0.
         } else {
@@ -146,6 +163,21 @@ mod tests {
         assert!(valley.advance(9.));
         assert!(sun(valley.scene_ms()) > 12.);
         assert_eq!(clock.daylight_s(now), Some(0.));
+    }
+
+    #[test]
+    fn night_keeps_the_same_sunrise_across_midnight() {
+        let clock = AdventureClock::new(42.63, 0.65);
+        let midnight = 1_704_067_200_000.;
+        let (rise, set) = sun_times(midnight, clock.lat, clock.lon).unwrap();
+        let tomorrow = midnight + 86_400_000.;
+        let (next_rise, _) = sun_times(tomorrow, clock.lat, clock.lon).unwrap();
+        assert_eq!(clock.sunrise_s(rise - 1.), Some(rise / 1000.));
+        for now in [set, tomorrow - 1., tomorrow, next_rise - 1.] {
+            assert_eq!(clock.daylight_s(now), Some(0.));
+            assert_eq!(clock.sunrise_s(now), Some(next_rise / 1000.));
+        }
+        assert!(clock.daylight_s(next_rise).unwrap() > 0.);
     }
 
     #[test]
