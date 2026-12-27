@@ -110,7 +110,12 @@ async function firstWalk(page) {
   assert.match(await goal.innerText(), /Hospice de France/);
   await goal.tap();
   assert.equal(await page.locator("#av-dialog[open] .av-pages [aria-current=page]").innerText(), "Objectifs");
+  await page.locator('#av-dialog [data-av=start]').tap();
+  await page.locator('#av-dialog [data-av=approach]').waitFor();
+  await step(page, 5);
+  assert.equal(await page.locator('#av-tutorial[data-mode=playing]').count(), 0, "le trajet laisse le tutoriel désactivé");
   await page.locator("#av-dialog [data-av=close]").tap();
+  assert.equal(await page.locator('[data-h="stop-walk"] span').innerText(), "Arrêter le trajet");
   await page.locator("#rh-grip[aria-expanded=true]").tap();
   await page.locator("#rh-pause").tap();
   await page.locator("#rh-pause[aria-label=Reprendre]").waitFor();
@@ -119,6 +124,15 @@ async function firstWalk(page) {
   assert.equal(await menu.locator("[data-pause=finish]").isVisible(), false);
   assert.ok(await menu.evaluate(d => d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight));
   await menu.locator("[data-pause=reduce]").tap();
+  const reopen = page.locator("#av-pause-menu");
+  await reopen.waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "av-pause-menu");
+  await reopen.press("Enter");
+  await menu.locator("[data-pause=save]").waitFor();
+  assert.ok((await step(page, 5)).paused);
+  await page.keyboard.press("Escape");
+  await reopen.waitFor();
+  assert.ok(await reopen.evaluate(el => el.getBoundingClientRect().right <= document.querySelector(".rh-weather").getBoundingClientRect().left));
   await page.locator("#av-fallback").tap({ position: { x: 70, y: 310 } });
   await page.locator("#av-feed", { hasText: "Choisis Reprendre pour marcher" }).waitFor();
   const paused = await step(page, 5);
@@ -126,6 +140,7 @@ async function firstWalk(page) {
   assert.deepEqual(paused.position, initial.position);
   await page.locator("#rh-pause").tap();
   await page.locator("#rh-pause[aria-label=Pause]").waitFor();
+  assert.equal(await reopen.isVisible(), false);
   await page.evaluate(() => command("adventure", { op: "record", id: "start" }));
   await step(page, 25);
   await page.locator("#rh-pause").tap();

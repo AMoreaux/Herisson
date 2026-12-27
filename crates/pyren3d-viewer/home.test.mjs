@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canonicalHash, sessionTarget, courseForHash, hasSavedReport, courses, hasAdventure, hero, navigation, destination, shareURL } from "./home.js";
+import { canonicalHash, sessionTarget, courseForHash, elevationLabels, hasSavedReport, courses, hasAdventure, hero, navigation, destination, shareURL } from "./home.js";
 import { localDay } from "./daily-route.js";
 import { selectedRoute, matches } from "./course.js";
 import { distances } from "./course-map.js";
@@ -21,6 +21,13 @@ test("home routes are closed loops on the relief grid with matching chart distan
   }
 });
 
+test("the high point stays inside the elevation chart and takes priority over nearby labels", () => {
+  assert.deepEqual(elevationLabels(330, 165, 44, 44, 44), {left:143, start:true, end:true});
+  assert.deepEqual(elevationLabels(330, 275, 44, 44, 44), {left:253, start:true, end:false});
+  assert.deepEqual(elevationLabels(330, 329, 44, 44, 44), {left:286, start:true, end:false});
+  assert.deepEqual(elevationLabels(330, 3, 44, 44, 44), {left:0, start:false, end:true});
+});
+
 test("home separates adventure, stories, route selection and daily weather", () => {
   for (const route of routes) {
     const html = hero({ route, day: "2026-12-16", weather: null });
@@ -36,6 +43,7 @@ test("home separates adventure, stories, route selection and daily weather", () 
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
     assert.match(html, /class="hm-prepare" href="#course".*Trail<small>Préparer ma sortie/);
     assert.match(html, /Parcours du jour/);
+    assert.match(html, /aria-label="Profil altimétrique de [^"]+ · Point haut à [\d\s]+ m"/);
     assert.match(html, /m D\+ estimé au catalogue/);
     assert.ok(html.includes('href="#aventure" data-daily="' + route.id + '"'));
     assert.match(html, /data-daily="\w+"[^>]*>Voir dans Aventure<\/a>/);

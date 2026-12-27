@@ -429,6 +429,7 @@ const markup = () => `
     <time id="rh-adv-hour" title="Heure locale du massif"></time>
     <small id="rh-daylight"></small>
   </div>
+  <button type="button" id="av-pause-menu" aria-haspopup="dialog" aria-controls="av-idle" hidden>Menu de pause</button>
   <time id="rh-timer"></time>
   <button type="button" id="rh-pip" hidden title="Fenêtre flottante" aria-label="Fenêtre flottante">${icon("pip")}</button>
   ${press("speed", '<b id="rh-mult"></b>' + icon("arrow"), 'id="rh-speed" aria-controls="rh-speeds" aria-expanded="false" aria-label="Vitesse de simulation"')}
@@ -491,7 +492,7 @@ const markup = () => `
   <section class="rh-effort rh-glass">
   <div class="rh-between"><label id="rh-target-label" for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><small id="rh-power-preview" role="status" hidden></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité")}
-  <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
+  <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-describedby="rh-effort-reading" aria-expanded="false" aria-label="Comprendre mon effort réel">
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
   <span class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><span></span></span></button>
   <div id="rh-limit" role="status" hidden></div></section>
@@ -529,10 +530,15 @@ const markup = () => `
     </div>
     <footer class="rh-between"><small>Profil au départ · lecture seule</small>${press("effort", icon("pulse") + " Effort et fatigue")}</footer>
   </aside>
+  <span id="rh-effort-reading" hidden></span>
   <aside class="rh-glass" id="rh-explain" hidden aria-label="Comprendre mon effort">
     <header class="rh-between">${icon("pulse")}<b>Mon effort</b>${press("effort", icon("close"), 'aria-label="Fermer le détail de l’effort"')}</header>
-    <div id="rh-analysis" tabindex="0"></div>
-    <footer class="rh-between"><small>Simulation · selon ton profil</small>${press("bag", icon("bag") + " Ouvrir le sac")}</footer>
+    <div id="rh-analysis" tabindex="0">
+      <div id="rh-overview"></div>
+      <details id="rh-calculation"><summary>Voir le calcul</summary><div id="rh-factors"></div></details>
+      <div id="rh-strain-list"></div>
+    </div>
+    <footer class="rh-between"><small id="rh-effort-profile"></small>${press("bag", icon("bag") + " Ouvrir le sac")}</footer>
   </aside>
   <aside class="rh-glass" id="rh-pack" hidden aria-label="Mon sac">
     <div id="rh-bag-head">${icon("bag")}<b>Mon sac</b><span id="rh-weight"></span>${press("bag", icon("close"), 'aria-label="Fermer le sac"')}</div>
@@ -621,6 +627,13 @@ const advice = {
   confort: "Isolation adaptée",
   chaud: "Transpiration et effort accrus",
 };
+const bottleName = c => c.name + (c.number ? " n°" + c.number : "");
+
+export function drinkReceipt(ml, bottle) {
+  const source = bottle ? bottleName(bottle) + " · " : "";
+  return source + num(ml) + " ml bus · absorption progressive";
+}
+
 export function packRows(pack, actions) {
   function group(title, symbol, content, none) {
     return `<section><h3>${icon(symbol)}${title}</h3>${content.join("") || `<small>${none}</small>`}</section>`;
@@ -663,10 +676,9 @@ export function packRows(pack, actions) {
       }),
   ];
   const water = pack.water.map((c, i) => {
-    const name = c.name + (c.number ? " n°" + c.number : "");
     const bar = `<div class="rh-fill"><i style="width:${(100 * c.ml) / c.max}%"></i></div>`;
     return line(
-      name,
+      bottleName(c),
       `${num(c.ml)} / ${num(c.max)} ml`,
       "water",
       i,
@@ -899,7 +911,7 @@ function init() {
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
       ${press("resume-route","<span>Reprendre le guidage</span>",'id="rh-resume-route" hidden')}
       ${press("cancel-route",icon("close"),'id="rh-cancel-route" aria-label="Annuler l’itinéraire" title="Annuler l’itinéraire" hidden')}
-      ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
+      ${press("stop-walk",icon("close")+'<span>Arrêter le trajet</span>','aria-label="Arrêter le trajet" title="Arrêter le trajet · Échap" aria-keyshortcuts="Escape"')}
     </div>
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
     <div id="rh-keys">Clic pour avancer · Glisser pour regarder · C Caméra · M Carte</div>`;
@@ -1284,10 +1296,13 @@ function init() {
     if (reply.error) {
       panel("bag");
       paintPack(reply.error);
+    } else if (reply.drunkMl) {
+      supplyNotice = drinkReceipt(reply.drunkMl);
+      supplyUntil = performance.now() + 3200;
     }
     tick();
   }
-  function paintPack(error) {
+  function paintPack(error, drink) {
     const p = call("pack");
     if (p.error) return;
     const buttons = packActions();
@@ -1303,8 +1318,8 @@ function init() {
       ? `${comfortLabels[p.comfort]} · ${advice[p.comfort]}`
       : "Bilan thermique indisponible";
     set("rh-comfort", text);
-    if (error) {
-      lastMessage = error;
+    if (error || drink) {
+      lastMessage = error || drinkReceipt(drink.ml, p.water[drink.index]);
       until = performance.now() + 3600;
     }
     const message = p.paused
@@ -1377,12 +1392,21 @@ function init() {
     const el = e.target;
     if (el.matches("input[data-intensity]")) changeIntensity(el.valueAsNumber);
   });
+  // Keep the summary's native Space activation separate from the pause shortcut.
+  by("rh-calculation").addEventListener("keydown", (e) => {
+    if (e.code === "Space") e.stopPropagation();
+  });
   let explainedAt;
   function paintEffort() {
     if (explainedAt === live.time) return;
     const d = call("effort");
     if (d.error) return;
-    by("rh-analysis").innerHTML = effortMarkup(d, live.adventure);
+    // Keep the summary and its keyboard focus stable as live samples arrive.
+    const { overview, factors, fatigue } = effortSections(d, live.adventure);
+    by("rh-overview").innerHTML = overview;
+    by("rh-calculation").hidden = !factors;
+    by("rh-factors").innerHTML = factors;
+    by("rh-strain-list").innerHTML = fatigue;
     explainedAt = live.time;
   }
   function paintAthlete(s) {
@@ -1430,6 +1454,8 @@ function init() {
     by("rh-explain").hidden = name !== "effort";
     if (name === "effort") {
       explainedAt = null;
+      by("rh-calculation").open = false;
+      set("rh-effort-profile", live.demo ? "Simulation · profil fictif" : "Simulation · selon ton profil");
       paintEffort();
       by("rh-analysis").scrollTop = 0;
       by("rh-explain").querySelector("button").focus({ preventScroll: true });
@@ -1444,13 +1470,19 @@ function init() {
     menu = name;
     by("rh-speeds").hidden = name !== "speed";
     showOptions(name === "more");
-    by("rh-pack").hidden = name !== "bag";
+    const pack = by("rh-pack");
+    if (!name && pack.contains(document.activeElement)) {
+      const back = root.querySelector('#solo-live [data-pane][aria-pressed="true"]');
+      (by("rh-bag").getClientRects().length ? by("rh-bag") : back)?.focus({ preventScroll: true });
+    }
+    pack.hidden = name !== "bag";
     if (name === "bag") {
       by("rh-pack-status").hidden = true;
       until = 0;
       set("rh-undo", "Annuler");
       paintPack();
       by("rh-inventory").scrollTop = 0;
+      pack.querySelector("button").focus({ preventScroll: true });
     }
     body.classList.toggle("rh-packed", name === "bag" || name === "effort" || name === "athlete");
     for (const k of ["bag", "speed", "effort", "athlete"])
@@ -1581,7 +1613,7 @@ function init() {
     if (action.startsWith("use:")) {
       const [, kind, index] = action.split(":");
       const reply = call("use", undefined, { kind, index: Number(index) });
-      paintPack(reply.error);
+      paintPack(reply.error, reply.drunkMl && { index, ml: reply.drunkMl });
       return;
     }
     if (Object.hasOwn(drawers, action) || ["speed", "more", "bag", "effort", "athlete"].includes(action))
@@ -1611,6 +1643,7 @@ function init() {
       case "pause":
       case "end":
         control(action);
+        if (solo && action === "pause" && menu === "effort") return;
         break;
       case "auto":
       case "ask":
@@ -1849,8 +1882,10 @@ function init() {
     set("rh-load", load + " %");
     set("rh-band", pulseBand(s));
     const meter = by("rh-meter");
+    const description = load + " % · " + read("rh-band");
+    set("rh-effort-reading", description);
     meter.setAttribute("aria-valuenow", load);
-    meter.setAttribute("aria-valuetext", load + " % · " + read("rh-band"));
+    meter.setAttribute("aria-valuetext", description);
     if (meter.dataset.thresholds !== s.thresholds.join(",")) {
       meter.dataset.thresholds = s.thresholds.join(",");
       const bounds = s.thresholds.slice(0, 5);
@@ -1973,9 +2008,9 @@ function init() {
       by("rh-cancel-route").hidden = !banner.resume;
       const halt = stop.querySelector('[data-h="stop-walk"]');
       halt.hidden = !banner.active;
-      const label = banner.resume ? "Arrêter le détour" : s.adventure ? "Arrêter le guidage" : "Arrêter le trajet";
+      const label = banner.resume ? "Arrêter le détour" : "Arrêter le trajet";
       if (halt.getAttribute("aria-label") !== label) {
-        halt.querySelector("span").textContent = s.adventure && !banner.resume ? label : "Arrêter";
+        halt.querySelector("span").textContent = label;
         halt.setAttribute("aria-label", label);
         halt.title = label + " · Échap";
       }
@@ -2114,7 +2149,8 @@ function init() {
     const constraint = showLive ? courseLimit(limit) : limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm");
     const note = s.ready || refugeTimer
       ? ""
-      : stop?.state || hungerWarning(s) || constraint || resourceWarning(s) || (showLive ? runnerNotice(s.vitals) : "");
+      : stop?.state || hungerWarning(s) || (performance.now() < supplyUntil && supplyNotice)
+        || constraint || resourceWarning(s) || (showLive ? runnerNotice(s.vitals) : "");
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
     if (showLive) {
@@ -2133,6 +2169,7 @@ function init() {
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
       clearDraft();
+      supplyUntil = 0;
       if (kit.open) kit.close();
       bindings.clear();
       hands.reset();
@@ -2274,7 +2311,7 @@ function effortHint(d) {
   if (d.swimming) return d.speed > 0 ? "Brasse · la résistance de l’eau et la fatigue des bras limitent ton allure." : "Nage sur place · avance pour repartir.";
   if (!l.moving) return "À l’arrêt, le cœur revient progressivement au repos.";
   if (d.limit) return d.limit + " · le moteur limite ta puissance.";
-  if (d.capped) return "Allure limitée par le terrain ou le matériel. En descente, les jambes travaillent encore pour freiner.";
+  if (d.capped) return "Allure limitée par le terrain ou le matériel.";
   if (d.hands) return "Passage technique, les mains doivent rester libres.";
   if (l.poles_cost > 0.005) return "Les bâtons coûtent de l’énergie ici. Tu peux les ranger.";
   const [main] = loads.reduce((a, b) => (l.costs[a[0]] >= l.costs[b[0]] ? a : b));
@@ -2337,8 +2374,10 @@ function fatigueHeading(fatigue) {
   return peak >= 0.005 && sources.length === 1 ? "Fatigue · " + sources[0][1] : "Fatigue";
 }
 
-export function effortMarkup(d, adventure = false) {
-  if (d.waiting) return "<p>Les premières données apparaîtront dès le départ.</p>";
+export function effortSections(d, adventure = false) {
+  if (d.waiting) return {
+    overview: "<p>Les premières données apparaîtront dès le départ.</p>", factors: "", fatigue: "",
+  };
   const l = d.load;
   const factors = [
     ["Pente", l.grade],
@@ -2360,7 +2399,11 @@ export function effortMarkup(d, adventure = false) {
     `<div class="rh-between"><span>${esc(label)}</span><b class="${n < 0 ? "rh-good" : "rh-tax"}">${signed(n, unit)}</b></div>`;
   // Keep the labels still as the runner crosses irregular slopes.
   const active = factors.filter(([, v]) => Math.abs(v) >= 0.0005);
-  const hint = effortHint(d);
+  const terrain = !l.moving || d.swimming ? ""
+    : l.grade < -0.005 ? " En descente, les jambes travaillent encore pour freiner."
+    : l.grade > 0.005 ? " La montée augmente l’effort demandé."
+    : "";
+  const hint = effortHint(d) + terrain;
   const costs = loads.reduce((v, [k]) => v + l.costs[k], 0);
   let support = "";
   if (d.poleShare > 0.005) {
@@ -2376,17 +2419,14 @@ export function effortMarkup(d, adventure = false) {
       : d.worn
         ? "Bâtons en main"
         : "Bâtons rangés · poids toujours porté";
-  return `<div class="rh-between rh-vitals"><strong>${pct(d.effort)}</strong><span>${num(d.hr)} bpm<small>Repos ${num(d.rest)} · Max ${num(d.max)}</small></span><b>${num(d.speed, 1)} km/h</b></div>
-    <p class="rh-tip">${esc(hint)}</p>
-    ${l.moving && Number.isFinite(d.metabolic) ? `<small>VO₂ de réserve utilisée ${pct(d.metabolic)} · Seuil estimé ${pct(d.sustainable)}</small>` : ""}
-    ${l.moving ? skillComparison(l.skill_speed_delta) : ""}
-    ${
-      l.moving
-        ? `<div class="rh-between rh-caption"><b>Effort cardiaque</b><span>Base ${pct(l.base, 1)}</span></div>
-    ${active.map(([label, n]) => delta(label, n, "pt")).join("") || "<small>Aucun ajustement sensible</small>"}`
-        : ""
-    }
-    <div class="rh-between rh-caption"><b>${adventure ? fatigueHeading(d.fatigue) : "Fatigue"}</b><span>${l.moving ? "Coût +" + pct(costs, 1) : "Récupération"}</span></div>
+  const overview = `<div class="rh-between rh-vitals"><strong>${pct(d.effort)}</strong><span>${num(d.hr)} bpm<small>Repos ${num(d.rest)} · Max ${num(d.max)}</small></span><b>${num(d.speed, 1)} km/h</b></div>
+    <p class="rh-tip">${esc(hint)}</p>`;
+  const calculation = l.moving ? `
+    ${Number.isFinite(d.metabolic) ? `<small>VO₂ de réserve utilisée ${pct(d.metabolic)} · Seuil estimé ${pct(d.sustainable)}</small>` : ""}
+    ${skillComparison(l.skill_speed_delta)}
+    <div class="rh-between rh-caption"><b>Effort cardiaque</b><span>Base ${pct(l.base, 1)}</span></div>
+    ${active.map(([label, n]) => delta(label, n, "pt")).join("") || "<small>Aucun ajustement sensible</small>"}` : "";
+  const fatigue = `<div class="rh-between rh-caption"><b>${adventure ? fatigueHeading(d.fatigue) : "Fatigue"}</b><span>${l.moving ? "Coût +" + pct(costs, 1) : "Récupération"}</span></div>
     ${loads
       .map(([key, label]) => {
         const v = d.fatigue[key];
@@ -2412,4 +2452,5 @@ export function effortMarkup(d, adventure = false) {
     ${enduranceMarkup(d)}
     ${d.packed ? `<p class="rh-poles">${poleLine}</p>` : ""}
     <small class="rh-note">Réserves ${pct(d.energy)} · En digestion ${num(d.pending)} g<br>${d.deficit == null ? "" : "Déficit hydrique " + pct(d.deficit, 2) + " · "}${comfortLabels[d.comfort] || ""}</small>`;
+  return { overview, factors: calculation, fatigue };
 }

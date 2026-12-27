@@ -55,10 +55,23 @@ body:has(#solo-live) #mat-pill { top: calc(var(--solo-head) + 10px); }
   min-width: 0;
   margin-right: auto;
 }
-#solo-live .tv-title h1 {
+#solo-live .tv-title h1,
+#solo-live .tv-title [data-local-name]:not(:empty) {
+  display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
+}
+/* The clock and pause must remain available while reading any live panel. */
+#race-hud:has(#solo-live) :is(#rh-explain, #rh-runner, #rh-pack) {
+  top: calc(var(--solo-head) + 8px);
+  bottom: auto;
+  max-height: calc(100dvh - var(--solo-head) - var(--solo-nav) - 16px);
+  max-width: calc(100vw - 2 * var(--edge));
+}
+#race-hud:has(#solo-live) :is(#rh-explain, #rh-runner, #rh-pack) button[aria-label^="Fermer"] {
+  min-width: 44px;
+  min-height: 44px;
 }
 #race-hud #solo-live .tv-title button {
   flex: none;
@@ -256,13 +269,15 @@ body[data-mobile] #solo-live .tv-cameras { display: flex; inset: 10px 10px auto 
   color: #ffda92;
   font-size: 12px;
 }
-#solo-live [data-kit] button[data-short] span { display: none; }
 #solo-live [data-kit] button[data-count]::after { content: none; }
-#solo-live [data-kit] button[data-short]::after {
-  content: attr(data-short);
-  position: static;
-  color: inherit;
-  font: inherit;
+#race-hud #solo-live [data-kit] button[data-key=water] {
+  gap: 1px;
+  line-height: 1.15;
+}
+#race-hud #solo-live [data-kit] [data-key=water] small {
+  color: var(--ice);
+  font-size: 12px;
+  font-weight: 500;
 }
 #solo-live [data-kit] button[aria-pressed=true]::before {
   content: "✓";
@@ -312,6 +327,20 @@ body[data-mobile] #solo-live .tv-cameras { display: flex; inset: 10px 10px auto 
 :is(#solo-live, #rh-readings) .tv-gauge > svg, :is(#solo-live, #rh-readings) .tv-legend { display: none; }
 :is(#solo-live, #rh-readings) .tv-caption, :is(#solo-live, #rh-readings) .tv-caption b { font-size: 13px; line-height: 18px; gap: 2px; }
 :is(#solo-live, #rh-readings) .tv-caption { flex-wrap: wrap; }
+#solo-live .solo-mobile-route { display: none; }
+#solo-live .solo-gauge-help {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--ice);
+}
+#solo-live .tv-reserve-heading {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding-top: 10px;
+  font-size: 14px;
+}
+#solo-live .tv-gauge .tv-caption::after { content: none; }
 #solo-live .race-conditions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -366,6 +395,12 @@ body.rh-live:has(#solo-live) #toasts {
   #solo-live:not([data-screen=map], [data-screen=run]) .tv-stage { display: none; }
   #solo-live .tv-title { gap: 5px; padding: 0 6px; }
   #solo-live .tv-title h1 { font-size: 15px; }
+  body[data-mobile] #solo-live .solo-mobile-route {
+    display: block;
+    margin-bottom: 6px;
+    color: white;
+    font-weight: 600;
+  }
   #solo-live .tv-title #rh-speed svg { display: none; }
   #solo-live .tv-title #rh-speeds { right: -40px; max-width: 94vw; flex-wrap: wrap; }
   #solo-live .tv-title #rh-timer { font-size: 16px; margin: 0 3px; }
@@ -413,6 +448,10 @@ body.rh-live:has(#solo-live) #toasts {
     scrollbar-width: thin;
     padding: 1px;
   }
+  #solo-live [data-kit]:has([data-key=water]:first-child) {
+    grid-template-columns: minmax(84px, 1fr);
+  }
+  #race-hud #solo-live [data-kit] [data-key=water] small { font-size: 11px; }
   #race-hud #solo-live [data-kit] button {
     min-height: 60px;
     font-size: 11px;

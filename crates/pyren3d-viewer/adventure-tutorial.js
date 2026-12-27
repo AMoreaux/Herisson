@@ -111,7 +111,7 @@ export function lesson(p, s, page, touch, detail) {
         " Tu peux aussi changer de vue" + (touch ? "." : " avec C."), touch ? "#rh-mobile-view" : "#rh-view-toggle"];
     case 3:
       if (j.goal && moving && s.walkName !== "À vue")
-        return ["Trouve le refuge", "Choisis Arrêter le guidage, puis Rejoindre pour te diriger vers le refuge.", '[data-h="stop-walk"]'];
+        return ["Trouve le refuge", "Choisis Arrêter le trajet, puis Rejoindre pour te diriger vers le refuge.", '[data-h="stop-walk"]'];
       if (j.goal && s.suspendedWalk && !moving)
         return ["Trouve le refuge", "Annule l’itinéraire en attente pour rejoindre le refuge.", "#rh-cancel-route"];
       if (s.map2d && j.goal) return ["Va au refuge", "Choisis Rejoindre pour suivre le sentier.", "#av-goal"];
@@ -123,6 +123,12 @@ export function lesson(p, s, page, touch, detail) {
         "Suis la flèche orange. Utilise Rejoindre ou Vers la porte, puis Entrer au refuge.", "#av-goal"];
     case 5:
       if (page === "pack") {
+        if (detail?.matches?.(".av-storage")) {
+          const bottle = '.av-storage [data-kind="bottle"]';
+          if (detail.querySelector('[data-av="pick"][data-kind="bottle"]'))
+            return ["Ouvre la fiche de la flasque", p.drank ? "Choisis Fiche pour refaire le plein." : "Choisis Fiche, puis Boire une gorgée.", bottle + '[data-av="pick"]'];
+          return ["Sélectionne ta flasque", "Dans l’inventaire, sélectionne ta flasque puis ouvre sa fiche.", bottle + '[data-av="stow"]'];
+        }
         if (!p.drank) return ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", '[data-av="drink"], [data-tutorial-bottle]'];
         if (detail?.querySelector('[data-av="fill"]'))
           return ["Refais le plein", "Choisis Remplir gratuitement pour faire le plein de toutes tes flasques.", '.av-detail [data-av="fill"]'];
@@ -174,6 +180,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
   panel.setAttribute("aria-live", "polite");
   const touch = matchMedia("(pointer: coarse)");
   let key, live, page, lastStep, lastHTML, highlighted;
+  let inStorage = false, expandStorage = false;
   let owner, created = false, nearby = false, guidedMeeting = false;
   let p = fresh(), tip, expires = 0, nextTip = 0;
   function save() {
@@ -234,6 +241,8 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     highlighted?.removeAttribute("data-lesson-target");
     highlighted = el;
     el?.setAttribute("data-lesson-target", "");
+    if (inStorage && el?.matches('[data-av="pick"], [data-av="stow"]'))
+      keepVisible.observe(el.closest(".av-storage"));
     if (page === "pack" && el?.matches('[data-av="fill"], [data-av="drink"]'))
       keepVisible.observe(el.closest(".av-info, .av-list") || dialog);
   }
@@ -256,7 +265,8 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     } else if (action === "pause") {
       p.mode = "paused";
       notify("Reprends le tutoriel dans Carnet › Guide");
-    } else if (action === "fold") p.small = !p.small;
+    } else if (action === "fold" && inStorage) expandStorage = !expandStorage;
+    else if (action === "fold") p.small = !p.small;
     else if (action === "dismiss") tip = null;
     else {
       if (p.mode === "choice") p.mode = "finished";
@@ -309,17 +319,21 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
         <div>${j.room === firstHut ? button("meadow", "Boucle des prairies") : ""}${button("isard", "Observer un isard")}${button("summit", "Choisir un sommet")}${button("free", "Explorer librement")}</div>`;
     } else if (p.mode === "playing") {
       if (page && !["book", "pack", "board", "advice", "collections", "feats", "outings"].includes(page)) return hide();
+      const storage = page === "pack" && host.querySelector(".av-storage");
+      inStorage = !!storage;
+      if (!inStorage) expandStorage = false;
+      const folded = inStorage ? !expandStorage : p.small;
       const detail = step === 6 && dialog.open ? dialog.querySelector(loopDetail)
-        : step === 5 ? host.querySelector(page === "pack" ? ".av-detail" : ".hut-gift:not([hidden])") : null;
+        : step === 5 ? storage || host.querySelector(page === "pack" ? ".av-detail" : ".hut-gift:not([hidden])") : null;
       const [title, body, selector, extra = ""] = lesson(p, live, page, touch.matches, detail?.getClientRects().length ? detail : null);
-      if (!p.small && selector) {
+      if ((!folded || inStorage) && selector) {
         const matches = [...host.querySelectorAll(selector)].filter(el => el.getClientRects().length);
         target = matches.find(el => el.matches('[data-av="drink"], .av-anchor, [data-av="fill"]')) || matches[0];
       }
       html = `<div class="trail-line"><strong>${p.step}/10 · ${title}</strong>
-        <button data-lesson="fold" aria-label="${p.small ? "Développer" : "Réduire"} le tutoriel">${p.small ? "+" : "−"}</button></div>
-        ${p.small ? "" : `<progress value="${p.step}" max="10" aria-label="Étape"></progress><p>${body}</p>
-          <div>${extra}${button("skip", touch.matches ? "Passer" : "Passer l’étape")}${button("pause", "Suspendre le guide")}</div>`}`;
+        <button data-lesson="fold" aria-expanded="${!folded}" aria-label="${folded ? "Développer" : "Réduire"} le tutoriel">${folded ? "+" : "−"}</button></div>
+        ${folded ? "" : `<progress value="${p.step}" max="10" aria-label="Étape"></progress><p>${body}</p>
+          <div>${extra}${button("skip", "Passer l’étape")}${button("pause", "Suspendre le tutoriel")}</div>`}`;
     } else return hide();
     if (target !== highlighted && step === 6 && target?.closest(loopDetail) && !target.closest(".av-depart"))
       target.scrollIntoView({ block: "nearest" });
@@ -347,7 +361,8 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     if (joined) reset();
     page = dialog.open ? view : "";
     if (!p.tips && ["off", "paused", "finished"].includes(p.mode)) return hide();
-    event(page);
+    // The first route is a page named "start", not a request for a lesson.
+    event(["book", "feats", "outings"].includes(page) ? page : "");
     draw();
   }
   function trailContext() {

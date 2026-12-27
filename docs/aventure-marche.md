@@ -74,7 +74,9 @@ Les dix étapes se déroulent dans ta partie. Les actions ont leurs effets habit
 4. Choisis **Suivre et enregistrer** pour inclure les premiers mètres dans ton bilan ou **Suivre seulement** pour le guidage seul. Une sortie en cours continue. Si elle est en pause, tu peux reprendre l’enregistrement au départ ou garder la pause. Ajuste ta consigne, puis ouvre le carnet.
 5. Touche le message **1 km cumulé** ou choisis **Exploits** dans le tutoriel pour voir le sac de 5 L. Tous tes pas comptent pour ce succès, même si tu as suspendu l’enregistrement. Au refuge, ouvre le **Journal**. Si ta sortie est encore ouverte, choisis **Terminer et voir le bilan** ou ferme le Journal pour la poursuivre. Après la clôture, le gardien propose une autre boucle, l’isard, un sommet ou l’exploration libre.
 
-Le bouton **−** réduit la consigne. **Passer** saute une étape et **Suspendre le guide** masque le tutoriel sans interrompre la marche. Si tu as bu pendant le tutoriel puis rempli ta flasque pendant la suspension, la reprise passe directement au choix de la boucle. Lors d’une reprise loin de l’Hospice ou sans l’équipement demandé, passe les étapes qui ne correspondent plus à ta situation. Rejouer ne déplace pas le personnage.
+Le bouton **−** réduit la consigne. **Passer l’étape** saute une leçon et **Suspendre le tutoriel** masque le tutoriel sans interrompre la marche. **Arrêter le trajet** interrompt le déplacement automatique. Après **Explorer librement**, tu peux rejoindre l’Hospice depuis les objectifs du Carnet sans relancer les leçons. Pour les reprendre, ouvre **Carnet › Guide**.
+
+Dans un rangement, la consigne tient sur une ligne. Développe-la avec **+** si besoin. Pour boire depuis le short, sélectionne la flasque dans l’inventaire puis **Fiche**. Une poche incompatible empêche seulement de ranger la flasque à cet endroit. Une fois la gorgée prise, le tutoriel met en avant **Remplir gratuitement**. Si tu as fait le plein pendant la suspension du tutoriel, la reprise passe directement au choix de la boucle. Loin de l’Hospice ou sans l’équipement demandé, passe les étapes qui ne correspondent plus à ta situation.
 
 Ce navigateur conserve les étapes et les conseils lus pour chaque personnage de chaque compte. Si tu restaures un autre personnage, tu retrouves ses propres étapes. Ces données restent indépendantes de la sauvegarde et ne suivent pas le personnage sur un autre appareil. Les anciens réglages sans identifiant de personnage sont ignorés.
 
@@ -308,7 +310,7 @@ Par beau temps, lève les yeux. Les vautours fauves prennent de la hauteur en re
 
 Sur le terrain, touche **Pause** ou appuie sur **Espace**. Le jeu enregistre tes derniers pas sur cet appareil. Si tu enregistres une sortie, le menu rappelle sa distance et sa durée.
 
-- **Reprendre** relance la simulation. **Voir le terrain en pause** ou **Échap** ferme le menu et laisse la marche suspendue.
+- **Reprendre** relance la simulation. **Voir le terrain en pause** ou **Échap** ferme le menu et laisse la marche suspendue. Le clavier revient sur **Menu de pause** près du bouton de reprise. Appuie sur **Entrée** pour retrouver les options sans avancer.
 - **Sauvegarder et quitter** ramène à l’accueil après l’écriture locale. En rouvrant Aventure avec le même compte, tu retrouves le personnage, le guidage et l’enregistrement en cours. Si l’écriture échoue, garde la partie ouverte, vérifie l’espace disponible ou l’autre onglet signalé, puis réessaie.
 - **Terminer la sortie** apparaît pendant un enregistrement, dès que le personnage a terminé son geste, son repos ou son passage technique et réglé les imprévus. Après confirmation, tu retrouves la trace dans le journal. Ton aventure continue.
 
@@ -437,7 +439,7 @@ Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pou
 
 ### Ranger son matériel en 3D
 
-Depuis **Personnage**, ouvre **Sac** pour examiner le rangement que tu portes. **Tenue et objets** ramène à la liste. Choisis **Sac**, **Veste** ou **Short** selon ton équipement. Tourne le modèle avec le doigt, la souris, les flèches ou les boutons **Face** et **Dos**.
+Depuis **Personnage**, ouvre **Sac** pour examiner tes rangements. **Tenue et objets** ramène à la liste. Choisis **Ceinture** ou **Sac à dos**, **Veste** ou **Short** selon ton équipement. Tourne le modèle avec le doigt, la souris, les flèches ou les boutons **Face** et **Dos**.
 
 La ceinture, le gilet de trail et le sac de randonnée se présentent de trois quarts. Chaque flasque apparaît sur la bretelle où tu l’as rangée. Le tuyau apparaît lorsque tu branches la poche à eau. Les repères montrent aussi les emplacements vides. Sur le personnage, les accessoires qui demandent une prise en main ou un équipement spécialisé utilisent la pose du sentier. Les vues rapprochées et la marche gardent les mêmes règles de poids, de capacité et de durée des gestes.
 
@@ -447,7 +449,7 @@ Glisse la vignette d’un objet vers une poche, son repère sur le modèle ou le
 
 Les repères disponibles s’éclairent en vert avec un signe **+**. Quand tu en vises un, son trait, le point sur le vêtement et le raccourci passent à l’orange. La coche confirme la destination. Un repère barré d’une croix indique une incompatibilité. Passe dessus pour en lire la raison. Maintiens l’objet sur **Face** ou **Dos** un court instant pour retourner le modèle sans lâcher l’objet. Tu peux aussi choisir directement une autre pièce de ta tenue dans le plateau, par exemple une poche du short depuis le sac.
 
-Relâche sur la cible pour déplacer l’objet. Relâche ailleurs ou appuie sur **Échap** pour annuler. Sans glisser, sélectionne un objet, choisis une destination dans la liste et valide avec **Déplacer**. Un clic sur un repère du modèle réalise directement le déplacement de la sélection. **Fiche** ouvre les autres actions de l’objet.
+Relâche sur la cible pour déplacer l’objet. Relâche ailleurs ou appuie sur **Échap** pour annuler. Sans glisser, choisis un objet, puis sa destination dans la liste ou sur le modèle. Un clic, un appui ou la touche **Entrée** sélectionne la poche en orange et te laisse vérifier le délai. Valide avec **Déplacer vers…**. Le vert indique l’emplacement actuel et le jeu attend ton prochain choix. **Fiche** ouvre les autres actions de l’objet.
 
 Dans la liste, **En marche** en vert indique une poche accessible sans s’arrêter. **Arrêt** en orange indique le temps d’accès à la poche. Le bouton **Déplacer** tient aussi compte du rangement de départ. Par exemple, sortir une barre du compartiment principal du sac de 5 L pour la ranger dans la ceinture avant demande 12 secondes d’arrêt. Tu peux ensuite la manger en marchant.
 

@@ -79,6 +79,12 @@ test("no fabricated temperature at the start or invented levels on old frames", 
   assert.doesNotMatch(old, /undefined|Dérive|Fraîcheur/);
 });
 
+test("solo groups remaining capacity separately from digestion and thermal readings", () => {
+  const state = { solo: true, vitals: { current: { ...current, legs: 940 } } };
+  assert.match(runnerGauges(state, true), /Thermique.*Réserves disponibles.*Jambes<b>94 %/s);
+  assert.doesNotMatch(render({}, true), /Réserves disponibles/);
+});
+
 test("compact gauges retain every reading without repeating the weakest group", () => {
   const panel = render({}, true);
   assert.equal(panel.match(/data-gauge=/g).length, 10);

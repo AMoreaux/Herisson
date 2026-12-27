@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { departureControls, packRows, forecastStop, correctionFor, coldDetails, reserveControl, compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
+import { departureControls, packRows, forecastStop, correctionFor, coldDetails, coldWarning, waterProjection, reserveControl, compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
 import { soloPreview, advice } from "./race-preparation.js";
 import { distances } from "./course-map.js";
 
@@ -102,9 +102,17 @@ test("solo cold forecast links to warm layers even without incidents, and shows 
   const render = (p, effective) => coldDetails(p, {valid:true, effective, minimum:1}, 2350);
   const initial = forecast([]);
   assert.match(advice(initial).join(" "), /Pense à une polaire/);
-  assert.match(render(initial, 0.3), /data-do="fix:layer:warm".*aria-haspopup="dialog".*Revoir les vêtements/);
+  const warning = coldWarning(initial, 2350, -2);
+  assert.match(warning, /Froid prévu à 2\s350 m.*polaire ou une doudoune/);
+  assert.match(warning, /data-do="fix:layer:warm".*aria-haspopup="dialog".*Revoir les vêtements/);
+  assert.doesNotMatch(warning, /clo/);
+  assert.match(render(initial, 0.3), /<details><summary>Détails de l’isolation<\/summary>.*0,3 clo/);
+  assert.match(coldWarning(initial, 2350, 3), /Froid prévu en route/);
+  assert.equal(coldWarning({cold:false}, 2350, 3), "");
   const layer = {type:"polaire", masse_g:240, portee_au_depart:false};
   const packed = forecast([layer]);
+  assert.match(coldWarning(packed, 2350, -2), /Couche chaude dans le sac/);
+  assert.match(coldWarning(forecast([{...layer, portee_au_depart:true}]), 2350, -2), /Couche chaude portée/);
   assert.doesNotMatch(advice(packed).join(" "), /Pense à une polaire/);
   assert.match(render(packed, 0.3), /Polaire dans le sac \(240 g\).*Porté au départ.*warn.*Isolation insuffisante.*0,3 clo/);
   const worn = render(forecast([{...layer, portee_au_depart:true}]), 1.15);
@@ -112,6 +120,16 @@ test("solo cold forecast links to warm layers even without incidents, and shows 
   assert.doesNotMatch(worn, /warn|dans le sac/);
   assert.equal(render({...packed, cold:false}, 1), "");
   assert.doesNotMatch(coldDetails(packed, {valid:false}, 2350), /clo/);
+});
+
+test("water is the projected stock at arrival or stop, counting only actual refills", () => {
+  const drink = { kind:"water", code:"" };
+  const refill = { kind:"water", code:"refill" };
+  const html = events => waterProjection({ water:1, arrived:true, events });
+  assert.match(html([drink, drink, refill]), /Eau à l’arrivée.*1 L.*1 remplissage/);
+  assert.match(html([refill, drink, refill]), /2 remplissages/);
+  assert.doesNotMatch(html([drink]), /remplissage/);
+  assert.match(waterProjection({ water:0, arrived:false, events:[] }), /Eau à l’arrêt.*0 L/);
 });
 
 test("comparing forecasts keeps the signs of time, water and reserve differences", () => {

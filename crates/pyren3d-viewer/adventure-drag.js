@@ -18,7 +18,17 @@ export function storageItems(pack) {
   })) ?? [item]);
 }
 
-export function dropAction(item, target, bottle) {
+// Drag and explicit selection describe the same destination, including when
+// the current carrier is the starter belt rather than a backpack.
+export function zoneAction(item, zone) {
+  const action = dropAction(item, zone.slot, null, zone.label);
+  if (action) return action;
+  const flask = item.kind === "bottle" && item.capacityMl <= 500;
+  return { error: flask && /^(short|coat|jacket|waist|rear|side)/.test(zone.slot)
+    ? "La flasque ne rentre pas dans cette poche." : "Cet objet ne peut pas être rangé ici." };
+}
+
+export function dropAction(item, target, bottle, label = labels[target]) {
   const id = item.id;
   const ml = dilution(item);
   if (bottle) {
@@ -46,7 +56,7 @@ export function dropAction(item, target, bottle) {
   if (item.fromSlot && !swap) data.fromSlot = item.fromSlot;
   const name = item.name + (item.fromSlot || target === "reserve" || (item.portions && side) ? " ×1" : "");
   return { op: "move", data, seconds: move?.seconds || 0,
-    message: name + " · " + labels[target] + (move?.seconds ? " · " + move.seconds + " s" : "") };
+    message: name + " · " + label + (move?.seconds ? " · " + move.seconds + " s" : "") };
 }
 
 // Use the projected pins so the drop area follows rotation and resizing.
@@ -129,10 +139,9 @@ export function dropChoices(item, pack, chest = false) {
     const label = item.slot === "hand" && occupied ? "Échanger les mains" : labels[side];
     add(side, label, action);
   }
-  for (const { slot, label } of zones) {
-    if (slot === item.slot) continue;
-    const action = dropAction(item, slot);
-    add(slot, label, action || { error: "Incompatible avec cet objet." });
+  for (const zone of zones) {
+    if (zone.slot === item.slot) continue;
+    add(zone.slot, zone.label, zoneAction(item, zone));
   }
   for (const key of ["bag", "strap", "pocket", "reserve"]) {
     if (choices.has(key) || (key === "reserve" && (item.fromSlot || !item.moves?.some(m => m.slot === key)))) continue;
@@ -348,7 +357,9 @@ export function handDropPreview(source, item, pack, cells, strip, origin) {
 // Only scroll a list under the pointer. The two edge bands must never overlap
 // on a one-row phone grid, even when the finger is outside the viewport.
 function autoScroll(el, y) {
-  const panel = el?.closest(".av-drop-grid, .av-list, .av-store, .av-storage");
+  let panel = el?.closest(".av-drop-grid, .av-list, .av-store, .av-storage-content");
+  if (panel && panel.scrollHeight <= panel.clientHeight)
+    panel = panel.closest(".av-storage-content");
   if (!panel || panel.scrollHeight <= panel.clientHeight) return false;
   const rect = panel.getBoundingClientRect();
   const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);

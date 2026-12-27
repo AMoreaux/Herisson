@@ -122,6 +122,15 @@ test("drink tiles count each flask's last sip and update through empty and refil
   }
 });
 
+test("solo drinking distinguishes the next dose from the total stock and keeps the water warning", () => {
+  const tile = { dataset: {}, setAttribute(k,v) { this[k] = v; } };
+  assert.equal(drinkStock(tile, 1000, 8, false, 150), "Boire 150 ml");
+  assert.equal(tile.dataset.short, "1000 ml");
+  assert.equal(drinkStock(tile, 550, 5, true, 50), "Boire 50 ml ⚠");
+  assert.equal(tile["aria-label"], "Boire 50 ml · 5 gorgées · 550 ml · risque de nausée");
+  assert.equal(drinkStock(tile, 0, 0, false, 0), "Vide");
+});
+
 test("race conditions distinguish night from lamp use and missing readings from zero", () => {
   const night = raceConditions({ wind: 8, temp: -2 }, true, false);
   assert.match(night, /8 km\/h.*-2 °C.*Nuit.*Sans éclairage/s);

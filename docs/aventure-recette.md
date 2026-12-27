@@ -706,6 +706,12 @@ Pour contrôler dix suivis actifs, lancer `node scripts/test-adventure-online.mj
 
 Les scripts `node scripts/test-refuge-services.mjs` et `node scripts/test-escalade-aventure.mjs` vérifient le mode dégradé et les deux nuits sur la version compilée. Les tests de présence et de cordée simulent le transport des propositions entre clients.
 
+## Vérifier les commandes du premier refuge
+
+- Après **Explorer librement**, ouvrir l’objectif de l’Hospice depuis le Carnet. Rejoindre la porte et vérifier que le tutoriel reste désactivé. Depuis **Voir le terrain en pause**, rouvrir **Menu de pause** au clavier et retrouver la sauvegarde sans relancer la marche.
+- Au refuge avec le tutoriel, choisir **Short** puis la flasque. Suivre la cible **Fiche**, boire et refaire le plein. Vérifier les volumes de 500, 350 puis 500 ml et la mise en avant du remplissage après la gorgée.
+- Sélectionner la barre, choisir la poche droite dans la liste puis la gauche sur le modèle. Avant validation la barre reste dans la ceinture. Après **Déplacer vers Short gauche**, vérifier la poche remplie, le focus et l’absence de destination présélectionnée. Répéter avec **Entrée**, puis par glisser-déposer direct.
+
 ## Contrôles de non-régression
 
 La [CI](../.github/workflows/ci.yml) vérifie le catalogue dans le job `tests`. Avec les mêmes tuiles que le visualiseur, `camps` rejoue les bivouacs et vérifie les cordées pendant que `adventure` contrôle les expéditions vérifiées et le sac. Ces contrôles sont obligatoires pour les PR qui construisent le site et sur `main`.

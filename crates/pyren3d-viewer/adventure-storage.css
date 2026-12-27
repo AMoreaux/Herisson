@@ -1,3 +1,30 @@
+/* Keep the underline for the main player navigation. Services and the
+   equipment currently being inspected use separate, more compact controls. */
+.av-dialog .av-scroll > .av-material-tabs button {
+  min-height: 40px;
+}
+.av-dialog .av-material-tabs button[aria-pressed=true] {
+  background: #1d3a50;
+  color: var(--av-fg);
+  box-shadow: none;
+}
+.av-dialog .av-scroll > .av-storage-tabs {
+  background: var(--night);
+  padding: 4px 6px;
+  gap: 4px;
+}
+.av-dialog .av-scroll > .av-storage-tabs button {
+  border: 1px solid var(--av-line);
+  border-radius: 9px;
+  max-width: 154px;
+  min-height: 38px;
+  overflow-wrap: anywhere;
+}
+.av-dialog .av-storage-tabs button[aria-pressed=true] {
+  background: var(--av-selected);
+  box-shadow: inset 0 0 0 1px var(--av-gold);
+}
+
 /* Clothing and bag storage share the same turntable and inventory. */
 .av-storage {
   --edge: #7191a9;
@@ -6,12 +33,14 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max(390px, 46%);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   color: var(--av-fg);
   background: var(--night);
   container: storage / size;
 }
+.av-storage-content { display: contents; }
 .av-storage-view {
+  grid-row: 1 / 3;
   background:
     linear-gradient(#060b12d9, #060b1260 29%, #060b1224 65%, #070c15b8),
     url("assets/adventure-gear.webp") center / cover, #473c36;
@@ -83,6 +112,11 @@
 .av-storage-turn button[aria-disabled=true] {
   border-style: dashed;
   color: #e3e7ed;
+}
+.av-storage:not([data-dragging]) button[data-current] {
+  background: #12363a;
+  border: 1px solid var(--mint);
+  color: var(--mint);
 }
 .av-storage .av-storage-turn button[data-equipped] {
   display: inline-flex;
@@ -265,7 +299,7 @@
   color: var(--av-muted);
   font-size: var(--av-small);
 }
-.av-store-item small b { color: #ffbf87; }
+.av-store-item small b { color: var(--mint); }
 .av-store-item button {
   padding: 7px 12px;
   font-size: var(--av-small);
@@ -316,6 +350,11 @@
   display: grid;
   place-items: center;
 }
+.av-zones button[data-current] i {
+  border-color: var(--mint);
+  background: var(--mint);
+  box-shadow: inset 0 0 0 4px #12363a;
+}
 .av-store .av-zones button[aria-pressed=true] {
   border-color: var(--av-gold);
   background: var(--av-selected);
@@ -339,11 +378,11 @@
   white-space: nowrap;
 }
 .av-zones [data-quick=true] b { color: var(--mint); }
-.av-store-detail button[data-transfer] {
-  margin-top: auto;
+.av-storage > button[data-transfer] {
+  margin: 0 clamp(14px, 2.1cqw, 38px) clamp(10px, 2cqh, 24px);
   padding-block: 10px;
 }
-.av-store-detail button[data-transfer]:disabled {
+.av-storage > button[data-transfer]:disabled {
   opacity: 1;
   background: #243546;
   color: var(--av-muted);
@@ -355,8 +394,8 @@
   .av-store-detail:has(.av-store-item) {
     display: grid;
     grid-template-columns: 24% minmax(0, 1fr) auto;
-    grid-template-rows: auto auto minmax(108px, 1fr) auto;
-    grid-template-areas: "image item fiche" "image heading heading" "image zones zones" "action action action";
+    grid-template-rows: auto auto minmax(108px, 1fr);
+    grid-template-areas: "image item fiche" "image heading heading" "image zones zones";
     gap: calc(.5 * var(--space)) var(--space);
   }
   .av-store-item { display: contents; }
@@ -365,7 +404,6 @@
   .av-store-item button { grid-area: fiche; align-self: start; }
   .av-zone-heading { grid-area: heading; }
   .av-store .av-zones { grid-area: zones; max-height: max(108px, 17cqh); }
-  .av-store-detail button[data-transfer] { grid-area: action; }
 }
 .av-storage[data-dragging] .av-store-detail > :not(.av-drop-tray) { visibility: hidden; }
 .av-storage[data-dragging] .av-store .av-list button[aria-pressed=true]:not([data-lifted], [data-drop]) {
@@ -421,10 +459,22 @@
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 579px) {
   .av-storage {
-    grid-template-columns: 1fr;
-    grid-template-rows: max(240px, 34%) minmax(390px, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The item and all destinations scroll together above the confirmation.
+     No nested pocket list and no action obscured by the guide or status. */
+  .av-storage-content {
+    display: block;
     overflow-y: auto;
   }
+  .av-storage-view { min-height: clamp(208px, 36cqh, 320px); }
+  .av-storage-turn { min-height: 132px; }
+  .av-storage-turn > canvas, .av-store-item canvas { touch-action: pan-y; }
+  .av-storage .av-store { overflow: visible; }
+  .av-storage .av-store .av-list { flex: none; overscroll-behavior: auto; }
+  .av-storage .av-store-detail { min-height: 0; flex: none; }
+  .av-storage .av-zones { min-height: 0; max-height: none; overflow: visible; }
+  .av-storage > button[data-transfer] { margin: 6px 12px 8px; }
 }
 @media (min-width: 580px) and (max-height: 510px) and (orientation: landscape) {
   .av-storage { grid-template-columns: minmax(240px, 1fr) max(340px, 49%); }
@@ -464,7 +514,7 @@
   .av-store-item canvas { max-height: 58px; }
   .av-store .av-zones button { gap: 7px; padding: 5px 7px; }
   .av-store .av-list { min-height: 64px; max-height: 20cqh; }
-  /* Let long pocket lists scroll before pushing the transfer button below the screen. */
+  /* Landscape still scrolls the pockets separately from the model. */
   .av-store-detail { flex-shrink: 1; min-height: 252px; }
   .av-store-detail > :not(.av-zones) { flex-shrink: 0; }
   .av-storage .av-store-item button { padding-inline: 9px; font-size: 13px; }

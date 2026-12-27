@@ -87,6 +87,19 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     await page.evaluate(() => join("second"));
     assert.equal(await panel.count(), 0);
     assert.equal(await page.evaluate(() => tutorial.progress().mode), "off");
+    // The first-route page is also named "start". Visiting it must never
+    // opt the player back into the lessons.
+    await page.evaluate(() => {
+      join("free", true);
+      tutorial.handle("stop");
+      const dialog = document.querySelector("dialog");
+      dialog.showModal();
+      tutorial.tick(state, "start");
+      dialog.close();
+      update();
+    });
+    assert.equal(await page.evaluate(() => tutorial.progress().mode), "off");
+    assert.equal(await panel.count(), 0);
     await page.evaluate(() => join("first"));
     assert.match(await panel.innerText(), /2\/10/);
     await page.evaluate(() => {
@@ -146,6 +159,26 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       tutorial.handle("start");
       for (let i = 0; i < 4; i++) tutorial.handle("skip");
       state.capacity = 0.5;
+      state.water = 0.5;
+      const dialog = document.querySelector("dialog");
+      dialog.querySelector(".av-scroll").innerHTML = `<section class="av-storage">
+        <button data-av="stow" data-kind="bottle">Flasque</button>
+        <button data-av="pick" data-kind="food">Fiche</button></section>`;
+      dialog.showModal();
+      tutorial.tick(state, "pack");
+    });
+    assert.match(await panel.innerText(), /Sélectionne ta flasque/);
+    assert.equal(await panel.locator("progress").count(), 0);
+    assert.equal(await page.locator("[data-lesson-target]").getAttribute("data-av"), "stow");
+    await act("fold");
+    await page.evaluate(() => {
+      document.querySelector("[data-av=pick]").dataset.kind = "bottle";
+      tutorial.tick(state, "pack");
+    });
+    assert.match(await panel.innerText(), /Ouvre la fiche de la flasque/);
+    assert.equal(await page.locator("[data-lesson-target]").getAttribute("data-av"), "pick");
+    await page.evaluate(() => {
+      document.querySelector("dialog").close();
       state.water = 0.35;
       tutorial.event("drink");
     });

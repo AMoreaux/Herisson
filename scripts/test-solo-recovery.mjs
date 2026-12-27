@@ -44,6 +44,17 @@ try {
     await press(page.locator("#course [data-do=launch]:enabled"));
     await page.locator("#solo-live").waitFor();
     await page.waitForFunction(() => JSON.parse(window.pyren3dCourse('{"action":"hud-now"}')).time > 2);
+    await press(page.locator("#solo-live [data-pane=stats]"));
+    await press(page.locator("#solo-live [data-h=effort]"));
+    await press(page.locator("#rh-calculation summary"));
+    await press(button("Pause"));
+    await button("Reprendre").waitFor();
+    assert.ok(await page.locator("#rh-calculation[open]").isVisible());
+    await press(button("Reprendre"));
+    await button("Pause").waitFor();
+    assert.ok(await page.locator("#rh-calculation[open]").isVisible());
+    await page.keyboard.press("Escape");
+    await page.locator("#rh-explain").waitFor({ state: "hidden" });
     await press(button("Pause"));
     await button("Reprendre").waitFor();
     const before = await page.evaluate(hud);

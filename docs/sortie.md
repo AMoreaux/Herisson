@@ -10,6 +10,14 @@ accelerates, summarises and exports what US-25 / 28 / 29 / 30 / 31 compute.
 
 En solo, le haut-parleur active les pas et le souffle. En suivi automatique, les pas utilisent la surface du profil au point parcouru. En déplacement libre, ils utilisent celle du moteur de course. L’allure, la montée et la réserve d’effort règlent la respiration indépendamment des pas. La nage, la pause et l’arrivée coupent ces deux pistes. Le replay du bilan suit les mêmes approximations que le [replay de compétition](competition-aneto.md).
 
+## Lire l’effort en Trail solo
+
+Le bandeau reprend le nom du catalogue et précise le nom local du parcours s’il diffère. Sur téléphone, ces noms figurent dans **État** pour garder le chrono visible. Les anciennes reprises sans nom de catalogue conservent le nom local.
+
+Dans **État**, sélectionne une jauge pour comprendre sa valeur. Les **Réserves disponibles** indiquent ce qu’il te reste. Par exemple, si tes jambes ont encore 94 % de réserve, **Effort réel** indique 6 % de fatigue. Ce panneau explique d’abord ce qui limite ton allure. En mouvement, **Voir le calcul** détaille les contributions à l’effort. Le chrono continue pendant la lecture. Utilise **Pause** pour figer les valeurs. En essai, la mention « Simulation · profil fictif » rappelle quel profil sert au calcul.
+
+**Boire** indique le volume de la prochaine gorgée, puis le stock total. La dernière gorgée d’une flasque peut être plus petite. Après la prise, le jeu confirme la quantité bue et, dans **Mon sac**, la flasque utilisée. Le stock baisse immédiatement. La jauge **Hydratation** suit le bilan entre les pertes et l’eau absorbée progressivement.
+
 ## Code map
 
 | Part | Where |
@@ -206,8 +214,8 @@ Le décompte reste suspendu pendant la consultation et reprend avec la course.
 Solo and competition share Course, Carte and Journal. Only competitions
 show Classement. Tap the distance and heart rate strip or swipe it vertically
 to move between a compact strip, effort with quick actions and essential
-gauges, and the complete controls. The kit strip fits five actions. Swipe
-sideways for more if the runner has additional supplies or equipment.
+gauges, and the complete controls. Swipe sideways on the kit strip for
+more actions if the runner has additional supplies or equipment.
 All ten gauges share two columns above the station block. The mobile
 journal shows the whole feed without category controls. The station uses
 five columns and only shows services available on that route. Supply

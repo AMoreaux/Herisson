@@ -2547,7 +2547,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 .av-loot button .av-art { width:40px; height:40px; }
 .av-loot [data-locked=true] .av-art { filter:grayscale(1); opacity:.65; }
 .av-loot small { width:100%; overflow-wrap:anywhere; }
-[data-first-km] .av-loot :is(small, [data-av=manage]) { order:-1; }
+.av-achievements .av-loot :is(small, [data-av=manage]) { order:-1; }
 .av-dialog .av-loot [data-av=manage] { width:100%; }
 .av-loot:has([data-av=loot]:first-of-type[aria-pressed=false]) [data-av=manage] { display:none; }
 @media (max-width:720px) {
@@ -2560,6 +2560,14 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 
 .av-dialog button[data-hand-error] { opacity: .58; cursor: help; }
 
+body[data-mobile] #race-hud .rh-clock:has(#av-pause-menu:not([hidden])) #rh-adv-clock { display: none; }
+#race-hud #av-pause-menu {
+  white-space: normal;
+  line-height: 1.15;
+  max-width: 86px;
+  padding: 2px 6px;
+  height: 44px;
+}
 #av-idle {
   position: fixed;
   inset: 0;
