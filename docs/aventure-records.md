@@ -40,7 +40,7 @@ Pendant la marche, le navigateur envoie les nouvelles commandes toutes les 3,5 s
 
 Quand le suivi est actif, chaque réponse met à jour la dernière position confirmée du personnage. Au-delà de 18 m d’avance, le jeu ralentit progressivement les pas qui augmentent cet écart. La limite de 36 m laisse une marge avant le contrôle de cordée à 45 m. Les pas de retour restent libres. L’horloge, les besoins et le guidage continuent. Sans confirmation, le personnage peut finir par ne plus avancer. Cette régulation ne concerne pas les sorties sans suivi vérifié.
 
-Si la présence de la cordée est temporairement en attente, le client renvoie le même lot après 0,8 s, puis 1,6 s et enfin 2,4 s si nécessaire. Chaque tentative garde le même identifiant et la même révision. Le serveur contrôle à nouveau le groupe. Un refus persistant interrompt le suivi.
+Si la présence de la cordée est temporairement en attente ou si l’encordement change pendant le calcul avant validation, le client renvoie le même lot après 0,8 s, puis 1,6 s et enfin 2,4 s si nécessaire. Chaque tentative garde le même identifiant et la même révision. Le serveur contrôle à nouveau le groupe. Un refus persistant interrompt le suivi.
 
 Dans un lacet, la ligne droite entre deux positions peut couper une pente trop raide. Si la cible avance, le serveur essaie alors un pas oblique qui réduit l’écart. Chaque pas reste soumis aux contrôles de terrain, de vitesse et de matériel. Sans appui possible, le suivi conserve la dernière position valide et le temps continue de compter. Les murs, les sorties du massif et les cibles à plus de 100 m de la position vérifiée restent refusés.
 
