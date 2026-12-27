@@ -1,4 +1,4 @@
-import { adventureClock } from "./adventure-hud.js";
+import { adventureClock, massifHour } from "./adventure-hud.js";
 import { dryingSummary } from "./adventure-wardrobe.js";
 import { actions, button, main, num } from "./adventure-ui.js";
 import { esc } from "./course.js";
@@ -50,11 +50,10 @@ export function condition(vitals) {
 }
 
 function schedule(night, route) {
-  const { hour, light } = adventureClock(night.scene, night.daylightS, true);
-  // One second of real time advances the massif clock by 6 seconds.
+  const { hour, light } = adventureClock(night.scene, night.daylightS);
   // Route durations and daylightS are both in real seconds.
   const dark = Number.isFinite(night.daylightS) && (night.daylightS <= 0 || route?.seconds > night.daylightS);
-  const arrival = route && adventureClock(night.scene + route.seconds * 6).hour;
+  const arrival = route && massifHour(night.scene, route.seconds);
   return { hour, light, dark, arrival };
 }
 
@@ -111,7 +110,7 @@ export function awakening(s, ui) {
   if (!s.status?.room || !wake || !ui.morning) return "";
   const { before, after, scene, weather, daylightS } = ui.morning;
   const next = ui.nextTrip;
-  const time = Number.isFinite(scene) ? adventureClock(scene, daylightS, true) : null;
+  const time = Number.isFinite(scene) ? adventureClock(scene, daylightS) : null;
   const clothes = dryingSummary(s.pack?.items || []) || (wake.dry ? "Tenue sèche" : "Vérifie ta tenue");
   return `<section class="av-wake">
     <strong>Réveil${time ? " à " + time.hour : ""} · ${wake.hours} h de repos</strong>

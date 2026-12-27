@@ -151,15 +151,18 @@ const massifTime = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 
-export function adventureClock(scene, daylightS, compact = false) {
-  const hour = massifTime.format(scene * 1000);
+// The engine reports daylight and travel times in real seconds (climate::RATE = 6).
+export function massifHour(scene, realSeconds = 0) {
+  return massifTime.format((scene + realSeconds * 6) * 1000);
+}
+
+export function adventureClock(scene, daylightS, sunrise) {
+  const hour = massifHour(scene);
   if (!Number.isFinite(daylightS)) return { hour, light: "Soleil indisponible" };
-  if (daylightS <= 0) return { hour, light: "Il fait nuit" };
-  const minutes = Math.floor(daylightS / 60);
-  const remaining = minutes >= 60
-    ? Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0")
-    : (minutes || "< 1") + " min";
-  return { hour, light: (compact ? "Jour " : "Coucher dans ") + remaining };
+  if (daylightS <= 0) {
+    return { hour, light: Number.isFinite(sunrise) ? "Lever à " + massifHour(sunrise) : "Il fait nuit" };
+  }
+  return { hour, light: "Coucher à " + massifHour(scene, daylightS) };
 }
 
 export { fatigueLevel } from "./race-vitals.js";

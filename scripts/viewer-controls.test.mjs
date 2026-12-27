@@ -218,7 +218,8 @@ for (const engine of [chromium, webkit]) {
           window.actions = [];
           window.live = {
             discovery: true, adventure: true, free: true, studioReady: true,
-            camera: "drone", scene: 1700000000, intensity: 65, velocity: 0, journal: { heading: 0, drops: 300 },
+            camera: "drone", intensity: 65, velocity: 0, journal: { heading: 0, drops: 300 },
+            scene: Date.parse("2026-07-15T15:13:00Z") / 1000, season: "Été", daylightS: 2420,
             metrics: {}, thresholds: [35, 55, 75, 90, 100], zoneNames: ["Repos"], fatigue: {}, quick: {}, actual: 0,
             weather: { temp: 4, wind: 7, label: "Clair" },
           };
@@ -240,6 +241,18 @@ for (const engine of [chromium, webkit]) {
         }, { html, mobile });
         const photo = button("Photo et rejeu");
         await photo.waitFor();
+        assert.equal(await page.locator("#rh-daylight").innerText(), "Coucher à 21:15");
+        const clock = await page.locator(".rh-clock").boundingBox();
+        const weather = await page.locator(".rh-weather").boundingBox();
+        assert.ok(clock.x + clock.width <= weather.x, "the sunset time leaves room for the weather controls");
+        await page.evaluate(() => {
+          window.live.scene = Date.parse("2026-07-15T20:00:00Z") / 1000;
+          window.live.daylightS = 0;
+          window.live.sunrise = Date.parse("2026-07-16T04:36:00Z") / 1000;
+          document.body.dataset.trailLive = "night";
+        });
+        await page.locator("#rh-daylight", { hasText: "Lever à 06:36" }).waitFor();
+
         const send = data => page.evaluate(detail => {
           window.dispatchEvent(new CustomEvent("adventure-feed", { detail }));
         }, JSON.stringify(data));

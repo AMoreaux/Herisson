@@ -386,7 +386,11 @@ impl App {
                 if let Some(kind) = adventure.ridge.as_ref().and_then(|r| r.cue()) {
                     state["ridge"] = json!(kind);
                 }
-                state["daylightS"] = json!(adventure.clock.daylight_s(scene_ms));
+                let daylight = adventure.clock.daylight_s(scene_ms);
+                state["daylightS"] = json!(daylight);
+                if daylight == Some(0.) {
+                    state["sunrise"] = json!(adventure.clock.sunrise_s(scene_ms));
+                }
                 state["season"] =
                     json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));
                 add_readings(&mut state, &adventure.physio);

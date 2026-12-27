@@ -5,7 +5,7 @@ import { actionEffect, pocketItems, pocketKeys, mountHands, mobileActions, drawP
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
-import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, massifHour, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { soloRecorder } from "./solo-recovery.js";
 import { packEditor } from "./pack-editor.js";
@@ -779,10 +779,8 @@ export function pipIndicators(s) {
   let route = "";
   if (s.walkRemaining > 0) {
     route = dist(s.walkRemaining) + " restants";
-    // adventureEtaS is real time. The massif clock advances at climate::RATE.
     if (!s.walkPaused && Number.isFinite(s.adventureEtaS) && s.adventureEtaS >= 0) {
-      const arrival = adventureClock(s.scene + 6 * s.adventureEtaS).hour;
-      route += " · Arrivée ≈ " + arrival;
+      route += " · Arrivée ≈ " + massifHour(s.scene, s.adventureEtaS);
     }
   }
   const v = s.vitals, c = v?.current;
@@ -1944,9 +1942,9 @@ function init() {
     const compactClock = s.adventure && touchView && narrowScreen.matches;
     by("rh-adv-clock").hidden = !s.adventure;
     if (s.adventure) {
-      const { hour, light } = adventureClock(s.scene, s.daylightS, compactClock);
+      const { hour, light } = adventureClock(s.scene, s.daylightS, s.sunrise);
       set("rh-adv-hour", s.season && !compactClock ? hour + " · " + s.season : hour);
-      set("rh-daylight", s.daylightS > 0 ? light : "");
+      set("rh-daylight", Number.isFinite(s.daylightS) ? light : "");
     }
     if (!s.adventure) set("rh-timer", elapsed(Math.floor(s.time)));
     by("rh-plan").hidden = preparing;
@@ -2272,7 +2270,7 @@ function init() {
       pip({
         id: adventure ? "adventure" : live.runId,
         adventure,
-        timer: adventure ? adventureClock(live.scene, live.daylightS, true).hour : elapsed(Math.floor(live.time)),
+        timer: adventure ? massifHour(live.scene) : elapsed(Math.floor(live.time)),
         intensity: live.intensity,
         indicators: pipIndicators(live),
         quick: live.quick,

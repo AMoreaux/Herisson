@@ -405,7 +405,7 @@ Au refuge gardé, tu peux déposer un objet dans le **Coffre** et reprendre un e
 
 ## Suivre son état pendant la marche
 
-À côté de **Pause**, tu vois l’heure et la saison du jeu, puis le temps réel restant avant le coucher du soleil. Pour prévoir ton retour, compare ce délai au temps de marche indiqué par le GPS. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt. La nuit, la mention **Il fait nuit** remplace le décompte.
+À côté de **Pause**, tu vois l’heure du jeu et, si la place le permet, la saison. En journée, la ligne en dessous indique l’heure du coucher du soleil, par exemple **Coucher à 21:15**. La nuit, elle indique le prochain lever, par exemple **Lever à 06:36**. Ces horaires suivent l’horloge du massif pour que tu puisses les comparer à l’heure d’arrivée prévue. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt le soir ou masquer les premiers rayons le matin.
 
 Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avance six fois plus vite que le temps réel, même en pause. L’effort conserve son rythme de ×3,25. En dix minutes réelles de marche, l’horloge avance d’une heure et la durée simulée dans **Mesures** de 32 min 30 s.
 
