@@ -570,17 +570,19 @@ export function mountParaglider(command, school = null) {
   });
   const blur = () => { if (panel.open && mode === "flight") release(); };
   const hide = () => { if (document.hidden) blur(); };
-  // The modal makes the rest of the page inert. Move the restart control
-  // inside it before startup.js focuses it. Never call the aborted engine.
+  // The modal makes the rest of the page inert. Restore focus after moving
+  // the restart control inside it. Never call the aborted engine.
   function abort() {
     if (!panel.open) return;
     clearInterval(timer);
     audio?.close();
     show("aborted");
     release();
-    panel.append(document.getElementById("fatal"));
+    const fatal = document.getElementById("fatal");
+    panel.append(fatal);
+    if (!fatal.hidden) el("#retry-map").focus();
   }
-  window.addEventListener("pyren3d-render-aborted", abort, true);
+  window.addEventListener("pyren3d-render-aborted", abort);
   document.addEventListener("visibilitychange", hide);
   window.addEventListener("blur", blur);
   panel.addEventListener("close", () => {
@@ -600,7 +602,7 @@ export function mountParaglider(command, school = null) {
     },
     close() { if (panel.open) panel.close(); },
     dispose() {
-      window.removeEventListener("pyren3d-render-aborted", abort, true);
+      window.removeEventListener("pyren3d-render-aborted", abort);
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("blur", blur);
       clearInterval(timer);
