@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceFeed, feedLabel, feedProgress, highlight, nextGoals, trailEvents } from "./adventure-feed.js";
+import { advanceFeed, feedLabel, feedProgress, highlight, journalMoment, nextGoals, trailEvents } from "./adventure-feed.js";
+import { nearbyEncounter } from "./adventure-tutorial.js";
 
 const effort = { kind: "effort", name: "Effort", amount: 1 };
 
@@ -133,6 +134,64 @@ test("context reacts to the GPS and supplies only while walking, with a cooldown
   assert.doesNotMatch(events.join(" "), /\d/);
   move(96, { weather: { label: "Pluie" } });
   assert.equal(events.length, 2);
+});
+
+test("La météo suit la marche et distingue pluie et neige malgré un même libellé", () => {
+  const events = [];
+  const step = trailEvents(e => events.push(e), null, () => ({ nearby: true }));
+  const move = (m, snowing, extra) => step({ adventure: true, journal: { lifetime: [m, 0] },
+    weather: { label: "Averses", precipMmH: 2, snowing }, ...extra }, m * 1000);
+  move(0, false);
+  move(0, true);
+  assert.equal(events.length, 0);
+  move(1, true);
+  move(2, false);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "weather");
+  assert.match(events[0].name, /pluie.*neige/);
+  assert.doesNotMatch(journalMoment(events[0], 10).name, /Vérifie/);
+  move(3, false, { journal: { lifetime: [3, 0], room: "refuge" } });
+  move(4, true, { weather: { label: "Neige", wind: 55 } });
+  assert.match(events[1].name, /Vent fort/);
+  assert.equal(events.length, 2);
+});
+
+test("Seule une rencontre à pied en solitaire est signalée, une fois par sortie et sans identité", () => {
+  const peer = { id: "p", name: "Chloé", nearby: true, outdoors: true };
+  const detail = { online: true, self: "me", peers: [peer] };
+  for (const change of [{ online: false }, { flying: true }, { self: "p" }])
+    assert.equal(nearbyEncounter({ ...detail, ...change }), false);
+  for (const peerChange of [{ nearby: false }, { outdoors: false }, { altitude: 0 }])
+    assert.equal(nearbyEncounter({ ...detail, peers: [{ ...peer, ...peerChange }] }), false);
+  const events = [];
+  let guidanceVisible = true;
+  const step = trailEvents(e => events.push(e), null, () => guidanceVisible ? null : { nearby: nearbyEncounter(detail) });
+  const walk = (m, trip = 1, size = 1, room = null) =>
+    step({ adventure: true, journal: { lifetime: [m, 0], trip, size, room } }, m * 1000);
+  walk(0);
+  walk(1);
+  guidanceVisible = false;
+  walk(1.5, 1, 2);
+  assert.equal(events.length, 0);
+  walk(2);
+  walk(3, 1, 1, "refuge");
+  walk(4);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "meeting");
+  assert.doesNotMatch(JSON.stringify(events), /Chloé/);
+  walk(5, 2);
+  walk(6, 2);
+  assert.equal(events.length, 2);
+});
+
+test("Le premier sommet rappelle les récompenses au coffre, même en cas de promotion", () => {
+  const labels = highlight({ kind: "badge", name: "Premier sommet", promotion: "Explorateur" });
+  assert.match(labels.join(" "), /Explorateur.*Premier sommet.*20 L.*voile.*coffre/);
+  const moment = journalMoment({ kind: "place", family: "sommet", name: "Maladeta", alt: 3312, estimated: true }, 22);
+  assert.equal(moment.title, "Première ascension");
+  assert.match(moment.name, /Maladeta · ≈ 3.312 m/);
+  assert.equal(moment.at, 22);
+  assert.equal(journalMoment({ kind: "place", name: "Maladeta" }).title, "Étape");
 });
 
 test("quiet stretches get a progress update after four minutes of movement, excluding pauses", () => {

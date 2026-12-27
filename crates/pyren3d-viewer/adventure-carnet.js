@@ -1,11 +1,11 @@
 import { renderFlightLog } from "./adventure-flight-log.js";
-import { advice, fieldAdvice, fieldGuide } from "./adventure-guide.js";
+import { advice, fieldAdvice, fieldGuide, returnAdvice } from "./adventure-guide.js";
 import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
-import { challenges, expeditions } from "./adventure-expeditions.js";
+import { challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
 import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { art, fieldCharacter, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { art, daylightMargin, fieldCharacter, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -83,6 +83,7 @@ export function routePreview(r) {
     " m · ≈ " +
     clock(r.seconds) +
     " à ×3,25</p>" +
+    (r.metres > 0 && !first && !limits.reason && !limits.closed ? daylightMargin(r.seconds, r.daylightS) : "") +
     (limits.passage ? note(accessText(limits)) : "") +
     (limits.partyAdvice || limits.advice ? note(limits.partyAdvice || limits.advice) : "") +
     (!limits.gear && kit(limits) ? note(kit(limits)) : "") +
@@ -380,7 +381,9 @@ export function journalHighlights(j, moments = []) {
     <small>${date(f.at)}${f.reward ? ` · <span>+${drops(f.reward)}</span>` : ""}</small></button>`).join("");
   const log = moments.map(m => `<li><time>${Number.isFinite(m.at) ? momentTime.format(m.at * 1000) : ""}</time>
     <div><small>${esc(m.title)}</small><b>${esc(m.name)}</b></div>
-    ${m.amount ? `<span>+${drops(m.amount)}</span>` : ""}</li>`).join("");
+    ${m.amount ? `<span>+${drops(m.amount)}</span>` : ""}
+    ${m.kind === "skill" || m.kind === "rank" ? button("athlete", "Aptitudes") :
+      m.kind === "meeting" ? button("people", names.people) : ""}</li>`).join("");
   return (recent ? `<h3>Dernières découvertes</h3><div class="av-finds">${recent}</div>` : "") +
     (log ? `<h3>Temps forts de la sortie</h3><ol class="av-moments">${log}</ol>` : "");
 }
@@ -431,6 +434,9 @@ function outings(s, selection) {
       <b>${esc(label)}</b><span>${metres(r?.distanceM ?? t?.distance_m)} · D+ ${num(r?.ascentM ?? t?.ascent_m)} m${duration ? " · " + clock(duration) : ""}</span></button>`;
   });
   const { report: r, track: t, i, recording } = list[selected] || {};
+  // A rescue closes the activity and the recovery report at the same instant.
+  const linked = recording?.end === "Secours" && Number.isFinite(recording.at)
+    ? entries.filter(({ report }) => report.at === recording.at && (report.assisted || report.died)) : [];
   const j = s.journey || {};
   const current = s.status?.recording;
   return `<section class="av-outings">
@@ -452,6 +458,7 @@ function outings(s, selection) {
         : `<small>${r ? "Bilan" : "Trace GPS"} · ${date(r?.at ?? t?.end_s ?? 0)}</small>`}
       ${t ? actions(mapLink(s, String(i)), replay(s, t, String(i))) : ""}
       ${recording ? xpGains(recording.xp) : ""}
+      ${linked.length === 1 ? actions(button("entry", "Voir le bilan de secours", String(list.indexOf(linked[0])))) : ""}
       ${r ? reportDetails(r, j, selected === manual.length) : ""}
     </article></div>` : note("Tes sorties terminées apparaîtront ici.")}
     ${history.length ? metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) : ""}
@@ -505,9 +512,13 @@ function fatigueRows(f) {
     .map(([k, v]) => row(fatigue[k] || k, num(v * 100, 1) + " %"))
     .join("");
 }
-function nextRank(skills = []) {
-  const next = skills.filter(skill => skill.next > skill.value)
+function closestRank(skills = []) {
+  return skills.filter(skill => skill.next > skill.value)
     .sort((a, b) => b.value / b.next - a.value / a.next)[0];
+}
+
+function nextRank(skills) {
+  const next = closestRank(skills);
   return (next ? `<div class="av-skill">${row(next.name + " · Rang " + (next.rank + 1), num(next.value, 1) + " / " + num(next.next) + " " + next.unit)}
           <progress aria-label="Prochain rang" max="${next.next}" value="${next.value}"></progress></div>` : "");
 }
@@ -525,8 +536,12 @@ function training(t, skills = []) {
   </section>`;
 }
 
-function returnWarning(j) {
-  return j.pendingReturn ? note("Secours ou décès · prime de retour annulée (" + drops(j.pendingReturn) + ").") : "";
+function returnWarning(s) {
+  const target = trackedExpedition(s);
+  const bonus = s.journey.pendingReturn;
+  return (bonus ? note("Secours ou décès · prime de retour annulée (" + drops(bonus) + ").") : "") +
+    (target ? note("Secours ou décès · fin de l’expédition vers " + target + ".") : "") +
+    (s.status?.traverse ? note("La traversée pourra continuer hors classement.") : "");
 }
 
 function xpGains(xp) {
@@ -571,8 +586,19 @@ function experience(disciplines, compact = false, skills = []) {
   }).join("");
 }
 
-function reportDetails(t, j, latest) {
-  return xpGains(t.xp) + training(t, j.skills) +
+function returnPlan(t, interruptedObjective) {
+  const tip = returnAdvice(t);
+  if (!tip) return "";
+  const [message, page, label] = tip;
+  const cause = t.died || t.assisted ? t.cause : "Dernier imprévu · " + t.incidents.at(-1).title;
+  return (cause ? row("Motif", cause) : "") +
+    (interruptedObjective ? row("Expédition interrompue", interruptedObjective) : "") +
+    "<h3>Avant de repartir</h3>" + note(message) +
+    actions(button(page, label), interruptedObjective ? button("board", "Choisir une expédition") : "");
+}
+
+function reportDetails(t, j, latest, interruptedObjective) {
+  return returnPlan(t, interruptedObjective) + xpGains(t.xp) + training(t, j.skills) +
     (latest ? nextRank(j.skills) : "") +
     (t.returnPaid ? row("Retour autonome · inclus dans les gains", "+" + drops(t.returnPaid)) : "") +
     (t.returnLost ? row("Prime de retour annulée", drops(t.returnLost)) : "") +
@@ -596,8 +622,8 @@ function report(s) {
     (j.last?.died ? note("Décès · retour au refuge. Solde remis à zéro et contenants vidés. Matériel et découvertes conservés.") : "") +
     metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) +
     (last
-      ? "<h3>" + date(last.at) + " · " + esc(last.cause || "Sortie") + " · " + metres(last.distanceM) + "</h3>" +
-        reportDetails(last, j, true)
+      ? "<h3>" + date(last.at) + " · " + esc(last.died ? "Décès" : last.assisted ? "Secours" : last.cause || "Sortie") + " · " + metres(last.distanceM) + "</h3>" +
+        reportDetails(last, j, true, s.interruptedObjective)
       : note("Ton premier bilan apparaîtra après une nuit complète ou un secours.")) +
     actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
@@ -760,7 +786,7 @@ export function renderBook(view, s, gear = {}, command) {
           '<strong class="av-distress" role="timer">' + clock(Math.ceil(remaining)) + '</strong></h3>' +
           (s.status.incident?.fallReason ? note(s.status.incident.fallReason) : "") +
           row("Retour", j.destination.name) +
-          returnWarning(j) +
+          returnWarning(s) +
           row("Évacuation en hélicoptère", drops(j.rescueCost)) +
           note("Les secours du jeu te ramènent au refuge. Tu gardes ton eau et tu peux repartir immédiatement.") +
           actions(main("call", "Appeler les secours"), button("sos-pause", "Pause")) +
@@ -771,7 +797,7 @@ export function renderBook(view, s, gear = {}, command) {
         "<h3>Appeler les secours du jeu ?</h3>" +
         row("Retour", j.destination.name) +
         row("Gains de cette étape", drops(j.earned)) +
-        returnWarning(j) +
+        returnWarning(s) +
         row("Retour volontaire", drops(j.rescueCost)) +
         note(
           (s.status?.recording ? "Les secours interrompent ta sortie. " : "") + "Tu conserves tes affaires et tes découvertes. Tu peux repartir immédiatement.",
@@ -906,6 +932,43 @@ export function adviceCard(s, live) {
     ([id, label]) => button("field-action", label, id)))}`;
 }
 
+// A suggestion is never pinned automatically. The field and Carnet use the same
+// completed badges and live outing, without guessing which routes are passable.
+export function suggestChallenge(s, status = s?.status) {
+  const j = s?.journey;
+  if (!status || !j?.achievements?.includes("Premier refuge") || j.pin || j.pendingReturn ||
+      status.quest || status.goal || status.traverse || status.rest || status.camp || status.incident ||
+      status.distress || status.waiting || (s.ambition && !s.ambition.done)) return null;
+  const earned = title => j.achievements.includes(title);
+  if (!earned("1 km")) return {
+    id: "km", art: "refuge", name: "1 km cumulé", hint: "Marche à ton rythme pour débloquer le sac de 5 L.",
+    action: ["feats", "Voir les exploits"],
+  };
+  const quests = challenges(s);
+  const climb = quests.find(q => q.id === "dplus1500");
+  if (climb && status.climbed >= 1000 && status.climbed < 1500 && status.light >= 0.55) return {
+    ...climb, hint: "Avant la nuit · Vérifie tes réserves et le temps de retour.",
+    action: status.room ? ["pin", "Démarrer", climb.id] : ["pack", "Vérifier mon sac"],
+  };
+  if (!s.ambition && earned("3 km") && earned("500 m D+") && !earned("Premier sommet")) return {
+    id: "sommet", name: "Premier sommet", hint: "Tu as cumulé 3 km et 500 m de D+. Compare les sommets et les équipements requis.",
+    action: ["summit", "Choisir mon sommet"],
+  };
+  const isard = quests.find(q => q.id === "isard");
+  if (isard) return {
+    ...isard, hint: "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol.",
+    action: status.room ? ["pin", "Démarrer", isard.id] : ["animals", "Consulter la faune"],
+  };
+  const skill = closestRank(j.skills?.filter(a =>
+    a.value > 0 && a.rank === a.active && (a.unit === "m" || a.unit === "km")));
+  if (!skill) return null;
+  return {
+    id: "skill", art: "dplus1500", name: skill.name + " · rang " + (skill.rank + 1),
+    hint: "Prochain seuil à " + num(skill.next) + " " + skill.unit + " cumulés. Le rang s’active après un sommeil complet.",
+    action: ["athlete", names.athlete],
+  };
+}
+
 function objectives(s) {
   const { journey: j, status } = s;
   const quests = challenges(s);
@@ -916,6 +979,12 @@ function objectives(s) {
     <small data-ascent-left>Encore ${num(Math.max(0, 1500 - climbed))} m D+</small>`;
   const mainGoal = !!(j.pin && target);
   const primarySummit = !mainGoal && s.ambition && !s.ambition.done;
+  const choice = suggestChallenge(s);
+  const suggestion = choice ? `<div class="av-target av-suggestion">${questArt(choice.art || choice.id)}
+    <div><small>Défi suggéré</small><h3>${esc(choice.name)}</h3>
+    <span>${esc(choice.hint)}${choice.prize ? " · " + drops(choice.prize) : ""}</span>
+    ${choice.id === "dplus1500" ? ascent : ""}${button(...choice.action)}</div></div>` : "";
+  const secondary = quests.filter(q => q.id !== j.pin && q.id !== choice?.id);
   const intro = !mainGoal && !primarySummit && status.goal
     ? `<div class="av-target">${questArt("refuge")}<div><small>Quête principale</small><h3>Premier refuge</h3></div></div>` : "";
   const summit = `<div class="av-target">${questArt("sommet")}<div><small>${primarySummit ? "Quête principale" : "Mon sommet"}</small>
@@ -927,21 +996,21 @@ function objectives(s) {
     ${target.id === "dplus1500" ? ascent : ""}</div></div>` : "";
   return `<div class="av-log-grid"><section>
     <div class="av-route-advice"></div>
-    ${objective || (primarySummit ? summit : intro)}
+    ${objective || (primarySummit ? summit : intro) || suggestion}
     ${j.pendingReturn ? note("Retour au refuge sans secours · +" + drops(j.pendingReturn)) : ""}
     <div class="av-mission">${journalMission(status, {}, j.pin)}</div>
     ${j.pin ? actions(status.gps !== false && j.pin.includes(":") ? main("route", "Calculer le trajet", j.pin) : "", button("pin", "Abandonner l’expédition")) : ""}
     ${status.room && s.here?.guarded ? actions(main("board", "Tableau des expéditions")) : ""}
     ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
-    ${primarySummit ? "" : !s.ambition && (intro || mainGoal) ? actions(button("summit", "Choisir mon sommet")) : summit}
+    ${primarySummit || choice?.id === "sommet" ? "" : !s.ambition && (intro || mainGoal || choice) ? actions(button("summit", "Choisir mon sommet")) : summit}
     <h3>Marche et vol</h3>
     ${note("Au coffre du refuge, récupère le casque après ton premier col, puis la voile et le sac de 20 L après ton premier sommet.")}
     ${actions(button("paraglider", "Parapente · Vérifier le décollage"), button("flights", names.flights))}
-    </section><section><h3>Défis secondaires</h3>
-    ${quests.filter(q => q.id !== j.pin).map(q => `<div class="av-challenge">${questArt(q.id)}<div>
+    </section><section>${secondary.length || !choice ? "<h3>Défis secondaires</h3>" : ""}
+    ${secondary.map(q => `<div class="av-challenge">${questArt(q.id)}<div>
       <b>${esc(q.name)}</b><span>${esc(q.goal)}${q.prize ? " · " + drops(q.prize) : ""}</span>
       ${q.id === "dplus1500" ? ascent : ""}
-      </div>${status.room ? button("pin", "Démarrer", q.id) : ""}</div>`).join("") || note(j.pin ? "Aucun autre défi" : "Défis terminés")}
+      </div>${status.room ? button("pin", "Démarrer", q.id) : ""}</div>`).join("") || (choice ? "" : note(j.pin ? "Aucun autre défi" : "Défis terminés"))}
     <div data-goals>${milestones(j)}</div></section></div>`;
 }
 

@@ -157,6 +157,9 @@ impl App {
         if action == "solo-save" {
             return self.save_solo();
         }
+        if action == "solo-suspend" {
+            return self.suspend_solo(v);
+        }
         if action == "exploration-perf" {
             if !self.contemplative_active() {
                 return Ok(json!({"enabled":false}));

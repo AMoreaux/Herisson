@@ -188,6 +188,8 @@ declare
   slot uuid := gen_random_uuid();
   snapshot text;
 begin
+  -- The previous block's local claim expired. Try the other signed-in player first.
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
   perform set_config('app.topic', channel, true);
   assert not exists(select from realtime.messages);
   begin

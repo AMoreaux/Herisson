@@ -12,16 +12,17 @@ import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
 import { fieldAdvice } from "./adventure-guide.js";
 import { adventureProgress, analyticsEnabled } from "./analytics.js";
 import { adventureRoute, loadSport } from "./home.js";
+import { adventurePauseLocked, adventureStatus, saveAndLeaveAdventure } from "./adventure-sync.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
 import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
-import { expeditionCard, expeditionProgress, groupBriefing, previewOffers, traverseStages } from "./adventure-expeditions.js";
+import { expeditionCard, expeditionProgress, groupBriefing, previewOffers, trackedExpedition, traverseStages } from "./adventure-expeditions.js";
 import {
   activityLabel, activityProfile, activityStats, activitySummary, adviceCard, renderBook, journalHighlights, journalMission, summitChoices, chapters, milestones,
-  routePreview,
+  routePreview, suggestChallenge,
   metres,
   num,
   drops,
@@ -187,6 +188,8 @@ export function fieldGoal(s, book) {
   if (s.walkRemaining > 0 && s.walkName && s.walkName !== "À vue") return s.walkName;
   if (book?.ambition && !book.ambition.done) return book.ambition.name;
   if (j.goal) return j.goal.name || "Premier refuge";
+  const choice = suggestChallenge(book, j);
+  if (choice && choice.id !== "km") return "Idée · " + choice.name;
   const next = nextGoals(j.lifetime ? {
     distanceM: j.lifetime[0], ascentM: j.lifetime[1], nextBadges: book?.journey?.nextBadges,
   } : book?.journey)[0];
@@ -408,7 +411,6 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
   };
 }
 
-// Open once per idle period. Escape dismisses the notice without resuming.
 export function returnBrief(s) {
   const j = s.journal;
   if (!j || j.room || j.camp || j.rest || j.incident || j.distress || j.dream || j.wake || j.departure || j.evening) return null;
@@ -459,23 +461,31 @@ function showPassage(bar, goal, info, actionable) {
   if (info.percent != null && progress.value !== info.percent) progress.value = info.percent;
 }
 
-export function idleNotice(dialog, resume) {
-  let idle = false;
+// Open once per pause. Closing the menu leaves the map available for planning.
+export function idleNotice(dialog, resume, blocked = () => false) {
+  let paused = false;
   let pending = false;
   dialog.querySelector("button").addEventListener("click", () => {
-    if (!idle || pending) return;
+    if (!paused || pending) return;
     pending = true;
     resume();
   });
-  return (s) => {
-    const next = !!(s?.adventure && s.idlePaused);
-    if (idle === next) return;
-    idle = next;
+  return (s, locked = false) => {
+    const next = !!(s?.adventure && (s.idlePaused || (s.paused && s.journal)));
+    if (locked && dialog.open) dialog.close();
+    if (s?.journal?.saveError) pending = false;
+    if (paused === next) return;
+    paused = next;
     pending = false;
-    if (idle) {
+    if (paused) {
+      if (locked || blocked()) return;
       const brief = returnBrief(s);
       const reason = dialog.querySelector("#av-idle-reason");
-      reason.textContent = brief ? brief.slice(1).filter(Boolean).join(" · ") : "Pause automatique après 3 minutes d’inactivité.";
+      const recording = s.journal?.recording;
+      const context = recording ? "Sortie · " + metres(recording.meters) + " · " + clock(recording.seconds)
+        : brief?.slice(1).filter(Boolean).join(" · ");
+      reason.textContent = [s.idlePaused && "Pause automatique après 3 minutes d’inactivité.",
+        context || "La météo et l’heure du massif continuent d’évoluer."].filter(Boolean).join(" ");
       dialog.showModal();
     }
     else if (dialog.open) dialog.close();
@@ -491,9 +501,41 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
     <h2 id="av-idle-title">Aventure en pause</h2>
     <p id="av-idle-reason"></p>
-    <button type="button" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg>Reprendre</button>`;
+    <button type="button" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg>Reprendre</button>
+    <button type="button" data-pause="save">Sauvegarder et quitter</button>
+    <small role="status"></small>
+    <div role="alert"></div>
+    <button type="button" data-pause="finish" hidden>Terminer la sortie</button>
+    <button type="button" data-pause="reduce">Voir le terrain en pause</button>`;
   document.body.append(idleDialog);
-  const updateIdle = idleNotice(idleDialog, () => document.getElementById("rh-pause").click());
+  const pauseError = idleDialog.querySelector("[role=alert]");
+  const finish = idleDialog.querySelector("[data-pause=finish]");
+  const pauseStatus = idleDialog.querySelector("[role=status]");
+  const updateIdle = idleNotice(idleDialog, () => {
+    if (!adventurePauseLocked()) document.getElementById("rh-pause").click();
+  },
+    () => document.hidden || document.querySelector("dialog[open]"));
+  idleDialog.addEventListener("keydown", event => event.stopPropagation());
+  idleDialog.querySelector("[data-pause=reduce]").onclick = () => idleDialog.close();
+  idleDialog.querySelector("[data-pause=save]").onclick = () => {
+    try {
+      saveAndLeaveAdventure();
+      idleDialog.close();
+    } catch (error) {
+      pauseStatus.textContent = "";
+      pauseError.textContent = error.message + " La partie reste ouverte.";
+    }
+  };
+  finish.onclick = () => {
+    if (adventurePauseLocked() || !live?.journal?.recording ||
+        !window.confirm("Terminer l’enregistrement de cette sortie ? Ton aventure continue.")) return;
+    try {
+      finishOuting(load, command, notice, live.journal.quest);
+      idleDialog.close();
+    } catch (error) {
+      pauseError.textContent = error.message;
+    }
+  };
   const controls = document.createElement("section");
   controls.id = "av-quick";
   controls.hidden = true;
@@ -596,7 +638,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) sequence.stop("Suite interrompue.");
   });
-  const onTrail = trailEvents(feed.announce, progress);
+  const onTrail = trailEvents(feed.announce, progress, () => tutorial.trailContext());
   const passage = document.getElementById("rh-passage");
   let returning = false;
   window.addEventListener("adventure-joined", e => {
@@ -759,7 +801,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
     const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop" };
+    const previousTarget = page === "rescue" && view === "report" ? trackedExpedition(state) : "";
     state = command("info", { view: chest ? "reserve" : source[view] || view, id });
+    if (previousTarget && !state.journey.pin) state.interruptedObjective = previousTarget;
     state.dailyRoute = adventureRoute;
     if (view === "passport") state.discovery = id;
     if (view === "guide" || view === "incident") state.tutorial = tutorial.progress();
@@ -1653,6 +1697,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         command("rescue", {
           trip: state.trip, fee: state.journey.rescueCost, destination: state.journey.destination.id,
         });
+        lastReport = "rescue";
         return dialog.close();
       }
       if (av === "rename") {
@@ -2154,13 +2199,22 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       (sequence.remaining > 1 ? " gestes restants" : " geste restant"));
     if (practice && (changeSession || !s?.adventure || page !== "advice" || !dialog.open)) closePractice();
     if (manualPitch && !manualPitch(s)) manualPitch = null;
-    updateIdle(s);
+    const menuOpen = idleDialog.open;
+    updateIdle(s, adventurePauseLocked());
+    if (idleDialog.open) {
+      if (!menuOpen) pauseError.textContent = "";
+      const j = s.journal;
+      const inClimb = j?.sacs?.active || j?.rock?.pitch || (j?.rock?.section > 0 && j.rock.section < j.rock.total);
+      finish.toggleAttribute("hidden", !j?.recording || !!(inClimb || j.rest || j.busy || j.incident || j.distress));
+      setText(pauseStatus, pauseError.textContent ? "" : s.journal?.saveError || adventureStatus());
+    }
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
     if (s?.adventure) s.map2d = document.documentElement.dataset.renderMode === "2d";
     tutorial.tick(s, page);
     feed.move(dialog.open && page === "report" ? dialog :
       s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
+    if (s?.adventure && s.journal) feed.update(s);
     onTrail(s);
     if (changeSession) sleepingSkills = sleepForm = null;
     if (!s?.adventure || s.journal?.room) starter = false;
@@ -2217,7 +2271,6 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       return;
     }
     const j = s.journal;
-    feed.update(s);
     if (returning) {
       returning = false;
       const brief = returnBrief(s);
@@ -2278,8 +2331,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       lastIncident = null;
       return;
     }
-    if (dialog.open && at(".av-distress")) {
+    if (lastReport === "rescue" || (dialog.open && at(".av-distress"))) {
       // The room opens above the distress prompt. Put the result on top.
+      lastReport = null;
       dialog.close();
       if (j.room && !j.rest) {
         const destination = state.journey.destination.name;
@@ -2339,7 +2393,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           else {
             const fresh = command("info", { view: "book" });
             const changed = ["guideCount", "pendingReturn", "pin", "ascentPaid"].some(key =>
-              state.journey[key] !== fresh.journey[key]) || state.journey.animals?.length !== fresh.journey.animals?.length;
+              state.journey[key] !== fresh.journey[key]) || state.journey.animals?.length !== fresh.journey.animals?.length ||
+              suggestChallenge(state)?.name !== suggestChallenge(fresh)?.name;
             state = fresh;
             if (changed) paint(true);
             else {

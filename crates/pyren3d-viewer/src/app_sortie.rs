@@ -2317,7 +2317,7 @@ impl App {
         }
     }
 
-    fn publish_sortie_info(&self) {
+    pub(super) fn publish_sortie_info(&self) {
         let run = self.trail_run();
         let ghost = self.sortie.ghost.as_ref().map(|g| {
             serde_json::json!({

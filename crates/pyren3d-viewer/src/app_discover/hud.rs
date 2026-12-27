@@ -208,7 +208,7 @@ impl App {
                 "effort" => return Ok(explain(run)),
                 "control" => match v["name"].as_str() {
                     Some("pause" | "pause-walk") => {
-                        adventure.playback.toggle();
+                        self.toggle_adventure_pause();
                         return Ok(json!({}));
                     }
                     Some("resume-route" | "cancel-route" | "stop-walk") => {

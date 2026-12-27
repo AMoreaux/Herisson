@@ -1,6 +1,8 @@
 //! Course bridge for account-scoped, local solo saves. Storage belongs to JS.
 use super::*;
+use crate::app::{app_sortie::RouteChoice, app_trail::Physio};
 use crate::solo_checkpoint::{self, Session};
+use pyren3d_terrain::sortie::sim::Phase;
 
 fn owner() -> Result<String, &'static str> {
     web_sys::window()
@@ -12,9 +14,8 @@ fn owner() -> Result<String, &'static str> {
 }
 
 impl App {
-    pub(super) fn save_solo(&self) -> Reply {
-        let Some((physio, choice)) = self
-            .trail
+    fn resumable_solo(&self) -> Option<(&Physio, &RouteChoice)> {
+        self.trail
             .physio
             .as_ref()
             .zip(self.sortie.route.as_ref())
@@ -26,7 +27,10 @@ impl App {
                     && route.source == "itineraire"
                     && solo_checkpoint::resumable(&p.run)
             })
-        else {
+    }
+
+    pub(super) fn save_solo(&self) -> Reply {
+        let Some((physio, choice)) = self.resumable_solo() else {
             return Ok(json!({"checkpoint":null}));
         };
         let info = Session {
@@ -42,6 +46,34 @@ impl App {
         let checkpoint = solo_checkpoint::save(&info, &physio.run, &physio.readings)
             .ok_or("Cette sortie est trop volumineuse pour une sauvegarde locale.")?;
         Ok(json!({"checkpoint": checkpoint}))
+    }
+
+    // The browser only requests this after IndexedDB commits. Do not leave
+    // if play resumed or a different run replaced the paused snapshot.
+    pub(super) fn suspend_solo(&mut self, saved: &Value) -> Reply {
+        let Some((p, _)) = self.resumable_solo() else {
+            return Err("Aucune sortie à suspendre.");
+        };
+        if p.run.phase != Phase::Paused
+            || p.run.pending.is_some()
+            || self.sortie_guard_open()
+            || self.sortie.bilan_open
+            || saved["runId"] != p.run_id
+            || saved["seconds"] != p.run.clock_s
+        {
+            return Err("La sortie a changé. Mets-la en pause pour la sauvegarder.");
+        }
+        // Detach before leaving Trail so the normal exit does not create a
+        // report or dispatch solo-ended, which would delete the checkpoint.
+        self.trail.physio = None;
+        self.sortie.retry = None;
+        self.dest_reset();
+        self.switch_mode(CameraMode::Flight);
+        crate::sortie::set_provisional(None);
+        crate::sortie::set_unload_guard(false);
+        self.publish_sortie_info();
+        self.request_home();
+        Ok(json!({"suspended": true}))
     }
 
     pub(super) fn resume_solo(&mut self, checkpoint: &Value) -> Reply {

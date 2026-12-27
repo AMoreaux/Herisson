@@ -195,11 +195,14 @@ async function switchDevices() {
   await desktop.evaluate(() => { start(); });
   await desktop.getByRole("button", { name: "Reprendre ici" }).click();
   await phone.waitForFunction(() => paused);
+  assert.equal(await phone.evaluate(() => game.pauseLocked()), true);
   first.resolve();
   await desktop.waitForFunction(() => window.game && x === 3);
   assert.deepEqual(writes, [2, 3]);
   assert.match(await desktop.locator("#adventure-status").textContent(), /Synchronisé à \d\d:\d\d/);
   assert.match(await phone.evaluate(() => game.status()), /autre appareil/);
+  assert.equal(await phone.evaluate(() => game.pauseLocked()), true);
+  assert.equal(await desktop.evaluate(() => game.pauseLocked()), false);
 
   // Return from the phone's still-open notebook. Its timestamp alone changed.
   await desktop.evaluate(() => { window.x = 4; });

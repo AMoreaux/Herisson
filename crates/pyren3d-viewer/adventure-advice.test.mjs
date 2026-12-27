@@ -27,6 +27,9 @@ test("sur le terrain, l’objectif reprend l’expédition, le retour ou la proc
   book.ambition = { ...summit, done: true };
   book.journey.nextBadges = { distance: { title: "1 km", limit: 1000 } };
   assert.equal(fieldGoal({ journal: { lifetime: [900, 0] } }, book), "1 km · encore 100 m");
+  book.journey.achievements = ["Premier refuge", "1 km"];
+  assert.equal(fieldGoal({ journal: {} }, book), "Idée · Observer un isard");
+  assert.equal(fieldGoal({ journal: {}, walkRemaining: 150, walkName: "Lac" }, book), "Lac");
 });
 
 test("la suggestion d’eau distingue les réserves faibles, le traitement et l’absence de contenant", () => {

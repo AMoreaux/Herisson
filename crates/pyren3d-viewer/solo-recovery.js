@@ -63,13 +63,21 @@ export function createRecorder({ owner, clock, capture, write, notify }) {
   let pending = Promise.resolve();
   function persist(s, checkpoint) {
     const record = checkpoint && { writer: s.writer, savedAt: clock(), checkpoint };
+    const revision = ++s.revision;
+    s.writing = true;
     pending = pending.then(async () => {
       if (s.id !== owner() || s.stale) return;
       const ok = await write(s.id, s.expected, record);
       if (ok) s.expected = s.writer;
       else s.stale = true;
-      if (session === s) notify(ok ? "Reprise enregistrée sur cet appareil" : "Reprise gérée dans un autre onglet");
-    }).catch(() => { if (session === s) notify(unavailable); });
+      if (session !== s || (ok && revision !== s.revision) || s.id !== owner()) return;
+      notify(ok ? "Reprise enregistrée sur cet appareil" : "Reprise gérée dans un autre onglet");
+      if (ok && checkpoint) return { paused: checkpoint.paused, seconds: checkpoint.seconds };
+    }).catch(() => {
+      if (session === s && s.revision === revision) notify(unavailable);
+    }).finally(() => {
+      if (s.revision === revision) s.writing = false;
+    });
     return pending;
   }
   function flush() {
@@ -79,14 +87,17 @@ export function createRecorder({ owner, clock, capture, write, notify }) {
     if (s.paused) notify("Enregistrement…");
     try {
       const checkpoint = capture().checkpoint;
-      if (checkpoint?.runId === s.runId) return persist(s, checkpoint);
+      if (checkpoint?.runId === s.runId) {
+        s.seconds = checkpoint.seconds;
+        return persist(s, checkpoint);
+      }
     } catch { /* The game remains playable if the snapshot cannot be created. */ }
     notify(unavailable);
   }
   return {
     begin(previous, runId) {
       const id = owner();
-      session = id && { id, runId, expected: previous?.writer ?? null,
+      session = id && { id, runId, revision: 0, expected: previous?.writer ?? null,
         writer: crypto.getRandomValues(new Uint32Array(4)).join("-") };
     },
     forget() {
@@ -98,12 +109,33 @@ export function createRecorder({ owner, clock, capture, write, notify }) {
       if (!s || !state?.runId || state.demo || state.adventure || state.discovery || state.ready) return;
       s.runId ??= state.runId;
       if (s.runId !== state.runId) return;
+      // At ×50, 30 wall-clock seconds cost 25 minutes of progression.
+      // Never queue a second periodic serialization behind a slow device.
       const interval = state.length >= 30000 ? 30000 : 15000;
-      if (s.paused === state.paused && (state.paused || clock() - s.last < interval)) return;
+      const due = clock() - s.last >= interval || state.time - s.seconds >= 300;
+      if (s.paused === state.paused && (state.paused || s.writing || !due)) return;
       s.paused = state.paused;
+      // Throttle failed captures too, even if the replay has grown too large.
+      s.seconds = state.time;
       return flush();
     },
     flush,
+    async saveAndQuit(runId, suspend) {
+      const s = session;
+      if (!s?.paused || s.runId !== runId || s.leaving || s.stale) return false;
+      s.leaving = true;
+      try {
+        // Changes to the plan and the pack can happen even while paused.
+        // Only leave after a fresh write commits for this account and run.
+        const saved = await flush();
+        if (!saved?.paused || session !== s || !s.paused || s.id !== owner() || s.writing) return false;
+        if (!suspend({ runId, seconds: saved.seconds })?.suspended) return false;
+        session = undefined;
+        return true;
+      } finally {
+        s.leaving = false;
+      }
+    },
     end(runId) {
       const s = session;
       if (!s || s.runId !== runId) return;

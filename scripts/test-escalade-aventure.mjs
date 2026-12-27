@@ -54,7 +54,7 @@ async function boot(page, mobile, rain, map, firstWalk = false) {
   await page.waitForFunction(() => window.pyren3dCourse || !document.querySelector("#fatal").hidden,
     null, { timeout: 180_000 });
   assert.equal(await page.locator("#viewport").getAttribute("data-backend"), map ? "2d" : "webgpu");
-  await page.evaluate(({ foot: [x, y, h], mobile, firstWalk }) => {
+  await page.evaluate(async ({ foot: [x, y, h], mobile, firstWalk }) => {
     window.command = (action, extra = {}) => {
       const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...extra })));
       if (response.error) throw new Error(response.error);
@@ -70,8 +70,21 @@ async function boot(page, mobile, rain, map, firstWalk = false) {
     const payload = JSON.stringify(save);
     if (!command("validate-adventure", { payload }).valid) throw new Error("Invalid test save");
     localStorage.setItem("pyren3d.aventure.v1." + document.body.dataset.account, payload);
-    document.body.dataset.adventure = "";
-    if (!command("join-adventure").joined) throw new Error("Could not join Aventure");
+    if (firstWalk) {
+      // Exercise the real session lock, local commit and exit on a test account.
+      const { SUPABASE_URL } = await import("./project.js");
+      const id = document.body.dataset.account;
+      const user = { id, identities: [{ id, user_id: id, provider: "custom:strava" }] };
+      Object.defineProperty(navigator, "onLine", { value: false });
+      localStorage.setItem("pyren3d.aventure.last-account", id);
+      localStorage.setItem("sb-" + new URL(SUPABASE_URL).hostname.split(".")[0] + "-auth-token",
+        JSON.stringify({ user, access_token: "offline-fixture" }));
+      const { startAdventure } = await import("./adventure-sync.js");
+      await startAdventure();
+    } else {
+      document.body.dataset.adventure = "";
+      if (!command("join-adventure").joined) throw new Error("Could not join Aventure");
+    }
     dispatchEvent(new CustomEvent("adventure-joined", { detail: { created: firstWalk } }));
     window.frameTime = performance.now();
   }, { foot, mobile, firstWalk });
@@ -101,11 +114,96 @@ async function firstWalk(page) {
   await page.locator("#rh-grip[aria-expanded=true]").tap();
   await page.locator("#rh-pause").tap();
   await page.locator("#rh-pause[aria-label=Reprendre]").waitFor();
+  const menu = page.locator("#av-idle[open]");
+  await menu.waitFor();
+  assert.equal(await menu.locator("[data-pause=finish]").isVisible(), false);
+  assert.ok(await menu.evaluate(d => d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight));
+  await menu.locator("[data-pause=reduce]").tap();
   await page.locator("#av-fallback").tap({ position: { x: 70, y: 310 } });
   await page.locator("#av-feed", { hasText: "Choisis Reprendre pour marcher" }).waitFor();
   const paused = await step(page, 5);
   assert.ok(paused.paused);
   assert.deepEqual(paused.position, initial.position);
+  await page.locator("#rh-pause").tap();
+  await page.locator("#rh-pause[aria-label=Pause]").waitFor();
+  await page.evaluate(() => command("adventure", { op: "record", id: "start" }));
+  await step(page, 25);
+  await page.locator("#rh-pause").tap();
+  await menu.locator("[data-pause=finish]").waitFor();
+  const recording = await page.evaluate(() => command("hud-now").journal.recording);
+  assert.ok(recording.seconds > 0);
+  const readSave = () => localStorage.getItem("pyren3d.aventure.v1.prairie-fixture");
+  const last = await page.evaluate(readSave);
+  assert.deepEqual(JSON.parse(last).journey.activity.current, recording, "Pause sauvegarde le dernier pas");
+  await page.evaluate(() => {
+    window.write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === "pyren3d.aventure.v1.prairie-fixture") throw new DOMException("quota", "QuotaExceededError");
+      return window.write.call(this, key, value);
+    };
+  });
+  await menu.locator("[data-pause=save]").tap();
+  await menu.getByRole("alert").filter({ hasText: "La partie reste ouverte" }).waitFor();
+  for (const [width, height] of [[568, 320], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await menu.evaluate(d => d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight));
+  }
+  assert.equal(new URL(page.url()).hash, "#aventure");
+  assert.equal(await page.evaluate(readSave), last);
+  assert.equal((await step(page)).paused, true);
+  await page.evaluate(() => { Storage.prototype.setItem = window.write; });
+  await menu.locator("[data-pause=save]").tap();
+  await page.waitForURL(/#accueil$/);
+  assert.equal(await page.locator("body[data-adventure]").count(), 0);
+  await page.evaluate(async () => {
+    location.hash = "aventure";
+    await (await import("./adventure-sync.js")).startAdventure();
+  });
+  assert.deepEqual(await page.evaluate(() => command("hud-now").journal.recording), recording);
+  assert.deepEqual((await step(page)).position, paused.position);
+  await step(page, 5); // Paint the HUD for the new session.
+  await page.locator("#rh-pause[aria-label=Pause]").tap();
+  page.once("dialog", dialog => dialog.dismiss());
+  await menu.locator("[data-pause=finish]").tap();
+  assert.ok(await page.evaluate(() => command("hud-now").journal.recording));
+  page.once("dialog", dialog => dialog.accept());
+  await menu.locator("[data-pause=finish]").tap();
+  await page.locator("#av-dialog[open]").waitFor();
+  assert.equal(await page.evaluate(() => command("hud-now").journal.recording), null);
+  assert.equal(await page.locator("body[data-adventure]").count(), 1);
+}
+
+async function effortAndRescue(page) {
+  await boot(page, false, true, true);
+  await step(page, 5);
+  const intensity = () => page.evaluate(() => command("hud-now").intensity);
+  const start = await intensity();
+  const slider = page.locator("#rh-power");
+  const { x, y, width, height } = await slider.boundingBox();
+  const move = portion => page.mouse.move(x + portion * width, y + height / 2);
+  await move(start / 100);
+  await page.mouse.down();
+  for (const [portion, hint] of [[0.9, /fatigue/], [0.4, /réserves/], [0.1, /Marche douce/]]) {
+    await move(portion);
+    await step(page, 4);
+    assert.equal(await intensity(), start);
+    assert.equal(await page.locator("#rh-target-label").innerText(), "Aperçu");
+    assert.match(await page.locator("#rh-power-preview").innerText(), hint);
+  }
+  const draft = Number(await slider.inputValue());
+  await page.mouse.up();
+  await step(page, 4);
+  assert.equal(await intensity(), draft);
+  assert.equal(await page.locator("#rh-power-preview").isVisible(), false);
+  assert.equal(await page.locator("#rh-target-label").innerText(), "Consigne");
+
+  await page.locator("[data-av=rescue]").click();
+  await page.locator("#av-dialog [data-av=call]").click();
+  await step(page, 8);
+  const dialog = page.locator("#av-dialog[open]");
+  assert.match(await dialog.innerText(), /Secours demandé.*Avant de repartir/s);
+  await dialog.locator("[data-av=autonomy]").click();
+  assert.match(await dialog.innerText(), /Mon itinéraire.*Choisir une arrivée/s);
 }
 
 async function play(page, mobile, rain, map, reference) {
@@ -142,6 +240,18 @@ async function play(page, mobile, rain, map, reference) {
   }
   await boot(page, mobile, rain, map);
   const initial = await step(page, 5);
+  if (!mobile && !rain) {
+    await page.keyboard.press("Space");
+    await step(page, 5);
+    const menu = page.locator("#av-idle[open]");
+    await menu.waitFor();
+    assert.ok((await step(page)).paused);
+    await page.keyboard.press("b");
+    assert.equal(await page.locator("#av-dialog[open]").count(), 0);
+    await menu.getByRole("button", { name: "Reprendre" }).press("Enter");
+    await menu.waitFor({ state: "hidden" });
+    assert.ok(!(await step(page)).paused);
+  }
   assert.equal(initial.rock.id, "prairie");
   assert.equal(initial.weather.snowing, false);
   assert.equal(initial.weather.freshSnow, false);
@@ -266,7 +376,14 @@ try {
   await firstWalk(phone);
   assert.deepEqual(phoneErrors, []);
   await phone.close();
-  console.log("OK · première marche, objectif du Carnet et explication de la pause en carte 2D tactile");
+  console.log("OK · première marche, objectif, pause tactile, stockage refusé, reprise et fin de sortie");
+  const desktop = await browser.newPage({ viewport: { width: 970, height: 660 }, serviceWorkers: "block" });
+  const desktopErrors = [];
+  desktop.on("pageerror", error => desktopErrors.push(error.message));
+  await effortAndRescue(desktop);
+  assert.deepEqual(desktopErrors, []);
+  await desktop.close();
+  console.log("OK · aperçu d’effort, secours volontaire, bilan et préparation du prochain itinéraire");
   let reference;
   for (const [mobile, rain, map = false] of [[false, false], [false, true], [false, true, true], [true, true]]) {
     const viewport = mobile ? { width: 390, height: 774 } : { width: 970, height: 660 };

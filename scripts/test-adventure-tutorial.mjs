@@ -113,21 +113,31 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       state.quick = { fill: { allowed: true } };
       update();
     });
-    assert.match(await panel.innerText(), /Profite de la source/);
-    await act("dismiss");
+    // The field's refill action takes priority over a second floating hint.
+    assert.equal(await panel.count(), 0);
+    const spring = await page.evaluate(async () => (await import("./adventure-guide.js")).fieldAdvice(state));
+    assert.match(spring.detail, /Profite de la source/);
+    assert.deepEqual(spring.actions[0], ["water", "Préparer le plein"]);
     await page.evaluate(() => {
       state.quick = {};
       join("third", true);
       tutorial.handle("stop");
       window.peers = peers => {
-        dispatchEvent(new CustomEvent("adventure-people", { detail: { peers } }));
+        dispatchEvent(new CustomEvent("adventure-people", { detail: { online: true, self: "alice", peers } }));
         update();
       };
-      peers([{ nearby: false, outdoors: true }]);
+      peers([{ id: "bob", nearby: false, outdoors: true }]);
     });
     assert.equal(await panel.count(), 0);
-    await page.evaluate(() => peers([{ nearby: true, outdoors: true }]));
+    await page.evaluate(() => peers([{ id: "bob", nearby: true, outdoors: true }]));
     assert.match(await panel.innerText(), /Faire équipe/);
+    await act("dismiss");
+    assert.equal(await page.evaluate(() => tutorial.trailContext().nearby), false);
+    await page.evaluate(() => {
+      peers([]);
+      peers([{ id: "camille", nearby: true, outdoors: true }]);
+    });
+    assert.equal(await page.evaluate(() => tutorial.trailContext().nearby), true);
     await page.evaluate(() => peers([]));
     assert.equal(await panel.count(), 0);
     // The full flask has no refill button after a suspended lesson.

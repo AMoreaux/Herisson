@@ -135,3 +135,92 @@ test("le retrait du profil annule aussi les écritures encore en attente", async
   await recorder.flush();
   assert.equal(writes.length, 0);
 });
+
+test("à ×50, cinq minutes simulées déclenchent un point avant le délai réel", async () => {
+  const { recorder, captures, wait } = fixture();
+  recorder.begin(null);
+  const state = { ...checkpoint, length: 42000, time: checkpoint.seconds };
+  await recorder.tick(state);
+  wait(5900);
+  await recorder.tick({ ...state, time: state.time + 295 });
+  assert.equal(captures(), 1);
+  wait(100);
+  await recorder.tick({ ...state, time: state.time + 300 });
+  assert.equal(captures(), 2);
+});
+
+test("une écriture lente ou un historique trop lourd ne relancent pas la capture à chaque image", async () => {
+  const pending = Promise.withResolvers();
+  let captures = 0;
+  const recorder = createRecorder({
+    owner: () => "user", clock: () => savedAt, write: () => pending.promise, notify() {},
+    capture() {
+      if (++captures > 1) throw new Error("trop volumineux");
+      return { checkpoint };
+    },
+  });
+  recorder.begin(null);
+  const tick = time => recorder.tick({ ...checkpoint, time });
+  const initial = tick(checkpoint.seconds);
+  await tick(450);
+  assert.equal(captures, 1);
+  pending.resolve(true);
+  await initial;
+  await tick(460);
+  await tick(470);
+  assert.equal(captures, 2);
+});
+
+function exitFixture() {
+  const checkpointOnPause = { ...checkpoint, paused: true };
+  const writes = [], exits = [], pending = Promise.withResolvers();
+  let activeOwner = "user";
+  const recorder = createRecorder({
+    owner: () => activeOwner, clock: () => savedAt,
+    capture: () => ({checkpoint: checkpointOnPause}),
+    async write(id, expected, next) {
+      writes.push(next);
+      if (writes.length === 2) return pending.promise;
+      return true;
+    },
+    notify() {},
+  });
+  recorder.begin(record, checkpoint.runId);
+  const enter = () => recorder.tick(checkpointOnPause);
+  const leave = () => recorder.saveAndQuit(checkpoint.runId, saved => {
+    exits.push(saved);
+    return { suspended: true };
+  });
+  return { recorder, enter, leave, writes, exits, pending, logout: () => activeOwner = null };
+}
+
+test("sauvegarder et quitter attend la transaction et préserve le point après la fermeture", async () => {
+  const { recorder, enter, leave, writes, exits, pending } = exitFixture();
+  await enter();
+  const result = leave();
+  assert.equal(await leave(), false);
+  assert.deepEqual(exits, []);
+  pending.resolve(true);
+  assert.equal(await result, true);
+  assert.deepEqual(exits, [{runId: "race", seconds: 123}]);
+  await recorder.flush();
+  await recorder.end(checkpoint.runId);
+  assert.equal(writes.length, 2);
+  assert.equal(writes.at(-1).checkpoint.paused, true);
+});
+
+test("une écriture refusée, une fin ou une déconnexion annulent la sortie du jeu", async () => {
+  for (const problem of ["quota", "other-tab", "logout", "end", "resume"]) {
+    const { recorder, enter, leave, exits, pending, logout } = exitFixture();
+    await enter();
+    const result = leave();
+    await Promise.resolve();
+    if (problem === "logout") logout();
+    if (problem === "end") recorder.end(checkpoint.runId);
+    if (problem === "resume") recorder.tick(checkpoint);
+    if (problem === "quota") pending.reject(new Error("quota"));
+    else pending.resolve(problem !== "other-tab");
+    assert.equal(await result, false, problem);
+    assert.deepEqual(exits, [], problem);
+  }
+});

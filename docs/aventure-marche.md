@@ -274,6 +274,26 @@ Dans les prairies, une marmotte se dresse et siffle avant de regagner son terrie
 
 Par beau temps, lève les yeux. Les vautours fauves prennent de la hauteur en resserrant leurs cercles, puis élargissent leur vol en planant. Le jeu simule ces ascendances à partir du soleil, des nuages, du vent et de la pluie. Les habitats sont fictifs. Tu gardes la main sur la marche et la caméra pendant toutes ces rencontres.
 
+### Faire une pause et retrouver sa sortie
+
+Sur le terrain, touche **Pause** ou appuie sur **Espace**. Le jeu enregistre tes derniers pas sur cet appareil. Si tu enregistres une sortie, le menu rappelle sa distance et sa durée.
+
+- **Reprendre** relance la simulation. **Voir le terrain en pause** ou **Échap** ferme le menu et laisse la marche suspendue.
+- **Sauvegarder et quitter** ramène à l’accueil après l’écriture locale. En rouvrant Aventure avec le même compte, tu retrouves le personnage, le guidage et l’enregistrement en cours. Si l’écriture échoue, garde la partie ouverte, vérifie l’espace disponible ou l’autre onglet signalé, puis réessaie.
+- **Terminer la sortie** apparaît pendant un enregistrement, dès que le personnage a terminé son geste, son repos ou son passage technique et réglé les imprévus. Après confirmation, tu retrouves la trace dans le journal. Ton aventure continue.
+
+La synchronisation du compte peut finir après la fermeture du menu. Pour changer d’appareil, attends sa confirmation dans le carnet avant de quitter.
+
+### Choisir la prochaine étape
+
+Fais glisser le curseur d’effort dans le tableau de bord pour voir l’effet prévu sur l’allure ou la fatigue. En relâchant le curseur, tu appliques la consigne. Dans le sac, la comparaison signale par exemple une perte de protection contre la pluie ou un passage devenu inaccessible. Quand la durée du trajet et le temps de jour restant sont connus, l’itinéraire estime la marge avant la nuit, hors pauses.
+
+Après le premier refuge, quand tu n’as aucun objectif en cours, **Carnet → Objectifs** peut suggérer un défi selon tes exploits et ta progression. Tu gardes le choix de le démarrer. Sur le terrain, les changements de météo et la proximité d’un autre marcheur peuvent apparaître dans le fil. Le journal garde le souvenir de la rencontre sans enregistrer son identité ni sa position.
+
+Dans **Journal → Temps forts**, retrouve les découvertes et les gains de rang. Le premier sommet rappelle le matériel disponible au coffre. Pour un parcours comparable, le tableau des records indique le temps gagné sur ta meilleure marque personnelle.
+
+Après un secours, le bilan indique le motif et propose une rubrique **Avant de repartir**. Son bouton mène à la préparation adaptée, par exemple aux provisions en cas de réserves insuffisantes. Si tu appelles volontairement les secours, le bilan s’ouvre et propose de revoir ton itinéraire. Le nom de l’expédition interrompue est visible au retour immédiat. Les bilans archivés conservent le motif du secours sans le nom de l’expédition.
+
 ### Suivre la marche en fenêtre flottante
 
 Sur ordinateur, si le navigateur prend en charge Document Picture in Picture,
@@ -1141,7 +1161,7 @@ Deux à quatre partenaires peuvent se rejoindre dans une [cordée](aventure-cond
 
 ## Sauvegarde et partage
 
-La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe position, virages GPS, pas incomplet, digestion, état thermique, imprévus, matériel et progression. Elle intervient au départ, toutes les quinze secondes actives, aux étapes importantes et en quittant le jeu. Une panne d’écriture suspend la marche. Garder l’onglet ouvert et réessayer depuis le carnet. Un achat n’est confirmé qu’après l’enregistrement simultané de l’objet et du débit.
+La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe position, virages GPS, pas incomplet, digestion, état thermique, imprévus, matériel et progression. Elle intervient au départ, à la mise en pause, aux étapes importantes et en quittant le jeu. Le délai habituel de quinze secondes actives passe à cinq secondes pendant une sieste ou une nuit pour limiter la perte de repos simulé si le navigateur s’arrête. Une panne d’écriture suspend la marche. Garde l’onglet ouvert et réessaie. Un achat n’est confirmé qu’après l’enregistrement simultané de l’objet et du débit.
 
 ### Passer du téléphone à l’ordinateur
 

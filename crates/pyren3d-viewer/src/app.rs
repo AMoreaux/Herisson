@@ -767,10 +767,10 @@ fn listen(state: &Rc<RefCell<App>>) {
         if let Some(sub) = trail_sub.filter(|_| plain) {
             if code == "Space" && sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun {
                 let mut app = keys.borrow_mut();
-                if let Some(a) = app.trail.adventure.as_mut() {
+                if app.trail.adventure.is_some() {
                     event.prevent_default();
                     if !event.repeat() {
-                        a.playback.toggle();
+                        app.toggle_adventure_pause();
                     }
                 } else if app.trail.free.target.is_some() && !event.repeat() {
                     event.prevent_default();

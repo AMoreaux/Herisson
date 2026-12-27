@@ -50,8 +50,37 @@ try {
     assert.equal(before.demo, false);
     await page.locator("#solo-live .solo-save").filter({ hasText: "Reprise enregistrée" }).waitFor();
     assert.equal(await page.evaluate(saved), before.time);
+    // A stale IndexedDB completion may arrive after a different run has started.
+    const stale = await page.evaluate(seconds => JSON.parse(window.pyren3dCourse(JSON.stringify({
+      action: "solo-suspend", runId: "previous", seconds,
+    }))), before.time);
+    assert.ok(stale.error);
+    assert.equal((await page.evaluate(hud)).runId, before.runId);
     console.log("Saved", mobile ? "mobile" : "desktop", before.name, before.time);
-    await page.reload();
+    if (mobile) {
+      await press(button("Sauvegarder et quitter"));
+      await page.waitForURL("**/#accueil");
+      assert.equal(await page.locator("#sortie-bilan").isVisible(), false);
+    } else {
+      // Aborting after put() must preserve both the running game and the
+      // previous save. A successful request alone does not mean a commit.
+      await page.evaluate(() => {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...args) {
+          const result = put.apply(this, args);
+          if (this.name === "outings") {
+            IDBObjectStore.prototype.put = put;
+            this.transaction.abort();
+          }
+          return result;
+        };
+      });
+      await press(button("Sauvegarder et quitter"));
+      await page.locator("#solo-live .solo-save[data-error]").waitFor();
+      assert.equal((await page.evaluate(hud)).paused, true);
+      assert.equal(await page.evaluate(saved), before.time);
+      await page.reload();
+    }
     const banner = page.locator(".solo-resume");
     await banner.waitFor();
     assert.match(await banner.innerText(), /Vénasque/i);
@@ -65,9 +94,13 @@ try {
     assert.equal(restored.time, before.time);
     assert.equal(restored.cursor, before.cursor);
     assert.equal(restored.length, before.length);
-    await press(button("Reprendre"));
+    await press(button("Reprendre la course"));
     await page.waitForFunction(t => JSON.parse(window.pyren3dCourse('{"action":"hud-now"}')).time > t, before.time);
-    await press(page.locator("#solo-live [data-h=home]"));
+    if (mobile) await press(page.locator("#solo-live [data-h=home]"));
+    else {
+      await press(button("Pause"));
+      await press(button("Terminer la sortie et voir le bilan"));
+    }
     await press(page.locator('[data-so="guard-end"]'));
     await page.locator("#sortie-bilan").waitFor();
     for (let i = 0; i < 50 && await page.evaluate(saved) !== null; i++)

@@ -146,9 +146,13 @@ fallback at ×50.
 
 ### Reprendre une sortie solo
 
+Sur ordinateur et mobile, choisis **Pause** puis **Sauvegarder et quitter**. Le jeu revient à l’accueil après confirmation de l’écriture sur cet appareil. Si la sauvegarde échoue, la course reste ouverte et tu peux réessayer ou choisir **Reprendre**. Sur un profil fictif, seule la reprise immédiate est possible.
+
 Si le navigateur se ferme, reviens sur **Accueil** ou **Itinéraires** avec le même compte, sur le même navigateur et le même appareil. **Reprendre ma sortie** indique le parcours, la distance et l’heure du dernier enregistrement. La course revient en pause. Vérifie la carte et les réserves, puis choisis **Reprendre**. Le temps écoulé pendant ton absence ne compte pas.
 
-Le navigateur conserve dans IndexedDB une seule sortie du planificateur par compte, avec son tracé, son historique, son profil de simulation, son équipement, ses imprévus et sa météo. Le jeu enregistre au départ, environ toutes les 15 secondes réelles, aux changements de pause et, si possible, quand la page passe en arrière-plan. À partir de 30 km, l’intervalle passe à 30 secondes pour limiter le coût de la sauvegarde. Une interruption brutale peut perdre les dernières secondes. Une sortie très longue ou un refus de stockage peut empêcher l’enregistrement. Le jeu le signale et la course continue.
+Le navigateur conserve dans IndexedDB une seule sortie du planificateur par compte, avec son tracé, son historique, son profil de simulation, son équipement, ses imprévus et sa météo. Le jeu enregistre au départ, aux changements de pause et, si possible, quand la page passe en arrière-plan. En course, il déclenche une sauvegarde après environ 15 secondes réelles (30 secondes à partir de 30 km) ou 5 minutes simulées, dès le premier seuil atteint. À ×50, cela représente environ 6 secondes réelles si l’écriture précédente est terminée. Une interruption brutale peut perdre la progression depuis le dernier enregistrement. Une sortie très longue ou un refus de stockage peut empêcher l’enregistrement. Le jeu le signale et la course continue.
+
+**Terminer la sortie** demande confirmation avant de clore la course et d’ouvrir le bilan. Si la simulation a imposé l’arrêt, le bilan indique le motif connu et propose un ajustement pour le prochain essai.
 
 **Effacer** supprime cette copie après confirmation. Le jeu demande aussi confirmation avant de la remplacer au départ d’une autre sortie. Elle expire après sept jours et disparaît à l’arrivée, à l’arrêt confirmé, à la déconnexion ou au retrait du profil. Le bilan reste indépendant de la reprise. Un essai avec profil fictif, une Aventure et une compétition ne prennent jamais cette place.
 
