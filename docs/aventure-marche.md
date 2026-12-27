@@ -1233,7 +1233,9 @@ Quand la pente dépasse 50° dans le sens de la marche, le guidage et le suivi d
 
 Quand le carnet valide le lieu visé, le guidage en pause vers ce lieu disparaît, même si tu es arrivé en suivant un partenaire. Une confirmation collective peut arriver après ton arrêt. Un trajet suspendu vers un autre lieu reste disponible.
 
-Un clic ailleurs pendant le guidage lance un détour. **Reprendre le guidage** te ramène au point où tu as quitté l’itinéraire puis suit le reste du tracé, même sur une boucle. Tu peux faire plusieurs détours ou recharger la partie. Le carré arrête le détour et la croix annule l’itinéraire en attente. L’arrivée termine le guidage.
+Si tu avances à la main ou touches la carte pour faire un détour, **Reprendre le guidage** te fait rejoindre le point le plus proche sur la partie restante de ton itinéraire. Si tu as déjà retrouvé la trace plus loin, tu continues vers ta destination sans revenir sur tes pas. À distance égale, le guidage garde le premier passage pour éviter de couper un aller-retour.
+
+Tu peux faire plusieurs détours ou recharger la partie. Le carré arrête le détour et la croix annule l’itinéraire en attente. L’arrivée termine le guidage.
 
 Sur téléphone, touche les curseurs à côté de la météo pour ouvrir **Outils de la carte**. Tu y retrouves le choix de caméra, **Explorer**, le zoom, le nord, le son et le plein écran si ton navigateur le permet. La boussole te ramène directement à la vue Trail.
 
