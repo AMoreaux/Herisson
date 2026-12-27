@@ -471,7 +471,7 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 
 Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement** ou **Coffre**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
 
-La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les chaussures, les vestes et les sacs gardent leur teinte de base entre la fiche, le sentier et le refuge. Leur aspect varie avec la lumière et le niveau de détail. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
 
 La [scène Blender](trail.md#blender-equipment) fournit les formes communes aux fiches et au terrain pour la montre, la flasque, les bâtons, le piolet, les crampons, la frontale, les jumelles, la lanterne et le réchaud. Les variantes reprennent les couleurs du catalogue. Au bivouac, la popote se pose sur le réchaud. Les ravitaillements disposent de fontaines et de gobelets, avec une cagette aux postes qui proposent des fruits.
 
