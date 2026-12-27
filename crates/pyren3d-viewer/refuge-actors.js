@@ -37,7 +37,7 @@ function joint(a, b, hint, length) {
   return mix(a,b,.5).map((v,i) => v + ratio*bend[i]);
 }
 
-function hiker(look) {
+function hiker(look, {player = false} = {}) {
   const [female,skin,hair,style,beard,shorts,cap] = look.style;
   const [shirt,shoe,,pack] = look.models;
   function head(asleep) {
@@ -65,8 +65,10 @@ function hiker(look) {
     g.box(-.093,.393,.111,.028,.009,.006,linen);
   }
   g.profile(0,.5,0,[[0,.133,.095],[.063,.092,.078],[.071,.07,.07]],shirt ? brass : jersey,10);
-  const resting = torso.slice();
+  const resting = player && torso.slice();
   append(torso,head(false),([x,y,z]) => [x,y-.91,z]);
+  // Only the player needs a sleeping pose and gear for the entrance bench.
+  if (!player) return { torso, tone, cloth, jersey };
   append(resting,head(true),([x,y,z]) => [x,y-.91,z]);
   const bag = [], b = geometry(bag);
   const belt = product(pack)?.hydratation?.volume_ml === 2000;
@@ -194,6 +196,19 @@ function bench(faces, actor, t, nap) {
   return { eye: [-.66,-1.15,1.28], target: [-1.96,-3.085,.92-.186*sit] };
 }
 
+const maia = () => hiker({ style:[1,2,1,2,0,0,0],models:["arcteryx-beta-sl-jacket-homme"] });
+const seatedFeet = pose => sides.map(s => pose([s*.108,-.516,.352]));
+
+function cup(faces, pose, mouth, yaw, lift) {
+  const mug = [], g = geometry(mug);
+  g.profile(0,0,0,[[0,0],[0,.058],[.135,.059],[.135,.052],[.01,.05],[.01,0]],[ink,"#37919a",linen,"#c3d7de",ink]);
+  g.line([[.054,.116,0],[.093,.109,0],[.092,.047,0],[.057,.039,0]],.009,linen);
+  const sip = [mouth[0]+sin(yaw)*.136,mouth[1]+cos(yaw)*.136,mouth[2]-.055];
+  const vessel = frame(mix(pose([.062,.255,.434]),sip,lift),yaw,-.756*lift);
+  append(faces,mug,vessel);
+  return vessel([.092,.071,0]);
+}
+
 function table(faces, player, guest, kind, t) {
   const g = geometry(faces);
   const lift = ease(t,.28,1.34)-ease(t,2.07,3.02);
@@ -215,17 +230,11 @@ function table(faces, player, guest, kind, t) {
       g.rod(spoon,mix(spoon,grip,.19),.024,"#f7a43a");
       hand.splice(0,3,...grip);
     } else if (!other && kind === "cup") {
-      const cup = [];
-      const mug = geometry(cup);
-      mug.profile(0,0,0,[[0,0],[0,.058],[.135,.059],[.135,.052],[.01,.05],[.01,0]],[ink,"#37919a",linen,"#c3d7de",ink]);
-      mug.line([[.054,.116,0],[.093,.109,0],[.092,.047,0],[.057,.039,0]],.009,linen);
-      const vessel = frame(mix(pose([.062,.255,.434]),[mouth[0],mouth[1]-.136,mouth[2]-.055],lift),yaw,-.756*lift);
-      append(faces,cup,vessel);
-      hand.splice(0,3,...vessel([.092,.071,0]));
+      hand.splice(0,3,...cup(faces,pose,mouth,yaw,lift));
     } else hand[2] += .078+.15*gesture;
     drawHiker(faces,other ? guest : player,{ hip,yaw,lean,
       hands:[pose([-.169,.312,.385]),hand],
-      feet:sides.map(s => pose([s*.108,-.49,.352])) });
+      feet:seatedFeet(pose) });
   }
   return { eye:[1.28,-.674,1.27], target:[3.125,-.664,1.049] };
 }
@@ -250,8 +259,8 @@ function bunk(faces, actor, t) {
 }
 
 export function refugeActors(look) {
-  const actor = hiker(look);
-  const guest = hiker({ style:[1,2,1,2,0,0,0],models:["arcteryx-beta-sl-jacket-homme"] });
+  const actor = hiker(look,{player:true});
+  const guest = maia();
   const equipment = [];
   stow(equipment,actor,[-2.08,-3.056,.734],0,0,1,1);
   for (const side of sides) append(equipment,actor.shoeMesh,frame(bootSpot(side)));
@@ -274,4 +283,117 @@ export function refugeActors(look) {
     return { eye,camera,width,height,door,faces,focal: Math.min(width*.82,height*1.013) };
   }
   return { shot, equipment };
+}
+
+function innkeeper() {
+  const keeper = hiker({ style:[0,2,0,0,1,0,0], models:["keeper"] });
+  const g = geometry(keeper.torso), apron = "#28615c", trim = "#d39a5a";
+  g.line([[-.032,.653,.109],[-.016,.641,.115],[.016,.641,.115],[.032,.653,.109]],.005,"#a4513c");
+  // Bib, leather shoulder straps and a folded cloth in the apron pocket.
+  g.box(0,.154,.121,.137,.24,.009,apron);
+  g.box(0,.144,.132,.093,.051,.003,"#1d4d4a");
+  g.box(-.034,.168,.137,.038,.057,.003,linen);
+  for (const s of sides) {
+    g.line([[s*.11,.379,.135],[s*.121,.466,.102],[s*.108,.526,.043],[s*.106,.526,-.061]],.015,trim);
+    g.rod([s*.11,.379,.14],[s*.11,.379,.151],.009,brass);
+  }
+  g.box(.045,.316,.134,.042,.016,.005,linen);
+  g.box(.045,.316,.14,.026,.004,.002,ink);
+  // Wool hat with a ribbed band.
+  g.profile(0,.752,-.01,[[0,.121,.13],[.044,.123,.131],[.049,.115,.126],[.107,.091,.092],[.142,0,0]],
+    ["#892f26",linen,"#b14629","#bb5032"],12);
+  return keeper;
+}
+
+function welcome(keeper,t,glance) {
+  const faces = [], hip = [-3.1,3.04,.94], yaw = PI-.07;
+  const lift = ease(t,.18,.87)-ease(t,2.1,2.84);
+  const turn = .24*sin((t-.97)*8.3)*lift;
+  const lean = .045+.19*glance+.08*(ease(t,.25,.58)-ease(t,.58,1.08));
+  const pose = frame(hip,yaw);
+  const palm = pose([-.256-lift*.122+turn*.18,.157+.53*lift,.487-.299*lift]);
+  drawHiker(faces,keeper,{ hip,yaw,lean, hands:[palm,pose([.235,.16,.51])],
+    feet:sides.map(s => pose([s*.118,-.869,.04*s])) });
+  // The wrist turns as the hand rises from the counter.
+  const g = geometry(faces), hand = frame(palm,yaw,(1-lift)*PI/2);
+  const finger = (x,h) => hand([x*cos(turn)+h*sin(turn),h*cos(turn)-x*sin(turn),0]);
+  for (let i=0; i<4; i++) {
+    const x = (i-1.5)*.021;
+    g.rod(finger(x,.022),finger(x*1.28,[.092,.106,.114,.104][i]),.011,keeper.tone,6,.008);
+  }
+  g.rod(finger(.03,0),finger(.07,.052),.016,keeper.tone,6,.011);
+  return faces;
+}
+
+function seated(faces, actor, x, yaw, lift) {
+  const hip = [x,yaw ? .025 : -1.355,.587], pose = frame(hip,yaw);
+  const lean = .11+(lift || 0)*.13;
+  const right = lift == null ? pose([.216,.304,.317])
+    : cup(faces,pose,frame(hip,yaw,lean)([.008,.639,.14]),yaw,lift);
+  drawHiker(faces,actor,{ hip,yaw,lean,hands:[pose([-.202,.313,.353]),right],
+    feet:seatedFeet(pose) });
+}
+
+// Keep the ray picker and the renderer on the same interleaved vertices.
+// The indices stay sequential, so WebGL only needs to upload the vertex buffer.
+function batch(key) {
+  return { key, revision:0, vertices:new Int16Array(0), indices:new Uint16Array(0) };
+}
+function poseBatch(mesh, faces) {
+  const count = 3*faces.length;
+  if (mesh.indices.length !== count) {
+    mesh.indices = Uint16Array.from({length:count}, (_,i) => i);
+    mesh.vertices = new Int16Array(count*5);
+  }
+  const bytes = new DataView(mesh.vertices.buffer);
+  let i = 0;
+  for (const face of faces) {
+    const paint = parseInt(face[3].slice(1),16)<<8;
+    for (let j=0; j<3; j++) {
+      const xyz = face[j];
+      for (let k=0; k<3; k++) mesh.vertices[i+k] = Math.round(xyz[k]*1000);
+      bytes.setUint32(2*i+6,paint);
+      i += 5;
+    }
+  }
+  mesh.revision++;
+}
+
+export function roomOccupants() {
+  const host = batch("advice"), friend = batch("seat"), visitors = batch("people");
+  const keeper = innkeeper(), guest = maia();
+  let lastFrame, lastWave, lastGlance, lastLift;
+  function update(time = 0) {
+    // Sample gestures at most eight times a second. Between movements even
+    // the vertex buffers stay untouched while the camera and fire animate.
+    const frame = Math.floor(time*8);
+    if (frame === lastFrame) return;
+    lastFrame = frame;
+    const t = frame/8;
+    const wave = t < 2.84 ? t : 0;
+    const glance = ease(t%17,8,9)-ease(t%17,10,11);
+    if (wave !== lastWave || glance !== lastGlance) {
+      lastWave = wave;
+      lastGlance = glance;
+      poseBatch(host,welcome(keeper,wave,glance));
+    }
+    const sip = t%13, lift = ease(sip,3,4.2)-ease(sip,4.96,6);
+    if (lift !== lastLift) {
+      lastLift = lift;
+      const faces = [];
+      seated(faces,guest,3.108,0,lift);
+      poseBatch(friend,faces);
+    }
+  }
+  update(0);
+  function guests(list) {
+    // Keep roomGuests together at the left table and leave the right table
+    // clear for the player's meal and conversation with Maïa.
+    const places = [[-3.108,PI],[-4.672,0],[-4.672,PI]];
+    const faces = [];
+    for (const [i,{look}] of list.filter(g => g.look).slice(0,places.length).entries())
+      seated(faces,hiker(look),...places[i]);
+    poseBatch(visitors,faces);
+  }
+  return { meshes:[host,friend,visitors], update, guests };
 }

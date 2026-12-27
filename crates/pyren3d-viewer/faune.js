@@ -142,7 +142,7 @@ function ambience() {
     };
     return () => slider.valueAsNumber / 100;
   }
-  volumeControl("master-volume", "pyren3d.master.volume", 1);
+  const masterVolume = volumeControl("master-volume", "pyren3d.master.volume", 1);
   const waterVolume = volumeControl("water-volume", keys.water, volume ? 0.45 : 0, () => water?.([], 0));
   const landscapeVolume = volumeControl("landscape-volume", keys.landscape,
     volume || waterVolume() ? 0.45 : 0, () => landscape?.(null, 0));
@@ -338,20 +338,41 @@ function ambience() {
     timer = setInterval(tick, 65);
     tick();
   });
+  // The room HUD ticks every 160 ms in both 3D and map mode. Give it
+  // exclusive control of the same landscape bus until the room closes.
+  let inHut = false;
+  window.pyrenHutSound = (room, state) => {
+    if (!room) {
+      if (inHut && !inMenu) landscape?.(null, 0);
+      inHut = false;
+      return;
+    }
+    inHut = true;
+    if (inMenu || !ctx) return;
+    const { journal, weather } = state;
+    const active = masterVolume() > 0 && !state.paused && !state.idlePaused && !journal.rest && !window.pyrenFieldGuideOpen();
+    const reading = room.hasAttribute("data-list") ||
+      (document.activeElement !== document.body && !room.contains(document.activeElement));
+    update([], active, [], {
+      indoor: true, hut: journal.room, reading,
+      wind: weather?.wind, rain: weather?.snowing ? 0 : weather?.precipMmH,
+      shot: room.dataset.shot, shotTime: room.hutShotTime,
+      listener: reading || room.dataset.shot ? null : room.hutListener,
+    });
+  };
   function update(sources, active, flow, habitat) {
     if (inMenu) return;
     if (!ctx) return;
     const scene = active && !document.hidden && !document.body.matches(".course-mode,.home-mode");
     const running = scene && ctx.state === "running";
-    const inside = document.getElementById("av-room")?.open;
     const film = habitat?.story;
     const spatial = film || habitat?.adventure;
     const enabled = running && !(film && storyMix.muted);
     const nature = film ? storyMix.nature : 1;
-    const outside = inside ? 0 : nature * storyFade(habitat) * outdoorLevel(habitat);
+    const outside = habitat?.indoor ? 0 : nature * storyFade(habitat) * outdoorLevel(habitat);
     water(flow, enabled ? waterVolume() * outside : 0);
-    const ambient = inside ? { ...habitat, indoor: true, firePan: -0.15 } : habitat;
-    landscape(ambient, enabled ? landscapeVolume() : 0, film ? storyMix.music : haltVolume(), nature);
+    const level = enabled ? landscapeVolume() * (habitat?.reading ? .4 : 1) : 0;
+    landscape(habitat, level, film ? storyMix.music : haltVolume(), nature);
     const t = ctx.currentTime;
     master.gain.setTargetAtTime(enabled ? volume * outside : 0, t, .04);
     const audible = enabled && volume * outside > 0;
@@ -387,7 +408,7 @@ function ambience() {
     if (document.hidden) update([], false);
   });
   return {
-    update,
+    update(...args) { if (!inHut) update(...args); },
     get volume() {
       return volume;
     },

@@ -81,11 +81,13 @@ Pour vérifier la scène en exploration, ouvrir la recherche avec `/`, choisir u
 
 ## Intérieurs du mode Aventure
 
-Le [parcours en salle](aventure-marche.md#se-déplacer-dans-le-refuge) utilise six modèles Blender. Les photos publiques servent à reconnaître le mobilier et les finitions. La salle de 12 × 8 m et les passages sont une adaptation pour le jeu. Le dortoir, le poêle et le comptoir tiennent sur un niveau commun pour limiter les détours. Le plan, la vue vers l’Aneto et les services ne décrivent pas les conditions réelles d’accueil.
+Le [parcours en salle](aventure-marche.md#se-déplacer-dans-le-refuge) utilise six modèles Blender. Les photos publiques servent à reconnaître le mobilier et les finitions. La salle de 12 × 8 m et les passages sont une adaptation pour le jeu. Le dortoir, le poêle et le comptoir tiennent sur un niveau commun pour limiter les détours. Le plan et les services ne décrivent pas les conditions réelles d’accueil.
+
+Les fenêtres donnent sur un panorama à 360° calculé à la position de chaque refuge. Le relief provient des tuiles de la Maladeta et les contours des lacs proches d’OpenStreetMap. Les arbres, les rochers au premier plan et les couleurs du sol sont des interprétations. La perspective tourne avec le regard, sans parallaxe entre deux fenêtres. Le ciel et les précipitations suivent la lumière et la météo de la partie.
 
 | Photos de référence | Éléments repris |
 | --- | --- |
-| [Hospice de France](https://www.hospice-de-france.fr/) | Chaises en bois, nappes à carreaux, vases, carrelage sombre et couvertures ocre |
+| [Hospice de France](https://www.hospice-de-france.fr/) | Chaises en bois, nappes et rideaux à carreaux, vaisselle, suspensions, carrelage sombre, liseuses et couvertures ocre |
 | [La Renclusa](https://renclusa.com/el-refugio/) | Lambris au plafond, sommets gris sur fond blanc, tables de bois et lits anthracite |
 | [Cap de Llauset](https://refugiodellauset.es/galeria/) et [couchages](https://refugiodellauset.es/galeria-habitas/) | Pans coupés, bois clair, baies successives, éclairage linéaire et matelas turquoise |
 | [Vénasque](https://destination-commingespyrenees.com/hebergement/refuge-de-venasque-hiv-HLOMID031V512PPW/) | Plafond à deux pans, suspensions noires, pin clair et literie bleue |
@@ -101,6 +103,12 @@ blender -b --factory-startup --python-exit-code 1 -P tools/huts.py -- /tmp/refug
 ```
 
 Dans Blender, laisser la collection `common` visible et activer une seule autre collection à la fois. Pour modifier durablement une pièce, changer [le générateur](../tools/huts.py) ou [le mobilier](../tools/hut_furniture.py) puis régénérer. X va vers la droite en entrant, Y vers le comptoir et Z vers le plafond. Reporter les changements de circulation, les cibles et les points d’approche dans [refuge-walk.js](../crates/pyren3d-viewer/refuge-walk.js). Le plan conserve une marge autour des meubles.
+
+Pour recalculer les [panoramas](../tools/hut_views.py), installer les [tuiles de la Maladeta](../README.md#generate-the-maladeta-tiles), puis lancer la commande suivante. Ajouter `-- hospice` à la fin pour limiter le calcul à l’Hospice de France. Chaque visite en 3D charge uniquement le panorama de la salle ouverte.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/hut_views.py
+```
 
 Dans [assets/huts](../crates/pyren3d-viewer/assets/huts/), chaque maillage contient un nombre de sommets u16, les sommets (XYZ en millimètres i16, teinte RVB et matériau sur quatre octets), puis les triangles (trois indices u16), en petit-boutiste. L’occlusion ambiante est précalculée sur le mobilier et dans `shade.webp` (768 × 512 pixels, surfaces de la salle de l’Hospice communes aux six décors). Le [rendu WebGL 2](../crates/pyren3d-viewer/refuge-scene.js) applique les [textures photographiques](../crates/pyren3d-viewer/assets/CREDITS.md#intérieurs-des-refuges), les enseignes et l’éclairage. Le site se compile sans Blender. Le cache Aventure comprend toutes les variantes.
 
