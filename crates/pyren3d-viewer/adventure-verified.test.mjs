@@ -271,3 +271,37 @@ test("une cordée momentanément en attente conserve le lot et le suivi", async 
   assert(!f.t.status().active);
   assert.match(f.t.status().error, /Cordée en attente/);
 });
+
+test("après un imprévu les 53 pas restants passent en deux lots sans double débit", async () => {
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  const steps = Array.from({ length: 54 }, (_, x) => ({ aim: [x, 0], effort: 60, boost: false }));
+  f.interrupt({ episode: "heat", kind: "hot" });
+  f.orders.push(...steps.slice(0, 35));
+  await f.t.flush();
+  f.elapse(6000);
+  const answer = { action: { op: "decide", choice: "slow" } };
+  f.orders.push(answer, ...steps.slice(35));
+  await f.t.flush();
+  assert.deepEqual(f.calls[3].inputs, [answer, ...steps.slice(1, 49)]);
+  assert.deepEqual(f.calls[4].inputs, steps.slice(49));
+  // The previous lot left 750 ms of the server credit.
+  assert.deepEqual(f.delays, [789]);
+  assert(f.t.status().active);
+});
+
+test("une échéance pendant une requête déclenche la lecture des pas suivants", async () => {
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  const step = { aim: [1, 0], effort: 55, boost: false };
+  f.orders.push(step);
+  const sending = f.t.flush();
+  f.orders.push(step, step);
+  await f.t.flush();
+  await sending;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.calls.slice(2).map(c => c.inputs), [[step], [step, step]]);
+  assert.equal(f.t.status().row.revision, 3);
+});
