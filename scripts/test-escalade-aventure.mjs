@@ -244,9 +244,19 @@ async function refuge(page) {
   for (const night of ["sleep", "half-board"]) {
     await service("dorm");
     await desk.locator("#sleep-hours").press("Home");
+    assert.equal(await desk.locator("#sleep-hours").inputValue(), "4");
     await action(night);
     await step(page, 8);
-    await step(page, 610);
+    const { rest } = await report();
+    assert.equal(rest?.kind, "sleep", night);
+    assert.ok(rest.remaining > 58 && rest.remaining <= 60, JSON.stringify(rest));
+    // Let the browser render between simulation batches so even a fast runner
+    // observes the transition from sleep to the wake-up report.
+    for (let i = 0; i < 14 && !await desk.isVisible(); i++) {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+      await step(page, 50);
+    }
+    assert.equal((await report()).rest, null, night);
     await desk.waitFor();
     const journey = await report();
     assert.equal(journey.completed, 1);
