@@ -39,6 +39,9 @@ async function order(body) {
 }
 
 const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+const costMs = input => input.rest != null ? input.rest * 1000 : input.action ? 0 : 1000 / 3.25;
+const durationMs = inputs => inputs.reduce((sum, input) => sum + costMs(input), 0);
+
 export function tracking({
   owner,
   avatar,
@@ -102,8 +105,12 @@ export function tracking({
     error = message;
     changed();
   }
+  let flushDue = false;
   async function perform(task) {
-    if (busy) return;
+    if (busy) {
+      if (task === pull && active) flushDue = true;
+      return;
+    }
     busy = true;
     error = "";
     changed();
@@ -117,6 +124,10 @@ export function tracking({
     } finally {
       busy = false;
       changed();
+      if (flushDue) {
+        flushDue = false;
+        if (active && generation()) queueMicrotask(() => perform(pull));
+      }
     }
   }
   // The host may stop in the middle of a batch. Keep its tail in order
@@ -164,11 +175,22 @@ export function tracking({
         }
         if (!n) return;
       }
-      // Sleep may have accumulated across several flushes at the door.
-      // Keep those frames separate to respect the replay time budget.
-      const next = pending.findIndex((input, i) => i > 0 &&
-        (input.door || pending[i - 1].rest != null));
-      const inputs = pending.slice(0, next < 0 ? pending.length : next);
+      // A deferred incident tail and a fresh frame can exceed one
+      // request. Preserve the order and the full cost of every input.
+      let count = 0, budget = 15000;
+      for (const input of pending) {
+        if (count && (input.door || count === 96)) break;
+        if (input.rest > 15) {
+          if (count) break;
+          pending.splice(0, 1, { rest: 15 }, { rest: input.rest - 15 });
+          count = 1;
+          break;
+        }
+        if (costMs(input) > budget) break;
+        budget -= costMs(input);
+        count++;
+      }
+      const inputs = pending.slice(0, count);
       if (inputs[0].door) inputs[0] = { action: inputs[0].action };
       await commit(inputs);
       if (waiting || row.display.incident) return;
@@ -177,8 +199,7 @@ export function tracking({
   async function commit(inputs) {
     // A split can outlast the next timer boundary. Pace all sends against
     // the same monotonic clock, retaining less than the server's 1 s credit.
-    const cost = inputs.reduce((sum, input) =>
-      sum + (input.rest ?? (input.action ? 0 : 1 / 3.25)), 0) * 1000;
+    const cost = durationMs(inputs);
     const due = paidThrough === null ? now() : paidThrough + cost;
     const wait = due - now();
     if (wait > 0) await delay(Math.ceil(wait));
@@ -189,6 +210,9 @@ export function tracking({
     const { incident, consumed } = reply.display;
     if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > inputs.length))
       throw Error("Progression vérifiée invalide.");
+    // The host carries the unconsumed suffix forward on its clock.
+    // Charge it once, when the decision and remaining steps are replayed.
+    if (incident) paidThrough -= durationMs(inputs.slice(consumed));
     const sent = incident ? inputs.slice(0, consumed) : inputs;
     const order = sent.findLast(input => ["traverse-start", "traverse-clear"].includes(input.action?.op))?.action;
     const priorTeam = row.display.traverseTeam;
