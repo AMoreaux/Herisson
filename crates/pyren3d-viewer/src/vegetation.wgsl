@@ -148,7 +148,14 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
     var fade_out = 0.0;
     if (band < count) {
-        fade_out = 1.0 - veg_crossing(d, veg_threshold(band, size), f32(band), state);
+        // In school the camera can be farther from the pilot than the
+        // grass budget. Fade around the same patch as the CPU, using its
+        // continuous centre rather than the quantised contact shadow map.
+        var range_d = d;
+        if kind == 6 && frame.veg.w >= 4. {
+            range_d = distance(base.xz, veg.thresholds.yz);
+        }
+        fade_out = 1.0 - veg_crossing(range_d, veg_threshold(band, size), f32(band), state);
     }
     // A stable threshold per stem covers both sides of each crossing.
     // Use yaw, independent of the random byte reserved for density. The
@@ -362,6 +369,11 @@ fn vs_veg(in: VegIn) -> VegOut {
             // Spread the fan without changing blade heights or root positions.
             p.x *= 1.52;
             p.z *= 1.52;
+        } else if kind == 6 && material == 0 && frame.veg.w >= 4. {
+            // The mobile mesh has thin triangular blades. Broaden the fan
+            // as it falls below a pixel, keeping every stem on its slope.
+            let far = smoothstep(0.008,0.032,d/max(frame.params.z,1.));
+            p *= vec3<f32>(1.+1.8*far,1.+0.26*far,1.+1.8*far);
         }
         let c = cos(in.inst_a.y);
         let s = sin(in.inst_a.y);
@@ -834,7 +846,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let lambert = max(ndl, 0.0) / 1.3;
     let tail = wrap - lambert;
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
-    if material == 3 {
+    let school_blade = kind == 6 && material == 0 && frame.veg.w >= 4.;
+    if material == 3 || school_blade {
         let tip = smoothstep(0.,1.05,in.local.z);
         color *= mix(vec3<f32>(0.43,0.54,0.48),vec3<f32>(1.09,1.04,0.99),tip);
     } else if material == 8 {
@@ -875,10 +888,11 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         color *= vec3<f32>(0.77,1.15,0.81)*(1.05+0.25*leaf);
     }
     var lit = color * leaf_tone * (ambient + frame.sun_light.rgb * direct);
-    if material == 3 {
+    if material == 3 || school_blade {
         // A blade transmits sunlight and keeps a bright tip even edge-on.
         let light = ambient+frame.sun_light.rgb*(0.28+0.46*abs(ndl));
-        lit = color*light*canopy_shade(in.world,sun);
+        lit = color*light;
+        if material == 3 { lit *= canopy_shade(in.world,sun); }
     }
     if material == 4 {
         let fleck = ridge_noise(in.world.xz*32.);
@@ -901,6 +915,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     if material == 2 || material >= 4 {
         lit *= canopy_shade(in.world,sun);
     }
+    lit *= sail_shade(in.world, sun, visibility);
     let fog = fog_amount(in.world);
     lit = through_valley(mix(lit+0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21)), haze_color(-view_dir), fog),in.world);
     return vec4<f32>(lit, 1.0);

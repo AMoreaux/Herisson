@@ -15,7 +15,15 @@ pub enum Request {
 
 const QUALITY_KEY: &str = "pyren3d.graphicsQuality";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FlightStyle {
+    Off,
+    Adventure,
+    School { mobile: bool },
+}
+
 thread_local! {
+    static FLIGHT: Cell<FlightStyle> = const { Cell::new(FlightStyle::Off) };
     static IMMERSIVE: Cell<bool> = const { Cell::new(false) };
     static DETAIL: Cell<Detail> = const { Cell::new(Detail::Standard) };
     static LANDSCAPE: Cell<Landscape> = const { Cell::new(Landscape::Illustrated) };
@@ -38,11 +46,38 @@ pub fn quality() -> Quality {
 }
 
 pub fn landscape() -> Landscape {
-    LANDSCAPE.with(Cell::get)
+    if FLIGHT.get() != FlightStyle::Off {
+        Landscape::Realistic
+    } else {
+        LANDSCAPE.get()
+    }
+}
+
+/// A flight borrows the photo layer without changing the saved landscape.
+pub fn flight_style(style: FlightStyle) {
+    if FLIGHT.replace(style) != style {
+        if let Some(body) = web_sys::window().and_then(|w| w.document()?.body()) {
+            let _ = body.set_attribute("data-habillage", landscape().habillage().mode());
+        }
+    }
+}
+
+/// Use the Aventure cover atlas even when aerial photos are unavailable.
+pub fn school_cover() -> bool {
+    matches!(FLIGHT.get(), FlightStyle::School { .. }) && CURRENT.get() > 0
+}
+
+/// Reserve the closer ground meshes for desktop. Honour the regulator's
+/// Eco fallback and leave the user's saved Aventure setting untouched.
+pub fn school_detail() -> bool {
+    FLIGHT.get() == FlightStyle::School { mobile: false } && CURRENT.get() > 0
 }
 
 pub fn detail() -> Detail {
-    DETAIL.with(Cell::get)
+    match DETAIL.get() {
+        Detail::Standard if school_detail() => Detail::Ultra,
+        saved => saved,
+    }
 }
 
 pub fn parameter(key: &str) -> Option<String> {

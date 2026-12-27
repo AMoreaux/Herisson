@@ -24,6 +24,11 @@ struct RunnerU {
     garment: array<vec4<f32>, 3>,
     // Sweat, mud, snow, and pull (-1..1) or jacket zipper (2..3).
     patina: vec4<f32>,
+    // Per cell: pressure, rib displacement (m), brake travel (m), pitch (rad).
+    wing: array<vec4<f32>, 44>,
+    // Inertial lift in [0].x, then terrain height relative to the pilot
+    // at 1 m intervals across the slope and 1.25 m uphill.
+    launch: array<vec4<f32>, 27>,
     joints: array<mat4x4<f32>, 64>,
 }
 
@@ -35,7 +40,7 @@ struct RunnerIn {
     @location(1) normal: vec3<f32>,
     @location(2) joints: vec4<u32>,
     @location(3) weights: vec4<f32>,
-    // Linear RGB. Positive alpha selects the jersey, negative the scalp.
+    // Linear RGB. Alpha stores the jersey mask or a negative material tag.
     @location(4) color: vec4<f32>,
 }
 
@@ -46,9 +51,14 @@ struct RunnerOut {
     @location(2) color: vec4<f32>,
     @location(3) powder: vec4<f32>,
     @location(4) @interpolate(flat) body: u32,
+    @location(5) @interpolate(flat) finish: vec3<f32>,
+    @location(6) sail: vec2<f32>, // span in cells, chord fraction
+    @location(7) middle: vec3<f32>,
+    @location(8) across: vec3<f32>, // from the visible skin to its opposite
 }
 
 fn runner_skin(in: RunnerIn) -> mat4x4<f32> {
+    if in.color.a <= -2.25 { return runner.joints[in.joints.x]; }
     return runner.joints[in.joints.x] * in.weights.x
         + runner.joints[in.joints.y] * in.weights.y
         + runner.joints[in.joints.z] * in.weights.z
@@ -63,10 +73,118 @@ fn runner_bayer(p: vec2<f32>) -> f32 {
     return (f32(4u * b2_lo + b2_hi) + 0.5) / 16.0;
 }
 
+// The simulator samples cell centres. Adjacent skins share a rib and must
+// sample exactly the same state on both sides of each stitched crease.
+fn wing_cell(u: f32) -> vec4<f32> {
+    let station = clamp(21.5 + 22. * u, 0., 43.);
+    let i = u32(station);
+    return mix(runner.wing[i], runner.wing[min(i + 1u, 43u)], fract(station));
+}
+
+fn ground_pair(i: u32, j: u32) -> vec2<f32> {
+    let k = 1u + 2u*i + j/4u;
+    return vec2<f32>(runner.launch[k][j%4u], runner.launch[k+2u][j%4u]);
+}
+
+fn launch_ground(p: vec2<f32>) -> f32 {
+    let grid = clamp(vec2<f32>(p.x + 6., -p.y / 1.25), vec2<f32>(0.), vec2<f32>(12., 7.));
+    let i = min(u32(grid.x), 11u);
+    let j = min(u32(grid.y), 6u);
+    let row = mix(ground_pair(i, j), ground_pair(i, j+1u), grid.y - f32(j));
+    return mix(row.x, row.y, grid.x - f32(i));
+}
+
+// Local +Z points forward. Match the arc, sweep and chord of section() in
+// tools/paraglider.py. Return pilot space, including the rotation at the risers.
+fn wing_position(p: vec3<f32>, u: f32) -> vec3<f32> {
+    let cell = wing_cell(u);
+    let a = u * u;
+    let chord = 2.95 * sqrt(1. - 0.963 * a);
+    let pivot = vec3<f32>(5.25 * sin(1.13 * u) / sin(1.13),
+        8.67 - 1.74 * a - 0.71 * a * a * a + chord * 0.0144,
+        0.095 - 0.90 * a + chord * 0.15);
+    var q = p - pivot;
+    let t = clamp(0.30 - q.z / chord, 0., 1.);
+    let lift = clamp(runner.launch[0].x, 0., 1.);
+    let spread = smoothstep(0.10, 0.88, lift);
+    // Compression closes the intake along its rib. Folds have fixed places
+    // in the cloth and only deepen as the local cell loses pressure.
+    let slack = 1. - smoothstep(0.04, 0.74, cell.x);
+    let fold = chord * slack * (1. - smoothstep(0., 0.40, t));
+    let pull = cell.z * smoothstep(0.52, 1., t);
+    let thickness = vec2<f32>(q.x, q.y + 0.048 * q.z);
+    var crease = 0.;
+    if slack > 0. || lift < 1. {
+        let seam = vec2<f32>(u * 22., t);
+        let gather = ridge_noise(seam * vec2<f32>(0.54, 2.1));
+        let pucker = ridge_noise(seam * vec2<f32>(1.86, 4.) + gather * 0.54);
+        crease = 0.72 * gather + 0.28 * pucker;
+    }
+    q -= vec3<f32>(thickness * (0.93 * (1. - cell.x)), 0.);
+    q.x -= u * (0.20 + 0.92 * a) * slack * spread;
+    // Let a deflated nose curl under and a loaded trailing edge roll down.
+    let curl = fold * (0.18 + 0.07 * crease);
+    q.y += slack * chord * 0.085 * crease - curl - pull;
+    q.z += 0.25 * pull - 0.16 * fold - 0.25 * slack * q.z;
+    let c = cos(cell.w);
+    let s = sin(cell.w);
+    let section = pivot + vec3<f32>(q.x, cell.y + c*q.y + s*q.z, c*q.z - s*q.y);
+    var point = (runner.joints[30] * vec4<f32>(section, 1.)).xyz;
+    // A soft ear follows the pressurised centre around the same pivot.
+    // At launch the trailing edge stays on the grass after the nose rises.
+    let deficit = max(0., wing_cell(0.).x - cell.x);
+    let delay = min(0.64, 0.27*a + 0.105*t + 0.55*deficit);
+    let released = clamp((lift - delay) / (1. - delay), 0., 1.);
+    let lag = 1.28 * (lift - released) + spread * min(0.46, 0.84 * deficit) * a;
+    let r = point.yz - vec2<f32>(1.8, 0.15);
+    point.y = 1.8 + cos(lag)*r.x + sin(lag)*r.y;
+    point.z = 0.15 + cos(lag)*r.y - sin(lag)*r.x;
+    if lift >= 1. { return point; }
+
+    // Spread the sail in a crescent on the sampled launch strip. The
+    // undersurface and upper skin retain a few centimetres of separation.
+    let laid = vec2<f32>(pivot.x * 0.94 + 0.054 * crease + 0.10 * thickness.x,
+        -6.62 + 2.06*a + chord * (t - 0.35) * 0.72 + 0.09 * crease);
+    let ridge = 0.058 + 0.13 * abs(crease) + 0.13 * thickness.y;
+    let contact = smoothstep(0., 0.27, released);
+    let xz = mix(laid, point.xz, contact);
+    let floor_y = launch_ground(xz) + ridge;
+    let y = mix(floor_y, max(floor_y, point.y), contact);
+    return vec3<f32>(xz.x, mix(y, point.y, smoothstep(0.84, 1., lift)), xz.y);
+}
+
+// A shallow parabolic arc gains 8 * bow² / (3 * span) in length.
+// Keep only the component of its weight perpendicular to the strand.
+fn line_bow(axis: vec3<f32>, rest: f32, u: f32) -> vec3<f32> {
+    let low = 1. - smoothstep(0., 0.52, runner.launch[0].x);
+    let loose = 1. - smoothstep(0.1, 0.85, wing_cell(u).x);
+    if max(low, loose) == 0. { return vec3<f32>(0.); }
+    let span = max(length(axis), 0.001);
+    let drop = min(0.20 * span, sqrt(0.375 * span * max(0., rest - span)));
+    let gravity = vec3<f32>(0., -1., -0.28);
+    let tangent = axis / span;
+    return (gravity - tangent * dot(gravity, tangent)) *
+        (drop * max(low, loose) + 0.042 * span * low);
+}
+
+fn line_position(p: vec3<f32>, station: vec2<f32>) -> vec3<f32> {
+    if p.y <= 1.801 { return p; }
+    if runner.wing[0].x < 0. { return (runner.joints[30] * vec4<f32>(p, 1.)).xyz; }
+    if station.y == 1. { return wing_position(p, station.x); }
+    let foot = vec3<f32>(sign(p.x)*0.31, 1.8, 0.15);
+    let anchor = foot + (p - foot) / station.y;
+    let top = wing_position(anchor, station.x);
+    let bow = line_bow(top - foot, length(anchor - foot), station.x);
+    var fork = mix(foot, top, station.y) + 4. * station.y * (1. - station.y) * bow;
+    if runner.launch[0].x < 0.74 { fork.y = max(fork.y, launch_ground(fork.xz) + 0.035); }
+    return fork;
+}
+
 // Apply the same expansion to the jacket and shadow. Keep shoulders,
 // hands and poles attached to the original pose.
 fn runner_position(in:RunnerIn,index:u32) -> vec3<f32> {
     let p = in.position;
+    if in.color.a == -3. && runner.wing[0].x >= 0. { return wing_position(p, in.weights.y); }
     // The top eyelets stay put as the two lace ends are pulled apart.
     if in.color.a == -2. {
         return p+max(-runner.patina.w,0.)*vec3<f32>(sign(p.x-0.096)*0.085,0.054,0.);
@@ -106,14 +224,30 @@ fn vs_runner(in: RunnerIn, @builtin(vertex_index) index: u32) -> RunnerOut {
         }
         depth = amount * smoothstep(0.16,0.78,normalize(out.normal).y);
     }
-    out.powder = vec4<f32>(p,depth);
-    let world = (m * vec4<f32>(p + in.normal * (depth * 0.009), 1.)).xyz;
+    out.powder = vec4<f32>(select(p, in.position, in.color.a == -3.),depth);
+    var world = (m * vec4<f32>(p + in.normal * (depth * 0.009), 1.)).xyz;
+    if in.color.a == -3. && runner.wing[0].x >= 0. {
+        world = (runner.model * vec4<f32>(p, 1.)).xyz;
+        // Deform the paired point with the same pressure, twist, brakes and
+        // rise. Omit the model translation to retain precision on the massif.
+        let u = in.weights.y;
+        let chord = 2.95 * sqrt(1. - 0.963*u*u);
+        let t = 0.45 + (0.095 - 0.90*u*u - in.position.z) / chord;
+        var other = p;
+        if in.weights.w != 0. {
+            other = wing_position(in.position + vec3<f32>(in.weights.zw, 0.), u);
+        }
+        out.sail = vec2<f32>(22. * (u + 1.), t);
+        out.middle = (runner.model * vec4<f32>((p + other) * 0.5, 0.)).xyz;
+        out.across = (runner.model * vec4<f32>(other - p, 0.)).xyz;
+    }
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
     out.clip.z *= 1.-0.995*smoothstep(0.19,0.82,frame.passage.w);
     out.world = world;
     out.color = in.color;
     // The local wardrobe appends separate triangles for hair, tools and packs.
     out.body = select(0u,1u,index < u32(runner.params.w));
+    out.finish = select(vec3<f32>(0.68,0.,0.), vec3<f32>(in.joints.yzw)/63., in.color.a <= -2.25);
     return out;
 }
 
@@ -256,6 +390,158 @@ fn trail_details(p: vec3<f32>, base: vec3<f32>, aa: f32) -> vec3<f32> {
     return c;
 }
 
+// Invert the deformed local frame [screen dx, screen dy, skin separation].
+// The first two coordinates give the distance travelled towards the sun
+// across the mid-surface for one crossing of the cavity. Work in cells
+// and chord fractions so the shadow stays attached to the sewn cloth.
+fn sun_crossing(in: RunnerOut, sun: vec3<f32>) -> vec4<f32> {
+    let dx = dpdx(in.middle);
+    let dy = dpdy(in.middle);
+    let sx = dpdx(in.sail);
+    let sy = dpdy(in.sail);
+    if abs(in.color.a + 3.) > 0.5 { return vec4<f32>(0.); }
+    let normal = cross(dx, dy);
+    let area = max(length(normal), 1.e-10);
+    let cosine = dot(normal, sun);
+    let depth = dot(normal, in.across) / area;
+    let incidence = cosine * sign(depth) / area;
+    // At grazing incidence the ray runs out of the side of the panel.
+    let denom = sign(depth) / (area * max(incidence, 0.12));
+    let right = dot(sun, cross(dy, in.across));
+    let down = dot(sun, cross(in.across, dx));
+    return vec4<f32>((sx*right + sy*down) * denom,
+        smoothstep(0.018, 0.085, abs(depth)) * smoothstep(0., 0.18, incidence),
+        min(1., abs(sx.x) + abs(sy.x)));
+}
+
+// Same three elliptical crossports as tools/paraglider_ribs.py. A rib
+// projects an interval, not a line: only light through the ports clears it.
+fn rib_light(sail: vec2<f32>, ray: vec4<f32>) -> f32 {
+    let s = sail.x;
+    let width = abs(ray.x);
+    let aa = 0.018 + 0.65 * ray.w;
+    let blur = aa + 0.085 + 0.11 * width;
+    let span = select(-1., 1., ray.x > 0.);
+    let first = select(floor(s), ceil(s), span > 0.);
+    var light = 1.;
+    // Beyond three walls the directional part is mostly diffuse. The
+    // bounded loop also keeps the cost constant for a very low sun.
+    for (var i = 0; i < 3; i++) {
+        let rib = first + f32(i) * span;
+        let d = abs(rib - s);
+        if d > width + blur || rib < 1. || rib > 43. { break; }
+        let h = d / max(0.001, width);
+        let chord = sail.y + h * ray.y;
+        let x = (chord - vec3<f32>(0.245,0.475,0.705)) / vec3<f32>(0.060,0.065,0.050);
+        let y = (h - 0.5) / 0.285;
+        let r2 = min(x.x*x.x, min(x.y*x.y, x.z*x.z)) + y*y;
+        // The windward skin diffuses the incoming beam before it passes
+        // through a port. Blur the image of the opening on the second skin.
+        let port = 0.57 * exp(-1.24*r2) * smoothstep(aa, 4.*aa, width);
+        let blocked = smoothstep(-blur, blur, width - d) * smoothstep(0.08,0.13,chord)
+            * (1. - smoothstep(0.95,1.,chord));
+        light *= 1. - 0.48 * blocked * (1. - port);
+    }
+    let seam = abs(fract(s + 0.5) - 0.5);
+    let tape = 1. - smoothstep(0.01, aa + 0.068, seam);
+    let detail = 1. - smoothstep(0.16, 0.55, ray.w);
+    return mix(pow(0.52, min(width, 3.)), light * (1. - 0.60*tape), detail);
+}
+
+// Both sides of the cloth share the same daylight as the landscape.
+// The curved underside sees mostly reflected light and the sun through
+// two skins. Keep the fabric opaque for depth and line occlusion.
+fn flight_light(in: RunnerOut, ray: vec4<f32>, base: vec3<f32>, n: vec3<f32>, eye: vec3<f32>,
+                sun: vec3<f32>, visibility: f32, footprint: f32) -> vec3<f32> {
+    let fabric = in.color.a < -2.5;
+    let optics = in.finish;
+    let roughness = optics.x;
+    let metal = optics.y;
+    let transmission = optics.z;
+    let facing = dot(n, sun);
+    let incidence = clamp(dot(eye, n), 0., 1.);
+    let sky_share = 0.5 + 0.5 * n.y;
+    let dusk = (1. - night()) * (1. - daylight());
+    let horizon = frame.horizon.rgb * (0.065 + 0.10 * dusk);
+    let ground = frame.bounce.rgb * (0.72 * (1. - sky_share));
+    let ambient = frame.ambient.rgb * (0.72 + 1.05 * sky_share) + ground + horizon;
+    let beam = frame.sun_light.rgb * visibility;
+    let grazing = pow(1. - incidence, 3.);
+    let halfway = sun + eye;
+    let h = halfway * inverseSqrt(max(1.e-6, dot(halfway, halfway)));
+    let nh = clamp(dot(n, h), 0., 1.);
+    var lit: vec3<f32>;
+    if fabric {
+        let uv = in.powder.xz + in.powder.y * vec2<f32>(0.12,0.07);
+        let weave = 1. - smoothstep(0.008,0.035,footprint);
+        let crinkle = ridge_noise(uv * vec2<f32>(53., 6.));
+        let cloth = base * (1. + 0.09 * weave * crinkle);
+        // The large, rounded leading edge scatters across the terminator.
+        // Soften the transition between reflected and transmitted light.
+        let spread = sqrt(facing * facing + 0.074 * (1. - facing * facing));
+        let front = 0.5 * (spread + facing) * (1. - 0.46 * transmission);
+        let back = 0.5 * (spread - facing);
+        let alignment = clamp(dot(-eye, sun), 0., 1.);
+        let forward = pow(alignment, 6.);
+        var scatter = transmission * (0.10 + 1.06 * back + 0.24 * forward);
+        var glow = vec3<f32>(0.);
+        if ray.z > 0. {
+            let light = rib_light(in.sail, ray);
+            let clear = 1. - smoothstep(0.42, 0.93, frame.atmosphere.x);
+            let sunlit = frame.disc.w * clear * smoothstep(0., 0.065, sun.y);
+            // A diffuse lobe survives the internal walls. The narrow forward
+            // lobe only reaches the eye along the actual solar direction.
+            let direct = transmission * back * sunlit * ray.z;
+            scatter += direct * (1.81 * light - 0.98);
+            let angle = 1. - alignment;
+            let core = exp(-angle * 9200.);
+            let halo = 0.88 * exp(-angle*54.) + 3.2 * exp(-angle*535.) + 6. * core;
+            let warm = mix(cloth, vec3<f32>(1.,0.88,0.65), 0.58);
+            glow = mix(warm, vec3<f32>(1.), core) * (direct * light * halo);
+        }
+        let diffuse = ambient + transmission * (0.65 * frame.ambient.rgb + 0.65 * horizon);
+        lit = cloth * (diffuse + beam * (front + scatter)) + beam * glow;
+        // A broad textile sheen follows the convex ribs in raking light.
+        lit += mix(cloth, vec3<f32>(1.), 0.25) * grazing * (1. - roughness)
+            * (0.22 * ambient + 0.16 * beam);
+        lit += beam * (0.10 * front * (1. - roughness) * pow(nh, 15.));
+    } else {
+        // The wing shades the pilot only when it crosses the sun ray.
+        let open = sail_shade(in.world, sun, visibility);
+        let filtered = beam * mix(vec3<f32>(1.,0.46,0.19),vec3<f32>(1.),open);
+        let wrapped = max(0., (facing + 0.34) / 1.34);
+        let sky = normalize(vec3<f32>(sun.x, 0.42, sun.z));
+        let indirect = ambient + frame.ambient.rgb * (0.10 + 0.68 * max(0., dot(n, sky)) + 0.15 * grazing);
+        lit = base * (indirect + filtered * wrapped * open) * (1. - 0.55 * metal);
+        // Painted shell, brushed hardware and webbing use their Blender
+        // roughness. Widen very small highlights rather than letting them blink.
+        let r = min(1., roughness + 0.18 * smoothstep(0.004,0.035,footprint));
+        let highlight = pow(nh, 4. / max(0.025,r*r));
+        let specular = mix(vec3<f32>(0.045), base, metal);
+        let sun_glint = filtered * open * max(facing,0.) * highlight * (1.6 / max(0.15,r));
+        let reflected = mix(ground + horizon, frame.zenith.rgb, smoothstep(-0.2,0.6,reflect(-eye,n).y));
+        lit += specular * (sun_glint + reflected * (1. - r));
+        lit += grazing * (0.065 * indirect + 0.09 * filtered * wrapped);
+        if in.body != 0u {
+            // The helmet lip and chin shelter the brow and neck. Use rest
+            // coordinates so these soft shadows follow the animated head.
+            let p = in.powder.xyz;
+            let neck = 1. - smoothstep(0.018, 0.078, abs(p.y - 1.529));
+            let brim = smoothstep(1.605, 1.696, p.y) * smoothstep(0.01, 0.064, p.z);
+            lit *= 1. - (0.30 * neck + 0.28 * brim) * (1. - smoothstep(0.068, 0.117, abs(p.x)));
+        }
+    }
+    // Compress only bright highlights, scaling RGB together to keep the
+    // orange and ivory panels distinct even under the midday sun.
+    let peak = max(lit.r, max(lit.g, lit.b));
+    if peak > 0.67 {
+        // Keep even the centre of a transmitted solar highlight below
+        // the display's last sRGB code, with no per-channel clipping.
+        lit *= min(0.992, 1. - 0.33 * exp((0.67 - peak) / 0.33)) / peak;
+    }
+    return lit;
+}
+
 @fragment
 fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     if frame.photo_gain.w<0. {return vec4<f32>(0.);}
@@ -271,6 +557,17 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     var n = normalize(in.normal);
     let face = cross(dpdx(in.world),dpdy(in.world));
     let facet = face * inverseSqrt(max(1.e-20,dot(face,face)));
+    let dx = dpdx(in.powder.xyz);
+    let dy = dpdy(in.powder.xyz);
+    if in.color.a < -2.5 && in.color.a > -3.5 && runner.wing[0].x >= 0. {
+        // Transfer just the change of slope onto the smooth Blender normal.
+        // At full pressure and zero input the original shading is unchanged.
+        let m = runner.model * runner.joints[30];
+        let rest = cross((m * vec4<f32>(dx,0.)).xyz, (m * vec4<f32>(dy,0.)).xyz);
+        let reference = rest * inverseSqrt(max(1.e-20,dot(rest,rest)));
+        let tilt = (facet - reference) * sign(dot(n,reference));
+        n = normalize(n + tilt);
+    }
     if runner.params.w > 0. && diorama()>0. {
         n = normalize(mix(n,select(-facet,facet,dot(facet,n)>0.),0.82*diorama()));
     }
@@ -278,7 +575,8 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         n = -n;
     }
     var color = mix(in.color.rgb, runner.tee.rgb, clamp(in.color.a, 0.0, 1.0));
-    let footprint = max(length(dpdx(in.powder.xyz)),length(dpdy(in.powder.xyz)));
+    let in_flight = runner.wing[0].x >= 0. || runner.launch[0].x > 0. || in.color.a <= -2.25;
+    let footprint = max(length(dx),length(dy));
     var bind = in.powder.xyz;
     if diorama()>0. && bind.y > 1.54 {
         let neck = vec3<f32>(0.,1.56,0.);
@@ -307,9 +605,11 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
             let trim = trail_details(p,color,clamp(footprint*0.58,0.001,0.015));
             color = mix(color,trim,0.39*(1.-smoothstep(0.014,0.04,footprint)));
         }
-        if runner.garment[1].w!=0. && p.y>1.02 && p.y<1.53 && abs(p.x)<0.31 {
+        if runner.garment[1].w!=0. && p.y>1.02 && p.y<1.53 && abs(p.x)<0.31
+            && (!in_flight || (in.body!=0u && shirt_edge(p)>0.)) {
             let creases = sin(144.*p.y+11.*p.x+4.*cloth);
-            color *= 1.+(grain-0.5)*0.21*fine+0.068*creases*fine-0.13*frame.pad1.w;
+            let relief = select(fine, 0.38*fine, in_flight);
+            color *= 1.+(grain-0.5)*0.21*relief+0.068*creases*relief-0.13*frame.pad1.w;
         }
     }
     // Marks are attached to the unposed cloth and boot coordinates, so a
@@ -379,13 +679,19 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     }
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
-    let visibility = ridge_visibility(in.world, n, sun);
-    let lambert = max(ndl, 0.0) / 1.3;
-    let tail = wrap - lambert;
-    let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
-    // A soft rim keeps the silhouette readable against the photo.
-    let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.052;
-    var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim) + local_light + beam_light;
+    let fabric = in.color.a < -2.5 && in.color.a > -4.5;
+    let visibility = ridge_visibility(in.world, select(n, -n, fabric && ndl < 0.), sun);
+    var lit = local_light + beam_light;
+    let ray = sun_crossing(in, sun);
+    if in_flight {
+        lit += flight_light(in, ray, color, n, view_dir, sun, visibility, footprint);
+    } else {
+        let lambert = max(ndl, 0.0) / 1.3;
+        let tail = wrap - lambert;
+        let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
+        let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.052;
+        lit += color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim);
+    }
     lit = mix(through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world),cave,frame.passage.w);
     return vec4<f32>(lit, 1.0);
 }
@@ -405,4 +711,74 @@ fn vs_runner_shadow(in: RunnerIn,@builtin(vertex_index) index:u32) -> @builtin(p
 @fragment
 fn fs_runner_shadow() -> @location(0) vec4<f32> {
     return vec4<f32>(0.02, 0.03, 0.05, runner.params.y);
+}
+
+// Each suspension segment is a screen-facing ribbon. Keep signed distance
+// and radius linear in pixels even for lines pointing towards the pilot.
+struct SuspensionOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) @interpolate(linear) edge: vec2<f32>,
+    @location(1) color: vec4<f32>,
+}
+
+// Pin both ends exactly, including where two or more strands meet.
+fn hanging_line(a: vec3<f32>, b: vec3<f32>, bow: vec3<f32>, t: f32) -> vec3<f32> {
+    if t <= 0. { return a; }
+    if t >= 1. { return b; }
+    var p = mix(a, b, t) + 4. * t * (1.-t) * bow;
+    if runner.launch[0].x < 0.74 {
+        p.y = max(p.y, launch_ground(p.xz) + 0.025);
+    }
+    return p;
+}
+
+@vertex
+fn vs_suspension(in: RunnerIn) -> SuspensionOut {
+    // normal stores the full end-start vector. Both ends follow the exact
+    // same brake deformation as the fabric, including at a branching point.
+    let end = in.joints.y != 0u;
+    let a = line_position(select(in.position, in.position - in.normal, end), in.weights.xy);
+    let b = line_position(select(in.position + in.normal, in.position, end), in.weights.zw);
+    let step = f32(in.joints.z);
+    let steps = f32(in.joints.w);
+    var bow = vec3<f32>(0.);
+    if runner.wing[0].x >= 0. {
+        // Most of the sag is already accounted for at the forks. Carry
+        // the same curvature across the shorter arcs between them.
+        bow = line_bow(b - a, length(in.normal), in.weights.z) *
+            (in.weights.w - in.weights.y);
+    }
+    let start = hanging_line(a, b, bow, step / steps);
+    let finish = hanging_line(a, b, bow, (step + 1.) / steps);
+    var p = frame.view_proj * (runner.model * vec4<f32>(start, 1.));
+    var q = frame.view_proj * (runner.model * vec4<f32>(finish, 1.));
+    // The pilot can look straight up between the risers. Clip before
+    // perspective division so a hidden end never flips the ribbon.
+    if p.z <= 0. && q.z <= 0. {
+        return SuspensionOut(vec4<f32>(0.,0.,-1.,1.), vec2<f32>(0.), vec4<f32>(0.));
+    }
+    if p.z < 0. { p = mix(p, q, p.z / (p.z - q.z)); }
+    if q.z < 0. { q = mix(q, p, q.z / (q.z - p.z)); }
+    let half_view = 0.5 * frame.params.yz;
+    let axis = (q.xy / q.w - p.xy / p.w) * half_view;
+    let direction = axis * inverseSqrt(max(1.e-6, dot(axis, axis)));
+    let side = select(-1., 1., in.color.a == -6.);
+    let point = select(p, q, end);
+    let dpi = clamp(frame.params.w, 1., 2.);
+    let radius = clamp(0.0016 * frame.params.z / point.w, 0.40 * dpi, 1.25 * dpi);
+    let offset = side * (radius + 0.5);
+    let across = vec2<f32>(-direction.y, direction.x) * offset;
+    let xy = point.xy + (across + direction * select(-0.3, 0.3, end)) * point.w / half_view;
+    let light = frame.ambient.rgb + 0.3 * frame.bounce.rgb + 0.52 * frame.sun_light.rgb;
+    let fade = runner.params.x * (1. - smoothstep(25., 95., point.w));
+    return SuspensionOut(vec4<f32>(xy, point.zw), vec2<f32>(offset, radius),
+        vec4<f32>(in.color.rgb * light, 0.87 * fade));
+}
+
+@fragment
+fn fs_suspension(in: SuspensionOut) -> @location(0) vec4<f32> {
+    // Overlap of the strand and a one-pixel box. Subpixel strands keep
+    // their total opacity as they slide between two rows of pixels.
+    let coverage = clamp(0.5 + in.edge.y - abs(in.edge.x), 0., min(1., 2. * in.edge.y));
+    return vec4<f32>(in.color.rgb, coverage * in.color.a);
 }

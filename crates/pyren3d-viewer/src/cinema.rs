@@ -37,6 +37,44 @@ pub fn grass_range(detail: Detail, tier: u8) -> f32 {
     }
 }
 
+/// The same crescent as the laid-out fabric in runner.wgsl, with a little
+/// clearance for folds. Stored in world coordinates throughout a flight.
+#[derive(Clone, Copy, PartialEq)]
+pub struct LaunchStrip {
+    pilot: glam::Vec2,
+    forward: glam::Vec2,
+}
+
+impl LaunchStrip {
+    pub fn new([x, z, _]: [f64; 3], heading: f64) -> Self {
+        let (east, north) = (heading as f32).to_radians().sin_cos();
+        Self {
+            pilot: glam::Vec2::new(x as f32, z as f32),
+            forward: glam::Vec2::new(east, north),
+        }
+    }
+
+    /// Signed clearance in metres. The tips lie closer to the pilot.
+    pub fn clearance(self, [x, _, z]: [f32; 3]) -> f32 {
+        let delta = glam::Vec2::new(x, z) - self.pilot;
+        let side = delta.perp_dot(self.forward).abs();
+        let back = 6.35 - 1.65 * (side / 5.).min(1.).powi(2);
+        (side - 5.2).max((delta.dot(self.forward) + back).abs() - 1.65)
+    }
+}
+
+/// Centre the existing contact atlas and the dense grass on the strip
+/// between a chase camera and the pilot. Leave at least 7.5 m at the eye.
+pub fn launch_focus(eye: glam::Vec2, pilot: glam::Vec2, mobile: bool) -> glam::Vec2 {
+    if mobile {
+        // In portrait, the lens can be almost 30 m from the pilot. Keep the
+        // small mobile patch over the wing without widening the draw range.
+        pilot + (eye - pilot).clamp_length_max(6.)
+    } else {
+        eye + (pilot - eye).clamp_length_max(16.) * 0.5
+    }
+}
+
 /// A stable, progressively sparser outer meadow leaves capacity for the
 /// next close-up. All candidates in the inner 15 m survive this filter.
 pub fn keep_grass(d2: f32, x: i32, z: i32) -> bool {
@@ -360,6 +398,42 @@ mod tests {
         assert!((0..100).all(|x| keep_grass(225., x, 4)));
         let far = (0..1000).filter(|x| keep_grass(784., *x, 4)).count();
         assert!((45..120).contains(&far));
+    }
+
+    #[test]
+    fn launch_focus_keeps_both_the_camera_and_the_run_in_dense_grass() {
+        let eye = glam::Vec2::new(610., -90.);
+        let pilot = eye + glam::Vec2::new(9.6, 12.8);
+        let focus = launch_focus(eye, pilot, false);
+        assert!(focus.distance(eye) < 8.001 && focus.distance(pilot) < 8.001);
+        assert!(launch_focus(eye, eye + 100., false).distance(eye) < 8.001);
+        assert_eq!(launch_focus(eye, eye, false), eye);
+        let portrait = launch_focus(pilot - glam::Vec2::Y * 30., pilot, true);
+        assert_eq!(portrait, pilot - glam::Vec2::Y * 6.);
+        assert_eq!(launch_focus(eye, eye, true), eye);
+    }
+
+    #[test]
+    fn strip_covers_the_centre_and_both_laid_tips_in_any_heading() {
+        for heading in [0_f64, 24., 93., 182., 294.] {
+            let strip = LaunchStrip::new([730., 651., 2210.], heading);
+            let dir = strip.forward;
+            let gap = |side: f32, back: f32| {
+                let p = strip.pilot - back * dir + side * dir.perp();
+                strip.clearance([p.x, 2210., p.y])
+            };
+            for i in -22..=22 {
+                let u = i as f32 / 22.;
+                let side = 0.94 * 5.25 * (1.13 * u).sin() / 1.13_f32.sin();
+                let chord = 2.95 * (1. - 0.963 * u * u).sqrt();
+                for edge in [0., 1.] {
+                    let back = 6.62 - 2.06 * u * u - chord * (edge - 0.35) * 0.72;
+                    assert!(gap(side, back) < 0.);
+                }
+            }
+            assert!(gap(0., 0.) > 1. && gap(0., 10.) > 1.);
+            assert!(gap(7., 6.) > 1. && gap(-7., 6.) > 1.);
+        }
     }
 
     #[test]

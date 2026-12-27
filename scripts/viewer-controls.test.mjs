@@ -26,7 +26,7 @@ for (const engine of [chromium, webkit]) {
       if (/^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(url.pathname)) {
         return route.fulfill({ path: fileURLToPath(new URL(".." + url.pathname, import.meta.url)) });
       }
-      if (!/^\/(?:(?:climbing\/)?[\w-]+\.js|donnees\/[\w.-]+\.json|assets\/(?:app\/)?[\w-]+\.(?:png|svg))$/.test(url.pathname)) return route.abort();
+      if (!/^\/(?:(?:(?:climbing|sports)\/)?[\w-]+\.js|donnees\/[\w.-]+\.json|assets\/(?:app\/)?[\w-]+\.(?:png|svg))$/.test(url.pathname)) return route.abort();
       return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), viewer)) });
     };
     await page.route("**/*", localModules);

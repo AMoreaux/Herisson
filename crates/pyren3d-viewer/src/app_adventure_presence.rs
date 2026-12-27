@@ -229,7 +229,10 @@ impl App {
     }
 
     pub(in crate::app) fn adventure_presence(&mut self, v: &Value) -> Reply {
-        let flight = self.paraglider_pose();
+        // The practice flight borrows only the camera. Stay in the hut for other players.
+        let flight = self
+            .paraglider_pose()
+            .filter(|_| self.trail.school.is_none());
         let brake = self.paraglider_brake();
         if flight.is_some() && !matches!(v["event"].as_str(), Some("self" | "move")) {
             return Err("Termine ton vol avant cette action.");
@@ -313,10 +316,12 @@ impl App {
                     sample["x"] = json!(f.position[0]);
                     sample["y"] = json!(f.position[1]);
                     sample["heading"] = json!(f.heading_deg);
+                    // Peers use this fraction for the riser rotation and name
+                    // tag height. Pressure builds before the wing actually rises.
                     sample["wing"] = json!({
                         "altitude":f.position[2], "bank":f.bank_deg, "brake":brake,
                         "seated":pyren3d_terrain::vegetation::smoothstep(0.5, 3., f.clearance_m as f32),
-                        "inflation":if f.reserve { f.reserve_inflation } else { f.inflation },
+                        "inflation":if f.reserve { f.reserve_inflation } else { f.canopy.rise },
                         "reserve":f.reserve, "stalled":f.stalled, "collapse":f.collapse,
                     });
                 } else if let Some(hut) = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded())

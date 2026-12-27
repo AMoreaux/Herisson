@@ -177,3 +177,51 @@ pub(super) fn deformed(mesh: &GlbMesh, i: usize, matrices: &[Mat4; JOINTS]) -> V
     }
     q
 }
+
+/// A posed copy of the real pilot for lighting in Blender. Export only
+/// the body and clothes. The editable flight kit already lives there.
+#[test]
+fn export_blender_pilot() {
+    use pyren3d_terrain::{
+        hex_to_linear_rgba,
+        trail_mode::{glb::parse_glb, spec::TEE_FREE_RUN},
+    };
+    let glb = parse_glb(include_bytes!("../../../assets/runner.glb")).unwrap();
+    let rig = Rig::from_glb(&glb).unwrap();
+    let mut wardrobe = Wardrobe::new(&rig, &glb.meshes[0]).unwrap();
+    let mut pose = rig.sample(0, 0.);
+    rig.paraglide(&mut pose, 1., 0., 0.);
+    let mut joints = actor::skin(&rig, &pose);
+    let mut look = Outfit {
+        realistic: true,
+        paraglider: WingView::External,
+        ..Default::default()
+    };
+    look.free_hands();
+    let mesh = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
+    let n = mesh
+        .colors
+        .iter()
+        .position(|c| c[3] == paraglider::EQUIPMENT)
+        .unwrap();
+    let matrices = joints.map(|m| Mat4::from_cols_array(&m));
+    let positions: Vec<_> = (0..n)
+        .map(|i| deformed(&mesh, i, &matrices).to_array())
+        .collect();
+    let faces: Vec<_> = mesh
+        .indices
+        .chunks_exact(3)
+        .filter(|face| face.iter().all(|i| (*i as usize) < n))
+        .collect();
+    assert!(n >= wardrobe.body_vertices() && !faces.is_empty());
+    assert!(positions.iter().flatten().all(|v| v.is_finite()));
+    if let Some(path) = std::env::var_os("PYREN3D_PILOT_JSON") {
+        let data = serde_json::json!({
+            "positions":positions, "faces":faces, "colors":&mesh.colors[..n],
+            "bind":&mesh.positions[..n], "body_vertices":wardrobe.body_vertices(),
+            "head":joints[wardrobe.head as usize], "garment":look.garment(),
+            "tee":hex_to_linear_rgba(TEE_FREE_RUN, 1.)
+        });
+        std::fs::write(path, data.to_string()).unwrap();
+    }
+}

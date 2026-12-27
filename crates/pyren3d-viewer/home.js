@@ -20,7 +20,7 @@ const tabs = [
 const sports = new Map([
   ["escalade", async () => (await import("./climbing/game.js")).mountClimb],
   ["alpinisme", async () => (await import("./sports/alpine.js")).mountAlpine],
-  ["parapente", async () => (await import("./sports/wing.js")).loadWing()],
+  ["parapente", async () => (await import("./adventure-paraglider.js")).mountMassifFlight],
 ]);
 export const loadSport = name => sports.get(name)();
 const primary = (href, label) => `<a class="hm-primary" href="#${href}">${label}${icon("arrow-right")}</a>`;
@@ -29,6 +29,7 @@ const createAvatar = async (signal) => (await import("./adventure-avatar.js")).c
 export function worldTitle(hash) {
   if (hash === "#vallee/recits") return "Parenthèses";
   if (hash === "#aventure") return "Aventure";
+  if (hash === "#parapente") return "Parapente";
   if (hash === "#bilan") return "Bilan de la sortie";
   if (/^#course(\/|$)/.test(hash)) return "Trail";
   return stories.find(s => hash === "#vallee/" + s.id)?.title ?? "La Maladeta";
@@ -104,6 +105,7 @@ export function canonicalHash(hash) {
   if (/^#vallee(\/|$)/.test(hash) && hash !== "#vallee/recits" &&
       !stories.some(story => hash === "#vallee/" + story.id)) return "#accueil";
   if (hash === "#aventure/") return "#aventure";
+  if (hash.startsWith("#parapente/")) return "#parapente";
   if (hash === "#preparer" || hash === "#preparer/") return "#courses";
   return hash.replace(/^#preparer\//, "#course/");
 }
@@ -113,7 +115,7 @@ export function canonicalHash(hash) {
 export function sessionTarget(previous, target, run, liveCompetition) {
   if (["en-cours", "pause"].includes(run.phase) || run.bilanOpen || run.guardOpen)
     return "#explorer";
-  const world = /^#(vallee|explorer|joueurs|aventure)(\/|$)/;
+  const world = /^#(vallee|explorer|joueurs|aventure|parapente)(\/|$)/;
   const next = canonicalHash(target);
   if (next === "#accueil") return next;
   if ((world.test(previous) || liveCompetition) && /^#(course|competition)(\/|$)/.test(next)) return "#accueil";
@@ -125,6 +127,7 @@ export function sessionTarget(previous, target, run, liveCompetition) {
 export function destination(hash, mobile, search = "") {
   const [page, id, trace] = canonicalHash(hash).slice(1).split("/");
   if (page === "competition" && id === "nouveau") return { page, trace };
+  if (page === "parapente") return { page: "viewer", id };
   if (sports.has(page)) return { page };
   if (page === "amis") return { page: "competitions", id };
   if (mobile && ["course", "explorer", "vallee", "aventure", "bilan"].includes(page)) return { page: "viewer", id };
@@ -231,7 +234,7 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       <a class="hm-prepare" href="#course">${icon("route")}<span>Trail<small>Préparer ma sortie</small></span></a>
       <a class="hm-climb" href="#escalade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="5" r="2"/><path d="m3 20 4-6 4 2-1 6m-3-8 3-5 5 1 4-7M10 9 5 8 4 4m16 2-2 8 3 7"/></svg><span>Escalade<small>Rocher de la prairie</small></span></a>
       <a class="hm-alpine" href="#alpinisme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 20 9-17 5 10 2-4 5 11H2Zm5-9 3 2 2-3 3 2M11 3V1h5l-2 2 2 2h-4"/></svg><span>Alpinisme<small>En cordée</small></span></a>
-      <a class="hm-wing" href="#parapente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 11C1 0 23 0 23 11Q12 4 1 11Zm2-1 7 7M7 8l3 9m11-7-7 7m3-9-3 9m-4 0 2 4 3-2"/><circle cx="12" cy="15" r="1.3"/></svg><span>Parapente<small>Vol de précision</small></span></a>
+      <a class="hm-wing" href="#parapente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 11C1 0 23 0 23 11Q12 4 1 11Zm2-1 7 7M7 8l3 9m11-7-7 7m3-9-3 9m-4 0 2 4 3-2"/><circle cx="12" cy="15" r="1.3"/></svg><span>Parapente<small>Vol libre sur le massif</small></span></a>
     </section>
   </main>`;
 }
@@ -452,7 +455,8 @@ export async function mountHome(mobile, loadViewer, loadProfile, graphics) {
       if ((await loadViewer()) === false) return;
       const story = stories.find(s => hash === `#vallee/${s.id}`);
       const adventure = hash === "#aventure";
-      if ((adventure || story || choosingStory || hash === "#bilan") && current === revision) {
+      const wing = hash === "#parapente";
+      if ((wing || adventure || story || choosingStory || hash === "#bilan") && current === revision) {
         // WASM starts loading the terrain asynchronously. Leave normal viewer
         // navigation (especially a race launch via #explorer) untouched.
         const open = async () => {
@@ -461,6 +465,13 @@ export async function mountHome(mobile, loadViewer, loadProfile, graphics) {
             await Promise.race([scenery, new Promise(resolve => setTimeout(resolve, 1800))]);
             if (current !== revision || location.hash !== hash) return;
             dismiss?.();
+          }
+          if (wing) {
+            const mount = await loadSport("parapente");
+            if (current !== revision || location.hash !== hash) return;
+            dismiss?.();
+            destroy = mount(document.body, { owner: accountId(), onExit: () => { location.hash = "accueil"; } });
+            return;
           }
           if (!adventure) {
             const report = hash === "#bilan";
@@ -489,7 +500,7 @@ export async function mountHome(mobile, loadViewer, loadProfile, graphics) {
             if (message) notify(message);
           }
         };
-        if (window.pyren3dCourse && (!scenery || window.__pyren3dReady)) open();
+        if (window.pyren3dCourse && (!(scenery || wing) || window.__pyren3dReady)) open();
         else {
           window.addEventListener("pyren3d-world-ready", open, { once: true });
           destroy = () => window.removeEventListener("pyren3d-world-ready", open);

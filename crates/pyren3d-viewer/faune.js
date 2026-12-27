@@ -342,7 +342,8 @@ function ambience() {
   // exclusive control of the same landscape bus until the room closes.
   let inHut = false;
   window.pyrenHutSound = (room, state) => {
-    if (!room) {
+    // The guardian stays mounted under the practice flight.
+    if (!room || document.getElementById("massif-flight")?.open) {
       if (inHut && !inMenu) landscape?.(null, 0);
       inHut = false;
       return;
@@ -408,7 +409,7 @@ function ambience() {
     if (document.hidden) update([], false);
   });
   return {
-    update(...args) { if (!inHut) update(...args); },
+    update(...args) { if (!inHut || args[3]?.practice) update(...args); },
     get volume() {
       return volume;
     },

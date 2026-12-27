@@ -25,6 +25,7 @@ mod itinerary;
 mod observe;
 #[path = "app_paraglider.rs"]
 mod paraglider;
+pub(in crate::app) use paraglider::School;
 #[path = "app_adventure_presence.rs"]
 pub(in crate::app) mod presence;
 #[path = "app_adventure_records.rs"]
@@ -555,6 +556,7 @@ impl App {
     }
 
     pub(in crate::app) fn leave_adventure(&mut self, discard: bool) -> Result<(), &'static str> {
+        self.leave_school();
         if let Some(a) = self.trail.adventure.as_mut() {
             a.playback = Playback::Paused;
             if !discard {

@@ -140,10 +140,14 @@ impl App {
                     | "new-adventure"
                     | "validate-adventure"
                     | "adventure"
+                    | "wing-school"
             )
             && !(action.starts_with("hud-") && self.trail.adventure.is_some())
         {
             return Err("Cette activité nécessite une connexion au compte.");
+        }
+        if action == "wing-school" {
+            return self.school_command(v);
         }
         if matches!(
             action,

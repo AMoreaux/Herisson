@@ -694,7 +694,7 @@ async function run(engine, device) {
       if (/^supabase\/functions\/_shared\/coros\/[\w.-]+\.js$/.test(file)) return route.fulfill({ path: file });
       if (file === "assets/adventure-studio.bin" || /^assets\/gear-(?:clothes|alpine|supplies|camp)\.bin$/.test(file))
         return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
-      if (/^(?:(?:donnees|assets|assets\/app|climbing)\/)?[\w.-]+\.(?:js|css|json|svg|webp|png)$/.test(file))
+      if (/^(?:(?:donnees|assets|assets\/app|climbing|sports)\/)?[\w.-]+\.(?:js|css|json|svg|webp|png)$/.test(file))
         return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
       return route.abort();
     });

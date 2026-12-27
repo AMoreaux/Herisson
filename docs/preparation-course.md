@@ -17,7 +17,7 @@ Sur ordinateur et téléphone, l’écran de connexion présente le jeu. Une foi
 - **Trail** (« Préparer ma sortie », `#course`) ouvre la préparation en solo avec le parcours du jour présélectionné.
 - [**Escalade**](escalade.md) propose cinq voies au Rocher de la prairie.
 - [**Alpinisme**](sports-montagne.md#alpinisme) te confie une cordée à guider jusqu’au sommet et à ramener au refuge.
-- [**Parapente**](sports-montagne.md#parapente) te permet de travailler les virages et le posé de précision.
+- [**Parapente**](sports-montagne.md#parapente) (`#parapente`) te prête une voile pour survoler le massif d’Aventure. Choisis l’un des trois départs conseillés ou touche une pente sur la carte. Règle l’heure locale, puis vérifie les conditions de décollage. Le défi des anneaux reste accessible par **? → Exercice de précision**.
 
 Sur le **Parcours du jour**, **Voir dans Aventure** affiche la boucle sur la carte de ton personnage, sans le déplacer. **Simuler ce parcours** ouvre la préparation de cette même boucle en solo. Tu peux régler la météo et préparer ton sac avant de démarrer. Sur l’accueil, le dénivelé positif (D+) est une estimation du catalogue. La préparation le recalcule sur le relief du jeu, ce qui peut donner une valeur différente.
 

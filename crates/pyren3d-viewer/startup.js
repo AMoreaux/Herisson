@@ -201,7 +201,7 @@ export function installRenderRecovery(win, graphics = renderPreferences(win)) {
   const updateRoute = () => {
     // Include legacy links to a 3D camera or a summit. The planner, the
     // adventure and reports provide their own map or waiting screen.
-    by("map-alternative").hidden = /^#(?:course|aventure|bilan|competition)(?:\/|$)/.test(location.hash);
+    by("map-alternative").hidden = /^#(?:course|aventure|parapente|bilan|competition)(?:\/|$)/.test(location.hash);
   };
   win.addEventListener("pyren3d-render-mode", () => {
     updateRoute();

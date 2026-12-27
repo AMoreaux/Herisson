@@ -23,9 +23,21 @@ async function setup(page, mobile) {
     document.body.hidden = false;
     if (mobile) (await import("./mobile.js")).installMobile();
     const { mountHome } = await import("./home.js");
-    const unexpected = () => { throw Error("Practice must not start the world or athlete profile"); };
+    const unexpected = () => { throw Error("Unexpected viewer or athlete profile"); };
     // Trail loads the 3D world. Stop at its loading screen in this WebGPU-free test.
-    await mountHome(mobile, () => location.hash === "#course" ? false : unexpected(), unexpected);
+    await mountHome(mobile, () => {
+      if (location.hash === "#course") return false;
+      if (location.hash !== "#parapente") return unexpected();
+      // test-wing-massif covers the underlying engine. This fixture also
+      // exercises navigation to the original optional precision course.
+      document.documentElement.dataset.renderMode = "2d";
+      window.pyren3dCourse = () => JSON.stringify({
+        sites: ["La Renclusa", "La Picada"], target: { name: "Villamuerta" }, range: 1287,
+        point: { x: 2727, y: 1153 }, heading: 24, year: 2026, month: 6, day: 27,
+        minute: 660, sunrise: 382, sunset: 1299,
+      });
+      window.__pyren3dReady = true;
+    }, unexpected);
   }, mobile);
 }
 
@@ -66,6 +78,24 @@ async function fromHome(page, press, mobile) {
   await page.clock.pauseAt(new Date("2026-06-01T10:00:01Z"));
   const wing = key => press(`#wing-school [data-wing="${key}"]`);
   await press(".hm-wing");
+  await press("#massif-flight [data-do=next]");
+  assert.equal(await page.locator(".wing-place h2").textContent(), "La Picada");
+  assert.ok(await page.locator(".wing-map").isVisible());
+  // If the player returns to the slope during a slow download, the
+  // optional exercise must not take over the screen when it completes.
+  const download = Promise.withResolvers();
+  await page.route("**/sports/wing.js", async route => {
+    await download.promise;
+    await route.fallback();
+  }, { times: 1 });
+  await press("#massif-flight header [data-do=help]");
+  await press("#massif-flight [data-do=precision]");
+  await press("#massif-flight header [data-do=help]");
+  download.resolve();
+  await page.locator("#massif-flight [data-do=precision]:enabled").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#wing-school").count(), 0);
+  await press("#massif-flight header [data-do=help]");
+  await press("#massif-flight [data-do=precision]");
   await wing("start");
   await page.keyboard.down("Space");
   await page.clock.fastForward(150);
@@ -110,13 +140,19 @@ async function atHut(page, press) {
   await page.reload();
   await page.evaluate(async () => {
     document.body.hidden = false;
+    document.documentElement.dataset.renderMode = "2d";
     document.body.dataset.adventure = "";
     document.body.dataset.account = "practice-fixture";
     document.querySelector("#home").hidden = true;
     document.body.insertAdjacentHTML("beforeend", '<div id="rh-stats-info"></div><div id="rh-destination"></div><div id="rh-passage" hidden></div>');
     const { adventureDesk } = await import("./adventure.js");
     window.pyren3dCourse = raw => {
-      const { op } = JSON.parse(raw);
+      const { action, op } = JSON.parse(raw);
+      if (action === "wing-school") return JSON.stringify({
+        sites: ["La Renclusa"], target: { name: "Villamuerta" }, range: 1287,
+        point: { x: 2727, y: 1153 }, heading: 24, year: 2026, month: 6, day: 27,
+        minute: 660, sunrise: 382, sunset: 1299,
+      });
       if (op !== "info") throw Error("Unexpected command " + op);
       return JSON.stringify({
         avatar: { skin: 0, hair: 0, shorts: 0 }, status: { room: true }, journey: { drops: 300 },
@@ -132,9 +168,9 @@ async function atHut(page, press) {
   await press("[data-id=alpinisme]");
   await press("#alpine-school [data-alp=leave]");
   await press("[data-id=parapente]");
-  await press("#wing-school [data-wing=back]");
+  await press("#massif-flight header [data-do=close]");
   assert.ok(await page.locator("#av-dialog[open] [data-id=alpinisme]").isVisible());
-  assert.equal(await page.locator("#wing-school, #alpine-school").count(), 0);
+  assert.equal(await page.locator("#wing-school, #massif-flight, #alpine-school").count(), 0);
 }
 
 try {

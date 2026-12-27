@@ -8,6 +8,8 @@
 
 use std::borrow::Cow;
 
+use crate::outfit::wing_station;
+
 use pyren3d_terrain::trail_mode::glb::GlbMesh;
 use wgpu::util::DeviceExt;
 
@@ -24,7 +26,7 @@ pub struct RunnerVertex {
     pub normal: [f32; 3],
     pub joints: [u8; 4],
     pub weights: [f32; 4],
-    /// Linear colour. Positive alpha selects the jersey, negative the scalp.
+    /// Linear colour. Alpha stores the jersey mask or a negative material tag.
     pub color: [f32; 4],
 }
 
@@ -38,12 +40,48 @@ pub struct RunnerUniform {
     pub snow: [f32; 4],
     pub garment: [[f32; 4]; 3],
     pub patina: [f32; 4],
+    pub wing: [[f32; 4]; 44],
+    // Rise fraction, then 13 columns of 8 ground heights under the sail.
+    pub launch: [[f32; 4]; 27],
     pub joints: [[f32; 16]; MAX_JOINTS],
+}
+
+impl RunnerUniform {
+    pub const NO_LAUNCH: [[f32; 4]; 27] = [[0.; 4]; 27];
+    // Pressure is non-negative even before inflation. The reserve and
+    // multiplayer replicas only use the joint transform.
+    pub const NO_WING: [[f32; 4]; 44] = [[-1., 0., 0., 0.]; 44];
+
+    /// Centre and axes of the moving wing, for a soft shadow on the
+    /// actual slope. Use the middle ribs to follow heave and pitch.
+    pub fn wing_shadow(&self) -> [[f32; 4]; 4] {
+        use glam::{Mat4, Vec3};
+        let [pressure, height, _, pitch] = self.wing[21];
+        let rise = self.launch[0][0];
+        if pressure < 0. || rise < 0.15 {
+            return Default::default();
+        }
+        let wing = Mat4::from_cols_array(&self.model)
+            * Mat4::from_cols_array(&self.joints[crate::outfit::LEFT]);
+        let centre = wing.transform_point3(Vec3::new(0., 8.7 + height, -0.05));
+        let axes = wing * Mat4::from_rotation_x(-pitch);
+        let x = axes.x_axis.truncate();
+        let y = axes.y_axis.truncate();
+        let z = axes.z_axis.truncate();
+        [
+            x.normalize().extend(1. / (5.25 * x.length())).to_array(),
+            y.normalize().extend(1. / y.length()).to_array(),
+            z.normalize().extend(1. / z.length()).to_array(),
+            centre.extend(pressure * rise * self.params[0]).to_array(),
+        ]
+    }
 }
 
 struct MeshBuffers {
     vertex: wgpu::Buffer,
     index: wgpu::Buffer,
+    /// Only the last indices, if any, are translucent suspension ribbons.
+    opaque: u32,
     count: u32,
 }
 
@@ -62,6 +100,7 @@ pub struct OtherSlot {
 pub struct RunnerGpu {
     pipeline: wgpu::RenderPipeline,
     shadow: wgpu::RenderPipeline,
+    suspension: wgpu::RenderPipeline,
     empty: wgpu::BindGroup,
     uniform: wgpu::Buffer,
     bind: wgpu::BindGroup,
@@ -76,8 +115,33 @@ pub struct RunnerGpu {
     pub others: Vec<OtherSlot>,
 }
 
+// Project a cascade junction from its riser towards the matching rib.
+// A fork follows a fraction of that rib's displacement. Anchors use 100%.
+fn line_station([x, y, z]: [f32; 3]) -> [f32; 2] {
+    if y <= 1.801 {
+        return [0., 0.];
+    }
+    let foot = 0.31 * x.signum();
+    let mut k = 1.;
+    for _ in 0..6 {
+        let span = foot + (x - foot) / k;
+        let u = (span.clamp(-5.25, 5.25) * (1.13_f32.sin() / 5.25)).asin() / 1.13;
+        let a = u * u;
+        k = 0.5 * (k + (y - 1.8) / (6.87 - 1.74 * a - 0.71 * a.powi(3)));
+    }
+    if k > 0.9 {
+        return [wing_station([x, y, z]), 1.];
+    }
+    let tip = [
+        foot + (x - foot) / k,
+        1.8 + (y - 1.8) / k,
+        0.15 + (z - 0.15) / k,
+    ];
+    [wing_station(tip), k]
+}
+
 pub fn vertices(mesh: &GlbMesh) -> Vec<RunnerVertex> {
-    (0..mesh.positions.len())
+    let mut vertices: Vec<_> = (0..mesh.positions.len())
         .map(|i| RunnerVertex {
             position: mesh.positions[i],
             normal: mesh.normals[i],
@@ -85,7 +149,29 @@ pub fn vertices(mesh: &GlbMesh) -> Vec<RunnerVertex> {
             weights: mesh.weights[i],
             color: mesh.colors[i],
         })
-        .collect()
+        .collect();
+    // The rigid sail uses spare skin weights for its span station and
+    // the XY offset to the opposite skin. Ribbons carry endpoint stations.
+    if vertices.last().is_some_and(|v| v.color[3] == -6.) {
+        let split = vertices.partition_point(|v| v.color[3] > -5.);
+        let (body, lines) = vertices.split_at_mut(split);
+        if body.last().is_some_and(|v| v.color[3] == -3.) {
+            let start = body.partition_point(|v| v.color[3] != -3.);
+            let sail = &mut body[start..];
+            let sections = crate::outfit::wing_sections(&mesh.positions[start..split]);
+            for (v, section) in sail.iter_mut().zip(sections) {
+                v.weights[1..].copy_from_slice(&section);
+            }
+            for line in lines.chunks_exact_mut(4) {
+                let [a, ka] = line_station(line[0].position);
+                let [b, kb] = line_station(line[2].position);
+                for v in line {
+                    v.weights = [a, ka, b, kb];
+                }
+            }
+        }
+    }
+    vertices
 }
 
 impl RunnerGpu {
@@ -199,7 +285,7 @@ impl RunnerGpu {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &attributes,
         })];
-        let make = |label: &str, vs: &str, fs: &str, blend: Option<wgpu::BlendState>, bias: i32| {
+        let make = |label: &str, vs: &str, fs: &str, blend: bool, write_depth: bool, bias: i32| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
@@ -215,7 +301,7 @@ impl RunnerGpu {
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
-                        blend,
+                        blend: blend.then_some(wgpu::BlendState::ALPHA_BLENDING),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),
@@ -226,7 +312,7 @@ impl RunnerGpu {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth24Plus,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(write_depth),
                     depth_compare: Some(wgpu::CompareFunction::Less),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState {
@@ -240,17 +326,27 @@ impl RunnerGpu {
                 cache: None,
             })
         };
-        let pipeline = make("runner", "vs_runner", "fs_runner", None, 0);
+        let pipeline = make("runner", "vs_runner", "fs_runner", false, true, 0);
         let shadow = make(
             "runner-shadow",
             "vs_runner_shadow",
             "fs_runner_shadow",
-            Some(wgpu::BlendState::ALPHA_BLENDING),
+            true,
+            true,
             -4,
+        );
+        let suspension = make(
+            "runner-suspension",
+            "vs_suspension",
+            "fs_suspension",
+            true,
+            false,
+            0,
         );
         Self {
             pipeline,
             shadow,
+            suspension,
             empty,
             uniform,
             bind,
@@ -303,6 +399,12 @@ impl RunnerGpu {
     }
 
     fn buffers(device: &wgpu::Device, (v, i): (&[RunnerVertex], &[u32])) -> MeshBuffers {
+        // The wing builder appends quads [left, right, left, left, right, right].
+        // Locate the split once on a wardrobe change, keeping the same buffers.
+        let segments = i
+            .rchunks_exact(6)
+            .take_while(|quad| v[quad[0] as usize].color[3] == -5.)
+            .count();
         MeshBuffers {
             vertex: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("runner-vertices"),
@@ -314,6 +416,7 @@ impl RunnerGpu {
                 contents: bytemuck::cast_slice(i),
                 usage: wgpu::BufferUsages::INDEX,
             }),
+            opaque: (i.len() - segments * 6) as u32,
             count: i.len() as u32,
         }
     }
@@ -340,7 +443,7 @@ impl RunnerGpu {
         pass.set_pipeline(&self.pipeline);
         pass.set_vertex_buffer(0, mesh.vertex.slice(..));
         pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
-        pass.draw_indexed(0..mesh.count, 0, 0..1);
+        pass.draw_indexed(0..mesh.opaque, 0, 0..1);
         if let (true, Some(lod1)) = (shadow, &self.lod1) {
             pass.set_pipeline(&self.shadow);
             pass.set_vertex_buffer(0, lod1.vertex.slice(..));
@@ -371,6 +474,25 @@ impl RunnerGpu {
                 .as_ref()
                 .unwrap_or(if other.lod0 { lod0 } else { lod1 });
             self.draw_mesh(pass, &other.bind, mesh, other.lod0 && other.shadow_on);
+        }
+    }
+
+    /// Only in the eye pass, after all opaque runners have written depth.
+    pub fn draw_suspensions<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+        let mut draw = |bind: &'a wgpu::BindGroup, mesh: &'a Option<MeshBuffers>| {
+            if let Some(mesh) = mesh.as_ref().filter(|m| m.opaque < m.count) {
+                pass.set_pipeline(&self.suspension);
+                pass.set_bind_group(2, bind, &[]);
+                pass.set_vertex_buffer(0, mesh.vertex.slice(..));
+                pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(mesh.opaque..mesh.count, 0, 0..1);
+            }
+        };
+        if self.visible {
+            draw(&self.bind, &self.local);
+        }
+        for other in self.others.iter().filter(|o| o.visible) {
+            draw(&other.bind, &other.dressed);
         }
     }
 }
