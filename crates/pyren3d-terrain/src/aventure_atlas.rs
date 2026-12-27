@@ -44,6 +44,19 @@ pub fn distance(a: Point, b: Point) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
+/// Closest point on the remaining route, its distance and the waypoints
+/// from the end of that leg onwards. Keep the first pass on an out-and-back,
+/// even if projecting onto the reversed leg rounds slightly closer.
+pub fn route_join(from: Point, line: &[Point]) -> Option<(Point, f64, &[Point])> {
+    line.windows(2)
+        .enumerate()
+        .map(|(i, w)| {
+            let (join, gap) = crate::trail_mode::snap::nearest_on_segment(from, w[0], w[1]);
+            (join, gap, &line[i + 1..])
+        })
+        .reduce(|best, next| if next.1 + 1e-6 < best.1 { next } else { best })
+}
+
 fn nearest(p: Point, a: Point, b: Point) -> Point {
     let (x, y) = (b[0] - a[0], b[1] - a[1]);
     let t = (((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y).max(1e-12)).clamp(0., 1.);
@@ -167,17 +180,13 @@ impl Atlas {
         hospice::smooth_venasque(&mut line);
         if distance(from, start) > DOOR_RADIUS {
             // Resume on the same stage, even when another trail runs alongside.
-            let (i, (join, gap)) = line
-                .windows(2)
-                .map(|w| crate::trail_mode::snap::nearest_on_segment(from, w[0], w[1]))
-                .enumerate()
-                .min_by(|a, b| a.1 .1.total_cmp(&b.1 .1))?;
+            let (join, gap, rest) = route_join(from, &line)?;
             let mut approach = if gap <= DOOR_RADIUS {
                 vec![from, join]
             } else {
                 graph.discovery_line(from, join, bounds)?
             };
-            approach.extend_from_slice(&line[i + 1..]);
+            approach.extend_from_slice(rest);
             approach.dedup_by(|a, b| distance(*a, *b) < 1e-6);
             return Some(approach);
         }
@@ -615,6 +624,32 @@ mod tests {
             &places,
             |_| Some(2222.),
         )
+    }
+
+    #[test]
+    fn route_join_skips_passed_bends_but_keeps_the_destination() {
+        let line = [[0., 0.], [0., 20.], [200., 20.], [200., 50.]];
+        // The interruption is over 80 m away, the trail is only 3 m away.
+        let (join, gap, rest) = route_join([100., 17.], &line).unwrap();
+        assert_eq!((join, gap), ([100., 20.], 3.));
+        assert_eq!(rest, &line[2..]);
+        assert_eq!(
+            route_join([150., 20.], &line),
+            Some(([150., 20.], 0., rest))
+        );
+    }
+
+    #[test]
+    fn route_join_keeps_the_first_pass_on_a_loop() {
+        let line = [[0., 0.], [10., 0.], [10., 0.], [0., 0.]];
+        assert_eq!(
+            route_join([4., 1.], &line),
+            Some(([4., 0.], 1., &line[1..]))
+        );
+        assert_eq!(
+            route_join([-1., 0.], &line),
+            Some((line[0], 1., &line[1..]))
+        );
     }
 
     #[test]

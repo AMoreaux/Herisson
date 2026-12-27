@@ -209,6 +209,16 @@ async function refuge(page) {
   await step(page, 4);
   const goal = () => page.locator("#av-goal").evaluate(e => e.click());
   await goal();
+  // Walk ahead along the driveway before handing steering back to the GPS.
+  await step(page, 5);
+  const remaining = () => page.evaluate(() => command("hud-now").walkRemaining);
+  const before = await remaining();
+  await page.keyboard.down("ArrowUp");
+  await step(page, 25);
+  await page.keyboard.up("ArrowUp");
+  await press("Reprendre le guidage");
+  const resumed = await remaining();
+  assert.ok(resumed > 0 && resumed < before, "le guidage doit reprendre plus loin sur le chemin");
   await step(page, 315);
   await goal();
   await step(page, 5);
