@@ -323,6 +323,7 @@ export function mountParaglider(command, school = null) {
     el("[data-do=launch]").disabled = !!s.blocked;
   }
   function done(message, summary) {
+    if (mode === "aborted") return;
     clearInterval(timer);
     audio?.close();
     held.clear();
@@ -557,6 +558,7 @@ export function mountParaglider(command, school = null) {
     if (held.delete(e.code)) steer();
   });
   panel.addEventListener("cancel", e => {
+    if (mode === "aborted") return e.preventDefault();
     if (mode === "flight") {
       e.preventDefault();
       act("pause");
@@ -568,6 +570,17 @@ export function mountParaglider(command, school = null) {
   });
   const blur = () => { if (panel.open && mode === "flight") release(); };
   const hide = () => { if (document.hidden) blur(); };
+  // The modal makes the rest of the page inert. Move the restart control
+  // inside it before startup.js focuses it. Never call the aborted engine.
+  function abort() {
+    if (!panel.open) return;
+    clearInterval(timer);
+    audio?.close();
+    show("aborted");
+    release();
+    panel.append(document.getElementById("fatal"));
+  }
+  window.addEventListener("pyren3d-render-aborted", abort, true);
   document.addEventListener("visibilitychange", hide);
   window.addEventListener("blur", blur);
   panel.addEventListener("close", () => {
@@ -587,6 +600,7 @@ export function mountParaglider(command, school = null) {
     },
     close() { if (panel.open) panel.close(); },
     dispose() {
+      window.removeEventListener("pyren3d-render-aborted", abort, true);
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("blur", blur);
       clearInterval(timer);

@@ -234,6 +234,21 @@ async function firstFlight(page) {
   await planFlight(page, button);
   await button("close").tap();
   assert.equal(await page.locator("#massif-flight").count(), 0);
+  if (!map) {
+    // A fatal WebGPU abort must leave the restart button accessible even
+    // when the game is inside a modal over the rest of the page.
+    await page.evaluate(async () => {
+      const { installRenderRecovery } = await import("./startup.js");
+      const { mountMassifFlight } = await import("./adventure-paraglider.js");
+      installRenderRecovery(window);
+      mountMassifFlight(document.body, {});
+      window.dispatchEvent(new Event("pyren3d-render-aborted"));
+    });
+    const restart = page.locator("#retry-map");
+    assert.ok(await restart.evaluate(button => button === document.activeElement));
+    await page.keyboard.press("Escape");
+    await restart.tap({ trial: true });
+  }
   console.log("OK premier décollage depuis l’accueil mobile", map ? "2D" : "WebGPU");
 }
 

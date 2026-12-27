@@ -316,10 +316,12 @@ impl App {
                     sample["x"] = json!(f.position[0]);
                     sample["y"] = json!(f.position[1]);
                     sample["heading"] = json!(f.heading_deg);
+                    // Peers use this fraction for the riser rotation and name
+                    // tag height. Pressure builds before the wing actually rises.
                     sample["wing"] = json!({
                         "altitude":f.position[2], "bank":f.bank_deg, "brake":brake,
                         "seated":pyren3d_terrain::vegetation::smoothstep(0.5, 3., f.clearance_m as f32),
-                        "inflation":if f.reserve { f.reserve_inflation } else { f.inflation },
+                        "inflation":if f.reserve { f.reserve_inflation } else { f.canopy.rise },
                         "reserve":f.reserve, "stalled":f.stalled, "collapse":f.collapse,
                     });
                 } else if let Some(hut) = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded())
