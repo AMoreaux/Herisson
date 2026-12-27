@@ -141,18 +141,43 @@ impl Pack {
             "carbs":run.rt.fuel.pending_g(), "lamp":self.worn("lamp").map(|p|self.stock[p.id].charge/p.mode_cost(2))})
     }
 
-    /// Only carried tools and supplies, without shop previews or the reserve.
+    /// Hand tools and every reachable item, without shop previews or the reserve.
     pub fn quick_gear(&self) -> Value {
-        let items: Vec<_> = self.carried().filter(|(p, _)| p.slots().contains(&Slot::Hand) || p.reservoir() || matches!(p.kind, "lamp" | "crampons" | "climbingRope" | "binoculars"))
-            .map(|(p, h)| {
-                let mut row = json!({"id":p.id,"name":p.name,"kind":p.kind,"slot":h.slot,"qty":h.carried,
-                    "quick":self.quick_slot(h),"hose":h.slot==Slot::Hose,"capacityMl":p.capacity,"waterMl":h.water_ml,"untreated":h.untreated,"slots":p.slots()});
-                if p.kind == "lamp" {
-                    row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
-                    row["remainingS"] = json!(h.charge.div_ceil(p.mode_cost(self.light)));
-                }
-                row
-            }).collect();
+        let quick = self.quick_slots();
+        let mut items = Vec::new();
+        for (p, h) in self.carried() {
+            let accessible = quick.contains(&h.slot);
+            if !accessible
+                && !p.slots().contains(&Slot::Hand)
+                && !p.reservoir()
+                && !matches!(p.kind, "lamp" | "crampons" | "climbingRope" | "binoculars")
+            {
+                continue;
+            }
+            let mut row = json!({
+                "id":p.id, "name":p.name, "kind":p.kind, "slot":h.slot, "qty":h.carried,
+                "quick":accessible, "hose":h.slot==Slot::Hose, "capacityMl":p.capacity,
+                "waterMl":h.water_ml, "untreated":h.untreated, "slots":p.slots()
+            });
+            if !h.extra.is_empty() {
+                row["portions"] = h
+                    .portions()
+                    .map(|(slot, qty)| {
+                        json!({
+                            "slot":slot, "qty":qty, "quick":quick.contains(&slot)
+                        })
+                    })
+                    .collect();
+            }
+            if p.powder() {
+                row["powder"] = json!(true);
+            }
+            if p.kind == "lamp" {
+                row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
+                row["remainingS"] = json!(h.charge.div_ceil(p.mode_cost(self.light)));
+            }
+            items.push(row);
+        }
         json!({"hands":self.hands(),"items":items,"light":self.light(),
             "snackCapacity": self.worn("jacket").map_or(0, Product::snack_capacity)})
     }
@@ -163,7 +188,7 @@ impl Pack {
             .iter()
             .filter(|&&slot| {
                 if let Some(source) = from {
-                    return slot != source && self.zone(slot).is_some();
+                    return slot != source && (slot == Slot::Hand || self.zone(slot).is_some());
                 }
                 (!slot.small() && slot != Slot::FlaskRight || self.zone(slot).is_some())
                     && (slot != h.slot || (hut && h.carried > 0 && h.total > h.carried))
@@ -317,7 +342,7 @@ impl Pack {
                 }
                 h.supply_info(p, &mut row);
                 row["qty"] = json!(h.carried);
-                if p.kind == "food" && !p.powder() && h.carried > 1 && h.slot.owner().is_some() {
+                if h.carried > 1 && p.can_split() {
                     row["portions"] = h.portions().map(|(slot,qty)| json!({
                         "slot":slot, "qty":qty,
                         "moves": if previews {self.moves(p,run,hut.is_some(),Some(slot))} else {Vec::new()}

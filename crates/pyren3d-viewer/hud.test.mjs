@@ -1,4 +1,4 @@
-import { actionEffect, pocketKeys, equipmentSlots, pageAfterSwipe, storageOptions } from "./hud-hands.js";
+import { actionEffect, pocketKeys, equipmentSlots, pageAfterSwipe, storageOptions, storedQuantity } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
@@ -642,7 +642,7 @@ test("adventure PiP uses the massif clock and the signed water balance", () => {
 
 test("la barre suit les objets accessibles et garde chaque pile distincte", () => {
   const items = ["waist", "waist", "coatleft", "shortback", "bag", "rear", "sideleft"].map((slot, i) =>
-    ({slot, id:"item"+i, kind:"food", name:"Gel", quick:i !== 6, qty:2}));
+    ({slot, id:"item"+i, kind:"food", name:"Gel", quick:i < 4, qty:2}));
   items.push({id:"pile",slot:"shortright",quick:true,kind:"battery",qty:1},
     {id:"couverture",slot:"shortleft",quick:true,kind:"care",qty:1},
     {id:"vide",slot:"jacket",quick:true,kind:"food",qty:0});
@@ -651,6 +651,59 @@ test("la barre suit les objets accessibles et garde chaque pile distincte", () =
   assert.deepEqual(actions.map(a=>a.key), ["3","4","5","6","7","8"]);
   assert.equal(actions[3].kind, "blanket");
   assert.equal(actions[4].kind, "battery");
+});
+
+test("la ceinture et les fixations rapides montrent tous les objets sans doubler les commandes dédiées", () => {
+  const items = [
+    { id: "bar", slot: "bag", kind: "food" },
+    { id: "mix", slot: "bag", kind: "food", powder: true },
+    { id: "watch", slot: "bag", kind: "watch" },
+    { id: "lamp", slot: "bag", kind: "lamp" },
+    { id: "poles", slot: "strap", kind: "poles" },
+    { id: "axe", slot: "strap", kind: "axe" },
+    { id: "crampons", slot: "strap", kind: "crampons" },
+  ].map(item => ({ ...item, quick: true, qty: 1 }));
+  const s = { adventure: true, free: true, quick: { equipment: { items, hands: [null, null] } } };
+  const actions = () => Object.values(quickActions(s, []));
+  assert.deepEqual(actions().map(a => [a.itemId, a.kind]), [
+    ["bar", "eat"], ["mix", "inspect"], ["watch", "inspect"], ["poles", "inspect"], ["axe", "inspect"],
+  ]);
+  for (const item of items) item.quick = false;
+  assert.deepEqual(actions(), []);
+});
+
+test("une purée en main et deux en poche restent visibles sans compter le fond du sac", () => {
+  const item = { id: "baouw", name: "Baouw", slot: "hand", qty: 4, kind: "food", quick: false, portions: [
+    { slot: "hand", qty: 1, quick: false }, { slot: "waist", qty: 1, quick: true },
+    { slot: "shortleft", qty: 1, quick: true }, { slot: "bag", qty: 1, quick: false },
+  ] };
+  const equipment = { items: [item], hands: [null, item.id] };
+  const state = { adventure: true, free: true, quick: { equipment, portions: [{ id: item.id, count: 4 }] } };
+  assert.equal(equipmentSlots(equipment, state.quick.portions)[1].text, "Manger ×1");
+  const actions = quickActions(state, []);
+  assert.deepEqual(Object.keys(actions), ["waist"]);
+  assert.equal(actions.waist.badge, "×2");
+  assert.match(actions.waist.label, /en main/);
+  item.portions.splice(1, 2);
+  assert.deepEqual(quickActions(state, []), {});
+});
+
+test("ranger une purée libère une main même si la pile reste dans plusieurs emplacements", () => {
+  const item = { id: "baouw", slot: "hand", qty: 4, kind: "food", portions: [
+    { slot: "hand", qty: 2 }, { slot: "shortleft", qty: 1 }, { slot: "bag", qty: 1 },
+  ] };
+  const gear = { items: [item], hands: [item.id, item.id] };
+  const step = { id: item.id, slot: "bag" };
+  const hands = equipmentSlots(gear, [{ id: item.id, count: 4 }]);
+  assert.deepEqual(hands.map(h => h.text), ["Manger ×1", "Manger ×1"]);
+  assert.equal(storedQuantity(gear, step), 1);
+  item.portions[0].qty--;
+  item.portions[2].qty++;
+  assert.equal(storedQuantity(gear, step), 2);
+  item.slot = "shortleft";
+  item.portions.shift();
+  item.portions[1].qty++;
+  assert.equal(storedQuantity(gear, step), 3);
 });
 
 test("les contraintes du moteur distinguent les gestes à une et deux mains", () => {
@@ -687,6 +740,17 @@ test("les raccourcis des poches restent attachés aux objets après consommation
   assert.equal(eau.key, "4");
   pocketKeys({ fruit, eau }, keys);
   assert.deepEqual([fruit.key, eau.key], ["3", "4"]);
+});
+
+test("les objets au-delà des huit touches restent utilisables dans la barre", () => {
+  const items = Array.from({ length: 10 }, (_, n) =>
+    ({ id: "gel" + n, slot: "bag", name: "Gel", kind: "food", quick: true, qty: 1 }));
+  const actions = quickActions({ free: true, adventure: true, quick: { equipment: { items } } }, []);
+  pocketKeys(actions, new Map());
+  const shortcuts = Object.values(actions);
+  assert.deepEqual(shortcuts.map(a => a.itemId), items.map(i => i.id));
+  assert.deepEqual(shortcuts.map(a => a.key), [..."34567890", undefined, undefined]);
+  assert.ok(shortcuts.every(a => a.enabled));
 });
 
 test("les raccourcis indiquent la quantité de la gourde ou de la ration choisie", () => {

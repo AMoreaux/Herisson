@@ -256,7 +256,7 @@ export function previewMesh(avatar, items = []) {
       const held = [];
       addGear(geometry(held), item, true);
       if (!second) triangles.push(...held);
-      if (second || item.qty > 1) {
+      if (second || (item.portions?.[0]?.qty ?? item.qty) > 1) {
         const mirror = ([x, y, z]) => [-x, y, z];
         for (const [a, b, c, color] of held) triangles.push([mirror(a), mirror(c), mirror(b), color]);
       }
