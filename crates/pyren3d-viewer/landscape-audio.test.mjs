@@ -112,6 +112,18 @@ test("the stove and rainy windows follow the room plan and listener heading", ()
   assert.ok(pane.rain < mix({ rain: 6 }).rain / 4);
 });
 
+test("dining windows and bedroom glazing follow the two large interiors", () => {
+  const hear = (house, position, z=0) => mix({ indoor:true, rain:6, listener:{house,position,z,yaw:0} });
+  for (const house of ["hospice","renclusa"]) {
+    assert.ok(hear(house,[-8,-3.3]).glass > hear(house,[-6,.97]).glass);
+    const bed = hear(house,[12.2,0],2.9);
+    assert.ok(bed.glass > .8 && bed.windowPan > 0);
+    assert.ok(bed.fire < .025);
+    assert.ok(hear(house,[6.68,3],2.9).glass > .7);
+  }
+  assert.ok(hear("hospice",[-14.65,-3]).glass > .7);
+});
+
 test("live rain and wind controls leave the lake level intact", () => {
   const bands = new Map(), filters = new Map();
   const param = () => ({ setTargetAtTime(value) { this.target = value; } });

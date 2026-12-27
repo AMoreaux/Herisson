@@ -1,25 +1,5 @@
 import { refugeLife, serviceSeconds, passageSeconds } from "./refuge-life.js";
-import { floorPlan } from "./refuge-path.js";
-
-// [action, label, sign in Blender XYZ, approach in floor XY]. Keep the same
-// circulation space around the tables even in huts with individual chairs.
-export const stations = [
-  ["advice", "Gardien", [-3.1, 2.85, 1.94], [-3.1, 1.18]],
-  ["shop", "Boutique", [-1.46, 2.37, 1.09], [-1.46, 1.18]],
-  ["pack", "Équipement", [4.63, 3.32, 1.24], [4.63, 1.83]],
-  ["map", "Carte", [2.44, 3.75, 1.18], [2.44, 2.32]],
-  ["board", "Expéditions", [.53, 3.75, 2.22], [.53, 2.32]],
-  ["kitchen", "Cuisine", [-4.77, 2.37, 1.09], [-4.77, 1.18]],
-  ["dorm", "Dormir", [3.03, -2.72, 1.74], [3.03, -2.13]],
-  ["bench", "Sieste", [-2.7, -2.94, 1.34], [-2.7, -2.13]],
-  ["exit", "Sortir", [0, -3.69, 1.62], [0, -2.61]],
-];
-
-export const floor = floorPlan([-5.54, -3.39, 5.54, 3.42], [
-  [-6, 1.76, -.37, 4], [3.25, 2.47, 6, 4], // counter, equipment
-  [-5.43, -1.86, -2.32, .55], [2.32, -1.86, 5.43, .55], // dining tables
-  [-6, -4, -1.35, -2.48], [1.36, -4, 6, -2.39], // stove, bunks
-]);
+import { layoutFor } from "./refuge-layout.js";
 
 export function viewpoint(position, yaw, pitch, width, height, eyeHeight = 1.58) {
   const x = Math.sin(yaw), y = Math.cos(yaw), s = Math.sin(pitch), c = Math.cos(pitch);
@@ -50,19 +30,31 @@ const distance = ([x,y],[a,b]) => Math.hypot(x-a,y-b);
 const clamp = (n,low,high) => Math.max(low,Math.min(n,high));
 const directions = ["z","w","s","a","q","d","arrowup","arrowdown","arrowleft","arrowright"];
 
-export function walk(room, { draw, pick, refugeActors, guests, gestures, conditions, dialogue }, signal, readLook) {
+export function walk(room, { draw, pick, refugeActors, guests, gestures, house, seat: chair, conditions, dialogue }, signal, readLook) {
   const find = sel => room.querySelector(sel);
   const canvas = find(".hut-stage canvas"), stick = find(".hut-stick");
   const stop = find("[data-stop]"), turn = find("[data-turn]"), controls = find(".hut-controls");
+  const layout = layoutFor(house);
+  const { floor, height: level, stations, bedroom, restaurant } = layout;
+  const dining = find("[data-dining]");
+  const diningLabel = dining.querySelector("span");
+  dining.hidden = !restaurant;
   const markers = stations.map(([key,label,anchor,point]) =>
     ({ key, label, anchor, point, button: find('nav [data-av="'+key+'"]') }));
   const dot = find(".hut-point"), seat = find("[data-seat]");
   const nav = find("nav"), help = find("#hut-help");
-  const table = { button:seat, label:"À table", anchor:[3.108,-1.355,1.22], point:[2.02,-.61] };
+  const table = { button:seat, label:"À table", anchor:chair, point:restaurant ? [-9.98,-.61] : [2.02,-.61] };
+  const kitchen = markers.find(m => m.key === "kitchen");
+  const pack = markers.find(m => m.key === "pack");
+  const counter = { anchor:kitchen.anchor, point:kitchen.point };
+  const rack = { anchor:pack.anchor, point:pack.point };
+  const buffet = { ...kitchen, ...layout.meal };
+  const locker = { ...pack, ...layout.locker };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const keys = new Set();
   const on = (el, type, fn) => el.addEventListener(type, fn, { signal });
-  let position = [0,-3.15], yaw = canvas.clientWidth < 570 ? -.33 : 0, pitch = -.105;
+  const entryYaw = () => canvas.clientWidth < 570 ? -.33 : restaurant ? -.25 : 0;
+  let position = [0,-3.15], yaw = entryYaw(), pitch = -.105;
   const section = find("[data-turn] span");
   let width, height, view, light, storm, locked, paused, frame, previous, flicker;
   let entered, pausedAt, stride = 0, bob = 0;
@@ -90,6 +82,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
   on(room, "focusout", e => { if (!room.contains(e.relatedTarget)) reset(); });
   signal.addEventListener("abort", () => {
     reset();
+    dining.hidden = true;
     delete room.hutListener;
     delete room.hutShotTime;
     cancelAnimationFrame(frame);
@@ -101,13 +94,28 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
   // Never leave an invisible button over the scenery or in the tab order.
   function place() {
     const stickEdge = stick.offsetLeft + stick.offsetWidth, stickTop = stick.offsetTop;
-    const sectionLabel = Math.cos(yaw) > 0 ? "Coin nuit" : "Accueil";
+    const upstairs = level(position) > 0;
+    const west = restaurant && position[0] < -5.7;
+    const sectionLabel = bedroom ? (upstairs ? "Accueil" : bedroom.label)
+      : Math.cos(yaw) > 0 ? "Coin nuit" : "Accueil";
+    if (restaurant) {
+      const label = west ? "Accueil" : restaurant.label;
+      if (diningLabel.textContent !== label) diningLabel.textContent = label;
+      // Use the nearby object as the destination for each shared service.
+      Object.assign(kitchen, west ? layout.meal : counter);
+      if (layout.locker) {
+        const atLockers = position[0]<1.4 && position[1]<.9 && position[0]>-2;
+        Object.assign(pack, atLockers ? layout.locker : rack);
+      }
+    }
     if (section.textContent !== sectionLabel) section.textContent = sectionLabel;
     const occupied = [];
     const bottom = controls.offsetTop - 34;
     const priority = m => m === goal || m.button.hasAttribute("data-lesson-target") ? 0
       : distance(position,m.point) < .96 ? 1 : m.key === "advice" || m.key === "exit" ? 2 : 3;
-    const visible = markers.map(marker => ({ marker, xy: view.project(marker.anchor) }))
+    const visible = markers.filter(marker => !bedroom ||
+      ((marker.key === "dorm") === upstairs && layout.visible(position,marker.anchor)))
+      .map(marker => ({ marker, xy: view.project(marker.anchor) }))
       .filter(({xy}) => xy && xy[0] > 0 && xy[0] < width && xy[1] > 0 && xy[1] < height)
       .sort((a,b) => priority(a.marker)-priority(b.marker) || Math.abs(a.xy[0]-width/2)-Math.abs(b.xy[0]-width/2));
     for (const {marker, xy:[u,v]} of visible) {
@@ -127,7 +135,8 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
           .map(p => [p.y, Math.abs(p.x-x)<Math.max(w,p.w)+7 ? 65 : 48]);
         for (const y of [Math.min(top,limit), ...gaps.flatMap(([cy,gap]) => [cy-gap,cy+gap])]) {
           if (y < 30 || y > limit || Math.abs(top-y)>80) continue;
-          if (!seat.hidden && x+w > width-seat.offsetWidth-15 && y < 82) continue;
+          if (y < 82 && ((!seat.hidden && x+w > width-seat.offsetWidth-15)
+              || (!dining.hidden && x-w < dining.offsetWidth+15))) continue;
           if (gaps.some(([cy,gap]) => Math.abs(cy-y)<gap-.01)) continue;
           const d = Math.hypot((base-x)*1.5,top-y);
           if (d < cost) { best = { x,y,w,marker }; cost = d; }
@@ -145,7 +154,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
       m.button.toggleAttribute("data-away", !occupied.some(p => p.marker === m));
       m.button.toggleAttribute("data-near", distance(position,m.point) < .96);
     }
-    const target = path.length && !goal && view.project([...path.at(-1), .02]);
+    const target = path.length && !goal && view.project([...path.at(-1), level(path.at(-1))+.02]);
     dot.hidden = !target;
     if (target) {
       dot.style.left = target[0]+"px";
@@ -162,8 +171,9 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
 
   function render(time) {
     if (!width || !height || room.dataset.shot || room.hasAttribute("data-list")) return;
-    view = viewpoint(position,yaw,pitch,width,height,1.58+bob);
-    room.hutListener = {position,yaw};
+    const z = level(position);
+    view = viewpoint(position,yaw,pitch,width,height,z+1.58+bob);
+    room.hutListener = {position,yaw,z,house};
     view.faces = life.equipment;
     draw(view,light,storm,elapsed(time), path.length || thumb || keys.size || drag);
     conversation();
@@ -208,6 +218,9 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
+    // When the tutorial and starter kit share a short phone screen, keep
+    // the keeper in reach. The table shortcut still opens the conversation.
+    dining.hidden = !restaurant || (height < 270 && width < 415);
     // data-away uses visibility so even off-camera labels can be measured.
     nav.setAttribute("data-measure","");
     for (const m of markers) if (m.button.offsetWidth) m.width = m.button.offsetWidth;
@@ -220,7 +233,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
   function aim(marker, factor) {
     const angle = Math.atan2(marker.anchor[0]-position[0], marker.anchor[1]-position[1]);
     yaw += Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw))*factor;
-    const elevation = Math.atan2(marker.anchor[2]-1.58, distance(position,marker.anchor));
+    const elevation = Math.atan2(marker.anchor[2]-level(position)-1.58, distance(position,marker.anchor));
     pitch += (elevation*.65 - .06 - pitch)*factor;
   }
 
@@ -244,6 +257,30 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
     opening = false;
   }
 
+  // Aim along the next stretch of the route, not through the ceiling at
+  // a bed. Anticipate the next bend and ease into the final viewpoint.
+  function follow(dt) {
+    let ahead = position, remaining = 1.65;
+    for (const point of path) {
+      const d = distance(ahead,point);
+      if (d > remaining) {
+        ahead = ahead.map((n,i) => n+(point[i]-n)*remaining/d);
+        break;
+      }
+      remaining -= d;
+      ahead = point;
+    }
+    const change = angle => Math.atan2(Math.sin(angle),Math.cos(angle));
+    const direction = to => Math.atan2(to[0]-position[0],to[1]-position[1]);
+    const heading = direction(ahead);
+    const slope = Math.atan2(level(ahead)-level(position),distance(position,ahead));
+    const end = goal.button ? direction(goal.anchor) : goal.yaw;
+    const ease = remaining / 1.65;
+    const factor = Math.min(1,dt*6 + ease*ease);
+    yaw += change(heading + change(end-heading)*ease-yaw)*factor;
+    pitch += (-.105 + slope*.81*(1-ease)-pitch)*factor;
+  }
+
   function tick(now) {
     frame = null;
     if (!active()) return reset();
@@ -265,7 +302,8 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
         arrive(goal);
         return;
       }
-      if (goal?.button) aim(goal,Math.min(1,dt*7));
+      if (goal && bedroom) follow(dt);
+      else if (goal?.button) aim(goal,Math.min(1,dt*7));
       else if (goal) {
         // Ease the half-turn through the open aisle instead of cutting
         // between two opposing viewpoints at the end of the walk.
@@ -307,7 +345,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
       position = point;
       arrive(marker);
     } else {
-      if (marker && !marker.button) {
+      if (marker && !marker.button && !bedroom) {
         marker.length = distance(position,point);
         marker.start = yaw;
         marker.angle = Math.atan2(Math.sin(marker.yaw-yaw),Math.cos(marker.yaw-yaw));
@@ -326,12 +364,25 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
   }
 
   on(stop, "click", () => { cancel(); canvas.focus(); });
+  function home() {
+    go([0,-3.15], { yaw:entryYaw(), label:"Accueil" });
+  }
+  on(dining,"click", () => {
+    if (!active() || !restaurant) return;
+    if (position[0] < -5.7) home();
+    else go(restaurant.point,restaurant);
+  });
   on(turn,"click", () => {
     if (!active()) return;
+    if (bedroom) {
+      if (level(position)>0) home();
+      else go(bedroom.point,bedroom);
+      return;
+    }
     // Back away from the destination wall before turning. At the threshold
     // a rotation alone would show only the glass of the door.
     if (Math.cos(yaw)>0) go([0,2.95], { yaw:Math.PI, label:"Coin nuit" });
-    else go([0,-3.15], { yaw:width < 570 ? -.33 : 0, label:"Accueil" });
+    else home();
   });
   on(room,"keydown", e => {
     if (e.altKey || e.ctrlKey || e.metaKey || !active() || e.target.closest("input,textarea,select,[contenteditable]")) return;
@@ -370,10 +421,13 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
     if (e.pointerId !== drag?.id || drag.moved || drag.multi || !view || !active()) return;
     const r = canvas.getBoundingClientRect();
     const u = e.clientX-r.left, v = e.clientY-r.top;
-    const hit = pick(view.eye,view.ray(u,v));
+    const point = [];
+    const hit = pick(view.eye,view.ray(u,v),point);
     if (hit === "floor") {
-      const point = view.ground(u,v);
-      if (point && floor.free(point)) go(point);
+      if (floor.free(point)) go(point);
+    } else if (hit === "bedroom" || hit === "restaurant") {
+      const area = layout[hit];
+      go(area.point,area);
     } else if (hit === "seat" && !seat.hidden) {
       if (!approach(table)) seat.click();
     } else if (hit === "people") {
@@ -381,8 +435,13 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
     } else if (hit) {
       // Only click on arrival. A nested click on the same button is ignored
       // by the browser if reduced motion makes arrival synchronous.
-      const marker = markers.find(m => m.key === hit);
-      if (!approach(marker)) marker?.button.click();
+      const marker = hit === "locker" ? locker : hit === "buffet" ? buffet
+        : markers.find(m => m.key === hit);
+      if (marker && !approach(marker)) {
+        opening = true;
+        marker.button.click();
+        opening = false;
+      }
     }
   });
   function endDrag(e) {
@@ -423,11 +482,12 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
   on(stick,"pointercancel",endStick);
 
   function inView(anchor) {
+    if (bedroom && (level(position) > 0 || !layout.visible(position,anchor))) return false;
     const p = view.project(anchor);
     return p && p[0] > -60 && p[0] < width+60 && p[1] > -60 && p[1] < height+60;
   }
   function conversation() {
-    const line = !reduced.matches && inView([3.41,-.66,1.22]) && dialogue();
+    const line = !reduced.matches && !level(position) && inView([chair[0]+.302,-.66,1.22]) && dialogue();
     if (line && help.dataset.dialogue !== line) help.dataset.dialogue = line;
     else if (!line && help.dataset.dialogue) delete help.dataset.dialogue;
   }
@@ -460,6 +520,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, conditi
       locked = !!j.rest || !!j.incident;
       if ((locked && (path.length || keys.size || drag || thumb)) || goal?.button?.disabled) reset();
       if (turn.disabled !== locked) turn.disabled = locked;
+      if (dining.disabled !== locked) dining.disabled = locked;
       const next = j.light < .3 ? .03 : j.light < .65 ? .47 : 1;
       const weather = s.weather;
       const wet = weather?.snowing || /neige/i.test(weather?.label) ? -1

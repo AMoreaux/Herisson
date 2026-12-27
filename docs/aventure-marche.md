@@ -632,9 +632,9 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 ### Vie au refuge
 
-Dans les six refuges gardés, le gardien t’accueille au comptoir. Touche Maïa à la table de droite pour marcher jusqu’à elle ou choisis **À table** pour t’asseoir directement. Les sujets **Le chemin** et **Ton sac** lancent deux échanges locaux. Ils ne contactent personne, ne donnent aucun bonus et n’envoient aucun message dans **Rencontres**.
+Dans les six refuges gardés, le gardien t’accueille au comptoir. Touche Maïa pour marcher jusqu’à elle ou choisis **À table** pour t’asseoir directement. À l’Hospice et à la Renclusa, elle est dans la salle à manger à gauche de l’accueil. Dans les quatre autres refuges, elle est à la table de droite. Les sujets **Le chemin** et **Ton sac** lancent deux échanges locaux. Ils ne contactent personne, ne donnent aucun bonus et n’envoient aucun message dans **Rencontres**.
 
-La table de gauche peut montrer jusqu’à trois autres joueurs présents au refuge, avec leur tenue publique. Le jeu leur attribue une place sans suivre leurs déplacements dans la pièce. Touche un de ces personnages pour ouvrir **Rencontres**. Les invitations restent disponibles sur les portraits en bas de l’écran.
+La première table à gauche de l’entrée peut montrer jusqu’à trois autres joueurs présents au refuge, avec leur tenue publique. Le jeu leur attribue une place sans suivre leurs déplacements dans la pièce. Touche un de ces personnages pour ouvrir **Rencontres**. Les invitations restent disponibles sur les portraits en bas de l’écran.
 
 À l’arrivée, le personnage pousse la porte, entre, dépose le matériel visible de sa tenue près du banc, s’assoit et se déchausse. Les objets déposés restent visibles pendant la visite. La commande **Sortir** de la vue intérieure montre le rééquipement et la sortie. **Passer** ou Échap abrège une scène, y compris au départ. En dehors des scènes, Échap conserve son raccourci de sortie.
 
@@ -649,10 +649,12 @@ Dans les six refuges gardés, tu vois la salle à hauteur des yeux. Touche le ga
 - Sur téléphone, pousse le joystick à gauche de l’écran pour marcher. Glisse sur le décor avec l’autre main pour regarder. En paysage, le tutoriel se place à côté de la salle.
 - Les repères montrent une icône et le nom du service prioritaire. Approche-toi, survole une icône ou utilise Tab pour lire son nom. Le bouton en forme d’œil masque ou réaffiche les repères. Tu peux toujours toucher le décor pour interagir. Vise la porte pour sortir, le poêle pour une sieste ou l’ardoise pour consulter le menu. Si une table cache un objet, déplace-toi pour le voir.
 - Au clavier, avance et recule avec ↑ et ↓, tourne avec ← et →. ZQSD et WASD permettent aussi les pas de côté. À proximité d’un service, son repère devient orange. Appuie sur E pour l’utiliser.
-- **Coin nuit** cadre les lits, le poêle et la sortie. **Accueil** ramène à la vue du comptoir.
+- À l’Hospice de France et à la Renclusa, suis le panneau suspendu à l’entrée. Touche sa moitié gauche pour aller manger et sa moitié droite pour monter. Les boutons **Restaurant** ou **Réfectoire** et **Dortoir** permettent aussi de faire le trajet. Sur un petit écran où le tutoriel prend beaucoup de place, le raccourci de la salle à manger revient en repliant le guide. **Accueil** ramène au seuil.
+- À la Renclusa, les casiers verts ouvrent **Équipement** et le passe-plat ouvre **Cuisine**. À l’Hospice, touche les thermos ou le buffet. Les prestations, l’inventaire et les heures de service suivent les règles habituelles du jeu.
+- Dans les quatre autres refuges, **Coin nuit** cadre les lits, le poêle et la sortie. **Accueil** ramène à la vue du comptoir.
 - **Services** donne directement accès aux neuf actions, même si le décor est indisponible. **Intérieur** retrouve le point de vue précédent. Avec la réduction des animations, le déplacement guidé est instantané.
 
-Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans la distance de l’expédition. Le son des pas dépend du sol. Le feu s’entend davantage près du poêle et la pluie près des fenêtres. Les [salles modélisées dans Blender](refuges.md#intérieurs-du-mode-aventure) s’inspirent de photos des refuges.
+Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans la distance de l’expédition. Le son des pas dépend du sol. Le feu s’entend davantage près du poêle et la pluie près des fenêtres de ton étage. À la Renclusa, les marches en bois résonnent et le tapis devant les lits amortit les pas. Les [salles modélisées dans Blender](refuges.md#intérieurs-du-mode-aventure) s’inspirent de photos des refuges.
 
 - Le **Gardien** conseille une sortie et prête le kit d’initiation à l’escalade. Le **Coffre** contient tes réserves et le matériel à débloquer. La **Boutique** vend les consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.

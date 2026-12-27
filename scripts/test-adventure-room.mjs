@@ -45,7 +45,8 @@ try {
         models:["kiprun-run-900-pluie-h","chaussures-sentier",null,"salomon-adv-skin-5",null,null,null,null,null,"poles"],
       }));
       window.state = {
-        adventure: true, weather: { temp: 12, label: "Soleil" },
+        adventure: true, scene: Date.parse("2026-07-14T10:30Z")/1000,
+        weather: { temp: 12, label: "Soleil" },
         journal: { at: "Hospice de France", room: "refuge:way/63820853", drops: 330, light: 1 },
       };
       update(state, innerWidth < 800);
@@ -178,43 +179,48 @@ try {
       await page.waitForFunction(x =>
         document.querySelector('#av-room nav [data-av="advice"]').style.getPropertyValue("--x") !== x, old);
     }
-    await press("[data-turn]");
-    await control("[data-stop]").waitFor({ state: "hidden" });
-    for (const key of ["dorm", "bench", "exit"]) await control(marker(key)).waitFor();
+    const position = () => room.evaluate(r => r.hutListener.position);
+    async function travel(button, expected) {
+      await press(button);
+      await control("[data-stop]").waitFor({ state: "hidden" });
+      assert.deepEqual(await position(), expected);
+    }
+    // Project the actual mesh using the settled walking camera. Physical
+    // taps must also work upstairs, with the floating signs switched off.
+    async function tapObject(anchor, floorZ = 0) {
+      const [x,y] = await canvas.evaluate(async (c,{anchor,floorZ}) => {
+        const { viewpoint } = await import("./refuge-walk.js");
+        const {position,yaw} = c.closest("dialog").hutListener;
+        const r = c.getBoundingClientRect();
+        const view = viewpoint(position,yaw,-.105,c.clientWidth,c.clientHeight,floorZ+1.58);
+        const [u,v] = view.project(anchor);
+        return [r.left+u,r.top+v];
+      },{anchor,floorZ});
+      if (mobile) await page.touchscreen.tap(x,y);
+      else await page.mouse.click(x,y);
+    }
+    async function visitMaia() {
+      await travel("[data-dining]",[-6.02,-2.56]);
+      // Aim at her chest, visible both sitting upright and leaning over a map.
+      await tapObject([-8.892,-1.26,1.22]);
+      await page.waitForSelector("#av-room[data-shot=table]");
+      assert.deepEqual(await position(),[-9.98,-.61]);
+      await press("[data-skip]");
+    }
+
+    await travel("[data-turn]",[10,.18]);
+    await control(marker("dorm")).waitFor();
+    for (const key of ["bench", "exit"]) assert.ok(await control(marker(key)).isHidden());
     if (width === 390 || !mobile) {
       await press("[data-signs]");
       assert.equal(await control("nav button:visible").count(), 0);
       if (mobile) {
-        // Look right from the back wall and tap Maïa with the UI hidden.
-        // The touch should lead to the table without sending a message.
-        const box = await canvas.boundingBox();
-        await page.mouse.move(box.x+155,box.y+box.height*.52);
-        await page.mouse.down();
-        await page.mouse.move(box.x+235,box.y+box.height*.52);
-        await page.mouse.up();
-        await page.waitForFunction(() => document.getElementById("av-room").hutListener.yaw < 2.6);
-        const [u,v] = await canvas.evaluate(async c => {
-          const { viewpoint } = await import("./refuge-walk.js");
-          const {position,yaw} = c.closest("dialog").hutListener;
-          return viewpoint(position,yaw,-.105,c.clientWidth,c.clientHeight).project([3.108,-1.355,1.22]);
-        });
-        await page.touchscreen.tap(box.x+u,box.y+v);
-        assert.equal(await shot(), "table");
-        assert.deepEqual(await room.evaluate(r => r.hutListener.position),[2.02,-.61]);
+        await travel("[data-turn]",[0,-3.15]);
+        await visitMaia();
         assert.deepEqual(await page.evaluate(() => services),[]);
-        await press("[data-skip]");
-        await press("[data-turn]");
-        await press("[data-turn]");
+        await travel("[data-turn]",[10,.18]);
       }
-      // Touch the actual upper bunk with the floating sign hidden.
-      const [x,y] = await canvas.evaluate(async c => {
-        const { viewpoint } = await import("./refuge-walk.js");
-        const r = c.getBoundingClientRect();
-        const [u,v] = viewpoint([0,2.95],Math.PI,-.105,c.clientWidth,c.clientHeight).project([2.9,-3.37,1.67]);
-        return [r.left+u,r.top+v];
-      });
-      if (mobile) await page.touchscreen.tap(x,y);
-      else await page.mouse.click(x,y);
+      await tapObject([9.58,-2.89,4.58],2.9);
     } else await press(marker("dorm"));
     await page.waitForFunction(() => services.at(-1) === "dorm");
     if (!mobile) {
@@ -227,6 +233,36 @@ try {
     assert.equal(await control("nav button:visible").count(), 9);
     await press(marker("map"));
     assert.equal(await page.evaluate(() => services.at(-1)), "map");
+    if (width === 390) {
+      // Changing refuge must reload the scene and clear the previous path.
+      // At dawn in La Renclusa the map gesture must still leave Maïa tappable.
+      await page.evaluate(() => {
+        state.journal.room = "refuge:way/220270171";
+        state.journal.at = "La Renclusa";
+        state.scene = Date.parse("2026-07-14T03:30Z")/1000;
+        update(state);
+      });
+      await page.waitForSelector("#av-room:not(.hut-loading)");
+      assert.equal(await room.evaluate(r => r.classList.contains("hut-offline")),false);
+      await page.waitForFunction(() => !!document.getElementById("av-room").hutListener);
+      assert.deepEqual(await position(),[0,-3.15]);
+      if (await control("[data-signs]").getAttribute("aria-pressed") === "true") await press("[data-signs]");
+      // Look to the right of the entrance and touch a green locker.
+      const box = await canvas.boundingBox();
+      await page.mouse.move(box.x+box.width*.7,box.y+box.height*.52);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.4,box.y+box.height*.52);
+      await page.mouse.up();
+      await page.waitForFunction(() => document.getElementById("av-room").hutListener.yaw > .4);
+      await tapObject([1.672,-.32,1.3]);
+      await page.waitForFunction(() => services.at(-1) === "pack");
+      await visitMaia();
+      await travel("[data-turn]",[10,.18]);
+      await tapObject([9.58,-2.89,4.58],2.9);
+      await page.waitForFunction(() => services.at(-1) === "dorm");
+      assert.deepEqual(await page.evaluate(() => services.slice(-2)),["pack","dorm"]);
+      await press("button[data-list]");
+    }
     await page.evaluate(() => {
       state.journal.busy = 5;
       update(state);

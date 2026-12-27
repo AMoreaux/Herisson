@@ -87,5 +87,5 @@ export function floorPlan(bounds, barriers) {
     }
   }
 
-  return { free, move, route };
+  return { free, move, route, visible };
 }

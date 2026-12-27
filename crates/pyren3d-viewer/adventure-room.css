@@ -387,6 +387,10 @@
 @keyframes rest-drift { to { transform: translate(-78px, -42px); } }
 
 /* The same WebGL canvas frames the arrival, dining table and bunks. */
+#av-room [data-dining] { position: absolute; top: 8px; left: 8px; background: #112634eb; }
+#av-room :is([data-seat],[data-dining]) { z-index: 1; }
+#av-room:is([data-list],[data-shot],.hut-loading,.hut-offline) [data-dining],
+#av-room .hut-pan:has([data-stop]:not([hidden])) [data-dining] { display: none; }
 #av-room [data-seat] { position: absolute; top: 8px; right: 8px; background: #112634eb; }
 #av-room .hut-life,
 #av-room.hut-offline [data-seat],
