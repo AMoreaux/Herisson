@@ -232,7 +232,7 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
     <section class="hm-actions" aria-labelledby="hm-disciplines-title">
       <h2 class="hm-kicker" id="hm-disciplines-title">Disciplines</h2>
       <a class="hm-prepare" href="#course">${icon("route")}<span>Trail<small>Préparer ma sortie</small></span></a>
-      <a class="hm-climb" href="#escalade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="5" r="2"/><path d="m3 20 4-6 4 2-1 6m-3-8 3-5 5 1 4-7M10 9 5 8 4 4m16 2-2 8 3 7"/></svg><span>Escalade<small>Rocher de la prairie</small></span></a>
+      <a class="hm-climb" href="#escalade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="5" r="2"/><path d="m3 20 4-6 4 2-1 6m-3-8 3-5 5 1 4-7M10 9 5 8 4 4m16 2-2 8 3 7"/></svg><span>Escalade<small>Parois LiDAR jusqu’à 868 m</small></span></a>
       <a class="hm-alpine" href="#alpinisme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 20 9-17 5 10 2-4 5 11H2Zm5-9 3 2 2-3 3 2M11 3V1h5l-2 2 2 2h-4"/></svg><span>Alpinisme<small>En cordée</small></span></a>
       <a class="hm-wing" href="#parapente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 11C1 0 23 0 23 11Q12 4 1 11Zm2-1 7 7M7 8l3 9m11-7-7 7m3-9-3 9m-4 0 2 4 3-2"/><circle cx="12" cy="15" r="1.3"/></svg><span>Parapente<small>Vol libre sur le massif</small></span></a>
     </section>
