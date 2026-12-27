@@ -667,9 +667,12 @@ function handheld({ box, profile, rod, line }, item, color, accent) {
     );
 }
 
-// Keep worn layers, shoes and packs on the same seeded palette as
-// outfit/adventure.rs. These overrides are for individual props only.
+// The three signature colours also live in outfit/adventure.rs so articles
+// keep their studio fabric when worn on the trail or put down at a hut.
 const colorsById = {
+  "salomon-adv-skin-5": "#234671",
+  "kiprun-run-100-vent-h": "#e84129",
+  "chaussures-sentier": "#19868f",
   "decathlon-pate-fruits-citron-45": gold,
   "decathlon-pate-fruits-agrumes": orange,
   "decathlon-pate-fruits-bio-fraise": red,
@@ -867,8 +870,24 @@ export function addGear(g, item, worn) {
           );
         }
       for (const side of both) {
-        body(0.215 * side, long ? 0.901 : 1.216, 0, 0.067, 0.219 + (long ? 0.31 : 0), 0.078, color, -0.023 * side);
-        body(0.214 * side, long ? 0.9 : 1.212, 0, 0.069, 0.024, 0.077, trim);
+        // Follow the wrist, elbow and shoulder. Separate each fabric shell
+        // so the depth buffer never has to break ties between two sleeves.
+        const thickness = layer * 0.6;
+        const cuff = long ? 0.912 : 1.216;
+        const wrist = long ? [0.24 * side, 0.035] : [0.23 * side, -0.004];
+        const radius = (long ? 0.041 : 0.058) + thickness;
+        profile(0, 0, 0, [
+          [cuff, radius, radius + 0.003, ...wrist],
+          [cuff + 0.022, radius + 0.002, radius + 0.005, ...wrist],
+          ...(long ? [
+            [1.052, 0.054 + thickness, 0.057 + thickness, 0.244 * side],
+            [1.13, 0.052 + thickness, 0.055 + thickness, 0.243 * side, -0.015],
+          ] : []),
+          [1.26, 0.06 + thickness, 0.066 + thickness, 0.223 * side],
+          [1.355, 0.066 + thickness, 0.074 + thickness, 0.196 * side],
+          [1.402 + thickness, 0.054 + thickness, 0.06 + thickness, 0.182 * side],
+          [1.425 + thickness, 0, 0, 0.162 * side],
+        ], [trim, color, color, color, color, color, color], 12);
       }
       if (item.kind === "jacket") body(0, 1.263, -0.119, 0.155, 0.209, 0.081, color);
       break;

@@ -19,6 +19,11 @@ async function exercise(samples) {
   };
   let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
+  const draw = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+    if (this.canvas.dataset.product) thumbnails++;
+    return draw.apply(this, args);
+  };
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
     if (this.canvas.dataset.product) thumbnails++;
     if (this.canvas.closest(".av-detail") && !this.canvas.getClientRects().length) hidden++;
@@ -102,7 +107,9 @@ async function exercise(samples) {
   at("#av-quick [data-av=shop]").click();
   await settle();
   // IntersectionObserver can run after several animation frames on a busy runner.
-  for (let i = 0; !thumbnails && i < 120; i++) await frame();
+  for (let i = 0; (!thumbnails || at('[data-product][data-studio="loading"]')) && i < 120; i++) await frame();
+  if (!at('[data-product][data-studio="ready"]') || at('[data-product][data-studio]:not([data-studio="ready"])'))
+    throw Error("Incomplete Blender thumbnails");
   const first = at(".av-grid button");
   const initial = thumbnails;
   for (let i = 0; i < 12; i++) {
@@ -291,6 +298,221 @@ async function exercise(samples) {
   return metrics;
 }
 
+async function exerciseProgress(page) {
+  await page.evaluate(async () => {
+    const { adventureDesk } = await import("/adventure.js");
+    const journal = { drops: 37, position: [0, 0], lifetime: [0, 0], rev: 0 };
+    const trek = { name: "Trek", level: 1, grade: "Débutant", xp: 0, start: 0, next: 100,
+      techniques: [{ level: 2, xp: 100, name: "Ajuster le laçage", incident: "Ampoule", stop: 20, rest: 30 }] };
+    const belt = { id: "ceinture-trail-2", name: "Ceinture", massG: 100 };
+    const bag = { id: "salomon-adv-skin-5", kind: "bag", name: "Salomon ADV Skin 5", massG: 200, price: 0,
+      requirement: "1 km", available: true, unlocked: true, defaultSlot: "reserve", replace: belt };
+    window.pyren3dCourse = raw => {
+      const action = JSON.parse(raw);
+      if (action.op === "compare") return JSON.stringify({ before: {}, after: {}, wait: 0 });
+      if (action.op === "buy") {
+        window.claim = action;
+        return "{}";
+      }
+      const firstKm = journal.lifetime[0] >= 1000;
+      return JSON.stringify({
+        avatar: { id: "local", name: "Camille", skin: 1, hair: 1, shorts: 1 }, status: journal,
+        journey: { drops: journal.drops, disciplines: [trek], skills: [], distanceM: journal.lifetime[0],
+          achievements: firstKm ? ["1 km"] : [] },
+        here: firstKm ? { guarded: true } : null,
+        pack: { items: [], shop: firstKm ? [bag] : [], plans: [], capacityMl: 2000 },
+      });
+    };
+    const tick = adventureDesk();
+    const live = { adventure: true, journal };
+    tick(live);
+    document.querySelector("#av-quick [data-av=character]").click();
+    // Distance can change without a new save revision. Keep sampling until the
+    // normal throttled update runs, including on slow CI machines.
+    window.advanceWalk = xp => {
+      trek.xp = xp;
+      journal.lifetime[0] = xp * 30;
+      tick(live);
+    };
+  });
+  const canvas = await page.locator(".av-character canvas[data-model]").elementHandle();
+  await page.locator('.av-character canvas[data-studio="ready"]').waitFor();
+  const firstView = await canvas.evaluate(node => node.toDataURL());
+  await canvas.press("ArrowRight");
+  assert.notEqual(await canvas.evaluate(node => node.toDataURL()), firstView);
+  const trek = page.locator(".av-levels button");
+  await trek.focus();
+  await page.waitForFunction(() => {
+    window.advanceWalk(10);
+    return document.querySelector(".av-levels progress")?.value === 10;
+  });
+  assert.ok(await canvas.evaluate(node => node.isConnected));
+  assert.ok(await trek.evaluate(node => document.activeElement === node));
+  await trek.tap();
+  await page.locator('[data-av="skill-pin"]').tap();
+  await page.locator(".atlas-skills summary").tap();
+  await page.waitForFunction(() => {
+    window.advanceWalk(13);
+    return document.querySelector(".atlas-level progress")?.value === 13;
+  });
+  assert.ok(await page.locator(".atlas-skills").evaluate(node => node.open));
+  await page.locator('.av-roster [data-id="character"]').tap();
+  assert.match(await page.locator(".av-profile-goal").innerText(), /Encore 87 XP/);
+  await page.locator(".av-profile-goal").tap();
+  assert.equal(await page.locator('[data-av="skill-pin"]').getAttribute("aria-pressed"), "true");
+  await page.locator('[data-av="skill-pin"]').tap();
+  await page.evaluate(() => window.advanceWalk(35));
+  await page.locator('.av-roster [data-id="character"]').tap();
+  await page.locator('[data-av="reward-bag"]').tap();
+  await page.locator('.av-loot [data-av="manage"]').tap();
+  const pay = page.locator('[data-av="pay"]');
+  const swap = page.locator(".av-compare input");
+  assert.ok(await swap.isChecked());
+  assert.match(await pay.innerText(), /équiper le sac/);
+  await swap.uncheck();
+  assert.equal(await pay.innerText(), "Retirer au coffre");
+  await swap.check();
+  await pay.tap();
+  assert.equal(await page.evaluate(() => window.claim?.replace), "ceinture-trail-2");
+}
+
+// Use the starter kit from adventure_mobile. Keep input and redraws outside the
+// timings above. The native touch sequence also exercises pointer capture.
+async function exerciseStorageDrag(page, engine) {
+  const bar = "clif-bar-chocolate-chip";
+  await page.evaluate(async pack => {
+    const { adventureDesk } = await import("/adventure.js");
+    window.storageMoves = [];
+    window.pyren3dCourse = raw => {
+      const request = JSON.parse(raw);
+      if (request.op === "move") {
+        window.storageMoves.push(request);
+        pack.items.find(i => i.id === request.id).slot = request.slot;
+        return "{}";
+      }
+      return JSON.stringify({
+        avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300 },
+        here: { guarded: true, name: "Hospice de France" }, pack,
+      });
+    };
+    adventureDesk();
+    const controls = document.querySelector("#av-quick");
+    controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Sac</button>');
+    controls.querySelector("[data-av=pack]").click();
+  }, snapshots.pack);
+  await page.locator('.av-storage-tabs [data-id="ceinture-trail-2"]').tap();
+  const source = page.locator(`.av-storage [data-av=stow][data-id="${bar}"]`);
+  const art = source.locator('.av-art[data-studio="ready"]');
+  const pocket = ".av-storage-turn button[data-zone=pocket]";
+  const jacket = ".av-drop-tray [data-target=jacket]";
+  const tag = page.locator(".av-drag-tag");
+  await page.locator('.av-storage-turn > canvas[data-studio="ready"]').waitFor();
+  await art.waitFor();
+  const session = engine === chromium ? await page.context().newCDPSession(page) : null;
+  const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const center = async locator => {
+    const box = await locator.boundingBox();
+    assert.ok(box, "Missing drag handle or drop target");
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
+  };
+  const move = point => session ? touch("touchMove", point) : page.mouse.move(point.x, point.y);
+  const release = () => session ? touch("touchEnd") : page.mouse.up();
+  async function start(handle = art) {
+    const point = await center(handle);
+    if (session) await touch("touchStart", point);
+    else {
+      await move(point);
+      await page.mouse.down();
+    }
+    // A small tremor must not open the tray or steal a normal tap.
+    await move({ ...point, x: point.x + 3 });
+    assert.equal(await tag.count(), 0);
+    return point;
+  }
+  async function drag() {
+    const point = await start();
+    await move({ ...point, x: point.x + 28 });
+    await page.locator(".av-storage[data-dragging]").waitFor();
+    await page.locator(pocket + "[data-drop=blocked]").waitFor();
+    await page.locator(jacket + "[data-drop=ready]").waitFor();
+    await tag.locator("canvas").waitFor();
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector(".av-drag-tag canvas");
+      const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      return pixels.some((value, i) => i % 4 === 3 && value > 0);
+    });
+  }
+  async function checkEnd(expected) {
+    await tag.waitFor({ state: "detached" });
+    assert.equal(await page.locator("#av-dialog :is([data-dragging], [data-drop], .av-drop-tray)").count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.storageMoves), expected);
+  }
+  try {
+    await page.locator('.av-storage [data-av=stow][data-id="salomon-soft-flask-500-42"]').tap();
+    assert.equal(await source.getAttribute("aria-pressed"), "false");
+    await start();
+    await release();
+    await page.locator(`[data-av=stow][data-id="${bar}"][aria-pressed=true]`).waitFor();
+    await checkEnd([]);
+
+    // Pick up the contents of a pin even when the previous selection was
+    // incompatible with it. Both representations must agree after cancel.
+    const pocketArt = page.locator(pocket + ' canvas[data-studio=ready]');
+    await pocketArt.waitFor();
+    const flask = await start(pocketArt);
+    await move({ ...flask, x: flask.x - 30 });
+    await page.locator('.av-drop-tray [data-target=left]').waitFor();
+    await move(await center(page.locator('.av-drop-tray [data-target=left]')));
+    await page.locator('.av-drop-tray [data-target=left][data-drop=over]').waitFor();
+    await move(flask);
+    await release();
+    await checkEnd([]);
+    assert.equal(await source.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(pocket).getAttribute("aria-disabled"), "true");
+
+    await drag();
+    await move(await center(page.locator(pocket)));
+    await page.locator(pocket + "[data-drop=denied]").waitFor();
+    assert.equal(await page.locator('[data-pin=pocket]').getAttribute("data-drop"), "denied");
+    assert.match(await tag.innerText(), /flasque/i);
+    await release();
+    await checkEnd([]);
+
+    const viewport = page.viewportSize();
+    await page.setViewportSize({width:320,height:568});
+    const origin = await start();
+    await move({...origin, y:origin.y-31});
+    await tag.waitFor();
+    assert.equal(await page.locator('[data-drop=over]').count(), 0, "Shortcut under pickup point");
+    await release();
+    await checkEnd([]);
+    await page.setViewportSize(viewport);
+
+    await drag();
+    await move(await center(page.locator(jacket)));
+    await page.locator(jacket + "[data-drop=over]").waitFor();
+    if (session) await touch("touchCancel");
+    else {
+      await page.keyboard.press("Escape");
+      await release();
+    }
+    await checkEnd([]);
+
+    await drag();
+    await move(await center(page.locator(pocket)));
+    await page.locator(pocket + "[data-drop=denied]").waitFor();
+    await move(await center(page.locator(jacket)));
+    await page.locator(jacket + "[data-drop=over]").waitFor();
+    assert.equal(await page.locator(pocket).getAttribute("data-drop"), "blocked");
+    assert.match(await tag.innerText(), /poitrine|veste/i);
+    await release();
+    await checkEnd([{ action: "adventure", op: "move", id: bar, slot: "jacket" }]);
+    assert.match(await source.getAttribute("aria-label"), /Poitrine/);
+  } finally {
+    await session?.detach();
+  }
+}
+
 // Test the opt-in recorder separately from the benchmark so its DOM writes
 // and synthetic frame counter never enter the performance measurements.
 async function exerciseRecorder() {
@@ -467,9 +689,12 @@ async function run(engine, device) {
       const file = url.pathname.slice(1);
       if (!file) return route.fulfill({ contentType: "text/html", body:
         '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="adventure.css">' +
+        '<link rel="stylesheet" href="adventure-character.css"><link rel="stylesheet" href="adventure-storage.css"><link rel="stylesheet" href="adventure-skills.css">' +
         '<body data-adventure><section id="course" hidden></section><div id="rh-stats-info"></div><dialog id="profil-dialog" hidden></dialog>' });
       if (/^supabase\/functions\/_shared\/coros\/[\w.-]+\.js$/.test(file)) return route.fulfill({ path: file });
-      if (/^(?:(?:donnees|assets|climbing|sports)\/)?[\w.-]+\.(?:js|css|json|svg)$/.test(file))
+      if (file === "assets/adventure-studio.bin" || /^assets\/gear-(?:clothes|alpine|supplies|camp)\.bin$/.test(file))
+        return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
+      if (/^(?:(?:donnees|assets|assets\/app|climbing|sports)\/)?[\w.-]+\.(?:js|css|json|svg|webp|png)$/.test(file))
         return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
       return route.abort();
     });
@@ -487,6 +712,16 @@ async function run(engine, device) {
     const search = page.locator('[data-field="query"]');
     await search.fill("pansement");
     await page.locator('.av-grid button[data-id="pansement"]').tap();
+    const closeUp = page.locator('.av-stage canvas[data-studio="ready"]');
+    await closeUp.waitFor();
+    await page.getByRole("button", { name: "Agrandir la vue 3D" }).tap();
+    assert.equal(await closeUp.getAttribute("height"), "720");
+    await closeUp.press("ArrowUp");
+    const reset = page.getByRole("button", { name: "Vue initiale", exact: true });
+    await reset.tap();
+    await reset.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Réduire la vue 3D" }).tap();
+    assert.equal(await closeUp.getAttribute("height"), "480");
     await page.locator('[data-av="pay"]:enabled').waitFor();
     const checkBalance = async () => {
       await page.evaluate(() => window.setShopBalance(0));
@@ -505,6 +740,10 @@ async function run(engine, device) {
     await checkBalance();
     await page.setViewportSize(viewport);
     await page.locator(".av-detail").waitFor({ state: "detached" });
+    await page.reload();
+    await exerciseProgress(page);
+    await page.reload();
+    await exerciseStorageDrag(page, engine);
     await page.reload();
     await exerciseClimbing(page);
     await page.setViewportSize(viewport);
