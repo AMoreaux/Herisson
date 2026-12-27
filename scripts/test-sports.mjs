@@ -180,8 +180,8 @@ async function bigWall(page, press, mobile) {
   await view("atlas");
   await drag(...(mobile ? [190, 340, 310, 460] : [690, 340, 890, 460]));
   await view("atlas");
-  // The atlas opens one step short of its widest scale. On touch screens
-  // wait for the click following touchend before checking the new limits.
+  // A fast pan must not swallow the next tap. Recenter takes the atlas
+  // from one zoom step short of its widest scale to the actual limit.
   await wall.locator("[data-wall=far]:enabled").waitFor();
   await action("center");
   await wall.locator("[data-wall=far]:disabled").waitFor();

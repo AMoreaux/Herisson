@@ -821,6 +821,12 @@ export function mountWall(root, { owner, onExit }, school) {
     return pick;
   }
   const pointer = e => ({ x: e.offsetX, y: e.offsetY });
+  // Both surfaces use pointer events for taps, pans and pinches. Cancel
+  // the browser's competing swipe so a fast pan cannot swallow the next
+  // toolbar click (notably Recenter in Chromium on touch screens).
+  for (const surface of [canvas, map]) {
+    surface.addEventListener("touchstart", e => e.preventDefault(), { passive: false });
+  }
   function track(target, e) {
     target.setPointerCapture(e.pointerId);
     const p = pointer(e);
