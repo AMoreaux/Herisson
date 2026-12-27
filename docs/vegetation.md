@@ -153,8 +153,18 @@ flèche courbe et des rameaux ascendants, les sapins des branches étagées
 et retombantes. Les pins sylvestres portent des bouquets aplatis en haut
 du tronc. Les feuillus gardent leurs fourches quand les feuilles tombent.
 Le modèle proche ajoute les rameaux secondaires. Le modèle intermédiaire
-garde les axes principaux du houppier. En Réaliste, les conifères du mode
-détaillé conservent leurs plans d’aiguilles et reprennent le port du taxon.
+garde les axes principaux du houppier.
+
+En Réaliste, les conifères des niveaux Ultra et Cinématique partagent 36
+branches principales entre les deux premiers niveaux de détail. Neuf étages
+irréguliers reprennent le port de l’essence. Le sapin porte ses branches
+basses près du sol, le pin sylvestre les porte plus haut et le pin à
+crochets redresse les extrémités. De près, le moteur ajoute 23 branches
+et 116 rameaux qui partent à différentes distances du tronc. Deux plans
+croisés par bouquet portent des groupes d’aiguilles de longueur variable.
+Ils se fondent progressivement dans la silhouette quand le groupe devient
+trop petit à l’écran. Les bouquets suivent le mouvement de leur branche.
+Les petits jours entre rameaux restent une approximation visuelle.
 
 En Réaliste avec le détail Cinématique, les feuillus portent des groupes
 de feuilles orientés dans plusieurs directions autour de chaque fourche.
@@ -450,15 +460,18 @@ tiles, nearest first, the old elements staying until replaced.
 ### Cinematic foreground in Réaliste
 
 Near the ground, `src/cinema.rs` in the viewer adapts the shapes and proportions
-from `tools/massif/alpine.mjs` and `world.mjs`. The pine model uses 175 branches up close
-and 36 at middle distance, with two intersecting planes per branch. The fragment shader cuts the needle silhouette
-in branch coordinates. The game retains its original tree positions and sunlight.
+from `tools/massif/alpine.mjs` and `world.mjs`. The conifers retain their
+original tree positions and sunlight. The [branch geometry](#diamètre-horizontal-et-rendu)
+shares its main axes across detail levels.
 Grass and gravel use a 50 cm lattice in Ultra and a 25 cm lattice in Cinematic.
 Grass has shorter blades near the path. Small gravel
 uses the low polygon count of the clast mesh. Fractured granite uses face normals.
 A local 32 m contact map stores stone occlusion in red and an approximate canopy
-footprint in green. Sampling the latter along the sun direction produces soft
-shadows on the ground, grass and rocks. This is separate from the terrain shadow map.
+footprint in green. A pattern of gaps sampled on a 75 cm grid relative to
+each trunk lets light through without shifting when the map recentres. The
+core stays dense and the footprint uses the measured crown diameter where
+available. Sampling along the sun direction produces soft shadows on the
+ground, grass and rocks. This is separate from the terrain shadow map.
 
 En Ultra sur ordinateur près du sol, les vues Sol et Trail utilisent les
 seuils de 90 m et 275 m aux deux premiers paliers du régulateur. L’herbe

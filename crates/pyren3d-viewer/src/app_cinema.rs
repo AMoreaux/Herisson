@@ -1,6 +1,7 @@
 //! A local take belongs to one Adventure. Never seek the simulation itself,
 //! inject commands into the log, move a player or transmit these frames.
 use super::{App, Camera, CameraMode, Mat4, Rig, RunnerUniform, Vec3};
+use crate::adventure_camera::director::{Director, Framing, Shot as DirectorShot};
 use crate::adventure_camera::studio::{
     highlights::{Cue, Highlights},
     lens::{aerial, group_frame, Lens},
@@ -9,6 +10,7 @@ use crate::adventure_camera::studio::{
 use crate::adventure_playback::Playback;
 use crate::outfit::Outfit;
 use pyren3d_terrain::trail_mode::skeleton::Pose;
+use pyren3d_terrain::{format_hour_minute, lighting, utc_to_madrid, Lighting, SunMode};
 use serde_json::{json, Value};
 
 #[derive(Clone, Copy)]
@@ -18,6 +20,12 @@ struct Frame {
 }
 
 impl Frame {
+    fn relight(&mut self, sun: Lighting) {
+        // Recompute the contact shadow even when the take was at night.
+        let up = ((sun.elevation_deg - 2.) / 6.).clamp(0., 1.);
+        self.uniform.params[1] = super::SHADOW_OPACITY as f32 * up * self.uniform.params[0];
+    }
+
     fn feet(&self) -> Vec3 {
         Vec3::from_slice(&self.uniform.model[12..15])
     }
@@ -62,21 +70,22 @@ impl Take {
 struct Shot {
     lens: Lens,
     focus: Vec3,
-    heading: f32,
-    distance: f32,
-    elevation: f32,
+    framing: Framing,
 }
 
 impl Shot {
-    fn for_take(take: &Take, lens: Lens, aspect: f32, framing: (f32, f32, f32)) -> Self {
-        let (heading, distance, elevation) = framing;
-        let (focus, distance) = take.focus(aspect, distance);
+    fn for_take(take: &Take, lens: Lens, aspect: f32, mut framing: Framing) -> Self {
+        let distance = framing.range.hypot(framing.lift);
+        let (focus, fit) = take.focus(aspect, distance);
+        if fit > distance {
+            let ratio = fit / distance.max(0.01);
+            framing.range *= ratio;
+            framing.lift *= ratio;
+        }
         Self {
             lens,
             focus,
-            heading,
-            distance,
-            elevation,
+            framing,
         }
     }
 
@@ -84,10 +93,13 @@ impl Shot {
         Self {
             lens: Lens::Tripod,
             focus: feet,
-            heading: heading + 90.,
-            distance: 7_f32.max(6. / aspect.max(0.3)),
-            elevation: 3.,
+            framing: Framing::orbit(heading + 90., 7_f32.max(6. / aspect.max(0.3)), 3.),
         }
+    }
+
+    fn aerial(heading: f32, time: f32, reduced: bool) -> Framing {
+        let (heading, distance, elevation) = aerial(heading, time, reduced);
+        Framing::orbit(heading, distance, elevation)
     }
 }
 
@@ -118,6 +130,15 @@ struct Session {
     cursor: Option<f32>,
     playing: bool,
     montage: bool,
+    director: Director,
+    // Render-only lighting for the virtual day, never written to a clock.
+    light: Option<(f64, Lighting)>,
+}
+
+impl Session {
+    fn sun_ms(&self, duration: f32) -> Option<f64> {
+        self.director.sun_ms(self.cursor?, duration)
+    }
 }
 
 impl Studio {
@@ -245,6 +266,13 @@ impl Studio {
             "rawDuration": self.film.duration(),
             "group": s.is_some_and(|m| m.group),
             "partners": self.displayed().map_or(0, |take| take.partners.len()),
+            "canDirect": s.is_some_and(|m| m.lens == Lens::Standard),
+            "shot": s.map(|m| m.director.shot.key()),
+            "timelapse": s.is_some_and(|m| m.director.timelapse),
+            "solarTime": s.and_then(|m| m.sun_ms(self.duration())).map(|ms| {
+                let t = utc_to_madrid(ms);
+                format_hour_minute(t.hour, t.minute)
+            }),
         })
     }
 
@@ -296,6 +324,15 @@ impl Studio {
                 s.cursor = Some(0.);
                 s.playing = !reduced;
             }
+            Some("director") if s.cursor.is_some() => {
+                let shot = v["shot"]
+                    .as_str()
+                    .and_then(DirectorShot::parse)
+                    .ok_or("Plan inconnu.")?;
+                let timelapse = v["timelapse"].as_bool().ok_or("Lumière inconnue.")?;
+                s.director.shot = shot;
+                s.director.timelapse = timelapse;
+            }
             Some("seek") if s.cursor.is_some() => {
                 s.cursor = Some(number("time")?.clamp(0., duration));
                 s.playing = false;
@@ -326,8 +363,6 @@ impl Studio {
         let lens = s.lens;
         let shot = if let Some((film, time, index)) = self.source(s) {
             let axis = film.at(0.)?.walker.heading();
-            let p = if reduced { 0. } else { time / film.duration() };
-            let pan = p * p * (3. - 2. * p);
             if lens == Lens::Tripod {
                 // Seek in either direction to get exactly the same tripod.
                 let mid = ((time / 3.).floor() * 3. + 1.5).min(film.duration());
@@ -335,11 +370,19 @@ impl Studio {
                 Shot::tripod(anchor.feet(), anchor.heading(), aspect)
             } else {
                 let framing = if lens == Lens::Aerial {
-                    aerial(axis, time, reduced)
-                } else if s.montage && index % 2 == 1 {
-                    (axis - 115. - 26. * pan, 6. - 2. * pan, 18. - 12. * pan)
+                    Shot::aerial(axis, time, reduced)
+                } else if s.montage && s.director.shot == DirectorShot::Classic {
+                    // Automatic edit: alternate angles at cuts. A chosen
+                    // director path instead spans the complete edit.
+                    let p = if reduced { 0. } else { time / film.duration() };
+                    let pan = p * p * (3. - 2. * p);
+                    if index % 2 == 1 {
+                        Framing::orbit(axis - 115. - 26. * pan, 6. - 2. * pan, 18. - 12. * pan)
+                    } else {
+                        Framing::orbit(axis + 104. - 86. * pan, 3.3 + 5.2 * pan, 8. + 20. * pan)
+                    }
                 } else {
-                    (axis + 104. - 86. * pan, 3.3 + 5.2 * pan, 8. + 20. * pan)
+                    s.director.framing(s.cursor?, duration, reduced)
                 };
                 Shot::for_take(take, lens, aspect, framing)
             }
@@ -350,14 +393,17 @@ impl Studio {
             }
             match lens {
                 Lens::Tripod => Shot::tripod(frame.feet(), frame.heading(), aspect),
-                Lens::Aerial => {
-                    Shot::for_take(take, lens, aspect, aerial(frame.heading(), 6., reduced))
-                }
+                Lens::Aerial => Shot::for_take(
+                    take,
+                    lens,
+                    aspect,
+                    Shot::aerial(frame.heading(), 6., reduced),
+                ),
                 _ => Shot::for_take(
                     take,
                     lens,
                     aspect,
-                    (frame.heading() + s.angle, s.distance, s.elevation),
+                    Framing::orbit(frame.heading() + s.angle, s.distance, s.elevation),
                 ),
             }
         };
@@ -365,6 +411,25 @@ impl Studio {
     }
 }
 impl App {
+    fn studio_director(&self) -> Option<Director> {
+        let studio = &self.trail.adventure.as_ref()?.studio;
+        let film = &studio.film;
+        let first = film.at(0.).or(studio.live.as_deref())?;
+        let mid = film
+            .at(0.5 * film.duration())
+            .unwrap_or(first)
+            .walker
+            .feet();
+        let projection = &self.layout.projection;
+        Some(Director::new(
+            first.walker.heading(),
+            self.scene_unix_ms(),
+            projection.center_lat_deg,
+            projection.center_lon_deg,
+            |x, z| self.trail_surface((mid.x + x).into(), (mid.z + z).into()),
+        ))
+    }
+
     fn exterior_view(&self) -> bool {
         matches!(self.nav_camera(), "chase" | "drone")
             && self.mode == CameraMode::Trail
@@ -457,17 +522,18 @@ impl App {
                 fov_y_deg,
             };
         }
-        let mut focus = shot.focus + Vec3::Y * (1. + 0.36 * (2.6 - shot.distance).clamp(0., 1.));
+        let framing = shot.framing;
+        let distance = framing.range.hypot(framing.lift);
+        let mut focus = shot.focus + Vec3::Y * (1. + 0.36 * (2.6 - distance).clamp(0., 1.));
         let ground = self.trail_ground_at(focus.x.into(), focus.z.into()) as f32;
         focus.y = focus.y.max(ground + 0.72);
-        let (sin, cos) = shot.elevation.to_radians().sin_cos();
         self.follow_camera(
             focus,
-            shot.heading,
-            shot.distance * cos,
-            shot.distance * sin,
+            framing.heading,
+            framing.range,
+            framing.lift,
             0.,
-            48.,
+            framing.fov,
         )
     }
 
@@ -496,14 +562,10 @@ impl App {
             }
             Shot::tripod(anchor.0, anchor.1, aspect)
         } else {
-            let (heading, distance, elevation) =
-                aerial(anchor.1, studio.elapsed, self.weather.reduced);
             Shot {
                 lens,
                 focus: frame.feet(),
-                heading,
-                distance,
-                elevation,
+                framing: Shot::aerial(anchor.1, studio.elapsed, self.weather.reduced),
             }
         };
         Some(self.shot_camera(shot, &frame))
@@ -512,19 +574,24 @@ impl App {
     /// Dress the multiplayer slots from the same sample as the walker.
     /// No peer interpolation or live bystanders over a historical pose.
     pub(in crate::app) fn draw_studio_group(&mut self) -> Option<usize> {
-        let take = self.trail.adventure.as_ref()?.studio.displayed()?;
+        let studio = &self.trail.adventure.as_ref()?.studio;
+        let take = studio.displayed()?;
+        let sky = studio.session.as_ref()?.light;
         let gpu = self.gpu.as_mut()?;
         let wardrobe = self.trail.wardrobe.as_mut()?;
         gpu.set_impostors(&[]);
         for (i, body) in gpu.runner.others.iter_mut().enumerate() {
             body.visible = i < take.partners.len();
             body.lod0 = true;
-            body.shadow_on = take
-                .partners
-                .get(i)
-                .is_some_and(|frame| frame.uniform.params[1] > 0.01 && gpu.lighting.casts_shadows);
         }
-        for (i, frame) in take.partners.iter().enumerate() {
+        for (i, mut frame) in take.partners.iter().copied().enumerate() {
+            if let Some((_, sun)) = sky {
+                frame.relight(sun);
+            }
+            if let Some(body) = gpu.runner.others.get_mut(i) {
+                body.shadow_on = frame.uniform.params[1] > 0.01
+                    && sky.map_or(gpu.lighting.casts_shadows, |(_, sun)| sun.casts_shadows);
+            }
             let mut scratch = frame.uniform.joints;
             gpu.dress_other_runner(i, wardrobe, Some(frame.look), &mut scratch);
             gpu.write_other_runner(i, &frame.uniform);
@@ -553,12 +620,15 @@ impl App {
             self.close_studio();
             return Ok(json!({"active":false}));
         }
-        if v["id"] == "open" {
+        let director = if v["id"] == "open" {
             if !self.studio_ready() {
                 return Err("Choisis Poursuite ou Drone et rejoins le sentier hors du refuge, du bivouac et des passages techniques.");
             }
             self.release_trail_input();
-        }
+            self.studio_director()
+        } else {
+            None
+        };
         let a = self
             .trail
             .adventure
@@ -575,6 +645,8 @@ impl App {
                     group,
                     lens: a.studio.walking,
                     montage: false,
+                    director: director.ok_or("Aucune image disponible.")?,
+                    light: None,
                     angle: 150.,
                     distance: 3.4,
                     elevation: 8.,
@@ -614,10 +686,24 @@ impl App {
         let (Some(a), Some(rig)) = (&mut self.trail.adventure, &self.trail.rig) else {
             return false;
         };
-        let Some((frame, shot)) = a.studio.render(rig, dt, self.weather.reduced, aspect) else {
+        let Some((mut frame, shot)) = a.studio.render(rig, dt, self.weather.reduced, aspect) else {
             self.close_studio();
             return false;
         };
+        let projection = &self.layout.projection;
+        let duration = a.studio.duration();
+        let session = a.studio.session.as_mut().unwrap();
+        session.light = session.sun_ms(duration).map(|ms| {
+            let sun = lighting(
+                SunMode::RealTime,
+                ms,
+                projection.center_lat_deg,
+                projection.center_lon_deg,
+            );
+            frame.relight(sun);
+            (ms, sun)
+        });
+        let casts = session.light.map(|(_, sun)| sun.casts_shadows);
         let feet = frame.feet();
         self.camera = self.shot_camera(shot, &frame);
         if let (Some(gpu), Some(wardrobe)) = (&mut self.gpu, &mut self.trail.wardrobe) {
@@ -629,9 +715,51 @@ impl App {
             }
             gpu.write_runner(&frame.uniform);
             gpu.runner.visible = gpu.runner.loaded();
-            gpu.runner.shadow_on = frame.uniform.params[1] > 0.01 && gpu.lighting.casts_shadows;
+            gpu.runner.shadow_on =
+                frame.uniform.params[1] > 0.01 && casts.unwrap_or(gpu.lighting.casts_shadows);
             gpu.vegetation.runner_fade = [feet.x, feet.y + 1.1, feet.z, 2.];
         }
         true
+    }
+}
+
+impl App {
+    /// Temporarily borrow the sky after normal lighting and weather have run.
+    /// Restore it before simulation or DOM callbacks can observe the frame.
+    pub(in crate::app) fn apply_studio_light(
+        &mut self,
+    ) -> Option<impl FnOnce(&mut crate::gpu::Gpu)> {
+        let (ms, sun) = self
+            .trail
+            .adventure
+            .as_ref()?
+            .studio
+            .session
+            .as_ref()?
+            .light?;
+        let gpu = self.gpu.as_mut()?;
+        let saved = (
+            gpu.lighting,
+            gpu.sky_rotation,
+            gpu.moon,
+            gpu.moon_shadow,
+            gpu.meteor,
+        );
+        let eye = self.camera.position;
+        let (lon, lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
+        gpu.lighting = pyren3d_terrain::weather::apply_to_lighting(&sun, &self.weather.render);
+        gpu.sky_rotation = crate::celestial::sky_rotation(ms, lat, lon);
+        gpu.moon = crate::celestial::moon(ms, lat, lon, eye.y.into());
+        gpu.moon_shadow = gpu.moon.disc[..3].try_into().unwrap();
+        gpu.meteor = [[0.; 4]; 2];
+        Some(move |gpu: &mut crate::gpu::Gpu| {
+            (
+                gpu.lighting,
+                gpu.sky_rotation,
+                gpu.moon,
+                gpu.moon_shadow,
+                gpu.meteor,
+            ) = saved;
+        })
     }
 }
