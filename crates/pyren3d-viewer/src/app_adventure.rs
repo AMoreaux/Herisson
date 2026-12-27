@@ -123,6 +123,7 @@ pub(in crate::app) struct CampPreview {
 
 // Session-only. Never persist verified progress into the personal passport.
 struct Verification {
+    anchor: [f64; 2],
     inputs: Vec<Value>,
     achievements: std::collections::BTreeSet<String>,
 }
@@ -209,6 +210,10 @@ pub(in crate::app) struct Adventure {
 }
 
 impl Adventure {
+    pub(in crate::app) fn replay_anchor(&self) -> Option<[f64; 2]> {
+        self.orders.as_ref().map(|session| session.anchor)
+    }
+
     pub(super) fn studio_available(&self) -> bool {
         self.wing.is_none()
             && self.save_error.is_none()

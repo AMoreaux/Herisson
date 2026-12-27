@@ -668,3 +668,78 @@ fn break_actions_follow_actual_worn_watch_and_shoes() {
     assert!(!next.break_kit().watch);
     assert!(redraw(&mut wardrobe, next).positions.len() < mesh.positions.len());
 }
+
+#[test]
+fn wardrobe_preview_uses_the_idle_rig_without_stealing_the_live_mesh() {
+    let glb = parse_glb(include_bytes!("../../../assets/runner.glb")).unwrap();
+    let rig = Rig::from_glb(&glb).unwrap();
+    let mut model = Wardrobe::new(&rig, &glb.meshes[0]).unwrap();
+    let live = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let mut joints = actor::skin(&rig, &rig.sample(0, 0.));
+    model.update(live, &mut joints, |_, _| 0.).unwrap();
+    let trial = live.fitting("kiprun-run-900-pluie-h", "worn").unwrap();
+    let preview = model.preview(&rig, trial, None).unwrap();
+    assert!(preview.indices.len() > 15_000);
+    assert_eq!(preview.positions.len(), preview.colors.len());
+    assert!(preview
+        .indices
+        .iter()
+        .all(|i| (*i as usize) < preview.positions.len()));
+    assert!(preview.positions.iter().flatten().all(|n| n.is_finite()));
+    assert!(preview.positions.iter().any(|p| p[1] > 1.6));
+    let awake = model.preview(&rig, trial, Some(false)).unwrap();
+    let asleep = model.preview(&rig, trial, Some(true)).unwrap();
+    assert_ne!(awake.positions, asleep.positions);
+    assert!(awake.positions.iter().all(|p| p[1] > 1.1));
+    assert!(awake.indices.len() < preview.indices.len());
+    assert!(model.update(live, &mut joints, |_, _| 0.).is_none());
+    assert!(live.top.is_none());
+}
+
+#[test]
+fn fitting_separates_hands_pockets_and_the_layer_under_the_jacket() {
+    let live = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let jacket = live.fitting("kiprun-run-900-pluie-h", "worn").unwrap();
+    let shirt = jacket.fitting("kiprun-run-100-t-shirt-h", "worn").unwrap();
+    assert_eq!(shirt.top, Some(TypeCouche::MaillotCourt));
+    assert_eq!(shirt.public_look()["models"][0], "kiprun-run-100-t-shirt-h");
+    let bag = jacket.fitting("salomon-adv-skin-5", "worn").unwrap();
+    let full = bag
+        .fitting("kiprun-flasque-running-500", "flaskright")
+        .unwrap()
+        .fitting("petzl-ride-45", "hand")
+        .unwrap()
+        .fitting("salomon-soft-flask-500-42", "hand")
+        .unwrap();
+    let models = &full.public_look()["models"];
+    assert_eq!(models[4], "");
+    assert_eq!(models[5], "kiprun-flasque-running-500");
+    assert_eq!(models[6], "salomon-soft-flask-500-42");
+    assert_eq!(models[7], "petzl-ride-45");
+    assert_eq!(full.fitting("petzl-ride-45", "hand").unwrap(), full);
+    assert!(full.fitting("invalid", "worn").is_none());
+    let trial = full.fitting("jumelles-8", "worn").unwrap();
+    assert_eq!(trial.public_look()["zoom"], 8);
+    assert_eq!(full.public_look()["zoom"], 0);
+    assert_eq!(jacket.public_look()["models"][0], "kiprun-run-900-pluie-h");
+}
+
+#[test]
+fn worn_navigation_and_helmet_share_the_catalog_mesh_but_not_private_references() {
+    let mut model = model();
+    let mut run = run();
+    let mut pack = Pack::default();
+    let mut look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let public = look.public_look();
+    let mut count = redraw(&mut model, look).triangles();
+    for id in ["gps-randonnee", "carte-1", "casque-escalade"] {
+        let trial = look.fitting(id, "worn").unwrap();
+        change(&mut pack, &mut run, "buy", id, "worn");
+        look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+        assert_eq!(trial, look);
+        assert_eq!(look.public_look(), public);
+        let triangles = redraw(&mut model, look).triangles();
+        assert!(triangles > count);
+        count = triangles;
+    }
+}

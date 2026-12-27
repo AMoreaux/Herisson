@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { refugeActors } from "./refuge-actors.js";
+import { refugeActors, roomOccupants } from "./refuge-actors.js";
 import { gearColors } from "./gear-models.js";
 
 const shirt = "kiprun-run-900-pluie-h", shoes = "chaussures-sentier", pack = "salomon-adv-skin-5";
@@ -20,6 +20,17 @@ test("stowed gear stays beside the entrance without inventing items", () => {
     }
   }
   assert.ok(colors(shot("meal",1,390,575).faces).has(gearColors(shirt).color));
+});
+
+test("the removable shoe covers the runner's toes and rests on the floor", () => {
+  for (const id of [shoes, "bottes-alpines"]) {
+    const { equipment } = refugeActors({ style, models:["",id] });
+    const points = equipment.flatMap(f => f.slice(0,3));
+    const sole = Math.min(...points.map(p => p[2]));
+    assert.ok(sole >= 0 && sole < .002);
+    assert.ok(Math.max(...points.map(p => p[1])) > -2.783 + .241);
+    assert.ok(equipment.length < 3800);
+  }
 });
 
 test("hinged door opens and closes in each direction without changing the walking camera", () => {
@@ -50,4 +61,135 @@ test("the bed, meal, door and bench poses fit the signed millimetre buffer", () 
 
 test("waking starts from the settled sleeping pose", () => {
   assert.deepEqual(shot("sleep",60,960,640),shot("wake",0,960,640));
+});
+
+test("the trail rig follows the room contacts and releases its meshes when the look changes", t => {
+  const calls = [];
+  let created = 0, freed = 0;
+  const previous = globalThis.wasmBindings;
+  t.after(() => { globalThis.wasmBindings = previous; });
+  globalThis.wasmBindings = {
+    adventureRoomActor(json, asleep) {
+      assert.equal(JSON.parse(json).models.length, 14);
+      created++;
+      return {
+        indices: () => new Uint16Array([0,1,2]),
+        frame(points) {
+          assert.equal(points.length,22);
+          assert.ok(points.every(Number.isFinite));
+          calls.push({ asleep, points });
+          return new Uint8Array(30);
+        },
+        free() { freed++; },
+      };
+    },
+  };
+  const scene = refugeActors({ style, models: [shirt,shoes,"",pack,...Array(10).fill("")] });
+  const take = (kind,t) => scene.shot(kind,t,390,720);
+  const arrival = take("arrival",.4);
+  assert.equal(arrival.bodies.length,1);
+  assert.ok(calls[0].points[20]>0);
+  assert.equal(take("meal",1.56).bodies.length,2);
+  assert.equal(calls.at(-2).points[19],1);
+  const cup = take("cup",1.68);
+  assert.equal(cup.bodies[0].indices, arrival.bodies[0].indices);
+  assert.equal(calls.at(-2).points[18],1);
+  assert.ok(calls.at(-2).points[21]>0);
+  assert.equal(created,2);
+  const night = take("sleep",3);
+  assert.equal(night.bodies.length,1);
+  assert.ok(calls.at(-1).asleep);
+  const { points } = calls.at(-1);
+  for (const i of [6,9]) assert.ok(Math.abs(points[i+2] - points[2]) < .01);
+  take("wake",0);
+  assert.deepEqual(calls.at(-1).points,points);
+  assert.equal(freed,1);
+  scene.dispose();
+  assert.equal(created,freed);
+});
+
+function someVertex({vertices}, matches) {
+  const paint = new DataView(vertices.buffer);
+  for (let i=0; i<vertices.length; i+=5) {
+    const rgb = paint.getUint32(2*i+6) >>> 8;
+    if (matches(vertices[i],vertices[i+1],vertices[i+2],rgb)) return true;
+  }
+  return false;
+}
+
+test("the keeper waves and Maïa drinks without rebuilding idle poses or changing pick targets", () => {
+  const { meshes, update } = roomOccupants();
+  const [host, maia] = meshes;
+  assert.deepEqual(meshes.map(m => m.key), ["advice","seat","people"]);
+  const waving = () => someVertex(host, (x,y,z) => x > -2900 && z > 1650);
+  const drinking = () => someVertex(maia, (x,y,z,rgb) => rgb === 0x37919a && z > 1100);
+  const revisions = () => meshes.map(m => m.revision);
+  const rest = revisions(), initial = meshes.map(m => m.vertices);
+  update(0);
+  assert.deepEqual(revisions(), rest);
+  assert.ok(!waving() && !drinking());
+  update(1.25);
+  assert.ok(waving());
+  const wave = revisions();
+  update(1.31);
+  assert.deepEqual(revisions(), wave);
+  update(4.5);
+  assert.ok(!waving() && drinking());
+  update(6.5);
+  const idle = revisions();
+  update(7.5);
+  assert.deepEqual(revisions(), idle);
+  assert.ok(!waving() && !drinking());
+  for (const [i,mesh] of meshes.entries()) assert.equal(mesh.vertices,initial[i]);
+});
+
+test("only public guest outfits fill the visitor seats, leaving the player's chair free", () => {
+  const { meshes, guests } = roomOccupants();
+  const visitors = meshes.find(m => m.key === "people");
+  const look = { style, models:[shirt] };
+  const paint = parseInt(gearColors(shirt).color.slice(1),16);
+  assert.equal(visitors.indices.length,0);
+  guests([{}, {look}]);
+  assert.ok(someVertex(visitors, (x,y,z,rgb) => x < 0 && rgb === paint));
+  const one = visitors.indices.length;
+  guests([{look},{look},{look},{look}]);
+  assert.equal(visitors.indices.length,3*one);
+  assert.equal(visitors.vertices.length,visitors.indices.length*5);
+  assert.ok(visitors.indices.every((n,i) => n === i));
+  assert.ok(!someVertex(visitors, x => x >= 0));
+  guests([]);
+  assert.equal(visitors.indices.length,0);
+  assert.equal(visitors.vertices.length,0);
+});
+
+test("seated visitors keep indexed bodies pickable after the pose is released", t => {
+  const previous = globalThis.wasmBindings;
+  t.after(() => { globalThis.wasmBindings = previous; });
+  let active = 0;
+  globalThis.wasmBindings = {
+    adventureRoomActor() {
+      active++;
+      return {
+        indices: () => new Uint16Array([0,2,1,1,2,3]),
+        frame: () => new Uint8Array(40),
+        free() { active--; },
+      };
+    },
+  };
+  const room = roomOccupants();
+  const [,maia,visitors] = room.meshes;
+  const topology = maia.indices;
+  assert.equal(active,1);
+  room.update(4);
+  assert.equal(maia.indices,topology);
+  const look = { style, models:[shirt] };
+  room.guests([{look},{look}]);
+  assert.equal(active,1);
+  assert.deepEqual([...visitors.indices],[0,2,1,1,2,3,4,6,5,5,6,7]);
+  assert.equal(visitors.vertices.byteLength,80);
+  room.guests([]);
+  assert.equal(visitors.indices.length,0);
+  assert.equal(visitors.vertices.length,0);
+  room.dispose();
+  assert.equal(active,0);
 });

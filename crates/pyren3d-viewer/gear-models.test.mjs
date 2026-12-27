@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
-import { previewMesh, thumbnail } from "./adventure-avatar.js";
+import { avatarFaces, fittingItem, inspect, npcLook, previewMesh, roomLook, thumbnail, visitorMesh } from "./adventure-avatar.js";
 import { renderBook } from "./adventure-carnet.js";
-import { gripMesh } from "./gear-models.js";
+import { gearColors, gripMesh } from "./gear-models.js";
 import { renderMesh } from "./gear-render.js";
 
 // Mirror Product::summary, including articles absent from this particular hut.
@@ -43,6 +43,18 @@ function surface(width, height) {
   };
   return { width, height, getContext: () => ctx };
 }
+
+test("les équipements déposés gardent la teinte du traileur", () => {
+  // Reference sRGB values from the trail wardrobe, before scene lighting.
+  for (const [id, expected] of Object.entries({
+    "chaussures-sentier": "#e74327", "chaussures-roche": "#52997e",
+    "salomon-s-lab-pulsar-4": "#c25168", "salomon-speedcross-6": "#4779bb",
+    "kiprun-run-900-pluie-h": "#c25168", "kiprun-run-rain-900-f": "#526389",
+    "arcteryx-beta-sl-jacket-homme": "#e74327", "salomon-adv-skin-5": "#e5eee7",
+  })) {
+    assert.equal(gearColors(id).color,expected,id);
+  }
+});
 
 test("les vignettes du catalogue sont distinctes et chaque modèle possède une géométrie valide", () => {
   const renders = new Map();
@@ -162,4 +174,56 @@ test("les pièces Blender du catalogue et du coureur ont la même géométrie", 
     if (key !== "gps")
       assert.deepEqual(bytes, await readFile(new URL(`./src/blender/${key}.mesh`, import.meta.url)), key);
   }
+});
+
+
+test("la tenue sur le sentier et les portraits utilisent le maillage indexé sans relire le sac à chaque rotation", t => {
+  const calls = [];
+  const original = globalThis.wasmBindings;
+  t.after(() => { globalThis.wasmBindings = original; });
+  globalThis.wasmBindings = {
+    adventurePortrait(...args) {
+      calls.push(args);
+      return [
+        new Float32Array([-1,-1,0, 1,-1,0, 0,1,0]),
+        new Uint32Array([0,1,2]),
+        new Uint32Array([0xff0000,0xff0000,0xff0000]),
+      ];
+    },
+  };
+  const canvas = surface(68, 96);
+  const local = { id:"local", name:"Privé" };
+  const bag = [{ id:"reserve-privee", slot:"reserve" }];
+  const item = fittingItem({ id:"kiprun-flasque-running-500", slot:"flaskright", slots:["pocket","hand"] });
+  inspect(canvas, local, bag, item);
+  canvas.onkeydown({ key:"ArrowRight", preventDefault() {} });
+  assert.deepEqual(calls, [["local", "", item.id, "flaskright", "body"]]);
+  assert.ok(canvas.getContext("2d").pixels.some((n,i) => n > 100 && i % 4 === 0));
+  const visitor = npcLook([0,1,0,1,0,2,1], "kiprun-run-900-pluie-h");
+  const mesh = visitorMesh(visitor);
+  assert.equal(visitor.models.length,14);
+  assert.equal(visitor.top,"veste");
+  assert.deepEqual(calls[1], ["", JSON.stringify(visitor), "", "", "body"]);
+  renderMesh(canvas, mesh, .18, .2);
+  const pixels = canvas.getContext("2d").pixels;
+  renderMesh(canvas, avatarFaces(mesh), .18, .2);
+  assert.deepEqual(canvas.getContext("2d").pixels, pixels);
+});
+
+test("l’aperçu simplifié conserve la poche droite, la main et la couche du visiteur", t => {
+  const original = globalThis.wasmBindings;
+  t.after(() => { globalThis.wasmBindings = original; });
+  globalThis.wasmBindings = { adventurePortrait: () => undefined };
+  const look = npcLook([1,0,3,2,0,1,0], "quechua-mh100-zip-h");
+  look.models[5] = "salomon-soft-flask-500-42";
+  look.models[7] = look.models[10] = "petzl-ride-45";
+  const { avatar, items } = roomLook(look);
+  assert.deepEqual(items.map(i => [i.kind,i.slot,i.side]), [
+    ["middle","worn",undefined], ["bottle","flaskright",undefined], ["axe","hand","right"],
+  ]);
+  assert.equal(visitorMesh(look).length,previewMesh(avatar,items).length);
+  const bottle = previewMesh(avatar,[items[1]]).slice(previewMesh(avatar).length);
+  assert.ok(bottle.length && bottle.every(([p]) => p[0] < 0));
+  const { items: empty } = roomLook(npcLook([0,1,0,1,0,2,1], ""));
+  assert.deepEqual(empty, []);
 });

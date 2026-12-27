@@ -70,8 +70,9 @@ En se limitant au rectangle jouable de `tiles/index.json` (0,50° à 0,73° E,
 Les cellules de 1 m dont le centre tombe dans ce rectangle couvrent
 377,08 km². Le LiDAR en couvre 99,79 %.
 
-Les surfaces incluent l’eau, les rochers et les prairies. Les nombres de
-couronnes précèdent les exclusions du jeu. Le modèle français de hauteur
+Les surfaces incluent l’eau, les rochers et les prairies. Les statistiques de
+détection, de peuplement et de diamètre précèdent le contrôle photo et les
+exclusions du jeu. Le modèle français de hauteur
 inclut aussi des objets non végétaux. L’ICGC fournit les hauteurs de végétation
 et la couverture du sol. En Aragon, on soustrait au retour de végétation
 le plus haut (classes 3 à 5) la moyenne locale pondérée des points de sol
@@ -200,6 +201,30 @@ le dégagement visuel des abris. Les obstacles de bivouac au sol restent basés
 sur le tronc. Les cimes cartographiées ne deviennent plus des arbres morts
 par tirage aléatoire.
 
+### Contrôle des cimes sur les orthophotos
+
+Avant d’écrire l’index, [le contrôle photo](../tools/massif/canopy_photo.py)
+compare les 995 048 cimes à la BD ORTHO de l’IGN France pour les hauteurs IGN
+et au PNOA espagnol pour les autres sources. Le calcul intervient après
+l’attribution des essences et des diamètres pour préserver les arbres voisins.
+
+1. Un carré de 2 km avec 20 m de marge de chaque côté fournit des pixels
+   de 68 cm. Autour du centre de la cellule de 1 m, on échantillonne la moyenne
+   RVB dans deux disques de rayons 5,44 et 10,2 m. Le cinquième centile doit
+   dépasser 110 puis 85 sur 255 et l’écart type rester sous 18 puis 26.
+   Le disque intérieur doit aussi avoir un écart type supérieur à 1,6 et une
+   moyenne inférieure à 220 pour écarter les aplats et les zones surexposées.
+2. Chaque candidat déclenche une seconde lecture centrée sur la cime, demandée
+   à 20 cm par pixel. Les carrés de 8 et 14 m doivent rester clairs. Le seuil
+   central est plus bas sur les surfaces peu vertes pour tenir compte de la
+   texture du rocher. Les zones sombres ou ambiguës conservent leurs arbres.
+
+Sur 88 candidats, 58 sont retirés (45 IGN, 13 IGEAR), dont un déjà masqué par
+une route. Les 30 autres restent dans l’index. Les deux lectures utilisent
+les mêmes services à des échelles différentes. Les ombres, l’âge des prises
+de vue, la perspective et les décalages de terrain limitent la détection.
+Ces seuils privilégient les sols dégagés et ne mesurent pas un taux d’erreur.
+
 ### Index embarqué
 
 Le [lecteur Rust](../crates/pyren3d-terrain/src/vegetation/canopy.rs) lit
@@ -216,7 +241,7 @@ Chaque couronne occupe cinq octets.
 | 4 | Origine sur deux bits hauts (0 extrapolation, 1 groupe, 2 mélange, 3 une essence) et indice de palette sur six bits |
 | 5 | Repli statistique sur le bit haut et diamètre en quarts de mètre sur sept bits |
 
-Le jeu charge les 5 000 961 octets avec le moteur, sans requête supplémentaire.
+Le jeu charge les 994 990 cimes (5 000 671 octets) avec le moteur, sans requête supplémentaire.
 Le rendu traite jusqu’à 32 couronnes par étape. Les chemins, les routes, les
 refuges, l’eau, les glaciers et les pâturages gardent leurs exclusions.
 Les photos chargées en cours de jeu nuancent les couleurs. Elles ne changent
@@ -243,13 +268,21 @@ python -B tools/massif/canopy.py
 cargo test -p pyren3d-terrain --lib -- vegetation:: trees_and_blocks_prevent_setup
 ```
 
-Les GeoJSON des peuplements, les rasters et `canopy-sources.tif` restent dans `data/hd/`. La dernière
-carte conserve la source de chaque mètre carré, y compris les zéros
+Le contrôle télécharge et conserve les JPEG dans `data/hd/ortho/` (91 vues
+larges et 88 détails pour cet index). Les fichiers locaux permettent de rejouer
+le contrôle hors ligne. Une requête en échec ou une taille incorrecte interrompt
+la génération avant l’écriture de l’index. Pour actualiser les photos, utiliser
+un dossier de cache neuf et comparer les retraits avant de publier.
+
+Les GeoJSON des peuplements, les rasters et `canopy-sources.tif` restent dans `data/hd/`. La carte des sources conserve la source de chaque mètre carré, y compris les zéros
 (255 pour une donnée absente). Pour actualiser un relevé, repartir d’un
 cache distinct. Contrôler les surfaces, la hauteur médiane et les nombres
 par source avant de remplacer la version du jeu.
 
 ### Crédits des couronnes
+
+- [BD ORTHO](https://data.geopf.fr/wms-r?SERVICE=WMS&REQUEST=GetCapabilities) © IGN France, Licence Ouverte 2.0.
+- [PNOA](https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&REQUEST=GetCapabilities) © Instituto Geográfico Nacional de España, CC BY 4.0.
 
 - Source IGN – [BD Forêt version 2](https://inventaire-forestier.ign.fr/spip.php?article646), Haute-Garonne, édition 2019. Source IGN – [BD Forêt version 1](https://inventaire-forestier.ign.fr/spip.php?article647), année 1996. Licence Ouverte Etalab 2.0. Polygones recoupés et classes forestières regroupées.
 - Mapa Forestal de España 1:25.000 (MFE25), [Aragón 2023](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe_aragon.html) et [Cataluña 2016](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe_catalunia.html). Fuente: © Ministerio para la Transición Ecológica y el Reto Demográfico. Parts de couvert normalisées pour la simulation.

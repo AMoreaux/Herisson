@@ -1,12 +1,12 @@
 //! Three local film characters. No roster entries, broadcasts or saved activity.
 use super::App;
 use crate::{
-    outfit::Outfit,
+    outfit::{actor, Outfit},
     parenthese::ascent::Runner,
-    runner_gpu::{RunnerUniform, MAX_JOINTS},
+    runner_gpu::RunnerUniform,
 };
 use glam::{Mat4, Vec3};
-use pyren3d_terrain::trail_mode::anim::target_weights;
+use pyren3d_terrain::trail_mode::spec::ANIM_BLEND_S;
 
 impl App {
     pub(super) fn ascent_team(&mut self, team: [Runner; 3]) {
@@ -38,8 +38,11 @@ impl App {
                 * Mat4::from_scale(Vec3::new(-1., 1., 1.));
             // Sample the clip from the film clock so a seek or a paused
             // orbit preserves each runner's stance, including on the ridge.
-            let weights = target_weights(runner.speed, slope);
-            let mut pose = rig.blend(weights, [runner.phase.fract() as f32; 4]);
+            let stride = actor::Stride::new(runner.speed, slope, false);
+            let mut pose = rig.blend(stride.target, [runner.phase.fract() as f32; 4]);
+            let mut posture = (0., 0.);
+            stride.posture(&mut posture, ANIM_BLEND_S);
+            rig.apply_posture(&mut pose, posture.0 as f32, posture.1 as f32);
             let height = |x: f32, z: f32| {
                 let point = model.transform_point3(Vec3::new(x, 0., z));
                 self.trail_surface(point.x.into(), point.z.into())
@@ -60,19 +63,18 @@ impl App {
                 &normal,
                 1.,
             );
-            let n = model.transform_vector3(normal(0., 0.));
-            let mut joints = [[0.; 16]; MAX_JOINTS];
-            for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
-                *slot = m;
+            if !self.weather.reduced {
+                actor::balance(rig, &mut pose, posture.1, stride.target, 1.);
             }
+            let n = model.transform_vector3(normal(0., 0.));
+            let mut joints = actor::skin(rig, &pose);
             let secondary = match i {
                 0 => Some(0),
                 1 => None,
                 _ => Some(1),
             };
             let mut body = 0.;
-            let mut look = Outfit::ascent(i);
-            look.diorama = crate::relief::diorama();
+            let look = Outfit::ascent(i).styled(self.mobile.is_some());
             let Some(gpu) = &mut self.gpu else { return };
             if let Some(wardrobe) = &mut self.trail.wardrobe {
                 body = wardrobe.body_vertices() as f32;

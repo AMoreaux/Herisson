@@ -20,13 +20,32 @@ body[data-mobile].rh-live :is(#mode-switch,#rh-scenery,#rh-keys,#rh-fork,#rh-vie
 body[data-mobile] #race-hud { --edge:10px; --bottom:calc(28px + var(--safe)); }
 body[data-mobile] #race-hud #rh-views { top:calc(var(--top) + 60px); right:10px; }
 body[data-mobile] #race-hud #rh-views #rh-center { width:46px; height:48px; }
+body[data-mobile] #race-hud .rh-weather #rh-center { width:44px; height:44px; }
 body[data-mobile] #race-hud #rh-views #rh-mobile-view {
   display:block; width:96px; height:48px; border-radius:14px;
   background-color:var(--rh-bg); border:1px solid var(--rh-line);
   color:white; color-scheme:dark; font:inherit; font-weight:650; font-size:13px;
   padding:0 6px; text-align:center; pointer-events:auto;
 }
+/* Keep the camera and both trail actions within the space beside the notebook. */
+body[data-mobile] #race-hud[data-view="adventure"] #rh-views:has(#rh-gestures:not([hidden])) {
+  gap:4px;
+  & :is(#rh-gestures, #rh-photo) {
+    width:44px; height:48px; padding:2px; flex-direction:column; gap:3px; font-size:11px;
+  }
+  & #rh-photo span span { display:none; }
+  & #rh-mobile-view {
+    width:60px; padding:16px 0 0; font-size:10px; text-align-last:center; appearance:none;
+    background-image:linear-gradient(45deg, transparent 47%, currentColor 48% 68%, transparent 69%),
+      linear-gradient(-45deg, transparent 47%, currentColor 48% 68%, transparent 69%);
+    background-size:7px 7px;
+    background-position:calc(50% - 3px) 11px, calc(50% + 3px) 11px;
+    background-repeat:no-repeat;
+  }
+}
 @media(max-width:370px) {
+  body[data-mobile] #av-quick .av-shortcuts { gap:3px; }
+  body[data-mobile] #av-quick .av-shortcuts button { font-size:12px; padding-inline:2px; }
   body[data-mobile] #race-hud #rh-temp,
   body[data-mobile] #race-hud #rh-weather > svg { display:none; }
 }

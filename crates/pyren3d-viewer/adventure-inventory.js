@@ -1190,14 +1190,23 @@ const restLabels = {
   scratch: "Se gratter la tête", laces: "Refaire les lacets", brush: "Nettoyer les chaussures",
 };
 
-export function restActions(s) {
+export function gestureHint(s) {
+  if (s.gestureBlock) return s.gestureBlock;
+  return s.camera === "eyes" || s.camera === "map"
+    ? "Choisir un geste passe en vue Poursuite."
+    : "Reprends la marche pour interrompre le geste.";
+}
+
+export function restActions(s, direct = false) {
   const actions = (s.habits || []).filter(key => Object.hasOwn(restLabels, key));
-  if (!actions.length || s.pack.busyS || s.status?.room) return "";
-  return `<details class="av-sequence av-rest-actions"><summary>Gestes à l’arrêt</summary>
-    <p>En vue poursuite, à l’arrêt. Reprends la marche pour interrompre le geste.</p>
+  if (s.map2d || s.status?.room || (!direct && (!actions.length || s.pack.busyS))) return "";
+  const choices = `<p data-gesture-hint role="status">${esc(gestureHint(s))}</p>
     <div class="av-actions">${actions.map(key =>
-      `<button type="button" data-av="habit" data-id="${key}">${restLabels[key]}</button>`
-    ).join("")}</div></details>`;
+      `<button type="button" data-av="habit" data-id="${key}"${s.gestureBlock ? " disabled" : ""}>${restLabels[key]}</button>`
+    ).join("")}</div>`;
+  if (direct) return `${choices}
+    <label><input type="checkbox" data-gesture-details${s.details === false ? "" : " checked"}> Plans rapprochés</label>`;
+  return `<details class="av-sequence av-rest-actions"><summary>Gestes à l’arrêt</summary>${choices}</details>`;
 }
 
 function fieldPack(s, ui, wait) {

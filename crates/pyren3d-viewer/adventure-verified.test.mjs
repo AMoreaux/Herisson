@@ -11,9 +11,14 @@ function fixture(resume, display = {}) {
     orders = [];
   let lose = false,
     incident;
-  const questions = [], progress = [];
+  const questions = [], progress = [], anchors = [], delays = [];
+  let unavailable = 0, clock = 0;
   const request = async (body) => {
     calls.push(body);
+    if (unavailable > 0) {
+      unavailable--;
+      throw Error("Cordée en attente. Reprenez ensemble le suivi.");
+    }
     if (lose) {
       lose = false;
       throw new TypeError("lost reply");
@@ -29,7 +34,8 @@ function fixture(resume, display = {}) {
           : { position: [0, 0], seconds: 1, incident: current, consumed: 1, achievements: ["Premier col"], ...display },
     };
   };
-  const command = (op, { command, avatar, incident, achievements }) => {
+  const command = (op, { command, avatar, incident, achievements, anchor }) => {
+    if (anchor) anchors.push(anchor);
     if (achievements) progress.push(achievements);
     assert.equal(op, "verification");
     assert.equal(avatar, "runner");
@@ -44,6 +50,8 @@ function fixture(resume, display = {}) {
     command,
     notify: (m) => messages.push(m),
     request,
+    now: () => clock,
+    delay: async ms => { delays.push(ms); clock += ms; },
     identity: () => owner,
   });
   return {
@@ -53,7 +61,9 @@ function fixture(resume, display = {}) {
     orders,
     messages,
     questions,
-    progress,
+    progress, anchors, delays,
+    elapse: ms => { clock += ms; },
+    unavailable: n => { unavailable = n; },
     interrupt: (value) => (incident = value),
     switchAccount: () => (owner = "other"),
     lost: () => (lose = true),
@@ -215,4 +225,83 @@ test("une sortie immédiate du refuge ne bloque pas la file de vérification", a
   await f.t.flush();
   assert.deepEqual(f.calls.slice(2).map(c => c.inputs), [[{ ...step, aim: door }], [enter, exit, next]]);
   assert(f.t.status().active);
+});
+
+test("à la porte, huit pas après le dernier lot attendent leur budget serveur", async () => {
+  const door = [1, 0];
+  const display = { position: [0, 0] };
+  const f = fixture(null, display);
+  await f.t.read();
+  await f.t.begin(true);
+  display.position = door;
+  const step = { aim: door, effort: 60, boost: false };
+  f.orders.push(step, { action: { op: "enter" }, door }, ...Array(8).fill(step));
+  await f.t.flush();
+  assert.deepEqual(f.delays, [2462]);
+  assert.deepEqual(f.anchors, [[0, 0], door, door]);
+  assert.equal(f.calls[3].inputs.length, 9);
+  // The next periodic send follows the door confirmation by only 550 ms.
+  f.elapse(550);
+  f.orders.push(...Array(11).fill(step));
+  await f.t.flush();
+  assert.deepEqual(f.delays, [2462, 2835]);
+  assert.equal(f.calls[4].inputs.length, 11);
+  f.elapse(4200);
+  f.orders.push(...Array(11).fill(step));
+  await f.t.flush();
+  assert.equal(f.delays.length, 2);
+  assert(f.t.status().active);
+});
+
+test("une cordée momentanément en attente conserve le lot et le suivi", async () => {
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  f.unavailable(2);
+  const step = { aim: [1, 0], effort: 60, boost: false };
+  f.orders.push(step);
+  await f.t.flush();
+  assert.deepEqual(f.delays, [800, 1600]);
+  assert.deepEqual(f.calls[2], f.calls[4]);
+  assert.equal(f.t.status().row.revision, 2);
+  assert(f.t.status().active);
+  f.unavailable(4);
+  f.orders.push(step);
+  await f.t.flush();
+  assert(!f.t.status().active);
+  assert.match(f.t.status().error, /Cordée en attente/);
+});
+
+test("après un imprévu les 53 pas restants passent en deux lots sans double débit", async () => {
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  const steps = Array.from({ length: 54 }, (_, x) => ({ aim: [x, 0], effort: 60, boost: false }));
+  f.interrupt({ episode: "heat", kind: "hot" });
+  f.orders.push(...steps.slice(0, 35));
+  await f.t.flush();
+  f.elapse(6000);
+  const answer = { action: { op: "decide", choice: "slow" } };
+  f.orders.push(answer, ...steps.slice(35));
+  await f.t.flush();
+  assert.deepEqual(f.calls[3].inputs, [answer, ...steps.slice(1, 49)]);
+  assert.deepEqual(f.calls[4].inputs, steps.slice(49));
+  // The previous lot left 750 ms of the server credit.
+  assert.deepEqual(f.delays, [789]);
+  assert(f.t.status().active);
+});
+
+test("une échéance pendant une requête déclenche la lecture des pas suivants", async () => {
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  const step = { aim: [1, 0], effort: 55, boost: false };
+  f.orders.push(step);
+  const sending = f.t.flush();
+  f.orders.push(step, step);
+  await f.t.flush();
+  await sending;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.calls.slice(2).map(c => c.inputs), [[step], [step, step]]);
+  assert.equal(f.t.status().row.revision, 3);
 });

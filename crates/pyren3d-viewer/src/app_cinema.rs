@@ -170,7 +170,6 @@ impl Studio {
                 }
                 s.playing = !s.playing;
             }
-            Some("details") => self.disable_details = v["enabled"] == false,
             _ => return Err("Commande photo indisponible."),
         }
         Ok(())
@@ -217,15 +216,50 @@ impl App {
         ))
     }
 
-    fn studio_ready(&self) -> bool {
-        self.mode == CameraMode::Trail
+    fn exterior_view(&self) -> bool {
+        matches!(self.nav_camera(), "chase" | "drone")
+            && self.mode == CameraMode::Trail
             && self.gpu.is_some()
             && self.dawn.is_none()
             && self.seat.is_none()
-            && !self.nav.detached()
-            && self.trail.eye_pitch.is_none()
             && !self.trail.free.swimming
             && self.trail.rig.is_some()
+    }
+
+    pub(in crate::app) fn interaction_detail(&mut self) -> Option<(Vec3, f32, f32, f32, f32)> {
+        let a = self.trail.adventure.as_ref()?;
+        let enabled = self.exterior_view()
+            && self.gpu.as_ref().is_some_and(|gpu| gpu.runner.visible)
+            && !self.weather.reduced
+            && !self.dest_choosing()
+            && self.flight.is_none()
+            && !a.studio.disable_details
+            && !a.playback.paused()
+            && !a.party.paused()
+            && !a.pack.camped()
+            && !a.book.indoors
+            && a.preview.is_none()
+            && a.wake.is_none()
+            && a.evening.is_none()
+            && a.departure.is_none()
+            && a.ridge.is_none()
+            && (self.nav_camera() == "drone" || self.trail.camera.yaw_offset.abs() < 1.);
+        let habit = a
+            .habits
+            .active()
+            .filter(|_| a.habits.manual())
+            .map(|action| action.kind);
+        self.nav.details.shot(
+            self.handling.filter(|_| enabled),
+            habit.filter(|_| enabled),
+            Vec3::from_array(self.trail.feet.map(|p| p as f32)),
+            self.trail.heading as f32,
+            self.gpu_aspect(),
+        )
+    }
+
+    pub(in crate::app) fn studio_ready(&self) -> bool {
+        self.exterior_view()
             && self
                 .trail
                 .adventure
@@ -278,6 +312,11 @@ impl App {
                     playing: false,
                 });
                 a.playback = Playback::Paused;
+            }
+            // The local framing preference is also accessible in a party,
+            // without opening a session, pausing anyone or recording a take.
+            Some("details") => {
+                a.studio.disable_details = !v["enabled"].as_bool().ok_or("Réglage invalide.")?;
             }
             Some("open" | "status") => {}
             _ => a.studio.configure(v, self.weather.reduced)?,
@@ -387,37 +426,5 @@ impl App {
                 gpu.meteor,
             ) = saved;
         })
-    }
-
-    pub(in crate::app) fn interaction_detail(
-        &self,
-        feet: Vec3,
-        aspect: f32,
-    ) -> Option<(Vec3, f32, f32, f32, f32)> {
-        use pyren3d_terrain::trail_mode::skeleton::habit::Habit;
-        let a = self.trail.adventure.as_ref()?;
-        // Preserve horizontal space on a phone. In a crouch the visor
-        // moves farther forward than the toe while the pack stays behind.
-        let (height, angle, distance, lift, span) =
-            if let Some(side) = a.storage.sample(&a.pack).and_then(|m| m.detail()) {
-                (1.29, 119. * side, 1.77_f32, 0.26, 1.02)
-            } else if a.habits.manual() {
-                match a.habits.active()?.kind {
-                    Habit::Laces | Habit::Brush => (0.72, -116., 2.1, 0.61, 1.42),
-                    Habit::Watch | Habit::Sleeve => (1.25, 137., 1.65, 0.42, 1.02),
-                    Habit::Cap | Habit::Scratch => (1.4, -125., 1.61, 0.11, 1.02),
-                    Habit::View => (1.21, 33., 3.25, 0.6, 1.02),
-                }
-            } else {
-                return None;
-            };
-        let range = distance.max(span / aspect.max(0.35));
-        Some((
-            feet + Vec3::Y * height,
-            self.trail.heading as f32 + angle,
-            range,
-            lift,
-            0.,
-        ))
     }
 }

@@ -1,14 +1,128 @@
-// A compact, on-demand 3D turntable. The preview has no dependency on
-// account data, the Course wardrobe or the live simulation.
+// A compact, on-demand 3D turntable. Keep the lightweight models for single
+// articles and browsers where the trail skeleton has not loaded yet.
 import { addGear, geometry } from "./gear-models.js";
 import { renderMesh, viewAngles } from "./gear-render.js";
 import { esc } from "./course.js";
+import { product } from "./race-catalog.js";
 const skin = ["#ffe0bc", "#e8b183", "#c9885a", "#a46240", "#74432f", "#44291e"];
 const hair = ["#291d1a", "#5d3925", "#a5572d", "#cda86d", "#ddc39e", "#a2a3a6"];
 const shorts = ["#1b2b40", "#e05c32", "#168278", "#7146a1", "#9f3356", "#3564ac"];
 const steel = "#a9c5d5",
   ink = "#192532",
   sun = "#ff9346";
+const layers = ["top", "middle", "jacket"];
+const visible = new Set(["hand", "pocket", "flaskright", "strap", "worn"]);
+
+// Only a local turntable supplies an avatar id. A room portrait (even one
+// with missing data) must never borrow a local player's private equipment.
+function runnerMesh(avatar, guest, trial, part = "body") {
+  const snapshot = globalThis.wasmBindings?.adventurePortrait;
+  if (!snapshot || (!avatar?.id && !guest)) return;
+  const mesh = snapshot(avatar?.id || "", guest ? JSON.stringify(guest) : "",
+    trial?.id || "", trial?.slot || "", part);
+  if (!mesh) return;
+  const [positions, indices, paint] = mesh;
+  if (!indices.length) return;
+  const colors = new Uint32Array(indices.length / 3);
+  for (let i = 0, j = 0; i < indices.length; i += 3, j++) {
+    const a = paint[indices[i]], b = paint[indices[i + 1]], c = paint[indices[i + 2]];
+    const r = Math.round(((a >> 16) + (b >> 16) + (c >> 16)) / 3);
+    const g = Math.round((((a >> 8) & 255) + ((b >> 8) & 255) + ((c >> 8) & 255)) / 3);
+    const b0 = Math.round(((a & 255) + (b & 255) + (c & 255)) / 3);
+    colors[j] = (r << 16) | (g << 8) | b0;
+  }
+  return { positions, indices, colors, paint, projected: new Float32Array(positions.length) };
+}
+
+export function npcLook(style, shirt, shoes = "") {
+  const models = Array(14).fill("");
+  models[0] = shirt;
+  models[1] = shoes;
+  return { style, models, top: product(shirt)?.vetement?.type_iso9920 || null,
+    shorts: "", light: 0, zoom: 0, harness: false };
+}
+
+export function runnerHead(look, asleep) {
+  const mesh = runnerMesh(null, look, null, asleep ? "asleep" : "head");
+  return mesh && avatarFaces(mesh);
+}
+
+export function avatarFaces(mesh) {
+  if (!mesh.indices) return mesh;
+  const { indices, positions, colors } = mesh;
+  const points = Array.from({ length: positions.length / 3 }, (_, i) =>
+    [positions[3*i], positions[3*i+1], positions[3*i+2]]);
+  return Array.from(colors, (color, i) => [
+    points[indices[3*i]], points[indices[3*i+1]], points[indices[3*i+2]],
+    "#" + color.toString(16).padStart(6, "0"),
+  ]);
+}
+
+// Decode the public appearance once for the room and the fallback turntable.
+// The two pockets and hands are independent even when only the right is used.
+export function roomLook(look) {
+  const [female, tone, hair, style, beard, fabric, cap] = look.style;
+  const avatar = { female, skin:tone, hair, style, beard, shorts:fabric, cap };
+  const [shirt, shoes, lamp, bag, left, right, palmL, palmR, spikes, poles, axe,
+    packedSpikes, packedPoles, packedAxe] = look.models;
+  const items = [];
+  function add(id, kind, slot = "worn", side) {
+    if (id) items.push({ id, kind, slot, side });
+  }
+  const layer = product(shirt)?.vetement?.couche;
+  add(shirt, layer === "externe" ? "jacket" : ["intermediaire","isolante"].includes(layer) ? "middle" : "top");
+  add(shoes, "shoes");
+  add(lamp, "lamp");
+  add(bag, "bag");
+  add(left, "bottle", "pocket");
+  add(right, "bottle", "flaskright");
+  if (!poles) {
+    for (const [id, side] of [[palmL,"left"],[palmR,"right"]]) {
+      add(id, id === axe ? "axe" : product(id)?.hydratation ? "bottle" :
+        id?.startsWith("corde-") ? "rope" : "food", "hand", side);
+    }
+    if (axe !== palmL && axe !== palmR) add(axe, "axe", "hand", "right");
+  }
+  add(spikes, "crampons");
+  add(poles, "poles", "hand");
+  add(packedSpikes, "crampons", "strap");
+  add(packedPoles, "poles", "strap");
+  add(packedAxe, "axe", "strap");
+  add(look.shorts, "shorts");
+  if (look.harness) add("baudrier", "harness");
+  return { avatar, items, shirt, shoes, bag, poles: poles || packedPoles,
+    tone: skin[tone], fabric: shorts[fabric] };
+}
+
+export function visitorMesh(look) {
+  const mesh = runnerMesh(null, look);
+  if (mesh) return mesh;
+  const { avatar, items } = roomLook(look);
+  return previewMesh(avatar, items);
+}
+
+export function fittingItem(item) {
+  const slot = [item.slot, item.defaultSlot, ...(item.slots || [])].find(s => visible.has(s)) || "worn";
+  return { ...item, slot };
+}
+
+function dressed(items, trial) {
+  const clothes = items.filter(i => i.qty !== 0 && visible.has(i.slot));
+  const top = trial && layers.includes(trial.kind) ? trial : clothes.reduce((best, i) =>
+    layers.indexOf(i.kind) > layers.indexOf(best?.kind) ? i : best, null);
+  const worn = clothes.filter(i => {
+    if (layers.includes(i.kind)) return i === top;
+    if (!trial) return true;
+    if (i.id === trial.id) return false;
+    if (i.slot !== trial.slot) return true;
+    if (i.slot === "hand") return !["poles","rope"].includes(trial.kind)
+      && !["poles","rope"].includes(i.kind) && i.side !== (trial.side || (trial.kind === "axe" ? "right" : "left"));
+    return !["pocket","flaskright"].includes(i.slot) && i.kind !== trial.kind;
+  });
+  if (trial) worn.push(trial);
+  return worn;
+}
+
 export function previewMesh(avatar, items = []) {
   const triangles = [];
   const mesh = geometry(triangles);
@@ -81,7 +195,7 @@ export function previewMesh(avatar, items = []) {
   }
   const occupied = new Set();
   for (const item of items) {
-    if (avatar && item.slot && !["hand","pocket","flaskright","strap","worn"].includes(item.slot)) continue;
+    if (avatar && item.slot && !visible.has(item.slot)) continue;
     if (avatar && item.slot === "strap" && item.kind === "crampons") {
       // Rotate the soles vertically against the back of the pack.
       const pair = [];
@@ -103,8 +217,10 @@ export function previewMesh(avatar, items = []) {
   return triangles;
 }
 
-export function inspect(canvas, avatar, items) {
-  const mesh = previewMesh(avatar, items);
+export function inspect(canvas, avatar, items, trial) {
+  const mesh = avatar
+    ? runnerMesh(avatar, null, trial) || previewMesh(avatar, dressed(items, trial))
+    : previewMesh(null, items);
   let [angle, pitch] = avatar ? [0.37, 0.14] : viewAngles(items[0]?.kind);
   let px = null,
     frame;

@@ -405,17 +405,94 @@ test("Aventure lake droplets give way to the lodge and leave no stage in free ex
   assert.equal(ctx.buffers.length, 0);
   mix(lake, .45);
   assert.equal(ctx.tones.length, 1);
-  mix({ ...lake, indoor: true, stride: 0, thunder: [5, .8, 0] }, .45);
-  assert.equal(ctx.tones.length, 4); // drop, then the three sounds of the door
+  mix({ ...lake, indoor: true, shot: "arrival", shotTime: .15, stride: 0, thunder: [5, .8, 0] }, .45);
+  assert.equal(ctx.tones.length, 1); // only the lake drop
   assert.ok(ctx.buffers[0].end < .5);
-  assert.equal(ctx.buffers.length, 2);
+  assert.equal(ctx.buffers.length, 4); // two beds and two short latch contacts without the atlas
   mix({ ...lake, thunder: [5, .8, 0] }, .45);
-  assert.equal(ctx.buffers.length, 3);
-  assert.equal(ctx.tones.length, 5);
+  assert.equal(ctx.buffers.length, 5);
+  assert.equal(ctx.tones.length, 2);
   mix({ ...lake, adventure: false, stride: 1 }, .45);
-  assert.equal(ctx.tones.length, 5);
-  assert.equal(ctx.buffers.length, 4);
+  assert.equal(ctx.tones.length, 2);
+  assert.equal(ctx.buffers.length, 6);
   mix(null, 0);
+});
+
+test("the refuge door follows the live animation and never schedules a skipped close", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const play = (shot, shotTime, volume = .45) => mix({ indoor: true, shot, shotTime }, volume);
+  play("arrival", 0);
+  play("arrival", .16);
+  play("arrival", .16);
+  assert.equal(ctx.buffers.length, 3);
+  play(null);
+  ctx.currentTime = 3;
+  play(null);
+  assert.equal(ctx.buffers.length, 3);
+  play("departure", 4.3);
+  play("departure", 4.55);
+  play("departure", 7.16);
+  play("departure", 7.16);
+  assert.equal(ctx.buffers.length, 6);
+  play("arrival", .16, 0);
+  play("arrival", .16);
+  play("arrival", 3.5);
+  assert.equal(ctx.buffers.length, 7); // resumed bed only
+  mix(null, 0);
+});
+
+test("indoor contacts use actual travel, suppress jumps and reset on pause, menus and mute", () => {
+  const ctx = context(), levels = {}, mix = landscapeAmbience(ctx, levels);
+  const walk = (time, y, yaw = 0, volume = .45) => {
+    ctx.currentTime = time;
+    mix({ indoor: true, listener: y == null ? null : { position: [0, y], yaw } }, volume);
+  };
+  walk(0, -3.15);
+  walk(.16, -3.15, Math.PI);
+  assert.equal(ctx.buffers.length, 1);
+  walk(.32, -2.68);
+  assert.equal(ctx.buffers.length, 3); // heel and sole on the mat
+  const mat = ctx.filters.at(-1).frequency.value;
+  walk(.48, -2.23);
+  walk(.64, -1.68);
+  assert.equal(ctx.buffers.length, 5);
+  assert.ok(ctx.filters.at(-1).frequency.value > mat);
+  walk(.8, null);
+  walk(.96, -.4);
+  walk(1.12, 3);
+  walk(2, 2);
+  levels.steps = 0;
+  walk(2.16, 1.4);
+  walk(2.32, .8);
+  assert.equal(ctx.buffers.length, 5);
+  levels.steps = 1;
+  walk(2.48, .8, 0, 0);
+  assert.equal(ctx.gains[0].gain.value, 0);
+  walk(2.64, 0);
+  assert.equal(ctx.buffers.length, 6);
+  walk(2.8, .51);
+  assert.equal(ctx.buffers.length, 8);
+  mix(null, 0);
+});
+
+test("guided steps land on the entrance mat before pine or hard floor", () => {
+  function footfalls(hut) {
+    const ctx = context(), mix = landscapeAmbience(ctx);
+    const step = (t, y) => {
+      ctx.currentTime = t;
+      mix({ indoor: true, hut, listener: { position: [0, y], yaw: 0 } }, .45);
+      return ctx.filters.at(-1).frequency.value;
+    };
+    step(0, -3.15);
+    const mat = step(.16, -2.57);
+    step(.32, -1.99);
+    const floor = step(.48, -1.41);
+    mix(null, 0);
+    return { mat, floor };
+  }
+  const wood = footfalls("refuge:way/1190012180"), tile = footfalls("refuge:way/390374444");
+  assert.equal(wood.mat, tile.mat);
+  assert.ok(wood.mat < wood.floor && wood.floor < tile.floor);
 });
 
 const camp = {

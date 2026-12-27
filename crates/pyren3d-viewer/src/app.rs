@@ -66,6 +66,8 @@ mod app_navigation;
 mod app_ortho;
 #[path = "app_parenthese.rs"]
 mod app_parenthese;
+#[path = "app_portrait.rs"]
+mod app_portrait;
 #[path = "app_race.rs"]
 mod app_race;
 #[path = "app_redrape.rs"]
@@ -74,6 +76,8 @@ mod app_redrape;
 mod app_refuges;
 #[path = "app_relief.rs"]
 mod app_relief;
+#[path = "app_room_actor.rs"]
+mod app_room_actor;
 #[path = "app_tracks.rs"]
 mod app_tracks;
 #[path = "app_trail.rs"]
@@ -228,6 +232,9 @@ struct App {
     vegetation: VegetationState,
     /// The Trail mode: runner, replay, free run, chase camera (US-22).
     trail: TrailModeState,
+    /// Resolved during posing, after fall, climbing and hand constraints.
+    /// Camera and sound must describe the very same frame as the mesh.
+    handling: Option<crate::outfit::Handling>,
     /// « Multijoueur simple »: the channel, the other players (US-24).
     mp: MpState,
     /// « Découvrir »: routes from a start, filters, sort (US-27).
@@ -472,6 +479,7 @@ async fn boot() -> Result<(), String> {
         refuge_state: RefugeState::new(),
         vegetation: VegetationState::new(),
         trail: TrailModeState::new(),
+        handling: None,
         mp: MpState::new(),
         discover: DiscoverState::new(),
         weather: WeatherState::new(meteo_choice),
@@ -1361,6 +1369,7 @@ impl App {
         if self.dawn.is_some() {
             self.dawn_frame(frame_ms / 1000.);
         }
+        self.handling = None;
         self.trail_frame(dt, changing_mode);
         if self
             .trail
@@ -1444,7 +1453,8 @@ impl App {
                 a.dream = dream;
             }
         } else if let Some((mut focus, heading, range, lift, pitch)) =
-            self.trail.adventure.as_ref().and_then(|a| {
+            self.interaction_detail().or_else(|| {
+                let a = self.trail.adventure.as_ref()?;
                 let aspect = self.gpu_aspect();
                 use crate::bivouac::Evening;
                 let (focus, heading, range) = match a.evening {
@@ -1453,30 +1463,6 @@ impl App {
                     Some(Evening::Pitch(s)) => s.shot(aspect),
                     None => {
                         let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
-                        if self.mode == CameraMode::Trail
-                            && !self.nav.overview()
-                            && self.trail.eye_pitch.is_none()
-                            && !self.weather.reduced
-                            && !a.pack.camped()
-                            && !self.trail.free.swimming
-                            && !a.studio.disable_details
-                        {
-                            if self.nav.view == app_navigation::View::Chase
-                                && self.trail.camera.yaw_offset.abs() < 1.
-                                && !a.playback.paused()
-                            {
-                                if let Some(shot) = self.interaction_detail(feet, aspect) {
-                                    return Some(shot);
-                                }
-                            }
-                            if let Some(shot) = a
-                                .storage
-                                .sample(&a.pack)
-                                .and_then(|m| m.camera(feet, self.trail.heading as f32, aspect))
-                            {
-                                return Some((shot.0, shot.1, shot.2, shot.2 * 0.34, 0.));
-                            }
-                        }
                         a.departure?.shot(feet, aspect)
                     }
                 };
