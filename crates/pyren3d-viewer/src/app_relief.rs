@@ -19,7 +19,7 @@ use pyren3d_terrain::{
 };
 
 use super::{fetch_bytes, App};
-use crate::{graphics::Quality, relief};
+use crate::{graphics::Quality, lidar, relief};
 
 /// Fine tiles kept in memory. About 200 KB of GPU buffers each.
 const FINE_CACHE_MAX: usize = 420;
@@ -37,6 +37,8 @@ thread_local! {
 struct NearTile {
     eye: glam::Vec3,
     ways: usize,
+    trail_budget: Option<lidar::Budget>,
+    trails: Option<lidar::Surface>,
     added: usize,
     mesh: Option<super::GpuMesh>,
     surface: Option<crate::near_relief::Surface>,
@@ -105,8 +107,23 @@ impl ReliefState {
             .or_else(|| self.nearby.get(id)?.mesh.as_ref())
     }
 
+    fn clear_nearby(&mut self) {
+        if self.nearby.values().any(|tile| tile.trails.is_some()) {
+            self.lidar.revision += 1;
+        }
+        self.nearby.clear();
+    }
+
+    pub(super) fn refined_sample(&self, p: glam::Vec2) -> Option<(f32, glam::Vec3)> {
+        self.lidar.sample(p).or_else(|| {
+            self.nearby
+                .values()
+                .find_map(|tile| tile.trails.as_ref()?.sample(p))
+        })
+    }
+
     pub(super) fn contact_height(&self, p: glam::Vec2) -> Option<f32> {
-        self.lidar.sample(p).map(|s| s.0).or_else(|| {
+        self.refined_sample(p).map(|s| s.0).or_else(|| {
             self.nearby
                 .values()
                 .find_map(|tile| tile.surface.as_ref()?.height(p))
@@ -125,45 +142,68 @@ impl ReliefState {
 impl App {
     /// At most one replacement upload per frame. Never rebuild the resident
     /// DEM cache on a style change or a quality downgrade.
-    pub(super) fn update_nearby(&mut self, selected: &[TileId], ground: f32) {
+    pub(super) fn update_nearby(&mut self, selected: &[TileId], ground: f32, sculpt: bool) {
         let eye = self.camera.position;
         let level = self.relief_cap();
         let span = self.layout.tile_size(level) as f32;
-        let step = span / self.layout.segments as f32;
+        let stride = self.relief.stride;
+        let segments = self.layout.segments / stride;
+        let step = span / segments as f32;
+        let shelves = self.relief.level >= 2 && stride == 1 && (4.0..=10.).contains(&step);
+        let trail_budget = (sculpt && eye.y - ground < 65. && step <= 45.).then(|| {
+            // Refine only quads bordering a path on the regional DEM.
+            let mut budget = self.relief.lidar.budget;
+            budget.radius = budget.radius.min(34.);
+            budget
+        });
         if self.relief.lidar.patch().is_some()
-            || self.relief.level < 2
-            || self.relief.stride != 1
+            || (!shelves && trail_budget.is_none())
             || eye.y - ground > 85.
-            || !(4.0..=10.).contains(&step)
             || span < 200.
         {
-            self.relief.nearby.clear();
+            self.relief.clear_nearby();
             return;
         }
+        // The visible leaf can be coarser than the requested level, e.g.
+        // outside MDT05 coverage or while a sibling is still downloading.
+        let eligible = |id: TileId| {
+            (shelves && id.level == level)
+                || (trail_budget.is_some()
+                    && self.layout.tile_size(id.level) <= 45. * segments as f64)
+        };
         let distance = |id: TileId| {
+            let span = self.layout.tile_size(id.level) as f32;
             let (x, z) = self.layout.tile_origin(id);
             let dx = eye.x - x as f32;
             let dz = eye.z - z as f32;
             (dx - dx.clamp(0., span)).powi(2) + (dz - dz.clamp(0., span)).powi(2)
         };
         let ways = self.trail_state.world.len();
+        let mut removed_trails = false;
         self.relief.nearby.retain(|id, t| {
-            id.level == level
+            let keep = eligible(*id)
                 && selected.contains(id)
                 && distance(*id) < 95. * 95.
                 && t.ways == ways
+                && t.trail_budget == trail_budget;
+            removed_trails |= !keep && t.trails.is_some();
+            keep
         });
+        if removed_trails {
+            self.relief.lidar.revision += 1;
+        }
+        let refresh = if trail_budget.is_some() { 8. } else { 16. };
         let Some(id) = selected
             .iter()
             .copied()
             .filter(|id| {
-                id.level == level
+                eligible(*id)
                     && distance(*id) < 82. * 82.
                     && self
                         .relief
                         .nearby
                         .get(id)
-                        .is_none_or(|t| t.eye.distance_squared(eye) > 16. * 16.)
+                        .is_none_or(|t| t.eye.distance_squared(eye) > refresh * refresh)
             })
             .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
         else {
@@ -173,29 +213,55 @@ impl App {
         let Some(heights) = self.heights.get(&id) else {
             return;
         };
-        let Ok(mut cpu) = build_mesh_strided(&self.layout, id, heights, 1) else {
+        let Ok(mut cpu) = build_mesh_strided(&self.layout, id, heights, stride) else {
             return;
         };
         let first_new = cpu.vertices.len();
-        let count =
-            crate::near_relief::refine(&mut cpu, (self.layout.segments + 1).pow(2), eye, |p| {
+        let shelves_added = if shelves && id.level == level {
+            crate::near_relief::refine(&mut cpu, (segments + 1).pow(2), eye, |p| {
                 let (x, z) = (p.x as f64, p.z as f64);
                 self.trail_state.lakes.in_water(x, z)
                     || self.trail.snap_index.as_ref().is_some_and(|(_, idx)| {
                         idx.nearest([x, z], f64::from(step * 0.75 + 1.25)).is_some()
                     })
-            });
+            })
+        } else {
+            0
+        };
+        let surface =
+            (shelves_added > 0).then(|| crate::near_relief::Surface::from_mesh(&cpu, first_new));
+        let before = cpu.surface_count;
+        let trails = trail_budget.and_then(|budget| {
+            let center = glam::vec2(eye.x, eye.z);
+            let (_, index) = self.trail.snap_index.as_ref()?;
+            let areas = self.trail_state.areas.as_deref()?;
+            let paths = lidar::Tread::new(index, areas, center, budget.radius);
+            if paths.is_empty() {
+                return None;
+            }
+            lidar::refine(&mut cpu, segments, center, budget, &paths, None)
+        });
+        let count = shelves_added + ((cpu.surface_count - before) / 3) as usize;
         let Some(gpu) = &self.gpu else { return };
         let mesh = (count > 0).then(|| gpu.upload_mesh(&cpu));
+        if trails.is_some()
+            || self
+                .relief
+                .nearby
+                .get(&id)
+                .is_some_and(|t| t.trails.is_some())
+        {
+            self.relief.lidar.revision += 1;
+        }
         self.relief.nearby.insert(
             id,
             NearTile {
                 eye,
                 ways,
                 added: count,
-                surface: mesh
-                    .as_ref()
-                    .map(|_| crate::near_relief::Surface::from_mesh(&cpu, first_new)),
+                trail_budget,
+                trails,
+                surface,
                 mesh,
             },
         );
@@ -277,6 +343,7 @@ impl App {
             return;
         }
         self.relief.level = level;
+        self.relief.clear_nearby();
         let cap = self.relief_cap();
         // Tiles deeper than the cap go: the walker's height and the picking
         // then follow what is drawn, and the memory comes back.

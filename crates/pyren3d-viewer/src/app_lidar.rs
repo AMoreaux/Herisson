@@ -64,6 +64,7 @@ pub(super) struct Stream {
     base: Option<String>,
     generation: u64,
     snow: u8,
+    ways: usize,
     previous: Option<Vec2>,
     pending: Option<Request>,
     failed: HashMap<Key, f64>,
@@ -257,7 +258,7 @@ impl App {
     /// Visual contacts only. Never feed these displacements to physics,
     /// distance, ascent, routing, difficulty or multiplayer synchronization.
     pub(super) fn rendered_surface(&self, x: f64, z: f64) -> Option<(f32, Vec3)> {
-        if let Some(sample) = self.relief.lidar.sample(Vec2::new(x as f32, z as f32)) {
+        if let Some(sample) = self.relief.refined_sample(Vec2::new(x as f32, z as f32)) {
             return Some(sample);
         }
         let base = |x, z| {
@@ -277,7 +278,7 @@ impl App {
         Some((h, Vec3::new(-dx, 0.5, -dz).normalize()))
     }
 
-    pub(super) fn update_lidar(&mut self, selected: &[TileId], ground: f32) {
+    pub(super) fn update_lidar(&mut self, selected: &[TileId], ground: f32, sculpt: bool) {
         let eye = self.camera.position;
         let pos = Vec2::new(eye.x, eye.z);
         let stride = self.relief.stride();
@@ -296,7 +297,13 @@ impl App {
             budget.stones = 3600 + usize::from(range.metres()) * 8;
         }
         let state = &mut self.relief.lidar;
-        if state.snow != snow {
+        let ways = if sculpt {
+            self.trail_state.world.len()
+        } else {
+            0
+        };
+        if state.snow != snow || state.ways != ways {
+            state.ways = ways;
             state.snow = snow;
             state.generation += 1;
         }
@@ -376,12 +383,19 @@ impl App {
             return;
         };
         let count = cpu.surface_count;
+        let paths = match (&self.trail.snap_index, &self.trail_state.areas) {
+            (Some((_, idx)), Some(areas)) if sculpt => {
+                lidar::Tread::new(idx, areas, pos, budget.radius)
+            }
+            _ => lidar::Tread::default(),
+        };
         let Some(surface) = lidar::refine(
             &mut cpu,
             self.layout.segments / stride,
             pos,
             budget,
-            |p, height, up| {
+            &paths,
+            Some(&|p, height, up| {
                 let Some(q) = state.patch_at(p) else {
                     return 0.;
                 };
@@ -400,7 +414,7 @@ impl App {
                 let cover = f32::from(snow) * 0.1;
                 relief * (1. - 0.45 * cover)
                     + cover * (0.092 + 0.026 * (p.x * 1.6 + p.y * 0.4).sin())
-            },
+            }),
         ) else {
             return;
         };

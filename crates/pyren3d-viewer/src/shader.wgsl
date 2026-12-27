@@ -594,6 +594,11 @@ fn ridge_path(light: f32) -> vec3<f32> {
     return ridge_tone(wet*(0.57+0.43*light));
 }
 
+// Shared by the ground mask and its distant continuation on bare slopes.
+fn trail_soil(light: f32, wear: f32) -> vec3<f32> {
+    return ridge_path(light) * vec3<f32>(0.72, 0.86, 1.12) * (1. + 0.14 * wear);
+}
+
 // Sky gradient in a direction, without the sun. Below the horizon it turns
 // from the horizon colour to the preset's haze colour.
 fn sky_gradient(dir: vec3<f32>) -> vec3<f32> {
@@ -2188,24 +2193,13 @@ fn trail_root(p: vec2<f32>, pixel: f32, sun: vec2<f32>) -> vec3<f32> {
     return mix(vec3<f32>(1.), mix(vec3<f32>(1. - 0.57 * shadow), wood, bark), exposed);
 }
 
-// A fractured ledge crosses the tread along a local height contour.
-// Break up the height intervals and fade the riser before it aliases.
-fn trail_detail(world: vec3<f32>, pixel: f32, slope: f32, wear: f32, sun: vec2<f32>) -> vec3<f32> {
+// The mesh supplies the ledges. Keep fine erosion on the shoulders,
+// where loose soil collects and rain darkens the untrampled edges.
+fn trail_detail(world: vec3<f32>, pixel: f32, wear: f32, sun: vec2<f32>) -> vec3<f32> {
     let chips = ridge_noise(world.xz * 4.2);
-    let bank = 1. - smoothstep(0.34, 0.77, wear + 0.1 * chips);
-    let wash = bank * (0.19 + 0.12 * frame.pad1.w + 0.16 * chips);
+    let bank = 1. - smoothstep(0.52, 0.82, wear + 0.1 * chips);
+    let wash = bank * (0.14 + 0.12 * frame.pad1.w + 0.13 * chips);
     var tint = vec3<f32>(1. - wash + 0.09 * chips);
-    let steep = smoothstep(9., 30., slope);
-    if steep > 0. {
-        let bed = ridge_noise(world.xz * 0.73);
-        let height = world.y + 0.19 * bed + 0.021 * chips;
-        let lip = fract(height / 0.32 + 0.5) - 0.5;
-        let aa = clamp(pixel * 2.4, 0.02, 0.22);
-        let riser = 1. - smoothstep(0.04, 0.13 + aa, abs(lip + 0.078));
-        let edge = 1. - smoothstep(0., 0.09 + aa, abs(lip - 0.095));
-        let slab = vec3<f32>(0.94, 1.04, 1.18) * (1. - 0.48 * riser + 0.39 * edge);
-        tint *= mix(vec3<f32>(1.), slab, steep * smoothstep(-0.58, 0.28, bed + 0.36 * chips));
-    }
     let uv = (world.xz - frame.cover.xy) * frame.cover.z;
     if world.y < 2240. && pixel < 0.11 && frame.cover.z > 0. && all(uv >= vec2<f32>(0.)) && all(uv <= vec2<f32>(1.)) {
         let woods = textureSampleLevel(land_cover, ortho_sampler, uv, 0.).r;
@@ -2577,16 +2571,21 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         let uv = (in.world.xz - frame.lake.xy) * frame.lake.z;
         let mask = textureSampleLevel(lake_mask, ortho_sampler, uv, 0.0).rg;
         if frame.lake.w == 3.0 && mask.g > 0.0 {
-            // Keep the orthophoto texture and cast shadows in the tread.
-            let scour = ridge_noise(in.world.xz*0.79 + in.world.y*0.35);
-            let near = select(0., 1. - smoothstep(12., 56., dist), frame.photo_gain.w > 0.);
-            let wear = mask.g + (0.12 + 0.09 * near) * scour;
-            let path = ridge_path(direct_lit) * cast_ratio * (1. - near * (0.22 - 0.14 * scour));
-            path_cover = 0.94*smoothstep(0.20,0.57,wear)*(1.0-smoothstep(58.0,90.0,radius));
+            // The mask falls from 1 to 0 over 1.5 m. Centre the soft edge
+            // about 50 cm from the axis, widening only for distant views.
+            let near = 1. - smoothstep(12., 56., dist);
+            let scour = ridge_noise(in.world.xz * 0.79);
+            let wear = mask.g + 0.12 * scour;
+            let worn = smoothstep(mix(0.20, 0.45, near), mix(0.57, 0.87, near), wear);
+            path_cover = 0.94 * worn * (1. - mask.r) * (1. - smoothstep(58., 90., radius));
+            // Let the local rock, including its cracks and shadows, show through.
+            let exposed_rock = max(rock_w, max(cover_map.g, cover_map.b));
+            let earth = trail_soil(direct_lit, scour) * cast_ratio;
+            let path = mix(earth, lit, 0.17 + 0.33 * exposed_rock);
             lit = mix(lit, snow_tread(lit,path,mix(snow,photo_snow,k),fresh), path_cover);
-            let relief = path_cover * bare * (1. - mask.r) * near * (1. - smoothstep(0.06, 0.19, footprint));
-            if relief > 0.001 {
-                tread = mix(tread, trail_detail(in.world, footprint, slope, wear, sun.xz), relief);
+            let relief = path_cover * bare * near * (1. - smoothstep(0.06, 0.19, footprint));
+            if cinema && relief > 0.001 {
+                tread = mix(tread, trail_detail(in.world, footprint, wear, sun.xz), relief);
             }
         }
         local_lake = mask.r;

@@ -4,6 +4,9 @@ use glam::{IVec2, Vec2, Vec3};
 use pyren3d_terrain::{TerrainMesh, TerrainVertex};
 use std::collections::HashMap;
 
+mod tread;
+pub use tread::Tread;
+
 const SIDE: usize = 513;
 const COUNT: usize = SIDE * SIDE;
 pub type Key = (i32, i32);
@@ -318,7 +321,8 @@ pub fn refine(
     segments: u32,
     center: Vec2,
     budget: Budget,
-    displacement: impl Fn(Vec2, f32, f32) -> f32,
+    paths: &Tread,
+    displacement: Option<&dyn Fn(Vec2, f32, f32) -> f32>,
 ) -> Option<Surface> {
     let [x, _, z] = mesh.vertices[0].position;
     let origin = Vec2::new(x, z);
@@ -326,7 +330,14 @@ pub fn refine(
     if !(1.0..=45.).contains(&step) {
         return None;
     }
-    let n = ((step / budget.spacing).ceil() as usize).clamp(2, 80);
+    // Standard relief can step over the whole bed. Keep at least two
+    // intervals across a narrow tread, sharing one lattice with the survey.
+    let target = if paths.is_empty() {
+        budget.spacing
+    } else {
+        budget.spacing.min(0.35)
+    };
+    let n = ((step / target).ceil() as usize).clamp(2, 80);
     let spacing = step / n as f32;
     let mut surface = Surface {
         origin,
@@ -351,6 +362,13 @@ pub fn refine(
             let start = Vec2::new(u, v);
             let mid = start + Vec2::new(0.5, -0.5) * step;
             if (mid - center).abs().max_element() <= budget.radius + step * 0.5 {
+                let paths = paths.cell(mid, step);
+                // Without a survey, spend triangles only on the trail corridor.
+                if displacement.is_none() && paths.is_empty() {
+                    output.extend_from_slice(&mesh.indices[i..i + 6]);
+                    i += 6;
+                    continue;
+                }
                 let key = ((a % side) as i32, (a / side) as i32);
                 lo = lo.min(key.into());
                 hi = hi.max(key.into());
@@ -364,6 +382,7 @@ pub fn refine(
                 quads.push((
                     key,
                     start,
+                    paths,
                     [a, b, c, d].map(|idx| mesh.vertices[idx as usize]),
                 ));
                 i += 6;
@@ -388,13 +407,12 @@ pub fn refine(
         (d.y as usize * n + j + 1) * pitch + d.x as usize * n + i + 1
     };
     let mut first = mesh.vertices.len();
-    for &((cx, cy), start, corners) in &quads {
+    for &((cx, cy), start, ref paths, corners) in &quads {
         let base = corners.map(|v| v.position[1]);
         let open = |dx, dy| !surface.cells.contains_key(&(cx + dx, cy + dy));
         let edges = [open(-1, 0), open(1, 0), open(0, -1), open(0, 1)];
-        let cell = surface.cells.get_mut(&(cx, cy))?;
-        let heights = &mut cell.heights;
-        heights.reserve((n + 1).pow(2));
+        let cell = &surface.cells[&(cx, cy)];
+        let mut heights = Vec::with_capacity((n + 1).pow(2));
         for j in 0..=n {
             for i in 0..=n {
                 let u = i as f32 / n as f32;
@@ -410,7 +428,17 @@ pub fn refine(
                 let normal = std::array::from_fn(|axis| {
                     triangle(corners.map(|c| c.normal[axis]), cell.nw, u, v).0
                 });
-                let offset = fade * displacement(p, y, normal[1]);
+                let relief = displacement.map_or(0., |sample| sample(p, y, normal[1]));
+                let offset = fade
+                    * paths.shape(p, Vec3::from(normal), relief, |center| {
+                        let uv = (center - origin) * Vec2::new(1., -1.) / step;
+                        let k = uv.floor();
+                        let other = surface.cells.get(&(k.x as i32, k.y as i32))?;
+                        let a = k.y as u32 * side + k.x as u32;
+                        let corners = [a, a + 1, a + side, a + side + 1]
+                            .map(|idx| mesh.vertices[idx as usize].position[1]);
+                        Some(triangle(corners, other.nw, uv.x - k.x, uv.y - k.y).0 - y)
+                    });
                 offsets[index((cx, cy), i, j)] = offset;
                 let h = y + offset;
                 heights.push(h);
@@ -420,9 +448,10 @@ pub fn refine(
                 });
             }
         }
+        surface.cells.get_mut(&(cx, cy))?.heights = heights;
     }
     let row = n + 1;
-    for (key, _, _) in quads {
+    for (key, _, _, _) in quads {
         let cell = &surface.cells[&key];
         let open = |dx, dy| !surface.cells.contains_key(&(key.0 + dx, key.1 + dy));
         let [west, east, north, south] = [open(-1, 0), open(1, 0), open(0, -1), open(0, 1)];
@@ -651,7 +680,8 @@ mod tests {
                 1,
                 Vec2::ZERO,
                 Detail::Ultra.budget(false, false),
-                |point, _, _| p.detail(point),
+                &Tread::default(),
+                Some(&|point, _, _| p.detail(point)),
             )
             .unwrap();
             assert_eq!(mesh.surface_count, 8 * 8 * 6);
@@ -694,7 +724,8 @@ mod tests {
                 1,
                 Vec2::ZERO,
                 Detail::Ultra.budget(false, false),
-                |_, _, _| 0.2,
+                &Tread::default(),
+                Some(&|_, _, _| 0.2),
             )
             .unwrap();
             for v in &mesh.vertices[4..] {
@@ -733,7 +764,8 @@ mod tests {
             2,
             Vec2::ZERO,
             Detail::Ultra.budget(false, false),
-            |p, _, _| 0.02 * p.length_squared() + 0.04 * p.x - 0.03 * p.y,
+            &Tread::default(),
+            Some(&|p, _, _| 0.02 * p.length_squared() + 0.04 * p.x - 0.03 * p.y),
         )
         .unwrap();
         let mut checked = 0;
