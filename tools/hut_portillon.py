@@ -146,8 +146,9 @@ def _hall(box, cylinder, dining):
     for y in (-2.43,.312,2.807):
         box('Poutre', (-5.7 if y<-1.6 else -3.5,y,3.079),
             (14.6 if y<-1.6 else 19,.235,.273), 'beam')
-    for x in (-11.318,-8.13,-4.034,-.831,4.2):
-        for y in (-.834,1.824):
+    # Keep the rear pendant clear of the suspended library sign.
+    for y, aisle in ((-.834, -.831), (1.824, 2.38)):
+        for x in (-11.318,-8.13,-4.034,aisle,4.2):
             cylinder('Cache-fil', (x,y,3.322),.086,.053,'iron')
             cylinder('Suspente', (x,y,2.986),.014,.66,'iron',sides=6)
             cylinder('Chapeau', (x,y,2.64),.343,.12,'beam',sides=20,top=.084)

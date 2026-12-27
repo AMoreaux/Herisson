@@ -41,8 +41,8 @@ def _dresser(box, cylinder, patch):
                      .953-.845*t+(.021*cos(j*.31)+.009*sin(j))*t)
                     for j in range(97)] for t in (0,.12,.87,1)]
             patch('Rideau plissé', (x,2.007,0),waves, RASPBERRY if i else '#b61954')
-    # Earthenware, tin cans and stacked bowls above the sink.
-    for z in (2.11,2.54,2.98):
+    # Frame the name board with bowls below and tins above.
+    for z in (2.11,2.98):
         box('Tablette',(-4.89,3.765,z),(1.78,.402,.043),'pine')
         box('Chant',(-4.89,3.552,z),(1.79,.029,.052),'red')
         for i in range(7):
