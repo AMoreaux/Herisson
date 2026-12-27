@@ -54,7 +54,7 @@ export function refugeRoom(action, party, readLook, readItems, command, readPlan
         <span class="hut-loading" role="status">Entrée au refuge…</span>
       </div>
       <button data-dining hidden>${icon("kitchen")}<span></span></button>
-      <button data-seat aria-label="À table avec Maïa">À table · Maïa</button>
+      <button data-seat aria-label="À table avec Maïa">À table<span> · Maïa</span></button>
       <div class="hut-life">
         <span role="status"></span>
         <div data-topics hidden>

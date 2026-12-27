@@ -646,7 +646,7 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 ### Vie au refuge
 
-Dans les six refuges gardés, le gardien t’accueille au comptoir. Touche Maïa ou choisis **À table · Maïa** pour t’asseoir, y compris depuis **Services**. À Vénasque et au Maupas, elle est à la table de droite. À l’Hospice, à la Renclusa, à Llauset et au Portillon, tu la trouveras dans la salle à manger à gauche de l’accueil.
+Dans les six refuges gardés, le gardien t’accueille au comptoir. Touche Maïa ou choisis **À table · Maïa** pour t’asseoir, y compris depuis **Services**. Sur les petits écrans, le bouton dans la salle s’appelle **À table**. À Vénasque et au Maupas, elle est à la table de droite. À l’Hospice, à la Renclusa, à Llauset et au Portillon, tu la trouveras dans la salle à manger à gauche de l’accueil.
 
 **Ici** raconte une anecdote du refuge et présente la spécialité de la cuisine. **Ma forme**, **Mon sac** et **Le chemin** tiennent compte de tes jauges, de ton équipement, de la météo et du trajet en cours ou préparé. **Défi local** ouvre une proposition du tableau des expéditions, avec ses conditions et ses récompenses habituelles. La conversation reste locale. **Boire** utilise l’eau du refuge. **Se lever** ou Échap termine la discussion.
 

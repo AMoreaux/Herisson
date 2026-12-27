@@ -481,6 +481,7 @@
 #av-room[data-shot=table] [data-skip] { grid-column-end: -1; }
 #av-room[data-shot=table][data-list] .hut-life { top: 8px; margin-block: auto; height: fit-content; }
 @media (max-width: 570px) {
+  #av-room:not([data-list]) [data-seat] span { display: none; }
   #av-room[data-shot=table] .hut-pan .hut-life { padding: 9px; gap: 6px; }
   #av-room .hut-life .hut-topics button { flex-basis: 27%; }
 }
