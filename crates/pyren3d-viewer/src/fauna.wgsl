@@ -31,7 +31,7 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     // Project the shared low-poly sphere onto a box for flat flysheets
     // and sleeping mats. Their thin axis is b, with both faces visible.
     out.local = p;
-    if center.w == 6. || center.w == 9. || center.w == 16. {
+    if center.w == 6. || center.w == 6.25 || center.w == 9. || center.w == 16. {
         let q = p / max(max(abs(p.x),abs(p.y)),abs(p.z));
         out.local = q;
         pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
@@ -43,6 +43,19 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
         let q = vec3<f32>(ring.x,clamp(p.z*1.35,-1.,1.),ring.y);
         out.local = q;
         pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
+    }
+    // Keep poles, seams and the pegged perimeter fixed. The same wind
+    // and motion clock drive the trees, clothing and fly.
+    if frame.cover.w>0. && (center.w==4.25 || center.w==6.25 || (center.w>=17. && center.w<=18.)) {
+        let q = out.local;
+        let sheet = center.w==6.25;
+        let seam = min(abs(q.x-q.z),abs(q.x+q.z));
+        let dome = smoothstep(0.07,0.37,q.y)*smoothstep(0.03,0.42,seam);
+        let tarp = 1.-smoothstep(0.43,0.99,max(abs(q.x),abs(q.z)));
+        let gust = sin(6.*q.z+frame.cover.w*6.)+0.38*sin(11.*q.x-9.*frame.cover.w);
+        let air = frame.wind.xy;
+        let push = 0.045*smoothstep(0.45,12.,length(air))*select(dome,tarp,sheet)*(1.+0.41*gust);
+        pos += vec3<f32>(air.x,0.44*gust,air.y)*push/max(1.,length(air));
     }
     if center.w == 3. {
         let phase = frame.cover.w*13.+p.z*4.+center.x*5.;
@@ -67,6 +80,23 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     out.dye = vec4<f32>(pow(vec3<f32>(a.w,b.w,c.w),vec3<f32>(2.2)),center.w);
     out.clip = frame.view_proj*vec4<f32>(pos,1.0);
     return out;
+}
+
+// Water beads are anchored to the fabric rather than the screen. The
+// sheltered face collects condensation at night and in damp weather.
+fn wet_fly(base:vec3<f32>,uv:vec2<f32>,inside:bool, range:f32)->vec3<f32> {
+    let rain=select(0.,frame.weather.w*(2.-frame.weather.y),frame.weather.y>=1.);
+    let dew=night()*(0.32+0.52*frame.atmosphere.x);
+    let wet=select(rain,max(dew,0.61*rain),inside)*(1.-smoothstep(3.,9.,range));
+    if wet<=0. {return base;}
+    let grid=uv*vec2<f32>(54.,28.);
+    let col=floor(grid.x);
+    let speed=select(0.72+0.4*sin(col),0.,inside);
+    let cell=vec2<f32>(grid.x,grid.y+speed*frame.cover.w);
+    let seed=fract(sin(dot(floor(cell),vec2<f32>(14.78,72.11)))*471.19);
+    let d=fract(cell)-vec2<f32>(0.29+0.4*seed,0.5);
+    let drop=(1.-smoothstep(0.045,0.18,length(d*vec2<f32>(1.,0.72))))*smoothstep(0.5,0.8,seed);
+    return base*(1.-wet*0.19)+vec3<f32>(0.46,0.68,0.79)*wet*drop;
 }
 
 @fragment
@@ -141,10 +171,13 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         let bulb = in.dye.rgb * (1.45 + 0.45 * abs(dot(n,view)));
         return vec4<f32>(through_valley(mix(bulb,haze_color(-view),fog_amount(in.world)),in.world),1.);
     }
-    if in.dye.w == 6. {
+    if in.dye.w == 6. || in.dye.w == 6.25 {
         let uv = abs(in.local.xz);
         let edge = smoothstep(0.94,0.98,max(uv.x,uv.y));
-        let canvas = in.dye.rgb * (0.44 + 0.60*max(0.,dot(n,sun)) + 0.22*n.y) * (1.-0.65*edge)*(1.-0.72*night());
+        var canvas = in.dye.rgb * (0.44 + 0.60*max(0.,dot(n,sun)) + 0.22*n.y) * (1.-0.65*edge)*(1.-0.72*night());
+        if in.dye.w==6.25 {
+            canvas=wet_fly(canvas,vec2<f32>(in.local.z,-abs(in.local.x)),in.local.y<0.,distance(frame.camera_pos.xyz,in.world));
+        }
         return vec4<f32>(through_valley(mix(canvas+0.48*camp_light(in.world),haze_color(-view),fog_amount(in.world)),in.world),1.);
     }
     if in.dye.w > 2.5 {
@@ -192,6 +225,9 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
                 let weave = ridge_noise(p.xy*128.+p.z*38.);
                 color *= 0.95+0.10*weave+0.08*fold*(1.-abs(p.y));
                 color += frame.sun_light.rgb*0.048*pow(1.-abs(clamp(dot(n,view),-1.,1.)),4.);
+            }
+            if adventure {
+                color=wet_fly(color,vec2<f32>(p.x+p.z*0.43,p.y),dot(n,view)<0.,distance(frame.camera_pos.xyz,in.world));
             }
             color += camp_light(in.world)*0.46;
         }

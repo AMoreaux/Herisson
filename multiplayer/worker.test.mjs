@@ -234,7 +234,13 @@ test("Chromium desktop and mobile WebKit share PostgreSQL-authorized positions a
     }
     res.setHeader("Content-Type", "text/javascript");
     if (Object.hasOwn(mocks, path)) return res.end(mocks[path]);
-    if (/^\/(adventure-(relay|presence|party|cloud)|project)\.js$/.test(path))
+    // The party view resolves food names and portions from the same
+    // local catalogue as the pack. Keep all resources on this test server.
+    if (path === "/donnees/catalogue-equipements.v1.json") {
+      res.setHeader("Content-Type", "application/json");
+      return res.end(readFileSync("../crates/pyren3d-viewer" + path));
+    }
+    if (/^\/(adventure-(relay|presence|party|cloud)|project|race-catalog|public-assets|itineraries)\.js$/.test(path))
       return res.end(readFileSync("../crates/pyren3d-viewer" + path));
     res.writeHead(404).end();
   });

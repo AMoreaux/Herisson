@@ -478,13 +478,14 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
                permanent: f32, pocket: f32, path: f32, stone: f32) -> vec3<f32> {
     let area = frame.print_region;
     let cell = (world.xz-area.xy)*area.z;
-    if pixel > 0.32 || (snow < 0.15 && path == 0. && stone < 0.1) || any(cell < vec2<f32>(0.)) || any(cell >= vec2<f32>(48.)) {
+    if pixel > 0.32 || any(cell < vec2<f32>(0.)) || any(cell >= vec2<f32>(48.)) {
         return vec3<f32>(1.);
     }
     let i = u32(cell.y)*48u + u32(cell.x);
     var ids = tracks.cells[i/4u][i%4u];
     var shade = 0.;
     var damp = 0.;
+    var mud = 0.;
     var rim = 0.;
     for (var k = 0; k < 4 && ids != 0u; k++) {
         let id = ids & 255u;
@@ -552,6 +553,12 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
         }
         edge += (1.-m.z)*(0.18+drift);
         let hollow = (1.-smoothstep(1.-aa,1.+aa,edge))*relief;
+        if m.w>2.5 {
+            let soil=m.z*(1.-smoothstep(0.24,0.82,stone))*(1.-smoothstep(0.04,0.24,snow));
+            mud=max(mud,soil*hollow);
+            rim=max(rim,soil*0.58*(1.-smoothstep(0.,0.17+aa,abs(edge-1.09))));
+            continue;
+        }
         if wet {
             damp = max(damp,m.z*hollow*smoothstep(0.1,0.65,stone)*(1.-smoothstep(0.04,0.3,snow)));
             continue;
@@ -561,7 +568,7 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
         rim = max(rim,sun*depth*(1.-smoothstep(0.,0.23+aa,abs(edge-1.08))));
     }
     let fade = 1.-smoothstep(0.065,0.32,pixel);
-    return vec3<f32>(1.+0.19*rim*fade)-vec3<f32>(0.59,0.49,0.36)*shade*fade-vec3<f32>(0.52,0.47,0.4)*damp*fade;
+    return vec3<f32>(1.+0.19*rim*fade)-vec3<f32>(0.59,0.49,0.36)*shade*fade-vec3<f32>(0.52,0.47,0.4)*damp*fade-vec3<f32>(0.42,0.56,0.64)*mud*fade;
 }
 
 // Wood, scree, bare rock and ice share one filtered survey sample.

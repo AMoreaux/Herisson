@@ -1423,6 +1423,18 @@ impl Gpu {
         self.runner.write(&self.queue, uniform);
     }
 
+    /// Apply the first-person mask to the upload only. A recorded take
+    /// must keep the entire head for the next external angle and its shadow.
+    pub fn write_walker(&self, uniform: &RunnerUniform, mounted: bool) {
+        if mounted {
+            let mut view = *uniform;
+            view.tee[3] = f32::from(view.tee[3] as u8 | 64);
+            self.write_runner(&view);
+        } else {
+            self.write_runner(uniform);
+        }
+    }
+
     /// Another player's pose in mesh slot `slot` (US-24).
     pub fn write_other_runner(&self, slot: usize, uniform: &RunnerUniform) {
         self.runner.write_other(&self.queue, slot, uniform);

@@ -52,6 +52,8 @@ test("export restores the take on completion and invalidates late frames on canc
   };
   press();
   assert.equal(el("director").inert, true);
+  assert.equal(el("highlights").inert, true);
+  assert.equal(el("cameras").inert, true);
   assert.equal(state.cursor, 0);
   press();
   draw();

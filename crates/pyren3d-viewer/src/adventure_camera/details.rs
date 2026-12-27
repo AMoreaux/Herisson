@@ -41,9 +41,14 @@ impl Details {
         } else {
             match habit? {
                 Habit::Laces | Habit::Brush => (0.72, -116., 2.1, 0.61, 1.42),
-                Habit::Watch | Habit::Sleeve => (1.25, 137., 1.65, 0.42, 1.02),
-                Habit::Cap | Habit::Scratch => (1.4, -125., 1.61, 0.11, 1.02),
-                Habit::View => (1.21, 33., 3.25, 0.6, 1.02),
+                Habit::Watch | Habit::Sleeve | Habit::Gloves | Habit::Straps | Habit::Warm => {
+                    (1.25, 137., 1.65, 0.42, 1.02)
+                }
+                Habit::Cap | Habit::Scratch | Habit::Helmet | Habit::Yawn => {
+                    (1.4, -125., 1.61, 0.11, 1.02)
+                }
+                Habit::Recover => (0.95, -121., 2.46, 0.64, 1.34),
+                Habit::View | Habit::Stretch | Habit::Poles => (1.21, 33., 3.25, 0.6, 1.02),
             }
         };
         // Preserve horizontal space on a phone. In a crouch the visor

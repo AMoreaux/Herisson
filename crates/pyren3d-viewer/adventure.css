@@ -3024,7 +3024,7 @@ body:has(#av-studio[open][data-active]) :is(
   accent-color: #ff9957;
   &::backdrop { background: transparent; }
   & [hidden] { display: none !important; }
-  & :is(header, footer, [data-id="transport"]) {
+  & :is(header, footer, [data-id="transport"], [data-id="cameras"]) {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -3046,11 +3046,15 @@ body:has(#av-studio[open][data-active]) :is(
   & :focus-visible { outline: 2px solid #73d4f4; outline-offset: 2px; }
   & [aria-pressed="true"] { color: #73d4f4; background: #73d4f41c; border-color: #73d4f45c; }
   & [data-id="close"] { margin-left: auto; }
-  & :is(header, footer) { flex-wrap: wrap; }
+  & :is(header, footer, [data-id="cameras"]) { flex-wrap: wrap; }
+  & [data-id="cameras"] { margin-top: 10px; }
+  & [data-id="cameras"] label { display: flex; align-items: center; gap: 8px; flex: 1 1 180px; }
+  & [data-id="lens"] { flex: 1; }
+  & [data-id="keep"] { flex: 1 1 auto; color: #73d4f4; }
   &[data-preview] {
     width: fit-content;
     padding: 6px;
-    & :is([data-id="photo"], [data-id="replay"], [data-id="framing"], [data-id="director"], [data-id="transport"], footer label) { display: none; }
+    & :is([data-id="photo"], [data-id="replay"], [data-id="highlights"], [data-id="cameras"], [data-id="framing"], [data-id="director"], [data-id="transport"], footer label) { display: none; }
     & :is(header, [data-id="tools"]) { display: inline-flex; vertical-align: middle; }
     & p { position: absolute; width: 1px; height: 1px; overflow: hidden; }
   }
@@ -3096,7 +3100,10 @@ body:has(#av-studio[open][data-active]) :is(
     inset: auto max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto;
     max-height: calc(100dvh - 16px);
     font-size: 13px;
-    & [data-id="framing"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    padding: 8px;
+    & [data-id="cameras"] { margin-top: 5px; }
+    & [data-id="framing"] { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 5px 0; }
+    & p { margin-top: 4px; }
     & :is(button, select) { padding: 5px 6px; }
   }
 }

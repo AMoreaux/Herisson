@@ -126,6 +126,10 @@ Arrête-toi sur le sentier et choisis **Gestes** à côté des commandes de cam�
 
 Les gestes dépendent de ce que tu portes. Il faut une montre au poignet pour lire l’heure, une casquette sans casque ni frontale pour en ajuster la visière et des manches longues pour les remonter. Les lacets et le nettoyage des chaussures demandent une pente modérée et des chaussures sans crampons. Les mains occupées, tu peux encore regarder autour de toi. Les animations réduites désactivent ces gestes. Si ton appareil utilise la carte de secours en 2D, tu peux toujours boire, manger et gérer ton sac. Les gestes purement visuels et le studio ne sont pas proposés.
 
+Après une montée soutenue, arrête-toi quelques secondes avec les mains libres. Le traileur reprend son souffle, mains sur les genoux. Il peut aussi s’étirer, bâiller quand la fatigue augmente ou se frictionner les bras par temps froid. Tu peux déclencher chacun de ces gestes dans **Gestes**.
+
+Le menu propose aussi de régler les bretelles, le casque ou les bâtons si tu les portes. Sur des manches longues, choisis **Enfiler ou retirer les moufles intégrées**. Le traileur rabat les deux poignets l’un après l’autre. Attends la fin pour garder le changement. Cet effet visuel disparaît au changement de haut ou au rechargement. Il ne modifie ni l’isolation ni le stock.
+
 ### Reconnaître ton personnage
 
 Le vestiaire et les scènes de refuge reprennent le modèle du sentier dès qu’il est chargé. Tu peux essayer une veste, vérifier la poche de la flasque ou tourner le personnage sans modifier ton sac. À l’arrivée, les chaussures, les bâtons et le sac se détachent pour rester dans l’entrée. La tenue suit les changements effectués au refuge. Un modèle simplifié prend le relais si le personnage 3D est indisponible.
@@ -146,24 +150,27 @@ Les bouchées et le retour du papier sont visuels. Ils ne créent aucun déchet 
 
 ### Photo et rejeu
 
-Dans une Aventure solo en 3D, choisis **Poursuite** ou **Drone** sur le sentier. Ouvre **Photo et rejeu** près de **Gestes** (**Photo** sur téléphone) ou appuie sur **P**. La commande reste aussi dans les réglages, sous Options sur les petits écrans. L’aventure se met en pause. **Fermer**, **Échap** ou **P** rend la main au joueur. Une pause déjà active est conservée.
+Sur le sentier en 3D, choisis **Poursuite** ou **Drone**. Ouvre **Photo et rejeu** près de **Gestes** (**Photo** sur téléphone) ou appuie sur **P**. La commande reste aussi dans les réglages, sous Options sur les petits écrans. **Fermer**, **Échap** ou **P** rend la main. En solo, le studio met la marche en pause et respecte une pause déjà active.
 
-- **Photo** conserve la pose visible. Les mains libres, tu peux choisir Salut, Victoire ou À l’horizon. L’angle, la distance et la hauteur se règlent séparément. Aperçu replie les réglages. Le bouton d’enregistrement télécharge localement le canevas 3D au format PNG, sans les commandes du jeu.
+- **Caméra** propose cinq vues. **Libre / suivi** donne accès aux réglages de la photo et au suivi automatique du film. **Poitrine** accompagne le buste. **Subjective** place le regard devant le visage, avec les bras, les mains et les objets visibles lorsqu’ils passent devant toi. **Bord du sentier** pose une caméra fixe et change de poste au fil du trajet. **Drone cinéma** survole le sentier en arc de cercle. Pour conserver une vue après fermeture, appuie sur **Garder en marche**. Pour la quitter, tourne la caméra, zoome ou change de vue. Tu peux aussi choisir **Libre / suivi** puis **Reprendre la vue normale**.
+- **Photo** conserve la pose visible. Les mains libres, tu peux choisir Salut, Victoire ou À l’horizon. L’angle, la distance et la hauteur se règlent en cadrage libre. **Aperçu** replie les réglages. Le bouton d’enregistrement télécharge localement le canevas 3D au format PNG, sans les commandes du jeu.
+- **Photo de groupe** et **rejeu collectif** reprennent les poses de deux partenaires au maximum, parmi les membres confirmés de ta cordée affichés en 3D à moins de 14 m. Rapprochez-vous avant d’ouvrir le studio. Le cadrage libre s’élargit pour inclure le groupe. Seule ta pose est modifiable. La cordée, l’horloge et un éventuel itinéraire automatique continuent en direct pendant que tu regardes le film. En fermant, tu retrouves l’aventure à son état actuel et une nouvelle prise commence.
 - **Rejeu** est disponible après une seconde de jeu. Pause, lecture et déplacement du curseur permettent d’enregistrer aussi une image du film. En réduction des animations, le film s’ouvre en pause, sans mouvement orbital de la caméra.
+- **Moments forts** assemble jusqu’à quatre extraits d’environ trois secondes dans l’ordre du trajet. La sélection retient les gestes, la marche en cordée, les changements d’altitude et les déplacements ou virages les plus marqués. Elle garde ces moments au-delà des trente secondes du rejeu, pendant la session en cours.
 - **Plans rapprochés** se règle dans le studio et dans **Gestes**, y compris en cordée. En Drone ou en Poursuite, la caméra cadre la flasque, les lacets ou l’ouverture du sac, puis retrouve la vue en cours. Tourne la caméra ou zoome pour reprendre la main pendant le geste. La pause et la réduction des animations interrompent ces plans. Les gestes de repos spontanés restent dans la vue courante. Sur un sommet, marque une halte pour voir le cadrage rapproché au premier souffle puis le recul au-dessus de la vallée. Reprends la marche pour en sortir.
 
-Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain et la météo sont ceux du rendu courant. La lumière courante s’applique tant que le défilement du soleil est désactivé. La mémoire est limitée à 721 images du squelette et de la tenue, plus la pose photo courante. Le film est local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo est réservée aux passages ordinaires du sentier, hors refuge, repos, bivouac, nage, vol, cordée et escalade. Elle exige le modèle 3D chargé et une vue extérieure.
+Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain, la météo et la lumière sont ceux du rendu courant. Le défilement du soleil est facultatif. La mémoire est limitée à 721 images de la prise, la pose photo courante et les quatre extraits du montage. Le film reste local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un changement de partenaires efface aussi les moments forts. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo exige le modèle 3D chargé et une vue extérieure, hors refuge, repos, bivouac, nage, vol et escalade.
 
 #### Mode réalisateur
 
-Dans **Rejeu**, choisis un plan pendant la lecture ou sur un arrêt sur image. Le curseur conserve sa position quand tu changes de plan.
+Dans **Rejeu** ou **Moments forts**, choisis la caméra **Libre / suivi** puis un plan pendant la lecture ou sur un arrêt sur image. Le curseur conserve sa position quand tu changes de plan.
 
 - **Classique** suit le traileur de côté avant de prendre un peu de hauteur.
 - **Drone automatique** s’élève en arc de cercle et élargit la vue sur la vallée.
 - **Travelling de crête** déplace la caméra parallèlement à la ligne haute du relief autour du milieu du parcours filmé. En terrain plat ou si les données manquent, il suit la direction initiale du traileur.
 - **Contre-plongée** place la caméra près du sol, de trois quarts face au marcheur. La caméra remonte si le relief coupe la vue.
 
-Coche **Du lever au coucher** pour faire défiler en accéléré la lumière de la journée de l’aventure. L’heure affichée est celle du plan. En déplaçant le curseur vers la gauche, tu remontes le temps du film. Décoche la case ou reviens à **Photo** pour retrouver la lumière courante. L’horloge de l’aventure et la météo continuent de suivre leurs règles habituelles. La réduction des animations garde un angle et une distance fixes autour du marcheur pour chaque plan.
+Coche **Du lever au coucher** avec la caméra de ton choix pour faire défiler en accéléré la lumière de la journée de l’aventure. L’heure affichée est celle du plan. En déplaçant le curseur vers la gauche, tu remontes le temps du film. Décoche la case ou reviens à **Photo** pour retrouver la lumière courante. L’horloge de l’aventure et la météo continuent de suivre leurs règles habituelles. La réduction des animations garde un angle et une distance fixes autour du marcheur pour chaque plan.
 
 Sur les navigateurs compatibles, **Exporter la vidéo** relit tout le film en temps réel avec le plan et la lumière choisis. Le fichier WebM ou MP4 est téléchargé localement, sans son ni menus. La capture vise 24 images par seconde sur 30 secondes au maximum. Garde l’onglet visible pendant toute la lecture. Le masquer ou fermer le studio interrompt l’export.
 
@@ -200,6 +207,12 @@ En **Poursuite**, en vue **Immersive** et en **Drone**, la caméra amortit les p
 Par une matinée froide, rapproche la caméra de profil en vue **Poursuite**. À chaque expiration, un peu de buée se détache des lèvres. Plus l’air est froid, plus le nuage est visible. Par temps calme il monte doucement, sous une rafale il file de côté et se dissipe plus vite.
 
 Dans la montée, le souffle s’accélère et prend du volume. Arrête-toi quelques secondes pour le voir ralentir. À un col ou au sommet, la buée accompagne le mouvement des épaules. L’effet disparaît quand les animations sont réduites et dans les vues où ton personnage est masqué.
+
+### Enjamber un tronc et passer un gué
+
+Avec la végétation 3D active, les pieds se lèvent au passage des troncs couchés du décor détaillé. Sur les petits ruisseaux, le traileur cherche une pierre à portée de chaque pied. Observe les éclaboussures lorsqu’une chaussure retombe dans l’eau. Les pierres n’ouvrent aucun raccourci et le ralentissement au gué reste le même. Sur la terre humide, les semelles laissent des empreintes de boue qui s’estompent ou disparaissent sous la neige.
+
+À l’arrêt sur une pente modérée, remplir la flasque fait plier les genoux. Pour manger assis, tourne le dos à un rocher bas et suffisamment large, à portée des hanches, puis choisis une portion accessible à la main. Sans appui adapté, tu manges debout. La recherche d’un objet dans le compartiment principal garde sa propre animation.
 
 ### Retrouver ses pas dans la neige
 
@@ -784,6 +797,8 @@ Un seul plan est enregistré à la fois. Une fois le plan terminé, ou pour repa
 
 ## Installer un abri
 
+**Chercher un terrain plat** reprend la recherche du planificateur à partir de ta position. Le conseil indique l’abri, l’orientation et la pente. Si tu dois bouger, il donne aussi la distance et le cap. Marche jusqu’à l’endroit conseillé et utilise **Actualiser les emplacements**. Le conseil ne lance aucun déplacement ni montage.
+
 Après avoir quitté le refuge, s’arrêter et ouvrir **Personnage > Mon sac > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.
 
 Pour comparer les directions sur le terrain, toucher **Aperçu 3D**. Si toutes sont bloquées, **Examiner en 3D** permet de voir pourquoi. Le jeu montre la tente ou le tarp à sa taille réelle, avec un chevron devant l’entrée. La toile translucide est verte si le montage est possible, rouge sinon. Pendant l’aperçu, les arbres et les rochers restent visibles.
@@ -825,7 +840,7 @@ Tu peux annuler un montage ou recevoir les secours sans attendre cette scène. L
 
 Toucher le décompte ou **Bivouac** puis **Voir le bivouac en 3D**. Cette commande ouvre la vue **Drone** près de l’abri. On peut tourner autour du camp, zoomer et revenir à la carte, y compris pendant le sommeil.
 
-La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mâts du tarp se dressent, puis la toile et les haubans se mettent en place. Une fois le montage terminé, le couchage visible correspond au matériel du sac utilisé pour la nuit. Pendant le sommeil, le marcheur est représenté sous l’abri. Au réveil, il se tient à nouveau près du bivouac.
+La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mâts du tarp se dressent, puis la toile et les haubans se mettent en place. À la fin du montage, le matelas puis le duvet se déroulent si tu les as emportés. Au démontage, ils s’enroulent dans l’ordre inverse. Regarde entre les arceaux quand le vent se lève et approche-toi sous la pluie pour voir les gouttes sur la toile. La condensation visible sur la face intérieure dépend de la nuit et de la météo. Ces effets ne changent pas la récupération calculée. Pendant le sommeil, le marcheur est représenté sous l’abri. Au réveil, il se tient à nouveau près du bivouac.
 
 Le décor est local au joueur. La 3D garde la direction choisie même après une reprise et suit le relief affiché. Si le terrain manque, le décompte et les actions du carnet restent disponibles pendant le chargement. Pour les anciens bivouacs sans direction, le jeu cherche encore un emplacement automatiquement.
 

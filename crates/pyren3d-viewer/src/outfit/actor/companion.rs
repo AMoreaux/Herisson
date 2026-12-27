@@ -27,6 +27,7 @@ pub(crate) struct Step {
     pub speed: f64,
     pub dt: f64,
     pub reduced: bool,
+    pub cue: Option<(crate::adventure_motion::cue::Cue, bool)>,
 }
 
 impl Companion {
@@ -44,6 +45,7 @@ impl Companion {
             speed,
             dt,
             reduced,
+            cue,
         } = step;
         // The query is in mirrored model space, forward is always +Z.
         let slope = f64::from((ground(0., 0.5) - ground(0., -0.5)).atan().to_degrees());
@@ -66,6 +68,7 @@ impl Companion {
         rig.advance_phases(phases, weights, speed, dt, pace);
         stride.posture(&mut self.posture, dt);
         let motion = actor.and_then(|a| a.motion);
+        let cue = cue.filter(|_| !reduced && motion.is_none() && speed <= 0.1);
         let occupied = actor.is_some_and(|a| a.look.gesture_gear().occupied);
         let quick = motion.is_none_or(|m| m.quick());
         let (weight, activity) = weights.walk_contacts(quick);
@@ -94,6 +97,11 @@ impl Companion {
         if let Some(actor) = actor {
             actor.before_ik(rig, &mut pose, ground);
         }
+        // A pitch bends the knees. Fit the resulting pose to the same
+        // sampled ground as a walking companion, before applying foot IK.
+        if let Some((cue, large_head)) = cue {
+            cue.pose(rig, &mut pose, large_head);
+        }
         let target = walk.fit(rig, &mut pose, &mut self.contacts, model, length, ground);
         if weight < 1. {
             let normal = |x, z| crate::lidar::surface_normal(x, z, 0.12, ground);
@@ -108,7 +116,7 @@ impl Companion {
         if let Some(target) = target {
             rig.blend_walk(&mut pose, &target, weight);
         }
-        if !reduced && motion.is_none() && !occupied {
+        if !reduced && motion.is_none() && cue.is_none() && !occupied {
             balance(rig, &mut pose, self.posture.1, weights, 1.);
         }
         let poles = actor

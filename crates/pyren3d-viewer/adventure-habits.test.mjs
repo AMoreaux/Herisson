@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { restActions } from "./adventure-inventory.js";
+import { restActions, nearbyPitch } from "./adventure-inventory.js";
 
 test("Le sac n’affiche que les gestes proposés par la tenue", () => {
   const panel = restActions({ pack: {}, habits: ["watch", "laces", "constructor", "<svg>"] });
@@ -40,4 +40,18 @@ test("Le blocage du moteur explique l’arrêt des gestes sans bloquer le régla
   assert.match(direct, /data-gesture-details>/);
   assert.doesNotMatch(direct, /<details>/);
   assert.doesNotMatch(restActions(state), /data-gesture-details/);
+});
+
+test("Les gestes de récupération et de réglage utilisent les identifiants du moteur", () => {
+  const habits = ["recover","warm","stretch","yawn","helmet","gloves","straps","poles"];
+  const panel = restActions({ pack: {}, habits });
+  for (const id of habits) assert.ok(panel.includes('data-id="' + id + '"'));
+});
+
+test("Le conseil de terrain distingue la position actuelle, le déplacement et les tuiles absentes", () => {
+  const here = { status:"site", direction:"Est", shelter:"Tarp", slope:4, bearing:"Ouest", offset:0 };
+  assert.match(nearbyPitch(here), /rester ici/);
+  assert.match(nearbyPitch({ ...here, offset:12 }), /12 m .*Ouest.*actualise/);
+  assert.match(nearbyPitch({status:"unknown"}), /indisponible/);
+  assert.match(nearbyPitch({status:"blocked"}), /Aucun emplacement/);
 });

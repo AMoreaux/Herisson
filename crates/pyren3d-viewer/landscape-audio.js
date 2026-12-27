@@ -341,10 +341,25 @@ function zipSound(ctx, bus, noise, t, opening) {
 
 // Render only the current tenth of a second. The caller supplies the same
 // zipper opening and fabric tension as the animation, in both directions.
-export function storageSound(ctx, bus, noise, now, frame, previous) {
+// Short contacts share the walker perspective used by footsteps, including
+// the fallback to a centred listener at a map or during a camera change.
+export function contactBus(ctx, output, scene) {
+  const view = perspective(scene);
+  const direction = ctx.createStereoPanner();
+  const level = ctx.createGain();
+  direction.pan.value = Math.max(-1, Math.min(1, (scene.walkerPan ?? 0) * (1 - view.depth)));
+  level.gain.value = Math.sqrt(view.foot);
+  direction.connect(level).connect(output);
+  return direction;
+}
+
+export function storageSound(ctx, bus, noise, now, frame, previous, scene) {
   if (!frame || frame.time === previous?.time) return;
-  if (frame.zip > 0 && frame.zip < 1) zipSound(ctx, bus, noise, now, frame.zip);
   const drop = frame.drop && !previous?.drop;
+  const zipper = frame.zip > 0 && frame.zip < 1;
+  if (!zipper && !drop && !frame.cloth) return;
+  if (scene) bus = contactBus(ctx, bus, scene);
+  if (zipper) zipSound(ctx, bus, noise, now, frame.zip);
   if (!drop && !frame.cloth) return;
   const source = ctx.createBufferSource(), fabric = ctx.createBiquadFilter(), level = ctx.createGain();
   source.buffer = noise;
@@ -421,12 +436,12 @@ export function landscapeAmbience(ctx, levels = {}) {
       lastThunder = id;
       if (!inside) bed.thunder(level, side, t);
     }
-    storageSound(ctx, bed.output, noise, t, scene.storage, lastStorage);
+    storageSound(ctx, bed.output, noise, t, scene.storage, lastStorage, scene);
     lastStorage = scene.storage;
     if (scene.wakeSeconds != null) {
       const seconds = scene.wakeSeconds;
       if (scene.zip > 0 && scene.zip < 1 && seconds > lastWake)
-        zipSound(ctx, bed.output, noise, t, scene.zip);
+        zipSound(ctx, contactBus(ctx, bed.output, scene), noise, t, scene.zip);
       const weather = (1 - .8 * clamp(scene.rain / 4)) * (1 - .65 * clamp(scene.wind / 50));
       const habitat = scene.forest ? 1 : scene.snow || scene.altitude > 2500 ? .4 : .75;
       for (const [at, side, pitch] of dawnCalls) {

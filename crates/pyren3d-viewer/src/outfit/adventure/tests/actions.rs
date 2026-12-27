@@ -609,3 +609,63 @@ fn straps_and_tools_follow_the_pack_at_rest_and_yield_to_storage() {
     wardrobe.sway(look, &mut joints, 0.89, 1.);
     assert_eq!(before, joints);
 }
+
+#[test]
+fn resting_contacts_only_use_a_reachable_seat_and_the_fill_reaches_down() {
+    let rig = rig();
+    let look = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let start = rig.blend(target_weights(0., 0.), [0.; 4]);
+    for gesture in [Fill, Eat] {
+        let mut pose = start.clone();
+        let motion = Handling::from_event((StorageAction { gesture, ..sip() }, 0.52));
+        if gesture == Eat {
+            motion.rest_on_ground(&rig, &mut pose, || None);
+            assert_eq!(pose, start);
+        }
+        motion.rest_on_ground(&rig, &mut pose, || Some((0.42, 0.36)));
+        motion.contact(&rig, &mut pose, look);
+        assert!(rig.mouth(&pose).y < rig.mouth(&start).y - 0.31);
+        for (a, b) in rig.ankles(&pose).iter().zip(rig.ankles(&start)) {
+            assert!(a.distance(b) < 0.035);
+        }
+        if gesture == Fill {
+            let hand = rig.palm(&pose, 0).unwrap();
+            assert!(hand.y < 0.24, "{hand:?}");
+        }
+    }
+    assert_ne!(Expression::default().yawn(1.), Expression::default());
+}
+
+#[test]
+fn the_shell_closes_only_when_equipped_and_the_helmet_stays_on_the_head() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let look = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let action = StorageAction {
+        gesture: Move,
+        id: "kiprun-run-900-pluie-h",
+        target: "worn",
+        consuming: false,
+        ..sip()
+    };
+    let zip = |t| Handling::from_event((action, t)).jacket_zip();
+    assert_eq!(zip(0.3), Some(0.));
+    assert_eq!(zip(0.77), Some(1.));
+    assert!(Handling::from_event((sip(), 0.55)).jacket_zip().is_none());
+    let helmet = StorageAction {
+        id: "casque-escalade",
+        ..action
+    };
+    for t in [0.65, 0.88, 0.98] {
+        let (_, joints) = sample(
+            &rig,
+            &mut wardrobe,
+            look,
+            Handling::from_event((helmet, t)),
+            0.,
+        );
+        let target =
+            joints[wardrobe.head as usize].transform_point3(look.on_head(Vec3::new(0., 1.675, 0.)));
+        assert!(joints[ITEM].w_axis.truncate().distance(target) < 0.001);
+    }
+}

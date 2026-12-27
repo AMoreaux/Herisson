@@ -265,6 +265,14 @@ function campWarning(camp) {
   }
 }
 
+export function nearbyPitch(camp) {
+  if (camp?.status === "blocked") return "Aucun emplacement accessible trouvé dans les 72 mètres testés.";
+  if (!camp || camp.status !== "site") return campWarning(camp || {}) || "Terrain indisponible.";
+  const where = camp.offset ? "Avance de " + num(camp.offset) + " m · Cap " + camp.bearing +
+    " puis actualise les emplacements." : "Tu peux rester ici.";
+  return where + " " + camp.shelter + " · Orientation " + camp.direction + " · Pente " + num(camp.slope) + " %";
+}
+
 function campAdvice(camp) {
   if (!camp) return "";
   const warning = campWarning(camp);
@@ -730,7 +738,8 @@ function bivouac(s) {
   return title +
     note("Arrête-toi et choisis le côté où monter ton abri, à 3,6 m de toi. L’entrée te fera face. Les pentes estimées sont classées de la plus faible à la plus forte.") +
     packed.map(i => pitchChoices(i, s.campSites?.[i.id])).join("") +
-    actions(button("camp-refresh", "Actualiser les emplacements"));
+    actions(button("camp-survey", "Chercher un terrain plat"), button("camp-refresh", "Actualiser les emplacements")) +
+    '<p role="status" data-camp-survey hidden></p>';
 }
 
 const emptySlots = { shorts: "shorts", bottle: "flask", jacket: "jacket", middle: "insulation", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
@@ -1220,6 +1229,9 @@ export function fieldCharacter(stock, handsFree) {
 }
 
 const restLabels = {
+  stretch: "S’étirer", yawn: "Bâiller", recover: "Reprendre son souffle", warm: "Se réchauffer",
+  straps: "Resserrer les bretelles", poles: "Ajuster les bâtons", helmet: "Ajuster le casque",
+  gloves: "Enfiler ou retirer les moufles intégrées",
   watch: "Consulter la montre", cap: "Ajuster la casquette",
   sleeve: "Remonter la manche", view: "Admirer le paysage",
   scratch: "Se gratter la tête", laces: "Refaire les lacets", brush: "Nettoyer les chaussures",

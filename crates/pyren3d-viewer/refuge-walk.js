@@ -1,4 +1,4 @@
-import { refugeLife } from "./refuge-life.js";
+import { refugeLife, serviceSeconds, passageSeconds } from "./refuge-life.js";
 import { floorPlan } from "./refuge-path.js";
 
 // [action, label, sign in Blender XYZ, approach in floor XY]. Keep the same
@@ -50,14 +50,14 @@ const distance = ([x,y],[a,b]) => Math.hypot(x-a,y-b);
 const clamp = (n,low,high) => Math.max(low,Math.min(n,high));
 const directions = ["z","w","s","a","q","d","arrowup","arrowdown","arrowleft","arrowright"];
 
-export function walk(room, { draw, pick, refugeActors, guests, gestures }, signal, readLook) {
+export function walk(room, { draw, pick, refugeActors, guests, gestures, conditions, dialogue }, signal, readLook) {
   const find = sel => room.querySelector(sel);
   const canvas = find(".hut-stage canvas"), stick = find(".hut-stick");
   const stop = find("[data-stop]"), turn = find("[data-turn]"), controls = find(".hut-controls");
   const markers = stations.map(([key,label,anchor,point]) =>
     ({ key, label, anchor, point, button: find('nav [data-av="'+key+'"]') }));
   const dot = find(".hut-point"), seat = find("[data-seat]");
-  const nav = find("nav");
+  const nav = find("nav"), help = find("#hut-help");
   const table = { button:seat, label:"À table", anchor:[3.108,-1.355,1.22], point:[2.02,-.61] };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const keys = new Set();
@@ -65,7 +65,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures }, signa
   let position = [0,-3.15], yaw = canvas.clientWidth < 570 ? -.33 : 0, pitch = -.105;
   const section = find("[data-turn] span");
   let width, height, view, light, storm, locked, paused, frame, previous, flicker;
-  let entered, stride = 0, bob = 0;
+  let entered, pausedAt, stride = 0, bob = 0;
   let drag, thumb, strafe = 0, forward = 0, path = [], goal, opening;
   const active = () => !locked && !room.dataset.shot && !room.hasAttribute("data-list") && !document.hidden &&
     room.open && (room.contains(document.activeElement) || document.activeElement === document.body);
@@ -155,8 +155,9 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures }, signa
 
   function elapsed(time) {
     if (reduced.matches) return 0;
-    entered ??= time;
-    return (time-entered)*.001;
+    const now = pausedAt ?? time;
+    entered ??= now;
+    return (now-entered)*.001;
   }
 
   function render(time) {
@@ -165,7 +166,23 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures }, signa
     room.hutListener = {position,yaw};
     view.faces = life.equipment;
     draw(view,light,storm,elapsed(time), path.length || thumb || keys.size || drag);
+    conversation();
     place();
+  }
+
+  // Ease between the bench and the actual walking camera. Interpolating
+  // yaw on the short arc avoids the long spin when looking past south.
+  function joinWalk(shot,seconds) {
+    if (seconds >= .88) return;
+    const u = clamp(1-seconds/.88,0,1), blend = u*u*(3-2*u);
+    const start = Math.atan2(shot.camera[6],shot.camera[7]);
+    const arc = Math.atan2(Math.sin(yaw-start),Math.cos(yaw-start));
+    const tilt = Math.asin(shot.camera[8]);
+    const eye = shot.eye.map((v,i) => v+((position[i] ?? 1.58)-v)*blend);
+    const next = viewpoint(eye.slice(0,2),start+arc*blend,tilt+(pitch-tilt)*blend,width,height,eye[2]);
+    shot.eye = next.eye;
+    shot.camera = next.camera;
+    shot.focal += (next.focal-shot.focal)*blend;
   }
 
   const life = refugeLife(room,signal,reduced,readLook,refugeActors,(actors,kind,time) => {
@@ -174,8 +191,16 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures }, signa
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (width && height) {
-      const shot = actors.shot(kind,time,width,height);
-      shot.cinematic = true;
+      if (kind === "arrival" || kind === "departure") {
+        const fade = kind === "arrival" ? time : passageSeconds-time;
+        room.style.setProperty("--threshold",clamp(fade/.58,0,1));
+      }
+      const serving = kind === "meal" && time < serviceSeconds;
+      const shot = actors.shot(serving ? "service" : kind,
+        kind === "meal" && !serving ? time-serviceSeconds : time,width,height);
+      if (kind === "arrival") joinWalk(shot,passageSeconds-time);
+      if (kind === "departure") joinWalk(shot,time);
+      shot.cinematic = kind;
       draw(shot,light,storm,time,!reduced.matches);
     }
   },() => render(performance.now()));
@@ -401,11 +426,19 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures }, signa
     const p = view.project(anchor);
     return p && p[0] > -60 && p[0] < width+60 && p[1] > -60 && p[1] < height+60;
   }
+  function conversation() {
+    const line = !reduced.matches && inView([3.41,-.66,1.22]) && dialogue();
+    if (line && help.dataset.dialogue !== line) help.dataset.dialogue = line;
+    else if (!line && help.dataset.dialogue) delete help.dataset.dialogue;
+  }
   on(reduced,"change",() => render(performance.now()));
   flicker = setInterval(() => {
     if (!active() || paused || frame || drag || reduced.matches || !view) return;
     const t = elapsed(performance.now());
-    if (storm || inView([-3.95,-2.87,.6]) || gestures(t,inView)) draw(view,light,storm,t);
+    if (storm || inView([-3.95,-2.87,.6]) || gestures(t,inView)) {
+      draw(view,light,storm,t);
+      conversation();
+    }
   },150);
   return {
     cancel: () => life.stop(true) || cancel(), reset, life,
@@ -416,8 +449,13 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures }, signa
     approach(button) {
       return !opening && approach(markers.find(m => m.button === button));
     },
-    update(s) {
+    update(s,hour) {
       const j = s.journal;
+      if (s.paused && !paused) pausedAt = performance.now();
+      else if (!s.paused && paused) {
+        if (entered != null) entered += performance.now()-pausedAt;
+        pausedAt = undefined;
+      }
       paused = !!s.paused;
       locked = !!j.rest || !!j.incident;
       if ((locked && (path.length || keys.size || drag || thumb)) || goal?.button?.disabled) reset();
@@ -426,7 +464,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures }, signa
       const weather = s.weather;
       const wet = weather?.snowing || /neige/i.test(weather?.label) ? -1
         : Number(weather?.precipMmH > 0 || /pluie|averse|orage/i.test(weather?.label));
-      if (next !== light || wet !== storm) {
+      if (conditions(s.scene,hour,wet) || next !== light || wet !== storm) {
         light = next;
         storm = wet;
         render(performance.now());

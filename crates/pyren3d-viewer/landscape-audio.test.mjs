@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { landscapeAmbience, landscapeMix, nightCamp, storageSound } from "./landscape-audio.js";
+import { contactBus, landscapeAmbience, landscapeMix, nightCamp, storageSound } from "./landscape-audio.js";
 
 test("story selection keeps a close fire and night insects without dawn birds", () => {
   const camp = landscapeMix(nightCamp);
@@ -209,4 +209,17 @@ test("storage sounds follow the live pull, stay silent on frozen frames and land
   poll(null);
   assert.deepEqual(starts, [2,2,2,2]);
   assert.ok(stops.every(time => time <= 2.141));
+});
+
+test("Le froissement du sac suit la perspective des pas et la position du traileur", () => {
+  const node = () => ({ pan: {}, gain: {}, connect(next) { this.next = next; return next; } });
+  const ctx = { createStereoPanner: node, createGain: node };
+  const bus = node();
+  const near = contactBus(ctx, bus, { walkerDistance: 1, walkerPan: -.75 });
+  const far = contactBus(ctx, bus, { walkerDistance: 62, walkerPan: .85 });
+  assert.equal(near.pan.value, -.75);
+  assert.equal(far.pan.value, .85);
+  assert.ok(far.next.gain.value < near.next.gain.value);
+  assert.equal(far.next.next, bus);
+  assert.equal(contactBus(ctx, bus, { tunnel: 1, walkerPan: .9 }).pan.value, 0);
 });

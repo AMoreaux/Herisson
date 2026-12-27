@@ -1,6 +1,8 @@
 // Presentation only. Meals follow an accepted command, sleep follows the
 // authoritative rest timer and a skipped departure still exits exactly once.
-const duration = { arrival:7.28, departure:7.28, meal:3.26, cup:3.26, wake:2.16 };
+export const serviceSeconds = 4;
+export const passageSeconds = 7.28;
+const duration = { arrival:passageSeconds, departure:passageSeconds, meal:serviceSeconds+3.26, cup:3.26, wake:2.16 };
 const captions = {
   arrival:"Bienvenue au refuge",
   departure:"Préparation du départ",
@@ -35,14 +37,14 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
   }
   refresh();
   seat.hidden = !view;
-  function stop(finish = false) {
+  function stop(finish = false, redraw = true) {
     if (!kind) return false;
     const callback = done;
     done = kind = null;
     cancelAnimationFrame(frame);
     delete room.dataset.shot;
     if (!signal.aborted) {
-      resume();
+      if (redraw) resume();
       if (panel.contains(document.activeElement)) room.querySelector(".hut-stage canvas").focus({preventScroll:true});
       if (finish) callback?.();
     }
@@ -144,8 +146,10 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
       if (rest !== resting) {
         if (rest === "sleep" || rest === "nap") play(rest);
         else if (kind === "sleep") {
-          stop();
-          play("wake");
+          // Hand over the occupied beds without drawing an empty morning
+          // frame between the end of accelerated sleep and the wake-up.
+          stop(false,false);
+          if (!play("wake")) resume();
         } else stop();
         resting = rest;
       }

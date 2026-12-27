@@ -1,6 +1,8 @@
 //! Interpolation for advisory positions, shared by the body and its label.
 //! Never extrapolate a pilot past the last known point or use flight
 //! altitude as a terrain height after they land.
+pub(crate) mod cue;
+
 use pyren3d_terrain::aventure_atlas::distance;
 use serde_json::Value;
 
