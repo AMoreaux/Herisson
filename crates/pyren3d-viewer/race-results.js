@@ -6,6 +6,28 @@ import { weatherRecap } from "./race-weather.js";
 import { lampRecap } from "./race-light.js";
 import { thermalRows } from "./race-vitals.js";
 
+// Only advise on a recorded withdrawal or gear block, never on a low gauge
+// at the end of a voluntary stop.
+export function soloRetryAdvice({ completed, reason }) {
+  if (completed || !reason) return "";
+  switch (reason) {
+    case "déficit hydrique persistant":
+      return "Repère les points d’eau et prévois de quoi boire jusqu’au premier remplissage.";
+    case "réserves et apports insuffisants":
+      return "Prévois de quoi manger entre les ravitaillements dès le départ.";
+    case "troubles digestifs persistants":
+      return "Fractionne les prises de nourriture et ralentis si la digestion devient difficile.";
+    case "épuisement prolongé":
+      return "Réduis l’effort dès la première montée pour garder des réserves.";
+    case "hypothermie sévère":
+      return "Vérifie la météo en altitude et prévois une couche chaude dans Mon sac.";
+    default:
+      return /\b(crampons|piolet)\b/i.test(reason)
+        ? "Dans Mon sac, vérifie que le matériel requis est adapté à ce passage, puis équipe-le avant la pente."
+        : "";
+  }
+}
+
 export function stageControls(mobile, duration) {
   return ` ${cameraControls(mobile)}
  <div class="tv-float"><strong data-following></strong><span data-weather></span></div>

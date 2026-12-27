@@ -952,6 +952,7 @@ dependencies = [
 name = "pyren3d-viewer"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bytemuck",
  "console_error_panic_hook",
  "futures-util",

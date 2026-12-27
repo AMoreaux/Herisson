@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mapScale } from "./adventure-navigation.js";
-import { fallbackMap, projection, walkAllowed } from "./adventure-fallback.js";
+import { fallbackMap, projection, walkAllowed, walkBlock } from "./adventure-fallback.js";
 import { advance, lesson } from "./adventure-tutorial.js";
 import { mapPlace, mapPlayer, wallPlan } from "./adventure.js";
 
@@ -40,6 +40,18 @@ test("le glissement de la carte permet d’apprendre le premier geste sans simul
   assert.equal(walkAllowed({ ...s, idlePaused: true }), false);
 });
 
+test("en 2D la raison d’un arrêt indique comment retrouver la marche", () => {
+  const reason = (journal = {}, s = {}) => walkBlock({ adventure: true, journal: { position: [1, 2], ...journal }, ...s });
+  assert.match(reason({}, { paused: true }), /Reprendre/);
+  assert.match(reason({ rest: true }), /repos/);
+  assert.match(reason({ busy: true }), /geste/);
+  assert.match(reason({ incident: true }), /imprévu/);
+  assert.match(reason({ waiting: true }), /cordée/);
+  assert.match(reason({ sacs: { active: true } }), /passage technique/);
+  assert.match(reason({ rock: { section: 1, total: 3 } }), /passage technique/);
+  assert.equal(reason({ rock: { section: 3, total: 3 } }), "");
+});
+
 test("en 2D une seule carte suit la session et seul un clic simple ordonne de marcher", t => {
   const globals = ["document", "window", "requestAnimationFrame"];
   for (const key of globals) {
@@ -58,10 +70,15 @@ test("en 2D une seule carte suit la session et seul un clic simple ordonne de ma
   };
   globalThis.requestAnimationFrame = () => 1;
   const actions = [];
-  const map = fallbackMap((...args) => { actions.push(args); }, assert.fail, () => {});
+  const feedback = [];
+  const map = fallbackMap((...args) => { actions.push(args); }, reason => feedback.push(reason), () => {});
   const s = { adventure: true, journal: { position: [10, 20], rev: 1 } };
   const pointer = { button: 0, pointerId: 1, clientX: 160, clientY: 350 };
-  map.update(s);
+  map.update({ ...s, paused: true });
+  canvas.onpointerdown(pointer);
+  canvas.onpointerup(pointer);
+  assert.deepEqual(feedback, [walkBlock({ ...s, paused: true })]);
+  assert.deepEqual(actions, [["info", { view: "map" }]]);
   map.update(s);
   canvas.onpointerdown(pointer);
   canvas.onpointermove({ ...pointer, clientX: 210 });
@@ -93,6 +110,9 @@ test("Fiche de lieu sans GPS puis avec un trajet calculé", () => {
   assert.match(direct, /Aran &lt;test&gt;/);
   assert.match(direct, /45 m à vol d’oiseau/);
   assert.doesNotMatch(direct, /D\+|Repas/);
+  const reference = mapPlace({ ...place, referenceOnly: true });
+  assert.match(reference, /Passe sur place/);
+  assert.doesNotMatch(reference, /av-pin-go/);
   const route = mapPlace({ ...place, meal: true }, { metres: 90, seconds: 40, up: 14 });
   assert.match(route, /90 m · D\+ 14 m/);
   assert.match(route, /Repas/);

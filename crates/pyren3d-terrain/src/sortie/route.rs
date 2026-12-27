@@ -18,7 +18,7 @@ use crate::ravitaillement::proximite::{route_passages, RefugeSite, RoutePassage}
 use crate::trails::Difficulty;
 
 /// One metre of the route.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ProfilePoint {
     /// Local metres (east, north).
     pub x: f64,
@@ -38,7 +38,7 @@ pub struct ProfilePoint {
 }
 
 /// A water point within reach of the route (≤ 15 m).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RouteWaterPoint {
     /// Distance along the route of the nearest metre, m.
     pub d: f64,
@@ -50,7 +50,7 @@ pub struct RouteWaterPoint {
 }
 
 /// Why the profile stops before the end of the route.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Partial {
     /// No DEM height from `at_m`.
     OffDem { at_m: f64 },
@@ -59,7 +59,7 @@ pub enum Partial {
 }
 
 /// A straight draped link between two parts.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Link {
     pub at_m: f64,
     pub length_m: f64,
@@ -67,7 +67,7 @@ pub struct Link {
 
 /// The profile. Never empty (at least one point) when built from a route
 /// with a point on the DEM.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RouteProfile {
     /// Name of the route or track (`None`: « Sortie libre »).
     pub name: Option<String>,

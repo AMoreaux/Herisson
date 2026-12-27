@@ -722,6 +722,20 @@ node scripts/bench-adventure-mobile.cjs
 
 Sous Linux, ajouter `--with-deps` à la commande d’installation des navigateurs si les bibliothèques système manquent. Les durées médianes sont indicatives. La CI exige notamment zéro modification du DOM pour les 500 états identiques et zéro miniature redessinée au retour. Elle vérifie aussi que la commande Explorer apparaît sur la carte, conserve sa visibilité sans réécriture et disparaît au retour en poursuite.
 
+Le job `gameplay` teste sous Chromium la version compilée par le job `viewer`, avec le terrain de la Maladeta. Il contrôle les disciplines, le rechargement d’une sortie en pause, les aides en Aventure, l’escalade et le passage de WebGPU à la carte. Pour reproduire ces parcours en local depuis la racine, avec les tuiles et les navigateurs installés, exécuter les commandes suivantes. Chaque script accepte aussi le chemin du répertoire de distribution en argument.
+
+```sh
+(cd crates/pyren3d-viewer && trunk build --release)
+node scripts/test-sports.mjs
+node scripts/test-solo-recovery.mjs
+node scripts/test-escalade-aventure.mjs
+node scripts/test-webgpu.mjs
+```
+
+Le parcours Aventure sur un écran de 320 × 568 px démarre avec un compte fictif hors connexion. Vérifier que la pause sauvegarde la dernière durée enregistrée. Simuler un stockage plein au moment de quitter, vérifier que la copie précédente et la partie restent disponibles, puis rétablir les écritures. Revenir depuis l’accueil, comparer la position et la trace, annuler puis confirmer la fin de la sortie. Sur ordinateur, tester aussi **Espace**, les raccourcis du sac pendant la pause et la reprise au clavier.
+
+Pour compléter la recette, gagner le premier refuge et ouvrir **Objectifs** sans mission active. Choisir un défi, vérifier qu’il garde la priorité et qu’il reste actif après une reprise. Comparer un changement d’équipement avant la nuit. Après un appel volontaire aux secours, vérifier le motif et ouvrir la préparation du prochain itinéraire depuis le bilan.
+
 Le test parcourt douze fois la première fiche, alterne neuf fois sac et boutique, puis envoie 500 changements de distance et 500 états identiques sans montre GPS. Il contrôle la réutilisation des miniatures, la suppression des canevas à la fermeture, les repères visités, le filtre du magasin, la confirmation des succès et le passage entre les deux largeurs d’écran. Le radar actif doit continuer de suivre les équipiers même à l’arrêt.
 
 | Mesure locale | Chromium avant / après | WebKit avant / après |

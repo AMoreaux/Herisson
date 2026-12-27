@@ -24,6 +24,7 @@ use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 
 mod hud;
+mod resume;
 fn personal(v: &Value) -> Personal {
     serde_json::from_value::<Personal>(v["personal"].clone())
         .unwrap_or_default()
@@ -153,6 +154,12 @@ impl App {
         if let Some(cmd) = action.strip_prefix("hud-") {
             return self.hud(cmd, v);
         }
+        if action == "solo-save" {
+            return self.save_solo();
+        }
+        if action == "solo-suspend" {
+            return self.suspend_solo(v);
+        }
         if action == "exploration-perf" {
             if !self.contemplative_active() {
                 return Ok(json!({"enabled":false}));
@@ -178,7 +185,10 @@ impl App {
             return Ok(json!({}));
         }
         if self.race.is_some()
-            && matches!(action, "open" | "join-valley" | "join-adventure" | "launch")
+            && matches!(
+                action,
+                "open" | "join-valley" | "join-adventure" | "launch" | "solo-resume"
+            )
         {
             return Err("Quittez la compétition pour changer de sortie.");
         }
@@ -189,6 +199,9 @@ impl App {
             return Err(
                 "Terminez la sortie en cours et fermez son bilan pour en préparer une autre.",
             );
+        }
+        if action == "solo-resume" {
+            return self.resume_solo(&v["checkpoint"]);
         }
         // The HUD can edit the same pack without opening the course planner
         // or waiting for the trail network. Never overwrite an active run.

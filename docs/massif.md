@@ -7,9 +7,19 @@ de La Renclusa. Standard, Ultra et Cinématique règlent la qualité du rendu r�
 
 ## Jouer dans le moteur WebGPU
 
+Sur l’accueil, le menu **Rendu** à côté de **Modes de jeu** mémorise ton choix dans ce navigateur.
+
+- **Auto** vérifie si WebGPU est disponible et passe à la carte si le navigateur ne propose pas de périphérique adapté.
+- **3D** demande au moteur d’essayer la 3D, avec le même secours en cas d’échec.
+- **2D** ouvre directement la carte sans demander de périphérique graphique pour le massif.
+
+Choisis le rendu avant d’ouvrir le massif. Si le jeu a déjà démarré, termine ta sortie et utilise **Recharger en 2D** ou **Réessayer la 3D** sur l’accueil pour changer de rendu. Modifier le choix seul ne recharge jamais la page. Un lien avec `rendu=2d` ouvre la carte en priorité. Choisir **Auto** ou **3D** dans le menu retire ce paramètre du lien.
+
 Si la 3D ne démarre pas ou si le navigateur perd le périphérique graphique, le jeu passe en **carte 2D**. En Aventure, touche la carte pour marcher et fais-la glisser pour explorer les alentours. Les règles de découverte et de déplacement restent les mêmes. En course, le tracé, la position, les commandes d’effort et le ravitaillement restent accessibles. Les directs et les bilans conservent leur carte. Les récits de Parenthèses et l’exploration libre en 3D nécessitent WebGPU.
 
-La bascule conserve la partie en mémoire. Si le moteur WebAssembly s’est lui-même arrêté, **Redémarrer en 2D** recharge la page à ta demande. Une course en cours sera interrompue et l’Aventure repartira de la dernière sauvegarde disponible. Pour essayer à nouveau la 3D, rouvre le jeu sans le paramètre `rendu=2d` après ta partie.
+Quand la 3D est indisponible, **Parenthèses** le signale dès l’accueil et propose d’ouvrir directement **Aventure** ou de choisir une course. Les entraînements d’escalade, d’alpinisme et de parapente restent accessibles depuis **Disciplines**.
+
+La bascule conserve la partie en mémoire. Si le moteur WebAssembly s’est lui-même arrêté, **Redémarrer en 2D** recharge la page à ta demande. Ce secours ponctuel conserve ton choix de rendu et le lien de l’Aventure hors ligne. La partie en cours sera interrompue et l’Aventure repartira de la dernière sauvegarde disponible. L’accueil permet aussi de reprendre une sortie solo sauvegardée.
 
 Le jeu principal intègre les données de ce prototype dans **Réglages > Style visuel > Réaliste**.
 Il utilise son propre moteur, ses sentiers, sa météo et son éclairage. Il n’ouvre pas la page

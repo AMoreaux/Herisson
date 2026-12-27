@@ -241,6 +241,7 @@ impl Adventure {
             status["paraglider"] = json!(true);
         }
         status["packAccess"] = json!(self.pack.access_action().is_some());
+        status["saveError"] = json!(self.save_error);
         status["recording"] = self.journey.recording();
         if self.journey.climb_revision() != 0 {
             status["climbRev"] = json!(self.journey.climb_revision());

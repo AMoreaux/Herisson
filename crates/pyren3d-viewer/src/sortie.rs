@@ -78,7 +78,21 @@ fn write_provisional() {
 /// the profile, it goes (storage now, memory at the next frame).
 pub fn forget_bilan() {
     delete_bilan();
+    solo_event("solo-forget", None);
     FORGET.with(|f| f.set(true));
+}
+
+pub fn solo_event(name: &str, run_id: Option<&str>) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let init = web_sys::CustomEventInit::new();
+    if let Some(id) = run_id {
+        init.set_detail(&id.into());
+    }
+    if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict(name, &init) {
+        let _ = window.dispatch_event(&event);
+    }
 }
 
 pub fn take_forget() -> bool {

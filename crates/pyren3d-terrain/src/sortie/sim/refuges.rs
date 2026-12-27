@@ -30,7 +30,7 @@ use crate::ravitaillement::saisons::Etat;
 use crate::ravitaillement::{ERR_BUSY, ERR_CLOSED, ERR_FAR, ERR_FULL, ERR_NOTHING};
 
 /// The refuges of a run.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RefugeRun {
     /// The US-20 extract in local metres (set by the viewer and the ghost).
     pub sites: Vec<RefugeSite>,

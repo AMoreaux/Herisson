@@ -8,19 +8,21 @@ import { climbingTrial, gestureHint, nearbyPitch } from "./adventure-inventory.j
 import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
-import { mountFeed, trailEvents } from "./adventure-feed.js";
+import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
+import { fieldAdvice } from "./adventure-guide.js";
 import { adventureProgress, analyticsEnabled } from "./analytics.js";
 import { adventureRoute, loadSport } from "./home.js";
+import { adventurePauseLocked, adventureStatus, saveAndLeaveAdventure } from "./adventure-sync.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
 import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
-import { expeditionCard, expeditionProgress, groupBriefing, previewOffers, traverseStages } from "./adventure-expeditions.js";
+import { expeditionCard, expeditionProgress, groupBriefing, previewOffers, trackedExpedition, traverseStages } from "./adventure-expeditions.js";
 import {
-  activityLabel, activityProfile, activityStats, activitySummary, renderBook, journalHighlights, journalMission, summitChoices, chapters, milestones,
-  routePreview,
+  activityLabel, activityProfile, activityStats, activitySummary, adviceCard, renderBook, journalHighlights, journalMission, summitChoices, chapters, milestones,
+  routePreview, suggestChallenge,
   metres,
   num,
   drops,
@@ -107,7 +109,7 @@ export function mapPlace(place, route, enter = false) {
   const info = '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
     '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
     '</strong>';
-  if (place.referenceOnly && !enter) return info;
+  if (place.referenceOnly && !enter) return info + "<p>Repère non visité. Passe sur place pour débloquer le retour depuis la carte.</p>";
   const services = place.ice
     ? `Cascade fictive · ${Number(place.total)} longueurs. En hiver, le gel doit atteindre le pied de la voie. Vérifie le kit Glace raide dans ton sac. Retour en désescalade uniquement.`
     : place.school
@@ -176,6 +178,22 @@ export function packStatus(j) {
   const lantern = j.camp?.lantern;
   const lighting = lantern && "Lanterne · " + lanternTime(lantern.remaining);
   return [c?.alert && c.label, protection, lampStatus(j), lighting].filter(Boolean).join(" · ");
+}
+
+export function fieldGoal(s, book) {
+  const j = s.journal;
+  const quest = j.quest && j.objective?.id === j.quest ? j.objective.name : expeditionProgress(j);
+  if (quest) return quest;
+  if (book?.journey?.pendingReturn) return "Retour au refuge";
+  if (s.walkRemaining > 0 && s.walkName && s.walkName !== "À vue") return s.walkName;
+  if (book?.ambition && !book.ambition.done) return book.ambition.name;
+  if (j.goal) return j.goal.name || "Premier refuge";
+  const choice = suggestChallenge(book, j);
+  if (choice && choice.id !== "km") return "Idée · " + choice.name;
+  const next = nextGoals(j.lifetime ? {
+    distanceM: j.lifetime[0], ascentM: j.lifetime[1], nextBadges: book?.journey?.nextBadges,
+  } : book?.journey)[0];
+  return next ? next.title + " · encore " + metres(next.remaining) + (next.axis ? " D+" : "") : "Choisir mon sommet";
 }
 
 export function nextStep(j, gps, walkName) {
@@ -357,7 +375,12 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
         ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : goal);
       setText(card.querySelector(".av-shared"), shared(quest));
       if (meter && meter.value !== Math.floor(j.climbed)) meter.value = Math.floor(j.climbed);
-      const blocked = !!(j.rest || j.busy || j.incident);
+      const reason = j.incident ? "Règle l’imprévu avant d’abandonner." : j.rest ? "Attends la fin du repos pour abandonner." :
+        j.busy ? "Attends la fin du geste pour abandonner." : "";
+      const blocked = !!reason;
+      const hold = card.querySelector(".av-hold");
+      setText(hold, reason);
+      hold.hidden = !blocked;
       for (const button of abandonButtons) {
         if (button.disabled !== blocked) button.disabled = blocked;
       }
@@ -388,7 +411,6 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
   };
 }
 
-// Open once per idle period. Escape dismisses the notice without resuming.
 export function returnBrief(s) {
   const j = s.journal;
   if (!j || j.room || j.camp || j.rest || j.incident || j.distress || j.dream || j.wake || j.departure || j.evening) return null;
@@ -439,23 +461,31 @@ function showPassage(bar, goal, info, actionable) {
   if (info.percent != null && progress.value !== info.percent) progress.value = info.percent;
 }
 
-export function idleNotice(dialog, resume) {
-  let idle = false;
+// Open once per pause. Closing the menu leaves the map available for planning.
+export function idleNotice(dialog, resume, blocked = () => false) {
+  let paused = false;
   let pending = false;
   dialog.querySelector("button").addEventListener("click", () => {
-    if (!idle || pending) return;
+    if (!paused || pending) return;
     pending = true;
     resume();
   });
-  return (s) => {
-    const next = !!(s?.adventure && s.idlePaused);
-    if (idle === next) return;
-    idle = next;
+  return (s, locked = false) => {
+    const next = !!(s?.adventure && (s.idlePaused || (s.paused && s.journal)));
+    if (locked && dialog.open) dialog.close();
+    if (s?.journal?.saveError) pending = false;
+    if (paused === next) return;
+    paused = next;
     pending = false;
-    if (idle) {
+    if (paused) {
+      if (locked || blocked()) return;
       const brief = returnBrief(s);
       const reason = dialog.querySelector("#av-idle-reason");
-      reason.textContent = brief ? brief.slice(1).filter(Boolean).join(" · ") : "Pause automatique après 3 minutes d’inactivité.";
+      const recording = s.journal?.recording;
+      const context = recording ? "Sortie · " + metres(recording.meters) + " · " + clock(recording.seconds)
+        : brief?.slice(1).filter(Boolean).join(" · ");
+      reason.textContent = [s.idlePaused && "Pause automatique après 3 minutes d’inactivité.",
+        context || "La météo et l’heure du massif continuent d’évoluer."].filter(Boolean).join(" ");
       dialog.showModal();
     }
     else if (dialog.open) dialog.close();
@@ -471,9 +501,41 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
     <h2 id="av-idle-title">Aventure en pause</h2>
     <p id="av-idle-reason"></p>
-    <button type="button" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg>Reprendre</button>`;
+    <button type="button" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg>Reprendre</button>
+    <button type="button" data-pause="save">Sauvegarder et quitter</button>
+    <small role="status"></small>
+    <div role="alert"></div>
+    <button type="button" data-pause="finish" hidden>Terminer la sortie</button>
+    <button type="button" data-pause="reduce">Voir le terrain en pause</button>`;
   document.body.append(idleDialog);
-  const updateIdle = idleNotice(idleDialog, () => document.getElementById("rh-pause").click());
+  const pauseError = idleDialog.querySelector("[role=alert]");
+  const finish = idleDialog.querySelector("[data-pause=finish]");
+  const pauseStatus = idleDialog.querySelector("[role=status]");
+  const updateIdle = idleNotice(idleDialog, () => {
+    if (!adventurePauseLocked()) document.getElementById("rh-pause").click();
+  },
+    () => document.hidden || document.querySelector("dialog[open]"));
+  idleDialog.addEventListener("keydown", event => event.stopPropagation());
+  idleDialog.querySelector("[data-pause=reduce]").onclick = () => idleDialog.close();
+  idleDialog.querySelector("[data-pause=save]").onclick = () => {
+    try {
+      saveAndLeaveAdventure();
+      idleDialog.close();
+    } catch (error) {
+      pauseStatus.textContent = "";
+      pauseError.textContent = error.message + " La partie reste ouverte.";
+    }
+  };
+  finish.onclick = () => {
+    if (adventurePauseLocked() || !live?.journal?.recording ||
+        !window.confirm("Terminer l’enregistrement de cette sortie ? Ton aventure continue.")) return;
+    try {
+      finishOuting(load, command, notice, live.journal.quest);
+      idleDialog.close();
+    } catch (error) {
+      pauseError.textContent = error.message;
+    }
+  };
   const controls = document.createElement("section");
   controls.id = "av-quick";
   controls.hidden = true;
@@ -527,6 +589,40 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   wing.textContent = "Parapente";
   wing.hidden = true;
   controls.append(wing);
+  const direction = document.createElement("div");
+  direction.id = "av-direction";
+  direction.hidden = true;
+  direction.innerHTML = '<button type="button" data-av="field-goal"><small>Objectif<em></em></small><strong></strong></button>' +
+    '<button type="button" data-av="field-action" hidden></button>';
+  const [objectiveButton, suggestionButton] = direction.children;
+  controls.append(direction);
+  let objectiveInfo;
+  function updateDirection(s) {
+    const j = s.journal, guide = tutorial.progress();
+    const show = !dialog.open && !j.room && !j.rest && !j.sight && !j.incident && !j.distress && !j.camp &&
+      !j.campPreview && !j.rock && !j.sacs && !j.evening && !j.wake && !j.departure && !s.idlePaused &&
+      s.camera !== "map" && !["playing", "welcome", "choice"].includes(guide.mode);
+    direction.toggleAttribute("hidden", !show);
+    if (!show) return;
+    // The full journal is only needed at a checkpoint, never on every HUD frame.
+    if (!objectiveInfo || objectiveInfo.status?.rev !== j.rev || objectiveInfo.status?.trip !== j.trip) {
+      try { objectiveInfo = flat.book() || command("info", { view: "book" }); }
+      catch { objectiveInfo = null; }
+    }
+    const label = fieldGoal(s, objectiveInfo);
+    setText(objectiveButton.querySelector("strong"), label);
+    const title = "Voir les objectifs · " + label;
+    if (objectiveButton.title !== title) objectiveButton.title = title;
+    const suggestion = guide.tips && fieldAdvice(s, objectiveInfo);
+    setText(objectiveButton.querySelector("em"), suggestion ? " · " + suggestion.title : "");
+    suggestionButton.toggleAttribute("hidden", !suggestion);
+    if (suggestion) {
+      const [id, action] = suggestion.actions[0];
+      if (suggestionButton.dataset.id !== id) suggestionButton.dataset.id = id;
+      if (suggestionButton.title !== suggestion.detail) suggestionButton.title = suggestion.detail;
+      setText(suggestionButton, suggestion.title + " · " + action);
+    }
+  }
   let partyUI;
   const paraglider = mountParaglider((op, data) => {
     if (data.command === "launch" && partyUI?.partyRequestPending())
@@ -544,11 +640,12 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) sequence.stop("Suite interrompue.");
   });
-  const onTrail = trailEvents(feed.announce, progress);
+  const onTrail = trailEvents(feed.announce, progress, () => tutorial.trailContext());
   const passage = document.getElementById("rh-passage");
   let returning = false;
   window.addEventListener("adventure-joined", e => {
     onTrail(null);
+    objectiveInfo = null;
     returning = !e.detail.created;
   });
   const warning = () => partyUI?.abandonWarning() || "";
@@ -706,7 +803,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
     const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop", gestures: "pack" };
+    const previousTarget = page === "rescue" && view === "report" ? trackedExpedition(state) : "";
     state = command("info", { view: chest ? "reserve" : source[view] || view, id });
+    if (previousTarget && !state.journey.pin) state.interruptedObjective = previousTarget;
     state.dailyRoute = adventureRoute;
     if (view === "passport") state.discovery = id;
     if (view === "guide" || view === "incident") state.tutorial = tutorial.progress();
@@ -754,6 +853,15 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       try { command("climb-trial", { id: "close" }); } catch { /* Session already closed. */ }
     }
   }
+  function updateAdvice() {
+    const suggestion = at(".av-route-advice");
+    if (!suggestion) return;
+    const html = adviceCard(state, live);
+    if (suggestion.dataset.last !== html) {
+      suggestion.innerHTML = html;
+      suggestion.dataset.last = html;
+    }
+  }
   function paint(keep, focus, change) {
     closeTrial();
     resetInventoryDrag();
@@ -780,7 +888,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     at("#av-balance").parentElement.hidden = fieldPack || gestureMenu;
     const inBook = Object.hasOwn(chapters, page);
-    at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
+    at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" :
+      page === "map" && live?.map2d ? "Carte 2D" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", inBook);
     dialog.toggleAttribute("data-character", page === "character");
     const emergency = !!state.status.distress;
@@ -818,6 +927,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       workbench.removeAttribute("data-selected");
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
+    if (page === "book") updateAdvice();
     const expedition = trail.at(-1);
     if (isGear && expedition?.need && !panelOnly && change !== "filter") {
       const strip = document.createElement("button");
@@ -1158,6 +1268,27 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "field-goal") return load("book", "");
+      if (av === "field-action") {
+        if (id === "map") return live?.camera === "map" && dialog.open ? dialog.close() : toggleMap();
+        if (id === "light" || id === "water") {
+          load("pack", "");
+          if (page !== "pack") return;
+          if (id === "water") {
+            const fill = at('[data-av="fill"]');
+            if (!fill) return notice("Le point d’eau n’est plus à portée.");
+            fill.scrollIntoView({ block: "nearest" });
+            fill.focus();
+            return;
+          }
+          const lamps = state.pack.items.filter(i => i.kind === "lamp" && i.qty);
+          const lamp = lamps.find(i => i.slot === "worn") || lamps[0];
+          if (!lamp) return notice("Aucune frontale emportée. Consulte ton coffre au refuge.");
+          gear.selected = gear.origin = lamp.id;
+          return paint(true, ".av-info", "selection");
+        }
+        return load(id, "");
+      }
       if (av === "sequence-stop") {
         stopSequence.hidden = true;
         return sequence.stop();
@@ -1579,6 +1710,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         command("rescue", {
           trip: state.trip, fee: state.journey.rescueCost, destination: state.journey.destination.id,
         });
+        lastReport = "rescue";
         return dialog.close();
       }
       if (av === "rename") {
@@ -1766,7 +1898,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if ((rock || cable) && s.paused) return ["resume", "Reprendre"];
     if (info?.checkPack) return ["pack", "Ouvrir le sac"];
     if (rock) return ["rock", wallLabel(rock), rock.action === "rappel"];
-    if (cable?.closed) return ["sacs", "Voie fermée", true];
+    if (cable?.closed) return ["sacs", "Voie fermée · Orage ou vent fort", true];
     if (cable) return ["sacs", cable.active ? "Demi-tour" : cable.forward ? "Sacs · Grimper" : "Sacs · Désescalader"];
     return ["suggest", nextStep(s.journal, s.walkRemaining ?? (s.suspendedWalk ? 0 : null), s.walkName)];
   }
@@ -1778,7 +1910,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       return station + " · Assurage en cours";
     }
     if (belayedAscent) return `Longueur ${section + 1}/${total} · Assuré · Grimper`;
-    if (action === "rappel") return "En rappel";
+    if (action === "rappel") return "Attends la fin du rappel";
     if (action !== "rest") return "Demi-tour";
     if (section > 0 && section < total) return `Relais ${section} · Choisir`;
     if (closure) return ice ? "Glace fermée · Détails" : "Voie fermée · Détails";
@@ -2090,13 +2222,22 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       (sequence.remaining > 1 ? " gestes restants" : " geste restant"));
     if (practice && (changeSession || !s?.adventure || page !== "advice" || !dialog.open)) closePractice();
     if (manualPitch && !manualPitch(s)) manualPitch = null;
-    updateIdle(s);
+    const menuOpen = idleDialog.open;
+    updateIdle(s, adventurePauseLocked());
+    if (idleDialog.open) {
+      if (!menuOpen) pauseError.textContent = "";
+      const j = s.journal;
+      const inClimb = j?.sacs?.active || j?.rock?.pitch || (j?.rock?.section > 0 && j.rock.section < j.rock.total);
+      finish.toggleAttribute("hidden", !j?.recording || !!(inClimb || j.rest || j.busy || j.incident || j.distress));
+      setText(pauseStatus, pauseError.textContent ? "" : s.journal?.saveError || adventureStatus());
+    }
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
     if (s?.adventure) s.map2d = document.documentElement.dataset.renderMode === "2d";
     tutorial.tick(s, page);
     feed.move(dialog.open && page === "report" ? dialog :
       s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
+    if (s?.adventure && s.journal) feed.update(s);
     onTrail(s);
     if (changeSession) sleepingSkills = sleepForm = null;
     if (!s?.adventure || s.journal?.room) starter = false;
@@ -2142,6 +2283,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     else syncParty?.(s);
     if (!s?.journal || !s.adventure) {
+      objectiveInfo = null;
       paraglider.close();
       if (wall.open) wall.close();
       if (changeSession) feed.clear();
@@ -2152,13 +2294,13 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       return;
     }
     const j = s.journal;
-    feed.update(s);
     if (returning) {
       returning = false;
       const brief = returnBrief(s);
       if (brief && !s.idlePaused && !adventureRoute && !dialog.open) feed.welcome(brief);
     }
     updateActivity(j);
+    updateDirection(s);
     if (!group) enableGroup();
     controls.toggleAttribute("hidden", false);
     marker.toggleAttribute("hidden", !j.sight);
@@ -2212,8 +2354,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       lastIncident = null;
       return;
     }
-    if (dialog.open && at(".av-distress")) {
+    if (lastReport === "rescue" || (dialog.open && at(".av-distress"))) {
       // The room opens above the distress prompt. Put the result on top.
+      lastReport = null;
       dialog.close();
       if (j.room && !j.rest) {
         const destination = state.journey.destination.name;
@@ -2284,7 +2427,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           else {
             const fresh = command("info", { view: "book" });
             const changed = ["guideCount", "pendingReturn", "pin", "ascentPaid"].some(key =>
-              state.journey[key] !== fresh.journey[key]) || state.journey.animals?.length !== fresh.journey.animals?.length;
+              state.journey[key] !== fresh.journey[key]) || state.journey.animals?.length !== fresh.journey.animals?.length ||
+              suggestChallenge(state)?.name !== suggestChallenge(fresh)?.name;
             state = fresh;
             if (changed) paint(true);
             else {
@@ -2293,6 +2437,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
             }
           }
         }
+        updateAdvice();
         const distance = at("[data-target-distance]");
         if (distance && j.objective) setText(distance, metres(j.objective.distance) + " à vol d’oiseau");
         const ascent = at("[data-ascent]");

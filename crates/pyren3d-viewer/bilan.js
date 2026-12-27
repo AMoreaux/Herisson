@@ -9,6 +9,7 @@ import {
   personalRecord,
   personalImpact,
   soloRecordKey,
+  soloRetryAdvice,
   soloSummary,
   soloProfile,
   thermalPeaks,
@@ -269,6 +270,7 @@ function mountResults(dialog, report, showAnalysis) {
       <section class="tv-run">
         <h2>${icon(report.completed ? "check" : "flag-3")}<span></span></h2>
         <p data-reason></p>
+        <p data-advice></p>
         ${soloSummary(report, clock)}
         ${record}
         <div class="result-links"></div>
@@ -304,6 +306,7 @@ function mountResults(dialog, report, showAnalysis) {
   q("h2 span").textContent = report.completed ? "Arrivée" :
     subtitle.querySelector(".so-state")?.textContent || "Sortie écourtée";
   q("[data-reason]").textContent = report.reason || "";
+  q("[data-advice]").textContent = soloRetryAdvice(report);
   q(".result-stats").insertAdjacentHTML("beforebegin", soloProfile(series));
   actions.id = "result-actions";
   actions.setAttribute("popover", "auto");

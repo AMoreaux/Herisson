@@ -415,6 +415,12 @@ test("the guestbook counts revisits once, separates solo and team ranks, and ope
   assert.match(first, /4 ascensions publiques · 2 aventuriers distincts/);
   assert.match(first, /2 tentatives · 1 concurrent/);
   assert.match(first, /Record personnel · dernière tentative privée/);
+  assert.doesNotMatch(first, /Record personnel (amélioré|égalé)/);
+  const withPast = (...history) => boards({ ...state, attempts: [...history, ...state.attempts] }, online, view);
+  assert.match(withPast({ ...solo, seconds: 145 }, { ...solo, seconds: 130 }), /Record personnel amélioré de 00:30.*02:10/);
+  assert.match(withPast({ ...solo, seconds: 100 }), /Record personnel égalé/);
+  assert.doesNotMatch(withPast(party, { ...solo, seconds: 90 }, { ...solo, seconds: 110 }), /Record personnel (amélioré|égalé)/);
+  assert.doesNotMatch(withPast({ ...solo, conditions: { ...solo.conditions, changed: true } }), /Record personnel amélioré/);
   assert.match(first, /Record général du jeu<\/strong><b>40:00/);
   assert.match(first, /Mon rang général 1 sur 1/);
   assert.match(first, /Accord de tous requis · 1 sur 2/);

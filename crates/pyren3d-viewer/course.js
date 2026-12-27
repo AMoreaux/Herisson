@@ -10,6 +10,7 @@ import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
 import { shareURL } from "./home.js";
+import { savedSolo, soloRecorder, saveSummary } from "./solo-recovery.js";
 
 const steps = ["Parcours", "Mon sac", "Départ"];
 const [PARCOURS, SAC, DEPART] = [0, 1, 2];
@@ -797,7 +798,7 @@ function planner(root, inventory, exit, featured, worker) {
         ${issues.length ? note(issues.join(" · "), true) : ""}
         <small class="rc-plan"></small>
         <div data-preparation aria-live="polite" hidden></div>
-        <p>Le départ enregistre ton sac. ${estimate.extrapolated ? "Certains passages dépassent la plage de référence du modèle." : ""} Les prévisions restent indicatives.</p>
+        <p>Le départ enregistre ton sac. ${demo ? "Pas de reprise pour un essai." : "Le jeu conserve une sauvegarde sur cet appareil pendant 7 jours."} ${estimate.extrapolated ? "Certains passages dépassent la plage de référence du modèle." : ""} Les prévisions restent indicatives.</p>
       </section>
       <section data-view="effort">
         ${button("view:overview", icon("back") + "Stratégie", 'class="rc-link"')}
@@ -906,7 +907,7 @@ function planner(root, inventory, exit, featured, worker) {
     via.push(id);
     refresh();
   }
-  function click(action) {
+  async function click(action) {
     const [key, val, id] = action.split(":");
     const { bag } = inventory;
     error("");
@@ -1057,6 +1058,12 @@ function planner(root, inventory, exit, featured, worker) {
         break;
       }
       case "launch": {
+        const launch = find('[data-do="launch"]');
+        launch.disabled = true;
+        const previous = !demo && await savedSolo().catch(() => null);
+        if (!launch.isConnected || root.hidden) return;
+        launch.disabled = false;
+        if (previous && !confirm("Remplacer la reprise de cette sortie par le nouveau départ ?\n" + saveSummary(previous))) return;
         if ((weather().scenario || "live") !== mode)
           return error("Attendez la mise à jour des conditions météo.");
         const reply = ask("launch", {
@@ -1077,7 +1084,10 @@ function planner(root, inventory, exit, featured, worker) {
           forecastSeconds: projection?.arrived ? projection.seconds : null,
           forecastEnergy: projection?.arrived ? projection.energy : null,
         });
-        if (reply.started) return exit(true);
+        if (reply.started) {
+          if (!demo) soloRecorder.begin(previous);
+          return exit(true);
+        }
         error(reply.error || "La simulation n’a pas pu démarrer.");
         if (reply.error?.includes("Rechargez"))
           find("[role=alert]").insertAdjacentHTML(
@@ -1273,22 +1283,62 @@ function wire() {
     worker?.cancel();
     worker = undefined;
     if (stop) stop(launched);
-    else if (window.pyren3dCourse) ask("close");
+    else if (window.pyren3dCourse && activeHash !== "#course/reprise") ask("close");
     stop = null;
     root.replaceChildren();
     root.hidden = true;
     document.body.classList.remove("course-mode");
     if (location.hash === activeHash) {
-      location.replace("#" + (target || (launched ? "explorer" : "courses")));
+      const back = activeHash === "#course/reprise" ? "accueil" : "courses";
+      location.replace("#" + (target || (launched ? "explorer" : back)));
     }
     featured = null;
     activeHash = null;
   }
   function backLabel() {
+    if (activeHash === "#course/reprise") return "Retour à l’accueil";
     return "Itinéraires";
+  }
+  async function resume() {
+    const status = root.querySelector("p");
+    status.textContent = "Restauration de la sortie…";
+    try {
+      const previous = await savedSolo();
+      if (!status.isConnected || location.hash !== "#course/reprise") return;
+      if (!previous) {
+        status.textContent = "Aucune sortie à reprendre sur cet appareil.";
+        return;
+      }
+      const reply = ask("solo-resume", { checkpoint: previous.checkpoint });
+      if (reply.started) {
+        soloRecorder.begin(previous, reply.runId);
+        return exit(true);
+      }
+      status.textContent = reply.error || "Cette sortie ne peut plus être reprise.";
+    } catch {
+      status.textContent = "Impossible de lire la sauvegarde. Réessaie depuis l’accueil.";
+    }
   }
   function init() {
     if (root.hidden) return;
+    if (activeHash === "#course/reprise") {
+      if (!document.getElementById("fatal").hidden) return;
+      // The first account sync changes the profile version. Restoring before
+      // it completes would make the next frame end the newly resumed run.
+      if (window.pyren3dCourse) {
+        const info = window.pyren3dProfilInfo && profile();
+        if (info?.version && (info.role === "visitor" || !["loading", "unknown"].includes(info.server_state)))
+          return resume();
+        terrainDeadline ??= performance.now() + 45000;
+        if (performance.now() > terrainDeadline) {
+          root.querySelector("p").textContent = "Le profil tarde à charger. Ta sauvegarde reste disponible sur l’accueil.";
+          return;
+        }
+        root.querySelector("p").textContent = "Chargement du profil…";
+      }
+      timer = requestAnimationFrame(init);
+      return;
+    }
     // Let the first fine tiles settle before sampling the graph. Keep the
     // base terrain fallback when a detail request is slow or stalled.
     if (window.pyren3dCourse && terrainDeadline == null) {

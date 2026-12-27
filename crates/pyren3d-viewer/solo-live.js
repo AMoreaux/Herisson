@@ -3,6 +3,7 @@ import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { autoDrone, footsteps, cameraControls, watchRenderMode } from "./broadcast.js";
 import { digestion, localReadings, mountReadings } from "./race-vitals.js";
+import { soloRecorder } from "./solo-recovery.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
 const number = (n) => Math.round(n).toLocaleString("fr-FR");
@@ -96,6 +97,17 @@ const markup = (mobile) => `
   <button data-h="home" aria-label="Retour à l’accueil">${icon("arrow-left")}</button>
   <div><h1></h1></div>
 </header>
+<section class="solo-pause" aria-label="Pause">
+  <details hidden>
+    <summary>Sortie en pause</summary>
+    <div>
+      <button data-solo="resume" aria-label="Reprendre la course">Reprendre</button>
+      <button data-solo="finish" aria-label="Terminer la sortie et voir le bilan">Terminer la sortie</button>
+      <button data-solo="save">Sauvegarder et quitter</button>
+    </div>
+  </details>
+  <small class="solo-save" role="status"></small>
+</section>
 <section class="tv-stage">
   <div class="hm-relief">
     <canvas class="race-map" aria-label="Parcours et position du coureur"></canvas>
@@ -198,8 +210,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   }
 
   const updateGauges = mountReadings(gauges, true);
+  const pause = q(".solo-pause details"), notice = q(".solo-save");
   let lastConditions, state;
   function pane(key) {
+    if (small.matches) pause.open = false;
     view.dataset.screen = key;
     for (const b of view.querySelectorAll("[data-pane]"))
       b.setAttribute("aria-pressed", b.dataset.pane === key);
@@ -273,12 +287,38 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   if (camera) camera.onchange = () => select(camera.value);
   // Keep native button activation without sending Space to the viewer's pause shortcut.
   view.addEventListener("keydown", e => {
-    if (e.code === "Space" && e.target.closest("[data-stop], [data-open-aid], [data-pane=aid], .tv-cameras button"))
+    if (e.code === "Space" && e.target.closest(".solo-pause, [data-stop], [data-open-aid], [data-pane=aid], .tv-cameras button"))
       e.stopPropagation();
   });
   view.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.solo === "resume") {
+      call("resume");
+      q("#rh-pause").focus({ preventScroll: true });
+      return tick();
+    }
+    if (b.dataset.solo === "finish") {
+      // A second queued End command would also confirm the guard.
+      b.disabled = true;
+      if (control("end").error) b.disabled = false;
+      return;
+    }
+    if (b.dataset.solo === "save") {
+      view.inert = true;
+      try {
+        const left = await soloRecorder.saveAndQuit(state.runId, meta =>
+          JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "solo-suspend", ...meta }))));
+        if (left) return;
+      } catch { /* Leave the current run available on any bridge error. */ }
+      finally { view.inert = false; }
+      if (!notice.hasAttribute("data-error")) {
+        notice.textContent = "Sortie conservée en cours. Réessaie de sauvegarder avant de quitter.";
+        notice.setAttribute("data-error", "");
+      }
+      b.focus({ preventScroll: true });
+      return;
+    }
     if (b.dataset.mapControl) return board.control(b.dataset.mapControl);
     if (b.dataset.pane) pane(b.dataset.pane);
     if (b.hasAttribute("data-open-aid")) {
@@ -287,7 +327,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     }
     if (b.dataset.stop) {
       const reply = call("station", undefined, { kind: b.dataset.stop, runId: state.runId });
-      put("[data-error]", reply.error || "");
+      put("[data-live-station] [data-error]", reply.error || "");
       if (!reply.error) tick();
     }
     if (b.hasAttribute("data-sound")) {
@@ -359,6 +399,13 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       if (s.paused || s.swimming || s.finished || s.ready) audio.stop();
       else audio.play(s.velocity * 3.6, { reserve: s.breath * 100, footing: s.footing, slope: s.slope });
       put("h1", (s.demo ? "Profil fictif · " : "") + (s.name || "Trail"));
+      if (first) q('[data-solo="save"]').hidden = !!s.demo;
+      const paused = s.paused && s.free && !s.ready && !s.finished;
+      if (pause.hidden && paused) {
+        q('[data-solo="finish"]').disabled = false;
+        pause.open = true;
+      }
+      pause.hidden = !paused;
       q('[data-h="follow"]').hidden = s.auto || !s.free || !s.canFollow;
       put("[data-distance]", fmt(s.cursor));
       if (first) put("[data-length]", "sur " + fmt(length));
@@ -385,7 +432,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       put("[data-stock]", "Dans le sac · " + water + " · " + food);
       put("[data-plan-note]", note);
       q("[data-stops]").hidden = !ahead;
-      if (!ahead) put("[data-error]", "");
+      if (!ahead) put("[data-live-station] [data-error]", "");
       if (ahead)
         for (const b of view.querySelectorAll("[data-stop]")) {
           b.hidden = b.dataset.stop === "refill" && !s.capacity;
