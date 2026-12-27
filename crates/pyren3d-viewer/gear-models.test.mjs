@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 import { avatarFaces, fittingItem, inspect, npcLook, previewMesh, roomLook, thumbnail, visitorMesh } from "./adventure-avatar.js";
 import { renderBook } from "./adventure-carnet.js";
-import { gripMesh } from "./gear-models.js";
+import { gearColors, gripMesh } from "./gear-models.js";
 import { renderMesh } from "./gear-render.js";
 
 // Mirror Product::summary, including articles absent from this particular hut.
@@ -43,6 +43,18 @@ function surface(width, height) {
   };
   return { width, height, getContext: () => ctx };
 }
+
+test("les équipements déposés gardent la teinte du traileur", () => {
+  // Reference sRGB values from the trail wardrobe, before scene lighting.
+  for (const [id, expected] of Object.entries({
+    "chaussures-sentier": "#e74327", "chaussures-roche": "#52997e",
+    "salomon-s-lab-pulsar-4": "#c25168", "salomon-speedcross-6": "#4779bb",
+    "kiprun-run-900-pluie-h": "#c25168", "kiprun-run-rain-900-f": "#526389",
+    "arcteryx-beta-sl-jacket-homme": "#e74327", "salomon-adv-skin-5": "#e5eee7",
+  })) {
+    assert.equal(gearColors(id).color,expected,id);
+  }
+});
 
 test("les vignettes du catalogue sont distinctes et chaque modèle possède une géométrie valide", () => {
   const renders = new Map();

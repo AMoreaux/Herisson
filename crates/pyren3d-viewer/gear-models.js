@@ -667,11 +667,9 @@ function handheld({ box, profile, rod, line }, item, color, accent) {
     );
 }
 
+// Keep worn layers, shoes and packs on the same seeded palette as
+// outfit/adventure.rs. These overrides are for individual props only.
 const colorsById = {
-  "salomon-speedcross-6": "#3886d1",
-  "salomon-s-lab-pulsar-4": red,
-  "chaussures-roche": "#d9923d",
-  "chaussures-sentier": "#309b92",
   "decathlon-pate-fruits-citron-45": gold,
   "decathlon-pate-fruits-agrumes": orange,
   "decathlon-pate-fruits-bio-fraise": red,
@@ -688,12 +686,8 @@ const colorsById = {
   "tente-trek": "#009f9b",
   "tente-altitude": orange,
   "quechua-ecozen-500-800": "#33ae9e",
-  "kiprun-run-900-pluie-h": "#1498a9",
-  "kiprun-run-rain-900-f": "#b44b98",
-  "arcteryx-beta-sl-jacket-homme": "#f2a223",
   "overstims-gel-antioxydant": "#6157b9",
   "corde-legere": "#4eacea",
-  "salomon-adv-skin-5": "#2b8ab4",
 };
 const palette = ["#2aafc9", "#f58036", "#4779bb", "#d2c344", "#c25168", "#52997e", "#e74327", "#e5eee7", "#526389"];
 
