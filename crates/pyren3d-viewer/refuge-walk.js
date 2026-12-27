@@ -21,10 +21,10 @@ export const floor = floorPlan([-5.54, -3.39, 5.54, 3.42], [
   [-6, -4, -1.35, -2.48], [1.36, -4, 6, -2.39], // stove, bunks
 ]);
 
-export function viewpoint(position, yaw, pitch, width, height) {
+export function viewpoint(position, yaw, pitch, width, height, eyeHeight = 1.58) {
   const x = Math.sin(yaw), y = Math.cos(yaw), s = Math.sin(pitch), c = Math.cos(pitch);
   const camera = [y,-x,0, -x*s,-y*s,c, x*c,y*c,s];
-  const eye = [...position, 1.58];
+  const eye = [...position, eyeHeight];
   const focal = Math.max(.49*width, Math.min(.60*height, .8*width));
   function project([a,b,z]) {
     const dx = a-eye[0], dy = b-eye[1], dz = z-eye[2];
@@ -50,19 +50,22 @@ const distance = ([x,y],[a,b]) => Math.hypot(x-a,y-b);
 const clamp = (n,low,high) => Math.max(low,Math.min(n,high));
 const directions = ["z","w","s","a","q","d","arrowup","arrowdown","arrowleft","arrowright"];
 
-export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
+export function walk(room, { draw, pick, refugeActors, guests, gestures }, signal, readLook) {
   const find = sel => room.querySelector(sel);
   const canvas = find(".hut-stage canvas"), stick = find(".hut-stick");
   const stop = find("[data-stop]"), turn = find("[data-turn]"), controls = find(".hut-controls");
   const markers = stations.map(([key,label,anchor,point]) =>
     ({ key, label, anchor, point, button: find('nav [data-av="'+key+'"]') }));
   const dot = find(".hut-point"), seat = find("[data-seat]");
+  const nav = find("nav");
+  const table = { button:seat, label:"À table", anchor:[3.108,-1.355,1.22], point:[2.02,-.61] };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const keys = new Set();
   const on = (el, type, fn) => el.addEventListener(type, fn, { signal });
   let position = [0,-3.15], yaw = canvas.clientWidth < 570 ? -.33 : 0, pitch = -.105;
   const section = find("[data-turn] span");
-  let width, height, view, light, storm, locked, frame, previous, flicker;
+  let width, height, view, light, storm, locked, paused, frame, previous, flicker;
+  let entered, stride = 0, bob = 0;
   let drag, thumb, strafe = 0, forward = 0, path = [], goal, opening;
   const active = () => !locked && !room.dataset.shot && !room.hasAttribute("data-list") && !document.hidden &&
     room.open && (room.contains(document.activeElement) || document.activeElement === document.body);
@@ -87,6 +90,8 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
   on(room, "focusout", e => { if (!room.contains(e.relatedTarget)) reset(); });
   signal.addEventListener("abort", () => {
     reset();
+    delete room.hutListener;
+    delete room.hutShotTime;
     cancelAnimationFrame(frame);
     clearInterval(flicker);
     resize.disconnect();
@@ -109,7 +114,7 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
       if (width < 490 && occupied.length === 3) break;
       const w = marker.width/2;
       const base = clamp(u, w+6, width-w-6);
-      const top = clamp(v-29,30,bottom);
+      const top = clamp(v-(marker.key === "advice" && width < 490 ? 72 : 29),30,bottom);
       // Try both sides of each neighbour. Keep a sign close to its object,
       // especially when the tutorial leaves very little vertical space.
       const xs = [base, ...occupied.flatMap(p => [p.x-p.w-w-7,p.x+p.w+w+7])];
@@ -133,7 +138,10 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
       marker.button.style.setProperty("--x", best.x+"px");
       marker.button.style.setProperty("--y", best.y+"px");
     }
+    // Reserve room for hover and keyboard focus so labels never jostle
+    // their neighbours. A single name is visible at rest.
     for (const m of markers) {
+      m.button.toggleAttribute("data-feature", m === occupied[0]?.marker);
       m.button.toggleAttribute("data-away", !occupied.some(p => p.marker === m));
       m.button.toggleAttribute("data-near", distance(position,m.point) < .96);
     }
@@ -145,25 +153,40 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
     }
   }
 
+  function elapsed(time) {
+    if (reduced.matches) return 0;
+    entered ??= time;
+    return (time-entered)*.001;
+  }
+
   function render(time) {
     if (!width || !height || room.dataset.shot || room.hasAttribute("data-list")) return;
-    view = viewpoint(position,yaw,pitch,width,height);
+    view = viewpoint(position,yaw,pitch,width,height,1.58+bob);
+    room.hutListener = {position,yaw};
     view.faces = life.equipment;
-    draw(view,light,storm,reduced.matches ? 0 : time*.001, path.length || thumb || keys.size || drag);
+    draw(view,light,storm,elapsed(time), path.length || thumb || keys.size || drag);
     place();
   }
 
   const life = refugeLife(room,signal,reduced,readLook,refugeActors,(actors,kind,time) => {
+    room.hutShotTime = time;
+    if (kind === "arrival") entered = null;
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    if (width && height) draw(actors.shot(kind,time,width,height),light,storm,time,!reduced.matches);
+    if (width && height) {
+      const shot = actors.shot(kind,time,width,height);
+      shot.cinematic = true;
+      draw(shot,light,storm,time,!reduced.matches);
+    }
   },() => render(performance.now()));
   const resize = new ResizeObserver(() => {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
     // data-away uses visibility so even off-camera labels can be measured.
+    nav.setAttribute("data-measure","");
     for (const m of markers) if (m.button.offsetWidth) m.width = m.button.offsetWidth;
+    nav.removeAttribute("data-measure");
     life.resize();
     render(performance.now());
   });
@@ -178,6 +201,7 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
 
   function arrive(marker) {
     cancel();
+    bob = 0;
     if (!active()) return;
     if (!marker?.button) {
       if (marker) {
@@ -200,6 +224,7 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
     if (!active()) return reset();
     const dt = clamp((now-previous)/1000, 0, path.length ? .3 : .06);
     previous = now;
+    const from = position;
     if (path.length) {
       let remaining = dt*3.65;
       while (path.length) {
@@ -216,6 +241,14 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
         return;
       }
       if (goal?.button) aim(goal,Math.min(1,dt*7));
+      else if (goal) {
+        // Ease the half-turn through the open aisle instead of cutting
+        // between two opposing viewpoints at the end of the walk.
+        const progress = clamp(1-distance(position,path.at(-1))/goal.length,0,1);
+        const t = progress*progress*(3-2*progress);
+        yaw = goal.start + t*goal.angle;
+        pitch = goal.pitch + t*(-.105-goal.pitch);
+      }
     } else {
       const held = (...codes) => Number(codes.some(code => keys.has(code)));
       yaw += (held("arrowright")-held("arrowleft"))*dt*2;
@@ -225,6 +258,9 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
       const x = Math.sin(yaw), y = Math.cos(yaw);
       position = floor.move(position, [scale*(dx*y+dy*x), scale*(dy*y-dx*x)]);
     }
+    const step = distance(from,position);
+    stride += step;
+    bob = step && !reduced.matches ? .016*Math.sin(stride*2*Math.PI/.84) : 0;
     render(now);
     if (path.length || keys.size || thumb) frame = requestAnimationFrame(tick);
   }
@@ -246,6 +282,12 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
       position = point;
       arrive(marker);
     } else {
+      if (marker && !marker.button) {
+        marker.length = distance(position,point);
+        marker.start = yaw;
+        marker.angle = Math.atan2(Math.sin(marker.yaw-yaw),Math.cos(marker.yaw-yaw));
+        marker.pitch = pitch;
+      }
       stop.hidden = false;
       stop.textContent = (marker?.label || "Marche") + " · Arrêter";
       start();
@@ -307,6 +349,10 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
     if (hit === "floor") {
       const point = view.ground(u,v);
       if (point && floor.free(point)) go(point);
+    } else if (hit === "seat" && !seat.hidden) {
+      if (!approach(table)) seat.click();
+    } else if (hit === "people") {
+      find('[data-av="people"]').click();
     } else if (hit) {
       // Only click on arrival. A nested click on the same button is ignored
       // by the browser if reduced motion makes arrival synchronous.
@@ -351,25 +397,35 @@ export function walk(room, { draw, pick, refugeActors }, signal, readLook) {
   on(stick,"lostpointercapture",endStick);
   on(stick,"pointercancel",endStick);
 
+  function inView(anchor) {
+    const p = view.project(anchor);
+    return p && p[0] > -60 && p[0] < width+60 && p[1] > -60 && p[1] < height+60;
+  }
+  on(reduced,"change",() => render(performance.now()));
   flicker = setInterval(() => {
-    if (!active() || frame || reduced.matches || !view) return;
-    const fire = view.project([-3.95,-2.87,.6]);
-    if (fire && fire[0] > -60 && fire[0] < width+60 && fire[1] > -60 && fire[1] < height+60) {
-      draw(view,light,storm,performance.now()*.001);
-    }
-  },180);
+    if (!active() || paused || frame || drag || reduced.matches || !view) return;
+    const t = elapsed(performance.now());
+    if (storm || inView([-3.95,-2.87,.6]) || gestures(t,inView)) draw(view,light,storm,t);
+  },150);
   return {
     cancel: () => life.stop(true) || cancel(), reset, life,
+    guests(list) {
+      guests(list);
+      render(performance.now());
+    },
     approach(button) {
       return !opening && approach(markers.find(m => m.button === button));
     },
     update(s) {
       const j = s.journal;
+      paused = !!s.paused;
       locked = !!j.rest || !!j.incident;
       if ((locked && (path.length || keys.size || drag || thumb)) || goal?.button?.disabled) reset();
       if (turn.disabled !== locked) turn.disabled = locked;
       const next = j.light < .3 ? .03 : j.light < .65 ? .47 : 1;
-      const wet = Number(/pluie|averse|orage|neige/i.test(s.weather?.label));
+      const weather = s.weather;
+      const wet = weather?.snowing || /neige/i.test(weather?.label) ? -1
+        : Number(weather?.precipMmH > 0 || /pluie|averse|orage/i.test(weather?.label));
       if (next !== light || wet !== storm) {
         light = next;
         storm = wet;

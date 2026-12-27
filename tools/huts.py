@@ -121,6 +121,66 @@ def notices():
     box('Nom du refuge', (-3.18, 3.683, 2.66), (4.81, .048, .376), 'sign')
 
 
+def patch(name, pos, rows, material, turn=(0, 0, 0)):
+    """A small regular grid, for draped cloth, rolled edges and pressed seams."""
+    size = len(rows[0])
+    faces = [(a, a+1, a+size+1, a+size) for row in range(len(rows)-1)
+             for a in range(row*size, (row+1)*size-1)]
+    object_mesh(name, pos, [p for row in rows for p in row], faces, material, turn)
+
+
+def bedding(x, z, style, blanket):
+    # The lower berth by the ladder is used by refuge-actors.js. The player
+    # pulls a second cover over their body as they lie down, so keep it low.
+    low = x < 3 and z < 1
+    pos = (x, -3.37, z+.215)
+    for flip in (1, -1):
+        pillow = []
+        for j in range(-3,4):
+            t = j/3
+            row = []
+            for i in range(-2,3):
+                s = i*.5
+                crown = (1-s*s)*(1-t*t)
+                row.append((.718+(.2-.018*t*t)*s, (.384-.038*s*s)*t,
+                            .039+.009*s+flip*(.094 if flip>0 else .042)*crown))
+            pillow.append(row)
+        patch('Oreiller', pos, pillow if flip>0 else pillow[::-1], 'cream')
+    # Below the guardrail the cloth rolls over the front edge of the mattress.
+    phase = x*4+z*13
+    fall = [(-.463, .016), (-.328, .047), (-.153, .058), (.09, .044), (.35, .038),
+            (.45, .029), (.482, .003), (.49, -.093), (.478, -.157)]
+    def section(s, seam=False):
+        row = []
+        roll = 0 if low or not style else .072*math.exp(-((s-8.5)/1.6)**2)
+        for y, h in fall:
+            height = .011*math.cos(3*s+phase+y*2) + .008*math.sin(1.7*s-3*y)
+            row.append((-.925+.109*s+.011*math.sin(y*9)+.014*math.cos(phase+2*y),
+                        y+.008*math.sin(s*3+phase+y*5), h+height+roll+(.008 if seam else 0)))
+        return row
+    patch('Couverture', pos, [section(i) for i in range(10,-1,-1)], blanket)
+    patch('Ourlet', pos, [section(i,True) for i in (10,9.25)], 'cream')
+    if low or style:
+        return
+    # Three folds of ochre wool, just as on the beds in the Hospice dormitory.
+    for layer in range(3):
+        fold = []
+        for j in range(6):
+            row = []
+            for i in range(7):
+                dx = i/6
+                row.append((-.59+.61*dx+.019*math.sin(j*1.94+layer),
+                            -.34+.134*j+.014*math.sin(i+layer),
+                            .064+.032*layer+.023*math.sin(i*1.21+j*.94)))
+            fold.append(row)
+        for end in (-1, 0):
+            edge = fold[end]
+            rim = [(a, b+(.013 if end else -.013), c-.014) for a,b,c in edge]
+            lower = [(a,b,c-.029) for a,b,c in edge]
+            fold = fold+[rim,lower] if end else [lower,rim]+fold
+        patch('Pli de laine', pos, fold, blanket)
+
+
 def dorm(style):
     blanket = ('#d38534', '#363638', '#38424d', '#7498cf', '#a03428', '#414866')[style]
     box('Cloison', (1.73, -3.36, 1.47), (.15, 1.31, 2.94), 'pine')
@@ -131,14 +191,46 @@ def dorm(style):
         for z in (.38, 1.55):
             box('Sommier', (x, -3.37, z), (2.02, 1.045, .15), 'pine')
             box('Matelas', (x, -3.37, z+.144), (1.91, .94, .143), '#30b5c3' if style == 2 else 'cream')
-            box('Oreiller', (x + .723, -3.37, z+.256), (.38, .77, .111), 'cream', (0, -.085, 0))
-            box('Couverture', (x - .37, -3.36, z+.232), (1.04, .981, .094), blanket)
-            box('Revers', (x + .113, -3.36, z+.28), (.115, .985, .038), 'cream')
+            bedding(x, z, style, blanket)
         box('Garde-corps', (x+.24, -2.875, 2.012), (1.437, .065, .139), 'pine')
         for i in (-1, 1):
             box('Échelle', (x-.691+i*.206, -2.777, .946), (.051, .058, 1.892), 'wood')
         for i in range(6):
             box('Échelon', (x-.691, -2.777, .181 + i*.285), (.415, .069, .042), 'pine')
+
+
+def chair_back(x, y, side):
+    # Scalloped pine chair with a heart cut right through the back.
+    outer = [(0,.995),(-.084,.978),(-.131,.93),(-.199,.918),(-.193,.793),
+             (-.164,.694),(-.126,.598),(-.122,.45),(0,.45)]
+    heart = [(0,.831),(-.021,.858),(-.05,.86),(-.068,.842),(-.069,.815),
+             (-.057,.794),(-.037,.774),(-.018,.758),(0,.738)]
+    def ring(profile, y):
+        return [(u,y+side*.11*(v-.45),v) for u,v in
+                profile+[(-u,v) for u,v in profile[-2:0:-1]]]
+    rings = [ring(outer,-.023),ring(outer,.023),ring(heart,.023),ring(heart,-.023)]
+    faces = []
+    for i in range(4):
+        for j in range(16):
+            a, b = 16*i, 16*((i+1)%4)
+            k = (j+1)%16
+            faces.append((a+j,a+k,b+k,b+j))
+    object_mesh('Dossier cœur', (x,y,0), sum(rings,[]), faces, 'wood')
+
+
+def place_setting(x, y, side, style):
+    # Leave space for the meal, spoon and moving cup of the seated hiker.
+    z = .811 if style in (0, 5) else .801
+    color = ('#90422c','#2b6655','#378087','#426d93','#913e30','#b54436')[style]
+    cylinder('Assiette', (x,y,z+.016), .091, .032, 'cream', top=.136, sides=16)
+    cylinder('Filet', (x,y,z+.034), .132, .004, color, sides=16)
+    cylinder('Faïence', (x,y,z+.037), .123, .004, 'cream', sides=16)
+    box('Serviette', (x+.183*side,y,z+.005), (.079,.187,.01), 'cream', (0,0,.05*side))
+    box('Couverts', (x+.181*side,y,z+.014), (.014,.168,.008), '#c1c6c6')
+    cx, cy = x-.16*side, y-.102*side
+    cylinder('Gobelet', (cx,cy,z+.056), .041, .112, color, sides=10, top=.054)
+    cylinder('Bord', (cx,cy,z+.112), .056, .009, 'cream', sides=10)
+    cylinder('Infusion', (cx,cy,z+.117), .047, .003, '#69361a', sides=10)
 
 
 def dining(style):
@@ -156,9 +248,7 @@ def dining(style):
                     for side in (-1, 1):
                         for d in (-1, 1):
                             box('Pied', (a + side*.173, b + d*.156, .21), (.045, .049, .431), 'wood')
-                        box('Dossier', (a + side*.166, b + i*.186, .695), (.049, .052, .495), 'wood')
-                    box('Dossier', (a, b + i*.19, .868), (.387, .049, .202), 'wood')
-                    cylinder('Médaillon', (a, b + i*.19, .892), .049, .063, 'brass', (PI/2,0,0))
+                    chair_back(a,b+i*.184,i)
             else:
                 box('Banc', (x, y + i*.685, .446), (2.34, .346, .071), timber)
                 for j in (-1, 1):
@@ -166,15 +256,120 @@ def dining(style):
         if style in (0, 5):
             mat = 'gingham' if not style else 'dots'
             box('Nappe', (x, y, .805), (2.523, .885, .012), mat)
-            for i in (-1,1):
-                box('Nappe', (x, y+i*.445, .696), (2.523, .012, .23), mat)
-                box('Nappe', (x + i*1.261, y, .696), (.014, .893, .23), mat)
+            for a,b,angle in ((1.26,.443,0),(.443,1.26,PI/2)):
+                for side in (-1,1):
+                    edge = []
+                    for t in (0,.18,.84,1):
+                        row = []
+                        for i in range(-12,13):
+                            s = i/12
+                            w = (.014*math.sin(i*2.7)+.018*s**8)*t
+                            row.append((a*s*(1+.018*t),side*(b+.026*t+w),
+                                        .81-t*(.183+.06*s**8)-w*.73))
+                        edge.append(row)
+                    patch('Retombée de nappe',(x,y,0),edge,mat,(0,0,angle))
+            cylinder('Ruban', (x,y,1.003), .057, .028, 'red')
         cylinder('Vase', (x, y, .919), .069, .22, 'accent', top=.042)
         for i in range(-3,4):
             cylinder('Épi', (x+.026*i, y, 1.139), .006, .283, '#c19c57', (0, i*.18, 0), 5)
             cylinder('Fleur', (x+.055*i, y, 1.235), .017, .102, '#f4d188', (0, i*.18, 0), 7)
-        for j in (-1, 1):
-            cylinder('Assiette', (x+j*.648, y+j*.212, .824), .109, .032, 'cream', top=.153, sides=24)
+        for j in (-1,1):
+            place_setting(x+.782,y+j*.205,j,style)
+            if x < 0:
+                place_setting(x-.782,y+j*.205,j,style)
+
+
+def panorama(x, y, z, width, north):
+    """Framed relief of the pass, cut into layered strips of painted wood."""
+    f = -1 if north else 1
+    box('Encadrement',(x,y,z),(width+.12,.057,.669),'beam')
+    box('Passe-partout',(x,y+f*.03,z),(width+.045,.012,.59),'cream')
+    box('Ciel',(x,y+f*.041,z),(width,.012,.53),'#8fbdc4')
+    cylinder('Soleil levant',(x-.3*width,y+f*.052,z+.105),.098,.009,'#ffd392',(PI/2,0,0),18)
+    ridges = (
+        ('#618494',[.03,-.079,.057,.034,.163,.098,.173,.153,.026,.13,.017,.106,.02]),
+        ('#335564',[-.146,-.053,-.129,-.006,-.031,.118,-.003,-.04,.086,.038,-.055,-.121,-.031]),
+        ('#233e41',[-.071,-.141,-.161,-.211,-.183,-.122,-.138,-.124,-.082,-.127,-.09,-.03,.026]),
+    )
+    for k,(ink,heights) in enumerate(ridges):
+        patch('Crêtes',(x,y+f*(.06+.006*k),z),
+              [[(width*(i/12-.5),0,h if upper else -.265) for i,h in enumerate(heights)]
+               for upper in (False,True)],ink)
+    for i in range(7):
+        a = x+width*(.19+.041*i)
+        h = .122+.06*math.cos(3*i)
+        object_mesh('Sapin',(a,y+f*.081,z-.16),[(-.052,0,0),(.052,0,0),(0,0,h)],[(0,1,2)],'#173130')
+
+
+def hospice():
+    """Restaurant and dormitory details from the Hospice de France references."""
+    # Cream plaster and a timber frame, with a row of glazed lights on the bar.
+    for side in (-1, 1):
+        for y in (-3.81,3.8):
+            box('Montant',(side*5.81,y,1.655),(.228,.21,3.31),'beam')
+        box('Panne',(side*5.79,0,3.154),(.217,8,.198),'wood')
+        box('Lambris',(side*5.978,0,.402),(.073,8,.8),'wood')
+        box('Lisse',(side*5.927,0,.774),(.081,8,.074),'beam')
+        for j in range(19):
+            box('Joint',(side*5.937,-3.78+j*.42,.38),(.013,.014,.714),'beam')
+        # Gathered red-and-white café curtains above the casements.
+        for center in (-1.6,.97):
+            cylinder('Tringle',(side*5.73,center,2.668),.018,1.989,'iron',(PI/2,0,0),8)
+            for i in (-1,1):
+                cylinder('Embout',(side*5.73,center+i*.982,2.668),.041,.051,'brass',(PI/2,0,0),8)
+                for k,cloth in enumerate(('gingham','cream','red')):
+                    rows = []
+                    for j in (k,k+1):
+                        row = []
+                        for n in range(25):
+                            sag = .024*math.cos(n*PI/12)
+                            hem = (0,.25,.286,.319)[j]
+                            row.append((side*(5.73+.035*math.cos(n*PI/2)),
+                                        i*(.01+n*.035),2.68-hem+sag*min(j,1)))
+                        rows.append(row)
+                    patch('Cantonnière',(0,center,0),rows,cloth)
+    box('Bandeau',(0,3.826,3.083),(11.8,.288,.22),'beam')
+    box('Corniche',(0,3.68,3.174),(11.8,.115,.05),'wood')
+    for x in (-5.05,-.56):
+        y = 2.46
+        cylinder('Rosace',(x,y,3.32),.072,.068,'iron')
+        cylinder('Tringle',(x,y,2.997),.013,.628,'iron',sides=8)
+        cylinder('Douille',(x,y,2.631),.055,.126,'brass')
+        cylinder('Réflecteur',(x,y,2.462),.265,.247,'#35615a',sides=24,top=.083)
+        cylinder('Filet cuivre',(x,y,2.34),.275,.035,'brass',sides=24)
+        cylinder('Verre opalin',(x,y,2.289),.123,.081,'lamp',sides=18,top=.221)
+    # A gallery above the map and on the stone chimney.
+    panorama(1.46,3.927,2.623,2.496,True)
+    panorama(-3.95,-3.495,2.112,1.439,False)
+    box('Porte-bagages',(4.652,3.713,2.288),(2.28,.51,.074),'wood')
+    for i in range(7):
+        x = 3.717+i*.106
+        h = .33+math.cos(i*1.42)*.07
+        box('Carnet de voyage',(x,3.726,2.326+h/2),(.098,.316,h),
+            ('#874432','#244141','#cc9c52','#354d68')[i%4])
+        box('Dossier',(x,3.562,2.457),(.061,.014,.12),'cream')
+    for i in range(2):
+        x = 4.941+i*.494
+        box('Caissette',(x,3.711,2.452),(.452,.396,.252),'pine')
+        box('Poignée',(x,3.507,2.487),(.182,.022,.041),'beam')
+    # A lamp over the vestibule and a sage-green niche for the beds.
+    box('Alcôve',(3.835,-3.985,1.614),(4.33,.047,3.226),'#adc1ab')
+    box('Encadrement',(3.787,-3.237,2.943),(4.27,1.507,.141),'wood')
+    box('Boiserie',(3.783,-2.523,2.861),(4.29,.135,.134),'beam')
+    for x in (2.77,4.84):
+        box('Semelle',(x,-3.866,2.45),(.645,.172,.07),'beam')
+        box('Liseuse',(x,-3.857,2.49),(.569,.173,.058),'lamp')
+        for i in (-1,1):
+            # Two wooden hangers clipped to the upper rail.
+            a=x+.23+i*.261
+            cylinder('Crochet',(a,-2.823,1.978),.007,.145,'brass',sides=6)
+            for j in (-1,1):
+                box('Cintre',(a+j*.09,-2.812,1.865),(.21,.02,.025),'wood',(0,j*.45,0))
+            box('Tringle',(a,-2.812,1.825),(.36,.02,.019),'wood')
+    box('Applique',(0,-3.836,2.702),(.579,.183,.217),'beam')
+    box('Verre opalin',(0,-3.736,2.702),(.508,.073,.135),'lamp')
+    for side in (-1,1):
+        box('Attache',(side*.174,-3.695,2.702),(.025,.027,.161),'brass')
 
 
 def architecture(style):
@@ -209,11 +404,16 @@ def architecture(style):
                 box('Jambe de force', (side*5.79, -.315+i*.32, 2.96), (.168, .143, .94), 'wood', (-i*.74,0,0))
     if not gable:
         box('Plafond', (0,0,3.43), (12,8,.16), roof)
+    if style == 0:
+        hospice()
     for y in (-3.78, -2.186, .8, 3.066):
         if not gable:
-            box('Poutre', (0,y,3.247), (12,.182,.218), 'beam' if style == 4 else roof)
+            box('Poutre', (0,y,3.247), (12,.182,.218), 'beam' if style in (0, 4) else roof)
         for x in (-3.95, 0, 3.95):
-            if style in (0, 2, 5):
+            if style == 0:
+                cylinder('Culot',(x,y,3.121),.087,.041,'brass')
+                cylinder('Spot',(x,y,3.1),.072,.017,'lamp')
+            elif style in (2, 5):
                 box('Spot', (x,y,3.129), (1.88 if style == 2 else .165,.119,.024), 'lamp')
             elif y in (-2.186, .8):
                 cylinder('Câble', (x,y,3.63), .011, 1.92, 'iron', sides=6)
@@ -362,6 +562,17 @@ def preview():
         if surface in (4,5,6):
             bsdf.inputs["Emission Color"].default_value = mat.diffuse_color
             bsdf.inputs["Emission Strength"].default_value = 2
+        if surface == 7:
+            # World-space tartan at the same scale on the valance and tablecloth.
+            coords = nodes.new("ShaderNodeNewGeometry")
+            coords.location = (-890,240)
+            checker = nodes.new("ShaderNodeTexChecker")
+            checker.location = (-540,240)
+            checker.inputs["Scale"].default_value = 30
+            checker.inputs["Color1"].default_value = mat.diffuse_color
+            checker.inputs["Color2"].default_value = (.97,.86,.75,1)
+            link(coords.outputs["Position"], checker.inputs[0])
+            link(checker.outputs[0], bsdf.inputs["Base Color"])
         if surface not in textures:
             continue
         tex = nodes.new("ShaderNodeTexImage")

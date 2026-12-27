@@ -134,6 +134,8 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 7. Comparer une montée et la récupération, avec puis sans **Respiration**. Vérifier la concordance avec la buée par temps froid. Au refuge, écouter le loquet, le battant, les couverts et les braises. Refaire une partie du trajet en bloquant le fichier `assets/sons/massif.mp3` pour vérifier le repli sur le paysage de base.
 8. Sur un même chemin rocheux, écouter la poussée de la semelle en montée puis le raclement en descente. Au petit matin en forêt calme, vérifier la réponse des oiseaux en stéréo. Couper la piste des oiseaux pendant le premier appel doit aussi couper la réponse.
 9. En Réaliste avec le niveau Cinématique sur ordinateur, observer le bord d’un sentier boisé aux Gorgas de Alba, puis une montée rocheuse au Portillón Superior. Vérifier que les racines restent en forêt, que les marches suivent la pente et que le passage au loin atténue les deux motifs sans les faire glisser.
+10. À l’Hospice de France, avancer depuis le tapis vers les tables et comparer les pas à ceux du parquet de Vénasque. S’approcher du poêle et se retourner pour vérifier le côté du feu en stéréo. Sous la pluie, longer les fenêtres et comparer les gouttes sur le verre au son des impacts. Contrôler le silence en pause et à volume nul.
+11. Masquer les repères et toucher Maïa à droite pour la rejoindre. Vérifier que la conversation reste locale. Avec deux comptes de test au même refuge, toucher le visiteur de gauche pour ouvrir **Rencontres**, puis vérifier que son siège se libère après son départ. Refaire le trajet avec la réduction des animations.
 
 ### Vérifier les pauses contemplatives
 

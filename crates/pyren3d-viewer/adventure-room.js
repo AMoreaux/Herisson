@@ -44,7 +44,7 @@ export function refugeRoom(action, party, readLook) {
         <canvas tabindex="0" aria-label="Marcher dans le refuge" aria-describedby="hut-help"></canvas>
         <span class="hut-point" hidden></span>
         <nav aria-label="Dans le refuge">${stations.map(([key,label]) =>
-          `<button data-av="${key}">${icon(key)}${label}</button>`).join("")}</nav>
+          `<button data-av="${key}" aria-label="${label}">${icon(key)}<span>${label}</span></button>`).join("")}</nav>
         <div class="hut-stick" aria-hidden="true"><i></i></div>
         <span class="hut-loading" role="status">Entrée au refuge…</span>
       </div>
@@ -126,6 +126,7 @@ export function refugeRoom(action, party, readLook) {
       paint(latest);
       const interior = await scene.interior(canvas, s.journal, signal);
       if (signal.aborted) return;
+      interior.guests(presence.roomGuests(latest.journal.room));
       walker = walk(room, interior, signal, readLook);
       room.classList.remove("hut-loading");
       walker.update(latest);
@@ -177,6 +178,7 @@ export function refugeRoom(action, party, readLook) {
     const signature = JSON.stringify(guests);
     if (signature === lastGuests) return;
     lastGuests = signature;
+    walker?.guests(guests);
     visitors.replaceChildren();
     for (const guest of guests) {
       const button = document.createElement("button");
@@ -203,6 +205,7 @@ export function refugeRoom(action, party, readLook) {
       rest(null);
       if (room.open) {
         room.close();
+        window.pyrenHutSound?.(null);
         session?.abort();
         session = walker = lastRoom = lastGuests = null;
         visitors.replaceChildren();
@@ -236,6 +239,7 @@ export function refugeRoom(action, party, readLook) {
       if (button.disabled !== locked) button.disabled = locked;
     }
     walker?.update(s);
+    window.pyrenHutSound?.(room,s);
     rest(s, !!room.dataset.shot && room.dataset.shot === j.rest?.kind);
     if (modules) paint(s);
   }
