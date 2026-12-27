@@ -1734,8 +1734,38 @@ impl App {
         {
             crate::relief::adapt_distance(frame_ms);
         }
-        self.update_lidar(&selected, ground);
-        self.update_nearby(&selected, ground);
+        // On foot, paint all local ways even when an itinerary is selected.
+        let exploring = self.mode == CameraMode::Trail
+            && !self.nav.overview()
+            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+            && !self.discover.open
+            && !self.dest_choosing();
+        let trail_view = crate::illustration::TrailView::select(self.dawn.is_some(), exploring);
+        // Omit both the cartographic lines and the painted tread while
+        // framing the ridge. Keep the network available to GPS and snapping.
+        let ridge_view = exploring
+            && self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.ridge.is_some())
+            && self.canvas.has_attribute("data-panorama");
+        let illustrated = crate::ortho::illustrated();
+        let local_paths = trail_view != crate::illustration::TrailView::Map;
+        let free_paths = !illustrated && free_camera && self.camera.position.y - ground < 65.;
+        let on_trail = self.mode == CameraMode::Trail
+            && self.trail.sub.keyboard()
+            && !self.dest_active()
+            && !self.dest_choosing();
+        let network = free_paths
+            || (on_trail
+                && !ridge_view
+                && trail_view.ground(self.trail_state.toggle.visible)
+                && (local_paths || self.discover.guide.len() < 2));
+        let sculpt =
+            network && !illustrated && self.mobile.is_none() && self.trail_state.areas.is_some();
+        self.update_lidar(&selected, ground, sculpt);
+        self.update_nearby(&selected, ground, sculpt);
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         // The illustrated terrain paints its own contact shadow. Follow
@@ -1755,22 +1785,6 @@ impl App {
                 .filter(|s| self.mode == CameraMode::Trail && s.sleeping)
                 .map_or(self.trail.feet, |s| s.base.as_dvec3().to_array())
         };
-        // On foot, paint all local ways even when an itinerary is selected.
-        let exploring = self.mode == CameraMode::Trail
-            && !self.nav.overview()
-            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
-            && !self.discover.open
-            && !self.dest_choosing();
-        let trail_view = crate::illustration::TrailView::select(self.dawn.is_some(), exploring);
-        // Omit both the cartographic lines and the painted tread while
-        // framing the ridge. Keep the network available to GPS and snapping.
-        let ridge_view = exploring
-            && self
-                .trail
-                .adventure
-                .as_ref()
-                .is_some_and(|a| a.ridge.is_some())
-            && self.canvas.has_attribute("data-panorama");
         let Some(gpu) = &mut self.gpu else { return };
         gpu.trails.view = if ridge_view {
             crate::illustration::TrailView::Story
@@ -1779,9 +1793,7 @@ impl App {
         } else {
             trail_view
         };
-        let local_paths = trail_view != crate::illustration::TrailView::Map;
-        let illustrated = crate::ortho::illustrated();
-        let path = if !illustrated && free_camera && self.camera.position.y - ground < 65. {
+        let path = if network {
             crate::illustration::GroundPath::select(
                 &[],
                 self.trail.snap_index.as_ref().map(|(_, idx)| idx),
@@ -1790,23 +1802,8 @@ impl App {
             // Keep the illustrated contact shadow on the actual terrain.
             // A projected silhouette can float above the lip of a steep pass.
             illustrated.then_some(crate::illustration::GroundPath::Unmarked)
-        } else if self.mode == CameraMode::Trail
-            && self.trail.sub.keyboard()
-            && !self.dest_active()
-            && !self.dest_choosing()
-        {
-            let network = self
-                .trail
-                .snap_index
-                .as_ref()
-                .filter(|_| trail_view.ground(self.trail_state.toggle.visible))
-                .map(|(_, index)| index);
-            let guide = if local_paths {
-                &[][..]
-            } else {
-                self.discover.guide.as_slice()
-            };
-            crate::illustration::GroundPath::select(guide, network)
+        } else if on_trail && !local_paths {
+            crate::illustration::GroundPath::select(&self.discover.guide, None)
         } else {
             None
         };
