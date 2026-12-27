@@ -2,9 +2,11 @@ import { esc } from "./course.js";
 import { actions, button, gearTime, clock, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { art } from "./adventure-inventory.js";
 import { formReading } from "./race-vitals.js";
+import { localHuts } from "./adventure-maia.js";
+import { nightForecast } from "./adventure-night.js";
 
 export function serviceView(view) {
-  return view === "kitchen" || view === "dorm" || view === "bench";
+  return view === "kitchen" || view === "dorm" || view === "bench" || view === "wardrobe";
 }
 
 const scene = view => `<svg class="av-hut-scene" viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -78,11 +80,36 @@ export function orderButton(item) {
     : button("serve", "Choisis un plat", "", "disabled");
 }
 
+// Match the low-reserve and pending-food bands used by the HUD. A meal
+// replenishes the athlete at rest, never the provisions carried on a route.
+export function mealAdvice(affordable, vitals, next) {
+  const carbs = vitals?.current?.carbs;
+  if (!Number.isFinite(carbs)) return { item: affordable[0] };
+  const pending = vitals.digestingG || 0;
+  if (vitals.digestion && vitals.digestion !== "comfortable")
+    return { text: "Laisse ton estomac récupérer avant de reprendre un plat." };
+  if (pending >= 80 || (pending && carbs > 250))
+    return { text: num(pending) + " g encore à digérer. Attends avant de te resservir." };
+  if (carbs >= 900) return { text: "Réserves presque pleines. Pense à remplir tes flasques." };
+  if (!affordable.length) return { text: "Aucun plat dans ton budget. L’eau reste gratuite." };
+  const long = next?.supplies?.needG >= 45 || next?.seconds >= 1800;
+  const target = Math.min(80 - pending, carbs <= 250 ? (long ? 70 : 45) : long ? 45 : 25);
+  const options = affordable.filter(i => i.carbsG > 0 && i.carbsG + pending <= 80);
+  const distance = item => Math.abs(item.carbsG - target);
+  const item = options.sort((a, b) => distance(a) - distance(b) || a.price - b.price)[0];
+  if (!item) return { text: "Attends que la digestion avance avant le prochain plat." };
+  const reason = carbs <= 250 ? "Réserves basses" : "Pour compléter tes réserves";
+  const trip = long ? " avant " + next.name : "";
+  return { item, text: reason + trip + " · " + item.name + " (" + num(item.carbsG) + " g)." };
+}
+
 function kitchen(s, ui, wait) {
   const balance = s.journey?.drops ?? 0;
   const menu = s.pack.shop.filter(i => i.kind === "meal" && i.available);
   const affordable = menu.filter(i => i.price <= balance);
-  const selected = ui.meal === undefined ? affordable[0] : affordable.find(i => i.id === ui.meal);
+  const advice = mealAdvice(affordable, ui.vitals, ui.nextTrip);
+  const selected = ui.meal === undefined ? advice.item : affordable.find(i => i.id === ui.meal);
+  const local = localHuts[s.here.id];
   const order = affordable.length ? orderButton(selected) : button("serve", "Manger sur place", "", "disabled");
   const hours = !s.here.meal ? "Service chaud fermé" : s.here.hours?.replace(/^Gardé · /, "");
   const rows = menu.map(i => {
@@ -90,7 +117,7 @@ function kitchen(s, ui, wait) {
     const hint = missing > 0 ? `<small class="av-short">Manque ${drops(missing)}</small>` : "";
     return `<label class="av-dish">
       ${art(i)}
-      <span><b>${esc(i.name)}</b><small>${i.id === "menu-montagnard" ? "Deux portions · " : ""}${num(i.carbsG)} g de glucides</small>${hint}</span>
+      <span><b>${esc(i.name)}</b>${i.id === local?.meal ? `<small class="av-specialty">${esc(local.specialty)}</small>` : ""}<small>${i.id === "menu-montagnard" ? "Deux portions · " : ""}${num(i.carbsG)} g de glucides</small>${hint}</span>
       ${i.sponsored ? "<strong>Offert</strong>" : `<span class="av-prize" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`}
       <input type="radio" name="meal" value="${esc(i.id)}" ${selected === i ? "checked" : ""} ${missing > 0 || wait ? "disabled" : ""}>
     </label>`;
@@ -99,6 +126,7 @@ function kitchen(s, ui, wait) {
     <div class="av-hut-side">${scene("kitchen")}${readings("kitchen")}${fountain(s.pack, wait ? "disabled" : "")}</div>
     <div class="av-hut-main">
       <div class="av-hut-heading"><h3 id="av-menu-title">Au menu</h3>${hours ? `<small>${esc(hours)}</small>` : ""}</div>
+      ${advice.text ? `<p class="av-meal-tip">${esc(advice.text)}</p>` : ""}
       <div role="radiogroup" aria-labelledby="av-menu-title">${rows || note("Aucun repas disponible.")}</div>
       ${!wait && s.journey?.solidarity ? button("solidarity", "Repas solidaire gratuit · 25 g de glucides · une fois par jour") : ""}
       ${wait || `<div class="av-order">${order}</div>`}
@@ -170,7 +198,7 @@ function rest(s, view, wait, ui) {
   </section>`;
   return `<div class="av-service">
     <div class="av-hut-side">${scene(view)}${readings(view)}
-      ${wait ? "" : bench ? button("kitchen", "Aller en cuisine") : night.picker}
+      ${wait ? "" : bench ? button("kitchen", "Aller en cuisine") : night.picker + nightForecast(s, ui)}
     </div>
     <div class="av-hut-main av-rest-options">
       <div class="av-hut-trip">Étape · ${metres(s.distance)} · D+ ${num(s.ascent)} m</div>

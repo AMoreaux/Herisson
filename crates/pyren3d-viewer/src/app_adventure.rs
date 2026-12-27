@@ -1235,6 +1235,9 @@ impl App {
                 if run.clock_s < before || run.clock_s == 0 {
                     let shelter = a.book.shelter.clone();
                     if rest["kind"] == "sleep" {
+                        if !night {
+                            a.pack.dry_after_hut_night();
+                        }
                         a.book.close(false, now as u64, shelter, totals.0, totals.1);
                     }
                     a.trip_id = crate::tracks::new_uuid();

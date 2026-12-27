@@ -328,6 +328,10 @@ export class Massif {
       Object.hasOwn(gestures, message.gesture)
     )
       action = { kind: "gesture", id: from, gesture: message.gesture };
+    if (message.kind === "gesture" && message.gesture === "departure" && this.me.room && message.to.length <= 3) {
+      const fields = meetingFields(message);
+      if (fields) action = { kind: "meet", id: from, ...fields };
+    }
     if (message.kind === "invite" && uid(message.nonce))
       action = { kind: "invite", id: from, nonce: message.nonce };
     if (message.kind === "site" && text(message.site, 120)) action = { kind: "site", id: from, site: message.site };
@@ -391,7 +395,7 @@ export function people() {
           };
         })
     : [];
-  return { self: state?.id, session: state?.session, online: !!state?.online, flying: !!world?.me?.wing, peers };
+  return { self: state?.id, session: state?.session, online: !!state?.online, flying: !!world?.me?.wing, room: world?.me?.room, peers };
 }
 export function setParty(ids) {
   if (current) current.party = new Set(ids.filter(uid).slice(0, 4));
@@ -399,6 +403,27 @@ export function setParty(ids) {
 export function sendInvite(id, nonce) {
   if (uid(id) && uid(nonce)) return current?.send("invite", [id], { nonce });
   return false;
+}
+
+// Keep private trip identifiers, destinations, and readiness out of presence.
+// The party module checks the sender's role against its latest private roster.
+export const meetingDelays = Object.freeze([2, 5, 10, 15]);
+export function meetingFields({ reply, nonce, at }, now = Date.now()) {
+  if (!["propose", "accept", "decline"].includes(reply) ||
+      typeof nonce !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce) ||
+      !Number.isSafeInteger(at) || at % minute || at <= now || at > now + 15 * minute) return;
+  // Allow a packet sent just before a minute boundary to cross it in transit.
+  if (reply === "propose" && !meetingDelays.some(delay => {
+    const elapsed = now - (at - delay * minute);
+    return elapsed >= 0 && elapsed < minute + 5000;
+  })) return;
+  return { gesture: "departure", reply, nonce, at };
+}
+export function sendMeeting(ids, message) {
+  const fields = meetingFields(message);
+  if (!fields || !current?.world?.me?.room || !ids.length || ids.length > 3 ||
+      ids.length !== current.party.size - 1 || !ids.every(id => current.party.has(id))) return false;
+  return current.send("gesture", ids, fields);
 }
 const storageKey = (owner) => "pyren3d.aventure.visibility." + owner;
 const visual = "http://www.w3.org/2000/svg";
@@ -592,7 +617,8 @@ export function connectPeople(owner, lifetime, eligible) {
     const to = people()
       .peers.filter((p) => p.nearby && ids.includes(p.id))
       .map((p) => p.id);
-    if (!to.length || !state.online || performance.now() < throttle) return false;
+    if (!to.length || !state.online || performance.now() < throttle ||
+        (values.gesture === "departure" && to.length !== ids.length)) return false;
     throttle = performance.now() + 1800;
     return broadcast(state.world.packet(kind, { to, ...values }));
   };
@@ -626,6 +652,7 @@ export function connectPeople(owner, lifetime, eligible) {
       if (!check()) return;
       const action = world.receive(payload, performance.now());
       if (action?.kind === "invite") signal("adventure-invite", { id: action.id, nonce: action.nonce });
+      if (action?.kind === "meet" && state.party.has(action.id)) signal("adventure-meet", action);
       if (action?.kind === "gesture") showMessage(state, action.id, action.gesture);
       if (action?.kind === "site") {
         try {

@@ -358,6 +358,17 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        if view == "dorm" && here.is_some() && self.pack.busy_s() == 0 && !self.pack.camped() {
+            state["nights"] = self.journey.hut_nights(
+                run,
+                guarded.is_some() && hot,
+                js_sys::Date::now() / 1000.,
+                |at_ms| self.clock.daylight_s(at_ms),
+            );
+        }
+        if view == "advice" {
+            state["journey"]["lastStage"] = json!(self.journey.last_stage());
+        }
         if view == "pack" && !self.book.indoors {
             state["details"] = json!(!self.studio.disable_details);
             state["habits"] = json!(self

@@ -2,7 +2,7 @@ import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Invitations go through public presence. Every decision about the group
 // comes back privately from the server with the character and seat pinned.
 import { currentClient } from "./auth.js";
-import { people, partyRelay, sendInvite, gestures } from "./adventure-presence.js";
+import { people, partyRelay, sendInvite, gestures, meetingDelays, meetingFields, sendMeeting } from "./adventure-presence.js";
 import { partySync, partyChanged } from "./adventure-sync.js";
 import { product } from "./race-catalog.js";
 
@@ -279,6 +279,59 @@ export function departureAllowed(data, step) {
     !data.paused && !step.quest && step.room === trip.origin;
 }
 
+// An optional wall-clock agreement. Never write it into a server snapshot,
+// a saved walk, or the actions that authorize an expedition.
+const minute = 60_000;
+const paris = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+export class DepartureMeeting {
+  seen = new Map();
+
+  sync(group, room, world, now = Date.now()) {
+    const { self, leader, expedition: trip, members } = group;
+    const ids = members.map(m => m.id).sort();
+    const available = !!room && room === trip?.origin && trip.phase === "preparing" && trip.id &&
+      group.party && !group.paused && world.online && !world.flying && world.room === room && world.self === self &&
+      ids.length >= 2 && ids.length <= 4 && ids.includes(leader) && ids.includes(self) &&
+      members.every(m => !m.absent && ["ready", "packing"].includes(trip.states[m.id]) &&
+        (m.id === self || world.peers.some(p => p.id === m.id && p.nearby)));
+    const key = available && JSON.stringify([group.party, trip.id, room, leader, self, ids]);
+    if (key !== this.key || this.proposal?.at <= now) this.proposal = null;
+    for (const [nonce, at] of this.seen) if (at <= now) this.seen.delete(nonce);
+    this.key = key;
+    this.self = self;
+    this.leader = leader;
+    this.targets = ids.filter(id => id !== self);
+    this.minute = available ? Math.floor(now / minute) * minute : null;
+  }
+
+  send(reply, at, send = sendMeeting, now = Date.now()) {
+    const nonce = reply === "propose" ? uuid() : this.proposal?.nonce;
+    return this.apply({ id: this.self, reply, at, nonce }, now, send);
+  }
+
+  apply(message, now = Date.now(), send) {
+    if (!this.key || !message || (send ? message.id !== this.self : !this.targets.includes(message.id))) return false;
+    const fields = meetingFields(message, now);
+    if (!fields) return false;
+    const { nonce, at, reply } = fields;
+    const { id } = message;
+    const proposal = this.proposal;
+    if (reply === "propose") {
+      if (id !== this.leader || this.seen.has(nonce)) return false;
+    } else if (proposal?.nonce !== nonce || proposal.at !== at ||
+        proposal.accepted.includes(id) || proposal.declined.includes(id)) return false;
+    if (send && !send(this.targets, fields)) return false;
+    if (reply === "propose") {
+      this.seen.set(nonce, at);
+      this.proposal = { nonce, at, accepted: [id], declined: [] };
+    } else {
+      (reply === "accept" ? proposal.accepted : proposal.declined).push(id);
+    }
+    return true;
+  }
+}
+const meeting = new DepartureMeeting();
+
 function applyExpedition(data) {
   const trip = data.expedition;
   if (!trip) {
@@ -394,6 +447,59 @@ function brief(parent, info) {
   if (info.difficulty) element(parent, "small", info.difficulty);
 }
 
+function renderMeeting(parent, s, name) {
+  if (!journal?.room || journal.room !== s.expedition.origin || s.members.length < 2) return;
+  const { proposal, key } = meeting;
+  if (!key) {
+    element(parent, "small", "Pour convenir d’une heure, rejoignez tous le refuge et restez visibles.");
+    return;
+  }
+  const lead = s.self === s.leader;
+  const box = element(parent, "div");
+  box.className = "party-meeting";
+  function choose(reply, at) {
+    meeting.sync(snapshot, journal?.room, people());
+    if (key !== meeting.key || proposal !== meeting.proposal) return draw();
+    notice = meeting.send(reply, at) ? "" : "Heure non transmise. Vérifie la présence du groupe et réessaie dans 2 s.";
+    draw();
+  }
+  const time = proposal && paris.format(proposal.at);
+  const heading = element(box, "b", proposal ? "Départ à " + time + " ?" : "Convenir d’une heure");
+  if (proposal) {
+    const { declined, accepted, at } = proposal;
+    const all = accepted.length === s.members.length;
+    const status = element(box, "small");
+    status.setAttribute("role", "status");
+    if (declined.length) {
+      heading.textContent = time + " · heure refusée";
+      status.textContent = declined.map(name).join(", ") + (lead ? " · Propose une autre heure." : " · En attente d’une autre heure.");
+    } else if (all) {
+      heading.textContent = "Heure convenue · " + time;
+      status.textContent = "Tout le groupe est d’accord.";
+    } else {
+      status.textContent = accepted.length + "/" + s.members.length + " d’accord · " + accepted.map(name).join(", ");
+      if (!accepted.includes(s.self)) {
+        button(box, "Accepter " + time, () => choose("accept", at));
+        button(box, "Refuser l’heure", () => choose("decline", at));
+      }
+    }
+  }
+  if (lead) {
+    element(box, "small", (proposal ? "Reproposer" : "Proposer") + " · heure réelle de Paris");
+    const slots = element(box, "div");
+    slots.className = "party-times";
+    for (const delay of meetingDelays) {
+      const at = meeting.minute + delay * minute;
+      const slot = button(slots, paris.format(at), () => choose("propose", at));
+      element(slot, "small", "+" + delay + " min");
+      slot.disabled = proposal?.at === at;
+    }
+  } else if (!proposal) {
+    element(box, "small", name(s.leader) + " peut proposer une heure de départ au groupe.");
+  }
+  element(box, "small", (lead ? "" : "Heure réelle de Paris · ") + "Heure facultative. Une fois tout le monde prêt, le chef lance le départ.");
+}
+
 function renderTrip(parent, s, name, rows) {
   const trip = s.expedition;
   const lead = s.self === s.leader;
@@ -448,7 +554,8 @@ function renderTrip(parent, s, name, rows) {
       if (lead) button(box, "Lancer l’expédition", () => run("launch")).className = "party-primary";
       else element(box, "small", name(s.leader) + " va donner le départ.").setAttribute("role", "status");
     }
-    if (lead) button(box, "Annuler la proposition", () => run("cancel")).className = "party-link";
+    renderMeeting(box, s, name);
+    if (lead) button(box, "Annuler l’objectif du groupe", () => run("cancel")).className = "party-link";
   } else if (trip.phase === "live") {
     if (mine === "withdrawn") return;
     if (mine === "arrived") {
@@ -695,6 +802,7 @@ async function request(action, sample) {
 
 async function tick() {
   if (!live || stamp() < retryAt) return;
+  if (meeting.key && Date.now() >= meeting.minute + minute) draw();
   const world = people();
   if (world.flying) return;
   if (!world.online || document.hidden) {
@@ -1003,8 +1111,12 @@ export function followPlayer(id) {
 
 function draw() {
   if (!section) return;
-  const { peers, flying } = people();
+  const world = people();
+  const { peers, flying } = world;
   const s = snapshot;
+  meeting.sync(s, journal?.room, world);
+  const time = meeting.proposal;
+  const voting = time && !time.declined.length && !time.accepted.includes(s.self);
   const tracked = peers.find((p) => !flying && p.altitude == null && p.id === following && p.outdoors);
   if (!tracked) following = null;
   compass.follow(tracked);
@@ -1023,6 +1135,9 @@ function draw() {
   else if (urgent) title = "Cordée à vérifier";
   else if (offer) title = "Proposition";
   else if (help.length) title = "Aide · " + name(help[0].id);
+  else if (time) title = paris.format(time.at) + (time.declined.length ? " · refusée" :
+    voting ? " · Ton avis ?" : time.accepted.length === s.members.length ? " · Accord du groupe" :
+      " · " + time.accepted.length + "/" + s.members.length + " d’accord");
   else if (s.expedition?.phase === "preparing") title = "Départ · " + tripSummary(s);
 
   else if (tracked) title = "Suivi · " + tracked.name + " · " + Math.round(tracked.distance) + " m";
@@ -1033,7 +1148,7 @@ function draw() {
     caption.textContent = title;
     launcher.title = title + " · Voir les actions";
   }
-  const attention = !!(incoming || urgent || offer || help.length);
+  const attention = !!(incoming || urgent || offer || help.length || voting || (time?.declined.length && s.self === s.leader));
   launcher.classList.toggle("attention", attention);
   if (notice && notice !== panel.dataset.notice) {
     clearTimeout(noticeTimer);
@@ -1049,6 +1164,7 @@ function draw() {
     notice,
     memberText,
     s.expedition,
+    meeting.minute, time,
     tripName, briefing, journal?.room, journal?.quest, journal?.recording?.paused,
     journal?.guidedQuest,
     s.leader,
@@ -1293,6 +1409,15 @@ export function installParty(dispatch, navigation, controls) {
           draw();
         }
       }, 60000);
+    },
+    { signal },
+  );
+  window.addEventListener(
+    "adventure-meet",
+    ({ detail }) => {
+      if (!live) return;
+      meeting.sync(snapshot, journal?.room, people());
+      if (meeting.apply(detail)) draw();
     },
     { signal },
   );

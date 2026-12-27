@@ -4,6 +4,8 @@ import { renderFlightLog } from "./adventure-flight-log.js";
 import { advice, fieldAdvice, fieldGuide, returnAdvice } from "./adventure-guide.js";
 import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
+import { awakening } from "./adventure-night.js";
+import { wardrobe } from "./adventure-wardrobe.js";
 import { esc } from "./course.js";
 import { challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
 import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
@@ -27,6 +29,7 @@ export const names = {
   refuge: "Refuge",
   kitchen: "Cuisine",
   dorm: "Dortoir",
+  wardrobe: "Vestiaire",
   bench: "Au coin du feu",
   passport: "Passeport",
   summit: "Mon sommet",
@@ -708,7 +711,9 @@ export function renderBook(view, s, gear = {}, command) {
         fatigueRows(s.fatigue)
       );
     case "report":
-      return report(s);
+      return awakening(s, gear) + report(s);
+    case "wardrobe":
+      return wardrobe(s);
     case "map":
       return '<section class="av-map-entry">' + actions(mapLink(s), button("autonomy", names.autonomy), button("passages", names.passages)) +
         '<input type="search" class="av-search" placeholder="Rechercher un lieu" aria-label="Rechercher un lieu"><div class="av-results"></div>' +

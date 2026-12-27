@@ -240,11 +240,36 @@ async function refuge(page) {
   for (const kind of ["shoes", "shorts", "top"])
     assert.ok(dressed.some(([k, slot]) => k === kind && slot === "worn"));
   assert.ok(dressed.some(([k, slot]) => k === "bottle" && slot === "hand"));
+  await service("pack");
+  await action("wardrobe");
+  await press("Se déchausser");
+  await step(page, 25);
+  assert.ok(!(await carried()).some(([k]) => k === "shoes"));
+  await desk.locator(".av-foot-check summary").tap();
+  assert.match(await desk.innerText(), /Aucune ampoule signalée/);
+  await press("Se rechausser");
+  await step(page, 25);
+  assert.ok((await carried()).some(([k, slot]) => k === "shoes" && slot === "worn"));
+  await service("kitchen");
+  await desk.locator(".av-meal-tip").waitFor();
+  assert.match(await desk.innerText(), /Soupe de l’Hospice/);
+  await service("advice");
+  await desk.locator("[data-keeper-destination]").selectOption({ label: "Initiation · Boucle de l’Hospice" });
+  await press("Préparer le lendemain");
   const report = () => page.evaluate(() => command("adventure", { op: "info", view: "report" }).journey);
   for (const night of ["sleep", "half-board"]) {
-    await service("dorm");
+    if (night === "half-board") await service("dorm");
+    const forecast = desk.locator(".av-night-forecast");
+    await forecast.waitFor();
+    assert.match(await forecast.innerText(), /Boucle de l’Hospice/);
+    await forecast.locator("summary").tap();
+    assert.equal(await forecast.locator("tbody tr").count(), 5);
+    await forecast.locator("summary").tap();
+    assert.equal(await desk.locator("#sleep-hours").inputValue(), night === "sleep" ? "8" : "4");
+    const full = await forecast.locator("[data-night-outcome]").innerText();
     await desk.locator("#sleep-hours").press("Home");
     assert.equal(await desk.locator("#sleep-hours").inputValue(), "4");
+    if (night === "sleep") assert.notEqual(await forecast.locator("[data-night-outcome]").innerText(), full);
     await action(night);
     await step(page, 8);
     const { rest } = await report();
@@ -262,6 +287,16 @@ async function refuge(page) {
     assert.equal(journey.completed, 1);
     assert.equal(journey.drops, night === "sleep" ? 280 : 180);
     assert.match(await desk.innerText(), night === "sleep" ? /Effort actif/ : /Repos au refuge/);
+    const wake = desk.locator(".av-wake");
+    assert.match(await wake.innerText(), /4 h de repos[\s\S]*Forme[\s\S]*Boucle de l’Hospice/);
+    assert.equal(journey.last.hutWake.breakfast, night === "half-board");
+    await wake.locator('[data-av="wardrobe"]').tap();
+    await action("back");
+    await wake.locator('[data-av="morning-trip"]').tap();
+    assert.equal(await desk.locator("[data-keeper-destination] option:checked").innerText(), "Initiation · Boucle de l’Hospice");
+    const stage = await page.evaluate(() => command("adventure", { op: "info", view: "advice" }).journey.lastStage);
+    assert.ok(stage && !stage.restOnly);
+    assert.ok((await desk.innerText()).includes("Dernière étape · " + Math.round(stage.ascentM) + " m"));
   }
 }
 

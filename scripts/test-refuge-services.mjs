@@ -18,6 +18,7 @@ try {
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="stylesheet" href="adventure.css"><link rel="stylesheet" href="adventure-room.css">
       <link rel="stylesheet" href="adventure-services.css"><link rel="stylesheet" href="adventure-expeditions.css">
+      <link rel="stylesheet" href="adventure-wardrobe.css">
       <body data-adventure><section id="course" hidden></section><div id="rh-stats-info"></div>
       <dialog id="profil-dialog" hidden></dialog>` });
     const root = file.startsWith("supabase/") ? new URL("../", import.meta.url) : viewer;
@@ -30,15 +31,17 @@ try {
     const hut = "refuge:way/63820853";
     const door = { id: hut, ready: true };
     const journal = { position: [0, 0], heading: 0, drops: 300, at: "Hospice de France", door };
+    window.cups = 0;
     window.pyren3dCourse = raw => {
       const { op } = JSON.parse(raw);
+      if (op === "cup") window.cups++;
       if (op === "enter") Object.assign(journal, { room: hut, door: null });
       if (op === "exit") Object.assign(journal, { room: null, door, lampPct: 15 });
       if (op !== "info") return "{}";
       return JSON.stringify({
         status: journal, journey: { drops: 300, rewards: {} }, offers: [],
         here: journal.room && { id: hut, guarded: true, name: journal.at },
-        avatar: { skin: 0, hair: 0, shorts: 0 }, pack: { items: [], shop: [] },
+        avatar: { skin: 0, hair: 0, shorts: 0 }, pack: { items: [], shop: [], sipMl: 150 },
       });
     };
     const desk = adventureDesk();
@@ -52,6 +55,21 @@ try {
   await page.locator("#av-goal").tap();
   await page.evaluate(() => tick());
   await page.waitForSelector("#av-room.hut-offline");
+  await room.locator("[data-seat]").tap();
+  await room.locator("[data-cup]").tap();
+  assert.equal(await page.evaluate(() => window.cups), 1);
+  assert.match(await room.locator(".hut-life").innerText(), /150 ml bus/);
+  await room.locator("[data-topic=pack]").tap();
+  await room.locator('[data-maia-actions] [data-av="wardrobe"]').tap();
+  await dialog.locator(".av-wardrobe").waitFor();
+  await back.tap();
+  assert.ok(await dialog.isHidden());
+  await room.locator("[data-seat]").tap();
+  await room.locator("[data-topic=mission]").tap();
+  assert.match(await room.locator(".hut-life").innerText(), /Aucun défi local/);
+  await page.keyboard.press("Escape");
+  assert.ok(await room.isVisible());
+  assert.ok(await room.locator("[data-topics]").isHidden());
   for (const key of ["shop", "pack", "map", "kitchen", "bench", "dorm", "advice", "board"]) {
     await service(key);
     assert.equal(await dialog.locator(".av-notice").textContent(), "", key);

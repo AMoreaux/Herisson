@@ -400,6 +400,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, house, 
     }
     if (key === "e" && !e.repeat) {
       const near = markers.filter(m => !m.button.hasAttribute("data-away") && distance(position,m.point)<.96);
+      if (distance(position,table.point)<.96 && !seat.disabled) near.push(table);
       near.sort((a,b) => distance(position,a.point)-distance(position,b.point))[0]?.button.click();
     }
   });

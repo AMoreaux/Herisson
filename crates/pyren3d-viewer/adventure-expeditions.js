@@ -737,7 +737,7 @@ function guardian(s, trips, choice, easy, detail, editing) {
     : choice.reason ? `Rejoins plutôt ${easy.site.name} pour éviter la difficulté signalée.`
     : s.journey.pin === choice.site.id ? `Tu peux rejoindre ${choice.site.name}.`
     : `Je te propose ${choice.site.name}.`);
-  const last = s.journey.last;
+  const last = s.journey.lastStage ?? (s.journey.last?.restOnly ? null : s.journey.last);
   const needParty = choice && minParty(choice) > s.status.size;
   const localLinks = needParty ? [] : [partners(choice?.site.id)];
   return `<div class="av-keeper">
@@ -754,6 +754,7 @@ function guardian(s, trips, choice, easy, detail, editing) {
         `<option value="${esc(site.id)}"${site === choice?.site ? " selected" : ""}>${esc(kinds[site.kind] || "Lieu")} · ${esc(site.name)}</option>`
       ).join("")}</select></label>` : ""}
     ${actions(button("board", "Expéditions"), button("passages", "Comparer les voies"))}
+    ${choice?.route && s.status.room && !editing && !held(s) ? actions(button("plan-night", "Préparer le lendemain", choice.site.id)) : ""}
   </div>
   ${detail}
   <div class="av-local">

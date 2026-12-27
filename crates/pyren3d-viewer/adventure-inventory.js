@@ -1197,12 +1197,14 @@ function contentsLabel(i) {
 function fieldTools(s, kitsOpen) {
   const cold = s.status?.cold;
   const tools = [];
-  if (s.here?.guarded)
+  if (s.here?.guarded) {
     tools.push(`<button data-av="kits" aria-pressed="${kitsOpen}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
         <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
       </svg>Mes kits</button>`);
+    tools.push(button("wardrobe", "Vestiaire"));
+  }
   const tablets = s.pack.tablets || 0;
   let warning = "";
   if (s.here?.guarded && s.pack.items.some(canRefill)) tools.push(button("fill", "Remplir d’eau"));

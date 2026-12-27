@@ -324,6 +324,10 @@ impl Pack {
                     })).collect();
                 }
                 row["reserve"] = json!(h.total - h.carried);
+                if let Some((wet, seconds)) = self.drying(run, p) {
+                    row["wetPct"] = json!(wet);
+                    row["dryS"] = json!(seconds);
+                }
                 row["waterMl"] = json!(h.water_ml);
                 if let Some(&dose) = run.rt.fuel.drinks.get(id) {
                     if let Some(powder) = Self::food_id(dose.0).and_then(product) {
@@ -349,6 +353,11 @@ impl Pack {
                     let mode = if h.slot == Slot::Worn { self.light } else { 0 };
                     let seconds = h.charge.div_ceil(p.mode_cost(mode));
                     row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
+                    row["chargeFull"] = json!(h.charge == p.charge());
+                    if let Some(spare) = p.spare.and_then(product) {
+                        row["spareName"] = json!(spare.name);
+                        row["sparePrice"] = json!(spare.price());
+                    }
                     row["remainingS"] = json!(seconds);
                     row["remainingRealS"] =
                         json!((f64::from(seconds) / super::super::SPEED).ceil() as u32);

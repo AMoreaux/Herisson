@@ -252,6 +252,64 @@ fn another_night_at_the_hut_only_records_recovery() {
     assert_eq!(j.history()[1]["activeS"], 0);
     assert_eq!(j.history()[1]["restOnly"], true);
     assert_eq!(j.longest_m, 1.);
+    assert_eq!(j.last_stage().unwrap(), j.history()[0]);
+    assert!(j.ui(&run)["last"]["restOnly"].as_bool().unwrap());
+}
+
+#[test]
+fn hut_forecast_matches_both_services_without_spending_or_advancing_time() {
+    use crate::{aventure::climate, sortie::vitals::Readings};
+    let mut journey = Journey::new_adventure();
+    let mut run = new();
+    let now = 1_800_000_000.;
+    run.rt.endurance.peripheral = 0.6;
+    run.rt.resilience.damage = 0.4;
+    run.rt.state.glycogen_g = 128.;
+    run.rt.hydration.as_mut().unwrap().lost_l += 0.45;
+    journey.rest_fraction = 0.75;
+    let saved = json!((&journey, save(&run, &Default::default())));
+    let nights = journey.hut_nights(&run, true, now, |at_ms| Some(at_ms / 1000.));
+    let rows = nights.as_array().unwrap();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(saved, json!((&journey, save(&run, &Default::default()))));
+    assert!(
+        rows[4]["sleep"]["current"]["legs"].as_i64() > rows[0]["sleep"]["current"]["legs"].as_i64()
+    );
+    for (i, row) in rows.iter().enumerate() {
+        let hours = (4 + i) as u8;
+        let seconds = f64::from(hours) * 15.;
+        assert_eq!(row["hours"], hours);
+        assert_eq!(row["seconds"], seconds);
+        assert_eq!(
+            row["scene"],
+            climate::game_time(now) + seconds * climate::RATE
+        );
+        assert_eq!(row["daylightS"], row["scene"]);
+        assert!(row["weather"]["label"].is_string());
+        for (op, key) in [("sleep", "sleep"), ("half-board", "halfBoard")] {
+            let (mut j, mut trial) = (journey.clone(), run.clone());
+            j.hut_service(&mut trial, op, Some(true), true, &json!(hours))
+                .unwrap();
+            assert!(j.rest_frame(&mut trial, seconds));
+            let actual = Readings::default().snapshot(&trial);
+            for field in ["current", "balanceMl", "digestingG", "absorbingMl"] {
+                assert_eq!(row[key][field], actual[field], "{op} {hours} h · {field}");
+            }
+            assert_eq!(
+                j.ui(&trial)["last"]["hutWake"],
+                json!({"hours":hours,"breakfast":op == "half-board","dry":true})
+            );
+            assert!(json!(j)["history"][0].get("hutWake").is_none());
+            assert!(j.last_stage().is_none());
+        }
+    }
+    journey.drops = 0;
+    let cold = journey.hut_nights(&run, false, now, |_| None);
+    assert!(cold[0]["halfBoard"].is_null());
+    assert_eq!(cold[0]["sleep"], rows[0]["sleep"]);
+    assert!(cold[0]["daylightS"].is_null());
+    journey.begin_rest("nap", true).unwrap();
+    assert_eq!(journey.hut_nights(&run, true, now, |_| None), json!([]));
 }
 
 #[test]
