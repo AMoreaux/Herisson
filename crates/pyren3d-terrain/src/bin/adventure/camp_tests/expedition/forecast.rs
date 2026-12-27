@@ -566,3 +566,40 @@ fn interrupted_stage() {
     assert_eq!(t.reply["display"]["incident"], incident);
     assert!(distance(t.pos(), position) < 1e-6);
 }
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn party_leaves_venasque_on_one_trail() {
+    let w = reference_world();
+    let (graph, bounds) = w.gps_network();
+    let door = w
+        .atlas
+        .get("refuge:way/1190012180")
+        .unwrap()
+        .door()
+        .unwrap();
+    let end = w.atlas.get("refuge:way/220270171").unwrap();
+    let route = |from| w.atlas.party_line(&graph, bounds, from, end, None).unwrap();
+    let common = route(door);
+    assert_eq!(common.first(), Some(&door));
+    assert_eq!(common.last(), end.door().as_ref());
+    assert!(common.len() > 20);
+    for from in [[2204., 4463.], [2204., 4462.], [door[0] + 1.6, door[1]]] {
+        let path = route(from);
+        assert_eq!(path[0], from);
+        assert!(path[1..] == common, "departure {from:?} door {door:?}");
+    }
+
+    let hut = w.atlas.get("refuge:way/1190012180");
+    let i = common.len() / 2;
+    let resumed = w
+        .atlas
+        .party_line(&graph, bounds, common[i], end, hut)
+        .unwrap();
+    assert!(resumed == common[i..]);
+    for from in [[2269., 4350.], [2222., 4331.]] {
+        let path = w.atlas.party_line(&graph, bounds, from, end, hut).unwrap();
+        assert_eq!(path[0], from);
+        assert!(path.ends_with(&common[i..]));
+    }
+}

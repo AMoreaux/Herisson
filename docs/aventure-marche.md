@@ -1225,6 +1225,8 @@ Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, mêm
 
 En carte 2D, toucher le sol pendant une pause, un repos, un geste ou un passage technique laisse le trajet intact. Le fil indique ce qui empêche de marcher. Par exemple, choisis **Reprendre** pour sortir de la pause avant de toucher de nouveau la carte. Un lieu qui sert uniquement de repère doit encore être découvert sur place.
 
+En cordée confirmée, lancez le guidage vers la même étape. Chacun rejoint la porte du refuge depuis sa position, puis suit le même tracé calculé sur le relief de référence. Si tu reprends le guidage en cours de traversée, il rejoint le tracé de l’étape près de toi. Tu gardes ton rythme et tu n’as pas besoin d’activer le suivi d’un partenaire.
+
 Quand la pente dépasse 50° dans le sens de la marche, le guidage et le suivi d’un partenaire cherchent un lacet sur le relief chargé. Le marcheur vérifie chaque pas avec son équipement, sa fatigue et les contraintes de la cordée. Si aucun passage proche ne convient, il s’arrête. Le suivi prend fin ou le guidage se met en pause. Tu peux te déplacer à la main pour chercher un autre passage.
 
 Quand le carnet valide le lieu visé, le guidage en pause vers ce lieu disparaît, même si tu es arrivé en suivant un partenaire. Une confirmation collective peut arriver après ton arrêt. Un trajet suspendu vers un autre lieu reste disponible.
