@@ -51,6 +51,16 @@ pub fn fit_light(sun: Vec3, lo: Vec3, hi: Vec3, size: u32) -> LightFit {
     }
 }
 
+/// Sun view relative to the runner's feet. Frame the body around its waist,
+/// keeping room behind it for receivers down a slope, even at grazing light.
+#[cfg(any(target_arch = "wasm32", test))]
+pub fn runner_light(sun: Vec3) -> Mat4 {
+    let sun = sun.normalize_or(Vec3::Y);
+    let up = if sun.y.abs() > 0.99 { Vec3::Z } else { Vec3::Y };
+    let view = Mat4::look_to_lh(Vec3::Y * 0.9 + sun * 4., -sun, up);
+    Mat4::orthographic_lh(-1.6, 1.6, -1.6, 1.6, 0., 28.) * view
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +74,31 @@ mod tests {
     fn sun(az: f32, el: f32) -> Vec3 {
         let (az, el) = (az.to_radians(), el.to_radians());
         Vec3::new(az.sin() * el.cos(), el.sin(), az.cos() * el.cos())
+    }
+
+    #[test]
+    fn runner_shadow_follows_the_light_ray_across_a_break_in_slope() {
+        // A ray from the head just skims the first slope, then hits a ledge.
+        // Another point on that line, toward the sun, must stay lit.
+        let light = runner_light(Vec3::new(4., 1., 0.));
+        let head = ndc(light, Vec3::new(0., 1.8, 0.));
+        let ledge = ndc(light, Vec3::new(-12., -1.2, 0.));
+        let uphill = ndc(light, Vec3::new(2., 2.3, 0.));
+        for point in [ledge, uphill] {
+            assert!(point.truncate().abs_diff_eq(head.truncate(), 1e-5));
+        }
+        assert!(0. < uphill.z && uphill.z < head.z && head.z < ledge.z && ledge.z < 1.);
+    }
+
+    #[test]
+    fn runner_shadow_keeps_the_whole_body_from_dawn_to_zenith() {
+        for elevation in [2., 20., 65., 90.] {
+            let light = runner_light(sun(85., elevation));
+            for point in [Vec3::NEG_Y * 0.4, Vec3::Y * 2., Vec3::new(0.9, 1.5, 0.4)] {
+                let p = ndc(light, point);
+                assert!(p.x.abs() < 1. && p.y.abs() < 1. && (0.0..1.0).contains(&p.z));
+            }
+        }
     }
 
     #[test]

@@ -125,7 +125,10 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     // Race fabric never uses the building finishes. Keep it out of the
     // material branches to avoid a Metal compiler failure on WebGPU.
     if kind == 14 {
-        return race_shade(in.world,n,in.finish.rgb,true);
+        // The car park and driveway sit above the terrain mesh.
+        let pavement = race_shade(in.world,n,in.finish.rgb,true);
+        let shade = runner_shade(in.world,dot(n,sun),ridge_visibility(in.world,n,sun));
+        return vec4<f32>(pavement.rgb * shade, pavement.a);
     }
     var glow = vec3<f32>(0.);
     var color = in.finish.rgb;

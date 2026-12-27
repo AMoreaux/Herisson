@@ -66,7 +66,6 @@ impl App {
             if !self.weather.reduced {
                 actor::balance(rig, &mut pose, posture.1, stride.target, 1.);
             }
-            let n = model.transform_vector3(normal(0., 0.));
             let mut joints = actor::skin(rig, &pose);
             let secondary = match i {
                 0 => Some(0),
@@ -93,7 +92,6 @@ impl App {
                     [0.035, 0.23, 0.85, details],
                 ][i],
                 params: [1., shadow, 0., body],
-                plane: [n.x, n.y, n.z, n.dot(feet)],
                 snow: [0.; 4],
                 garment: look.garment(),
                 patina: [0.; 4],
