@@ -41,6 +41,18 @@ fn distance(a: XY, b: XY) -> f64 {
 }
 
 impl Party {
+    /// Ease outward movement before the verified rope check (45 m).
+    /// Leave room for a full network batch and allow free movement back.
+    pub fn replay_scale(anchor: XY, from: XY, delta: XY) -> f64 {
+        let start = (from[0] - anchor[0]).hypot(from[1] - anchor[1]);
+        let end = (from[0] + delta[0] - anchor[0]).hypot(from[1] + delta[1] - anchor[1]);
+        if end <= start {
+            return 1.;
+        }
+        let t = ((36. - start) / 18.).clamp(0., 1.);
+        (t * t * (3. - 2. * t)).min(((36. - start) / (end - start)).max(0.))
+    }
+
     pub fn update(&mut self, value: &Value) -> bool {
         let mut next = serde_json::from_value::<Party>(value.clone()).unwrap_or_default();
         let unique = next.members.iter().map(|m| &m.id).collect::<BTreeSet<_>>();
@@ -236,6 +248,25 @@ impl Journey {
 mod tests {
     use super::*;
     use crate::{aventure::start, sortie::sim::SimWeather};
+    #[test]
+    fn replay_catches_up_without_a_jump_or_a_rope_break() {
+        let mut x = 0.;
+        let mut anchor = 0.;
+        for i in 0..800 {
+            let step = 2. * Party::replay_scale([anchor, 0.], [x, 0.], [2., 0.]);
+            assert!((0. ..=2.).contains(&step));
+            x += step;
+            assert!(x - anchor <= 36.);
+            if i % 11 == 10 {
+                anchor += 1.;
+            }
+        }
+        assert!(x > 90.);
+        assert_eq!(Party::replay_scale([0., 0.], [46., 0.], [-1., 0.]), 1.);
+        assert_eq!(Party::replay_scale([0., 0.], [46., 0.], [1., 0.]), 0.);
+        assert_eq!(Party::replay_scale([35., 0.], [36., 0.], [1., 0.]), 1.);
+    }
+
     fn state(n: usize) -> Value {
         let members = (0..n)
             .map(|i| json!({"id":i.to_string(),"x":i as f64*9.,"y":0.}))

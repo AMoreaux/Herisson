@@ -42,6 +42,11 @@ impl App {
             .outside_walls([self.trail.free.x, self.trail.free.y]);
         self.trail.free.x = x;
         self.trail.free.y = y;
+        let anchor = self
+            .trail
+            .adventure
+            .as_ref()
+            .and_then(|a| a.replay_anchor());
         let adventure = self.trail.adventure.is_some();
         // Keep sampling conditions and ticking physiology, but leave the
         // current GPS segment untouched until the walker gets up.
@@ -336,7 +341,12 @@ impl App {
         if let Some((journey, notice, party)) = conditions.filter(|_| step > 0.) {
             let start = [before.x, before.y];
             let delta = [free.x - before.x, free.y - before.y];
-            let scale = party.scale(start, delta);
+            let mut scale = party.scale(start, delta);
+            if let Some(at) = anchor {
+                scale = scale.min(pyren3d_terrain::aventure::Party::replay_scale(
+                    at, start, delta,
+                ));
+            }
             free.x = before.x + delta[0] * scale;
             free.y = before.y + delta[1] * scale;
             free.speed *= scale;

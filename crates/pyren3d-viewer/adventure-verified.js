@@ -45,6 +45,7 @@ export function tracking({
   command,
   notify,
   request = order,
+  delay = ms => new Promise(resolve => setTimeout(resolve, ms)),
   identity = accountId,
   changed = () => {},
 }) {
@@ -57,7 +58,8 @@ export function tracking({
   function local(action, incident) {
     if (!generation()) throw Error("Session fermée.");
     const achievements = action === "begin" || action === "progress" ? row.display.achievements ?? [] : undefined;
-    const status = command("verification", { avatar, command: action, incident, achievements });
+    const anchor = action === "anchor" || action === "begin" ? row.display.position : undefined;
+    const status = command("verification", { avatar, command: action, incident, achievements, anchor });
     if (status.avatar !== avatar) throw Error("Personnage différent.");
     return status;
   }
@@ -65,11 +67,23 @@ export function tracking({
     const body = { op, owner, avatar, ...extra };
     if (op !== "read") Object.assign(body, { revision: row.revision, nonce: crypto.randomUUID() });
     // If the commit was accepted but the reply lost, repeat the same nonce.
-    try {
-      return await request(body);
-    } catch (e) {
-      if ((e instanceof TypeError || e.name === "TimeoutError") && generation()) return request(body);
-      throw e;
+    let networkRetry = true, teamRetries = 0;
+    for (;;) {
+      try {
+        return await request(body);
+      } catch (e) {
+        if (!generation()) throw e;
+        if (networkRetry && (e instanceof TypeError || e.name === "TimeoutError")) {
+          networkRetry = false;
+          continue;
+        }
+        // Presence and replay arrive independently. Give both peers time
+        // to refresh their seats, without restarting or changing the roster.
+        if (op !== "walk" || e.message !== "Cordée en attente. Reprenez ensemble le suivi." ||
+            teamRetries >= 3) throw e;
+        await delay(800 * ++teamRetries);
+        if (!active || !generation()) throw e;
+      }
     }
   }
   function refreshShop() {
@@ -132,6 +146,7 @@ export function tracking({
     // Confirm the approach before crossing. While the verified walker is
     // outside, spend only real walking ticks recorded at the doorway. Keep
     // purchases, rest and departure queued behind the entry.
+    let split = false;
     while (pending.length && active && generation()) {
       const door = pending[0].door;
       if (door && gap(row.display.position, door) > 1.65) {
@@ -155,7 +170,16 @@ export function tracking({
         (input.door || pending[i - 1].rest != null));
       const inputs = pending.slice(0, next < 0 ? pending.length : next);
       if (inputs[0].door) inputs[0] = { action: inputs[0].action };
+      // The server carries at most 1 s of unused time between requests.
+      // After a split, let the suffix earn its own time on the same clock.
+      if (split) {
+        const seconds = inputs.reduce((sum, input) =>
+          sum + (input.rest ?? (input.action ? 0 : 1 / 3.25)), 0);
+        if (seconds > 0) await delay(Math.ceil(seconds * 1000));
+        if (!active || !generation()) return;
+      }
       await commit(inputs);
+      split = true;
       if (waiting || row.display.incident) return;
     }
   };
@@ -171,6 +195,7 @@ export function tracking({
     pending = pending.slice(sent.length);
     const changedGoals = JSON.stringify(row.display.achievements) !== JSON.stringify(reply.display.achievements);
     row = reply;
+    local("anchor");
     if (changedGoals) {
       local("progress");
       refreshShop();
