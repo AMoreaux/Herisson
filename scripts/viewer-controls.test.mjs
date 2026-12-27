@@ -197,7 +197,7 @@ for (const engine of [chromium, webkit]) {
       await page.setViewportSize({ width: 1280, height: 720 });
     });
 
-    await t.test("Adventure HUD offers gestures and replay in Drone, with a usable 2D fallback", async t => {
+    await t.test("Adventure HUD keeps the pack and replay accessible without idle gestures", async t => {
       const html = await readFile(new URL("index.html", viewer), "utf8");
       for (const mobile of [false, true]) {
         const page = await browser.newPage({ hasTouch: mobile });
@@ -217,7 +217,7 @@ for (const engine of [chromium, webkit]) {
           document.body.toggleAttribute("data-mobile", mobile);
           window.actions = [];
           window.live = {
-            discovery: true, adventure: true, free: true, studioReady: true, gestureBlock: "Arrête-toi sur le sentier.",
+            discovery: true, adventure: true, free: true, studioReady: true,
             camera: "drone", scene: 1700000000, intensity: 65, velocity: 0, journal: { heading: 0, drops: 300 },
             metrics: {}, thresholds: [35, 55, 75, 90, 100], zoneNames: ["Repos"], fatigue: {}, quick: {}, actual: 0,
             weather: { temp: 4, wind: 7, label: "Clair" },
@@ -227,31 +227,29 @@ for (const engine of [chromium, webkit]) {
             if (action.action === "hud-now") return JSON.stringify(window.live);
             window.actions.push(action);
             if (action.op === "info") return JSON.stringify({
-              habits: ["watch", "laces"], details: true, journey: { drops: 300 }, status: {}, pack: { items: [] },
+              habits: ["watch", "laces"], journey: { drops: 300 }, status: {},
+              pack: { items: [{ id: "snack", name: "Barre", kind: "food", qty: 2, slot: "bag", retrieveS: 12 }] },
             });
-            if (action.op === "cinema" && action.id === "details") return JSON.stringify({ details: action.enabled });
-            if (action.op === "cinema") return JSON.stringify({ active: true, cursor: null, duration: 12, free: true });
+            if (action.op === "cinema") return JSON.stringify({
+              active: true, cursor: null, duration: 12, free: true, details: action.enabled ?? true,
+            });
             return "{}";
           };
           await import("./hud.js");
           document.body.dataset.trailLive = "";
         }, { html, mobile });
-        const gestures = button("Gestes à l’arrêt");
         const photo = button("Photo et rejeu");
-        await press(gestures);
-        const laces = button("Refaire les lacets");
-        assert.ok(await laces.isDisabled());
-        await press(page.locator("[data-gesture-details]"));
-        assert.ok(await page.evaluate(() => window.actions.some(a => a.op === "cinema" && a.id === "details" && a.enabled === false)));
-        await page.evaluate(() => {
-          window.live.gestureBlock = null;
-          document.body.dataset.trailLive = "stopped";
-        });
-        await press(laces);
-        assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.op === "habit" || a.name === "camera")),
-          [{ action: "adventure", op: "habit", id: "laces" }]);
-        if (mobile) await page.setViewportSize({ width: 720, height: 360 });
+        await photo.waitFor();
+        assert.equal(await button("Gestes à l’arrêt").count(), 0);
+        await page.keyboard.press("b");
+        const pack = page.locator("#av-dialog");
+        await pack.getByText("Enchaîner des actions du sac").waitFor();
+        assert.equal(await pack.getByText("Gestes à l’arrêt").count(), 0);
+        await press(pack.getByRole("button", { name: "Fermer" }));
         await press(photo);
+        if (mobile) await page.setViewportSize({ width: 720, height: 360 });
+        await press(page.getByLabel("Plans rapprochés"));
+        assert.ok(await page.evaluate(() => window.actions.some(a => a.op === "cinema" && a.id === "details" && a.enabled === false)));
         await press(button("Rejeu · 12,0 s"));
         await press(page.locator('#av-studio [data-id="close"]'));
         await page.waitForFunction(() => window.actions.some(a => a.id === "close"));
@@ -262,15 +260,12 @@ for (const engine of [chromium, webkit]) {
           document.body.dataset.trailLive = "eyes";
         });
         await photo.waitFor({ state: "hidden" });
-        await press(gestures);
-        await press(laces);
-        assert.ok(await page.evaluate(() => window.actions.some(a => a.name === "camera" && a.value === "chase")));
         await page.evaluate(() => {
           document.documentElement.dataset.renderMode = "2d";
           window.live.journal.packAccess = true;
           document.body.dataset.trailLive = "2d";
         });
-        await gestures.waitFor({ state: "hidden" });
+        await page.locator("#rh-studio[hidden]").waitFor({ state: "attached" });
         assert.ok(await photo.isHidden());
         assert.ok(await page.locator("#rh-access").isHidden());
       }

@@ -4032,28 +4032,7 @@ impl App {
             } else {
                 a.rock_brace = Default::default();
             }
-            if !paused || self.weather.reduced {
-                let cold = self
-                    .weather
-                    .scene_conditions
-                    .as_ref()
-                    .is_some_and(|w| w.wind_chill_c.unwrap_or(w.t_c) < 4.);
-                let tired = a.physio.run.rt.visible_fatigue().cardio > 0.56;
-                a.habits.observe(
-                    elapsed,
-                    moving,
-                    on_foot && (st.slope > 11. || (st.slope > 5. && tired)),
-                    tired,
-                    cold,
-                );
-                a.habits
-                    .advance(elapsed, kit, free && !moving, st.slope, a.wear.dirty());
-            }
-            let action = a.habits.active();
-            if let Some(action) = action {
-                action.pose(rig, &mut pose, crate::relief::diorama());
-            }
-            if free && !moving && action.is_none() && !self.weather.reduced {
+            if free && !moving && !self.weather.reduced {
                 a.people.handoff_pose(rig, &mut pose, now_s());
             }
             let weather = self.weather.scene_conditions.as_ref();
@@ -4081,9 +4060,8 @@ impl App {
                         && !surface.water,
                     step: contact.is_some(),
                 },
-                action,
             );
-            patina = a.wear.shader(action);
+            patina = a.wear.shader();
             if let Some(zip) = storage.and_then(|m| m.jacket_zip()) {
                 patina[3] = 2. + zip;
             }
@@ -4214,9 +4192,7 @@ impl App {
             let look = actor.look;
             filmed = Some(look);
             body_vertices = wardrobe.body_vertices() as f32;
-            details = f32::from(
-                look.detail_mask() | st.adventure.as_ref().map_or(0, |a| a.habits.cuffs() << 4),
-            );
+            details = f32::from(look.detail_mask());
             let mesh = wardrobe.update(look, &mut joints, ground);
             if let Some([x, y, _]) = rappel {
                 let (x, z) = (x as f32, y as f32);
@@ -4273,20 +4249,12 @@ impl App {
                     let intensity = run.last_readout.map_or(0., |r| r.vo2r);
                     intensity.max(run.rt.visible_fatigue().cardio * 0.8) as f32
                 });
-                let yawn = st
-                    .adventure
-                    .as_ref()
-                    .and_then(|a| a.habits.active())
-                    .filter(|a| a.kind == pyren3d_terrain::trail_mode::skeleton::habit::Habit::Yawn)
-                    .map_or(0., |a| a.weight());
-                st.face
-                    .advance(
-                        if paused { 0. } else { dt as f32 },
-                        exertion,
-                        st.phases[1],
-                        v as f32,
-                    )
-                    .yawn(yawn)
+                st.face.advance(
+                    if paused { 0. } else { dt as f32 },
+                    exertion,
+                    st.phases[1],
+                    v as f32,
+                )
             });
             actor.finish(wardrobe, &mut joints, ground, expression);
             if let Some(f) = flight {
@@ -4416,13 +4384,10 @@ impl App {
         gpu.runner.shadow_on = !airborne && shadow > 0.01 && light.casts_shadows;
         if let (Some(a), Some(look)) = (&mut st.adventure, filmed) {
             if a.studio_available() && !st.free.swimming && gpu.runner.visible {
-                let free = !look.gesture_gear().occupied
-                    && storage.is_none()
-                    && a.habits.active().is_none();
+                let free = !look.gesture_gear().occupied && storage.is_none();
                 let elapsed = if a.playback.paused() { 0. } else { dt };
-                let gesture = storage.is_some() || a.habits.manual() && a.habits.active().is_some();
                 a.studio
-                    .record(elapsed, &uniform, look, pose, free, gesture);
+                    .record(elapsed, &uniform, look, pose, free, storage.is_some());
             } else {
                 a.studio.clear();
             }

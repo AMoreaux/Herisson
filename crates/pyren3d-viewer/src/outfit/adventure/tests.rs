@@ -653,26 +653,23 @@ mod actions;
 mod volume;
 
 #[test]
-fn break_actions_follow_actual_worn_watch_and_shoes() {
+fn equipped_watch_and_shoes_follow_the_inventory() {
     let mut run = run();
     let mut pack = Pack::default();
     let mut wardrobe = model();
     let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
-    assert!(!look
-        .break_kit()
-        .choices()
-        .any(|key| matches!(key, "watch" | "laces" | "brush")));
+    assert!(!look.adventure.unwrap().watch);
+    assert!(look.break_kit().shoes.is_empty());
     change(&mut pack, &mut run, "buy", "montre-gps", "worn");
     change(&mut pack, &mut run, "buy", "salomon-speedcross-6", "worn");
     let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
-    for key in ["watch", "laces", "brush"] {
-        assert!(look.break_kit().choices().any(|id| id == key));
-    }
+    assert!(look.adventure.unwrap().watch);
+    assert_eq!(look.break_kit().shoes, "salomon-speedcross-6");
     let mesh = redraw(&mut wardrobe, look);
     assert_eq!(mesh.colors.iter().filter(|c| c[3] == -2.).count(), 16);
     change(&mut pack, &mut run, "move", "montre-gps", "reserve");
     let next = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
-    assert!(!next.break_kit().watch);
+    assert!(!next.adventure.unwrap().watch);
     assert!(redraw(&mut wardrobe, next).positions.len() < mesh.positions.len());
 }
 

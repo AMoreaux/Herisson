@@ -27,21 +27,12 @@ body[data-mobile] #race-hud #rh-views #rh-mobile-view {
   color:white; color-scheme:dark; font:inherit; font-weight:650; font-size:13px;
   padding:0 6px; text-align:center; pointer-events:auto;
 }
-/* Keep the camera and both trail actions within the space beside the notebook. */
-body[data-mobile] #race-hud[data-view="adventure"] #rh-views:has(#rh-gestures:not([hidden])) {
-  gap:4px;
-  & :is(#rh-gestures, #rh-photo) {
+/* Leave room for the notebook beside the camera controls. */
+body[data-mobile] #race-hud[data-view="adventure"] #rh-views {
+  & #rh-photo {
     width:44px; height:48px; padding:2px; flex-direction:column; gap:3px; font-size:11px;
   }
   & #rh-photo span span { display:none; }
-  & #rh-mobile-view {
-    width:60px; padding:16px 0 0; font-size:10px; text-align-last:center; appearance:none;
-    background-image:linear-gradient(45deg, transparent 47%, currentColor 48% 68%, transparent 69%),
-      linear-gradient(-45deg, transparent 47%, currentColor 48% 68%, transparent 69%);
-    background-size:7px 7px;
-    background-position:calc(50% - 3px) 11px, calc(50% + 3px) 11px;
-    background-repeat:no-repeat;
-  }
 }
 @media(max-width:370px) {
   body[data-mobile] #av-quick .av-shortcuts { gap:3px; }

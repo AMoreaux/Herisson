@@ -282,14 +282,15 @@ Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux ins
 
 ### Mains, semelles et traces
 
-À l’arrêt après une montée, vérifier le retour du souffle mains sur les genoux. Interrompre les moufles après le premier poignet, puis achever le geste et changer de haut. Vérifier la fermeture de la veste et le placement du casque. Contrôler que la prise d’une boisson interrompt le geste et que les manches ne changent ni le stock ni les jauges.
+Après une montée, rester à l’arrêt pendant quinze secondes. Vérifier la posture de repos sans animation de la montre, des lacets ou de la tenue. Contrôler que la respiration et les actions du sac restent disponibles.
 
 Passer au-dessus d’un tronc en décor détaillé, puis traverser un petit ruisseau de face et longer sa rive. Comparer les contacts sur une pierre et dans l’eau, les traces humides sur la roche et la boue hors pierrier. Comparer un remplissage à l’arrêt et une prise de nourriture accessible avec et sans rocher bas derrière les hanches.
 
-- Sur ordinateur et téléphone, démarrer en **Drone**, régler le zoom et ouvrir **Gestes**. Essayer aussi **Mon sac → Gestes à l’arrêt** avec et sans montre, casquette, veste, chaussures, bâtons et crampons. Contrôler que la liste suit la tenue. Interrompre un geste en repartant. Répéter avec les animations réduites.
+- Sur ordinateur et téléphone, vérifier que les commandes de caméra et le sac ne proposent plus de gestes décoratifs. Ouvrir **Photo et rejeu**, puis revenir à la marche.
+- Passer de **Personnage** à **Compétences**, **Sac** et **Exploits**. Vérifier que les onglets restent alignés quand le bouton de retour apparaît. Le trait orange doit suivre la sélection, y compris dans les rangements et les listes d’exploits. Avec plusieurs poches, vérifier que la liste défile et que **Déplacer** reste accessible.
 - Observer les doigts au niveau du zip sur un sac de 5 L et un sac de 20 L. Boire à la gourde puis à la flasque. Suivre les deux bouchées de la barre et son emballage. Comparer les stocks et les durées avec la même action sans animations.
 - Sur une pente rocheuse, observer séparément le pied d’appui et le pied en l’air à l’approche d’une petite marche. Passer au ras d’un bloc avec les mains libres puis avec les bâtons. Vérifier la libération de la main au changement de direction.
-- Marcher dans la terre humide puis dans la neige. Comparer le bas des jambes avant et après le brossage et après un passage à gué. Essayer une descente mouillée et une autre sèche sans changer la vitesse de marche.
+- Marcher dans la terre humide puis dans la neige. Comparer le bas des jambes avant et après un passage à gué. Essayer une descente mouillée et une autre sèche sans changer la vitesse de marche.
 
 ### Arrivée, repas et nuit
 
@@ -299,13 +300,13 @@ Entrer à l’Hospice avec chaussures, sac et bâtons, puis essayer **À table**
 
 ### Photo et rejeu
 
-1. En Drone puis en Poursuite, boire depuis une poche, fouiller le sac puis refaire les lacets à l’arrêt. Vérifier le retour au cadrage précédent et le maintien du GPS. Interrompre chaque plan par une rotation ou un zoom. Désactiver **Plans rapprochés** depuis **Gestes**, vérifier aussi le réglage en cordée. Répéter avec animations réduites.
+1. En Drone puis en Poursuite, boire depuis une poche puis fouiller le sac à l’arrêt. Vérifier le retour au cadrage précédent et le maintien du GPS. Interrompre chaque plan par une rotation ou un zoom. Désactiver **Plans rapprochés** dans **Photo et rejeu**. Vérifier aussi le réglage en cordée. Répéter avec animations réduites.
 2. En solo, ouvrir **Photo et rejeu** depuis le sentier puis avec P, changer la pose et le cadrage, enregistrer une photo puis ouvrir le PNG. Les doigts et le visage restent attachés, les pieds sont au sol. Avec un objet en main ou un geste en cours, seule la pose courante est disponible.
 3. Revenir sur un geste dans le rejeu, reprendre la lecture, puis fermer. Vérifier la position, les ressources et l’état initial de pause. Une nouvelle aventure ne doit jamais reprendre un film précédent.
-4. En carte 2D de secours, vérifier que les raccourcis 3D disparaissent et que les actions du sac restent utilisables. Depuis la Carte 3D ou la vue Immersive, un geste explicite annonce puis lance la Poursuite.
+4. En carte 2D de secours, vérifier que les raccourcis 3D disparaissent et que les actions du sac restent utilisables. Depuis la Carte 3D ou la vue Immersive, vérifier que consulter le sac conserve la caméra choisie.
 5. Depuis **Caméra**, tester Poitrine et Subjective avec une flasque, puis **Garder en marche**. Vérifier le passage des mains dans le champ et la stabilité de l’horizon. Avec casquette puis casque, aucun bord de visière ou fragment de tête ne doit flotter devant la caméra. Revoir la même prise en caméra extérieure et vérifier le retour de la coiffure et des accessoires. En **Bord du sentier**, vérifier que le décor reste fixe entre deux changements de poste. En **Drone cinéma**, vérifier la montée et le retour. Revenir à **Libre / suivi**, puis **Reprendre la vue normale**. Le cap, le GPS et les commandes de marche restent inchangés.
 6. Avec deux comptes en cordée confirmée à quelques mètres, ouvrir le studio sur un seul écran. Le cadrage libre inclut les partenaires proches et le PNG est local. Le deuxième compte continue de marcher pendant la pause vidéo. Le curseur doit restituer ensemble les poses enregistrées. Quitter la cordée et vérifier que les anciennes images disparaissent. Un visiteur de passage reste exclu.
-7. Marcher plus de trente secondes, faire un geste puis prendre du dénivelé. Comparer **Moments forts** au **Rejeu**, déplacer le curseur avant et après une coupe, vérifier les durées indépendantes et enregistrer un PNG. Répéter en réduction des animations. Le montage s’ouvre à l’arrêt.
+7. Marcher plus de trente secondes, boire puis prendre du dénivelé. Comparer **Moments forts** au **Rejeu**, déplacer le curseur avant et après une coupe, vérifier les durées indépendantes et enregistrer un PNG. Répéter en réduction des animations. Le montage s’ouvre à l’arrêt.
 8. Mettre le rejeu en pause près d’une crête. Passer de **Drone automatique** à **Travelling de crête**, puis à **Contre-plongée**. Le curseur et la pose restent en place, la caméra s’ajuste à la pente. Comparer les plans en lecture normale et avec la réduction des animations.
 9. Cocher **Du lever au coucher**. Aller du début à la fin puis revenir au milieu. Contrôler l’heure du plan, le ciel et les ombres sur une journée claire. Décocher la case puis fermer le studio. L’heure de jeu ne doit pas sauter au coucher du soleil.
 10. Sur navigateur compatible, exporter une vidéo. Vérifier depuis le fichier téléchargé que la capture couvre tout le rejeu, sans menus ni son. Relancer puis annuler, masquer l’onglet ou fermer le studio en cours de capture. Aucun film incomplet ne doit être téléchargé.

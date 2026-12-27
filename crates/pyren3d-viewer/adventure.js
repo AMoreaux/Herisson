@@ -6,7 +6,7 @@ import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
 import { canAdd, packActions, packSequence, sequenceEditor } from "./adventure-sequence.js";
-import { climbingTrial, currentLayout, departureOutfit, gestureHint, kitConfirmation, nearbyPitch } from "./adventure-inventory.js";
+import { climbingTrial, currentLayout, departureOutfit, kitConfirmation, nearbyPitch } from "./adventure-inventory.js";
 import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
@@ -582,9 +582,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   pack.type = "button";
   pack.dataset.av = "pack";
   pack.hidden = true;
-  const gestures = pack.cloneNode();
-  gestures.dataset.av = "gestures";
-  controls.append(pack, gestures, gap);
+  controls.append(pack, gap);
   const wing = document.createElement("button");
   wing.dataset.av = "paraglider";
   wing.type = "button";
@@ -804,7 +802,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     } else if (view === originPage) originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
-    const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop", gestures: "pack" };
+    const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop" };
     const previousTarget = page === "rescue" && view === "report" ? trackedExpedition(state) : "";
     state = command("info", { view: chest ? "reserve" : source[view] || view, id });
     if (previousTarget && !state.journey.pin) state.interruptedObjective = previousTarget;
@@ -894,20 +892,12 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (tab.dataset.id === (isGear ? "pack" : page)) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
-    const gestureMenu = page === "gestures";
-    dialog.toggleAttribute("data-gestures", gestureMenu);
-    if (gestureMenu || fieldPack) {
-      state.map2d = live?.map2d;
-      state.camera = live?.camera;
-      state.gestureBlock = live?.gestureBlock;
-    }
-    at("#av-balance").parentElement.hidden = gestureMenu;
     const inBook = Object.hasOwn(chapters, page);
     at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" :
       page === "map" && live?.map2d ? "Carte 2D" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", inBook);
     const emergency = !!state.status.distress;
-    at("[data-av=back]").hidden = emergency || inBook || gestureMenu || page === "character" || page === "incident";
+    at("[data-av=back]").hidden = emergency || inBook || page === "character" || page === "incident";
     at("[data-av=close]").hidden = emergency;
     dialog.toggleAttribute("data-emergency", emergency);
     at("#av-balance").textContent = state.journey.guide ? "∞" : state.journey.drops;
@@ -1720,14 +1710,6 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (live.journal.goal) return travel("", "approach");
         return load("start", "");
       }
-      if (av === "habit") {
-        if (live?.map2d) return;
-        command("habit", { id });
-        if (live?.camera === "map" || live?.camera === "eyes") {
-          window.pyren3dCourse(JSON.stringify({ action: "hud-control", name: "camera", value: "chase" }));
-        }
-        return dialog.close();
-      }
       if (av === "storage") {
         gear.selected = gear.origin = "";
         gear.storage = id;
@@ -2210,16 +2192,6 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   }
   const compass = navigation(flat.control, toggleMap);
   dialog.addEventListener("change", ({target}) => {
-    if (target.matches("[data-gesture-details]")) {
-      try {
-        state.details = command("cinema", { id: "details", enabled: target.checked }).details;
-        target.checked = state.details;
-      } catch (error) {
-        target.checked = state.details !== false;
-        notice(error.message);
-      }
-      return;
-    }
     if (target.matches("[data-score-category]") && gear.scores) {
       gear.scores.category = target.value;
       at("[data-scores]").innerHTML = gear.scores.html;
@@ -2567,17 +2539,6 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     lastReport = j.rest?.kind;
     if (dialog.open) {
       if (page === "character" || page === "athlete") refreshProgress(j);
-      if (page === "gestures" && (s.map2d || j.room)) return dialog.close();
-      if (page === "gestures" || page === "pack") {
-        const hint = at("[data-gesture-hint]");
-        if (hint && s.map2d) hint.closest(".av-rest-actions")?.remove();
-        else if (hint && (state.gestureBlock !== s.gestureBlock || state.camera !== s.camera)) {
-          state.gestureBlock = s.gestureBlock;
-          state.camera = s.camera;
-          setText(hint, gestureHint(s));
-          for (const choice of content.querySelectorAll('[data-av="habit"]')) choice.disabled = !!s.gestureBlock;
-        }
-      }
       if (page === "outings") {
         if (!!state.status.recording !== !!j.recording) return load("outings", "");
         if ((j.trip && state.trip !== j.trip) || state.status.climbRev !== j.climbRev) return load("outings", "", true);
