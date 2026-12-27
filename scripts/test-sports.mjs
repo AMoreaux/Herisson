@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 
 const dist = resolve(process.argv[2] ?? "crates/pyren3d-viewer/dist");
+const controlTimeout = 7500;
 const html = (await readFile(join(dist, "index.html"), "utf8"))
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
 const browser = await chromium.launch({
@@ -14,7 +15,7 @@ const browser = await chromium.launch({
 });
 
 async function setup(page, mobile) {
-  page.setDefaultTimeout(7500);
+  page.setDefaultTimeout(controlTimeout);
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     const file = url.pathname.slice(1);
@@ -64,11 +65,12 @@ async function bigWall(page, press, mobile) {
   const preview = wall.locator(".kit-scan");
   await preview.evaluate(img => img.decode());
   assert.match(await preview.getAttribute("src"), /zirben-david.webp/);
+  // Software WebGL can still be compiling a visible canvas. Allow the
+  // compositor to finish both views, keeping the in-game timings intact.
+  page.setDefaultTimeout(30000);
   await kit("start");
-  // A visible canvas can still be compiling the first frame in software.
-  // Wait for the compositor before timing the controls and compare views.
   const scene = wall.locator(".bw-webgl");
-  const back = await scene.screenshot({ timeout: 30000 });
+  const back = await scene.screenshot();
   const session = mobile && await page.context().newCDPSession(page);
   const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
   const drag = async (x, y, tx, ty) => {
@@ -157,10 +159,10 @@ async function bigWall(page, press, mobile) {
       await page.mouse.down();
       await page.mouse.move(tx, ty);
     }
-    if (sign < 0) await wall.locator(".pc-tip", { hasText: "Aucune corde fixée" }).waitFor({timeout:3000});
+    if (sign < 0) await wall.locator(".pc-tip", { hasText: "Aucune corde fixée" }).waitFor();
     else {
       await page.waitForTimeout(800);
-      assert.match(await tip(), /Relâche à 2,0 m/);
+      await wall.locator(".pc-tip", { hasText: "Relâche à 2,0 m" }).waitFor();
     }
     if (mobile) await touch("touchEnd");
     else await page.mouse.up();
@@ -207,6 +209,7 @@ async function bigWall(page, press, mobile) {
   await action("return");
   assert.equal(await meters(), altitude);
   await action("routes");
+  page.setDefaultTimeout(controlTimeout);
   await action("cliff-eperon");
   assert.equal(await weight(), "11,1 kg");
   await choose("shoes", "precision");

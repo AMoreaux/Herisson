@@ -259,8 +259,9 @@ export function createCrag(owner, source, onLoss) {
   renderer.setClearColor(0xa6c8d3);
   const scene = new THREE.Scene();
   const loader = new THREE.TextureLoader();
+  let idleFrame;
   const texture = url => {
-    const image = loader.load(url);
+    const image = loader.load(url, () => { idleFrame = undefined; });
     image.colorSpace = THREE.SRGBColorSpace;
     if (!software) image.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return image;
@@ -322,10 +323,19 @@ export function createCrag(owner, source, onLoss) {
     const grip = loose && loose === input.limb ? 0 : input.balance?.grip;
     const params = { ...input, firstPerson: orbit.firstPerson, grip };
     pose = sample(spatial, model, params, dt, time);
-    rig.update(pose, model, params);
-    kit(model, pose, input.rope);
     const { cut, dir, target } = orbit.update({ ...view, reducedMotion: input.reducedMotion,
       dragging: input.dragging }, pose);
+    // With animations reduced, the camera and skeleton can stay still
+    // for minutes. Keep sampling physics and picking, but don't queue
+    // identical draws of the scan behind an expensive software frame.
+    const fixed = software && input.reducedMotion && !input.dragging && !input.loose && !input.rope;
+    const frame = fixed ? JSON.stringify([canvas.width, canvas.height, orbit.camera.matrixWorld.elements,
+      orbit.camera.fov, orbit.firstPerson, pose, model.gear, model.bag, model.anchors, light]) : undefined;
+    const points = { ...pose.pose, hip: goals.hip };
+    if (fixed && !view.reset && frame === idleFrame) return points;
+    idleFrame = frame;
+    rig.update(pose, model, params);
+    kit(model, pose, input.rope);
     rock(pose.pose, cut);
     sky.backing.visible = cut < 1;
     sky.backing.material.opacity = 1 - cut;
@@ -343,7 +353,7 @@ export function createCrag(owner, source, onLoss) {
     torch.position.copy(pose.head);
     torch.target.position.copy(pose.head).add(new THREE.Vector3(.2 * pose.look, 1, .2 * pose.pitch));
     renderer.render(scene, orbit.camera);
-    return { ...pose.pose, hip: goals.hip };
+    return points;
   }
   function destroy() {
     canvas.removeEventListener("webglcontextlost", onLoss);
