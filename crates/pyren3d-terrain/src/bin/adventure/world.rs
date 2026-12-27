@@ -85,7 +85,7 @@ impl World {
         let mut extract = parse_osm_areas(asset(include_str!(
             "../../../../pyren3d-viewer/assets/osm-areas.geojson"
         )))?;
-        let areas = extract.project(projection);
+        let areas = extract.project_for_walk(projection);
         extract.roads.clear();
         extract
             .polygons
@@ -108,6 +108,9 @@ impl World {
             )))?,
             |[x, y]| ground_height(&layout, &dem, x, y).map(f64::from),
         );
+        asset(include_str!(
+            "../../../../pyren3d-viewer/assets/crossings.json"
+        ));
         Ok(Self {
             simulation: Simulation::current(crc.sum()),
             dem,
@@ -147,7 +150,7 @@ impl World {
             .ok_or_else(|| "Hors du terrain de référence.".into())
     }
     pub fn river(&self, p: Point) -> bool {
-        !self.areas.flags_at(p[0], p[1]).water
+        self.areas.can_collect_water(p[0], p[1])
             && self
                 .waterways
                 .refill_distance(
@@ -163,7 +166,7 @@ impl World {
             &self.springs,
             &self.sources,
             p,
-            self.areas.flags_at(p[0], p[1]).water,
+            !self.areas.can_collect_water(p[0], p[1]),
         )
     }
     #[cfg(test)]
@@ -180,10 +183,13 @@ impl World {
 
     #[cfg(test)]
     pub(super) fn flags(&self, x: f64, y: f64) -> AreaFlags {
-        self.areas.flags_at(x, y)
+        self.areas.footing(x, y)
     }
 
     pub fn at(&self, [x, y]: Point) -> (Ground, Surface, bool) {
+        if self.areas.crossings.contains(x, y) {
+            return (Ground::default(), Surface::Normal, false);
+        }
         let flags = self.areas.flags_at(x, y);
         let surface = if flags.water {
             Surface::Water
@@ -212,9 +218,41 @@ impl pyren3d_terrain::trail_mode::speed::Terrain for World {
         self.bounds.contains(x, y)
     }
     fn in_water(&self, x: f64, y: f64) -> bool {
-        self.areas.flags_at(x, y).water
+        self.areas.swimming_at(x, y)
+    }
+    fn on_deck(&self, x: f64, y: f64) -> bool {
+        self.areas.crossings.contains(x, y)
     }
     fn in_glacier(&self, x: f64, y: f64) -> bool {
-        self.areas.flags_at(x, y).glacier
+        self.areas.footing(x, y).glacier
     }
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn verified_crossings_have_dry_footing_on_the_reference_terrain() {
+    use pyren3d_terrain::trail_mode::speed::{check_step, Terrain};
+
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    let mut above_water = 0;
+    for way in &world.areas.crossings.items {
+        for pair in way.path.windows(2) {
+            let from = pair[0].as_dvec2();
+            let delta = pair[1].as_dvec2() - from;
+            let heading = delta.x.atan2(delta.y).to_degrees();
+            let [x, y] = (from + delta * 0.5).to_array();
+            check_step(&world, from.x, from.y, x, y, heading).unwrap();
+            let (_, surface, swimming) = world.at([x, y]);
+            assert!(
+                matches!(surface, Surface::Normal) && !swimming,
+                "{}",
+                way.id
+            );
+            assert!(!world.in_water(x, y) && !world.river([x, y]));
+            assert!(world.water([x, y]).is_none());
+            above_water += usize::from(world.areas.in_water(x, y));
+        }
+    }
+    assert!(above_water > 0);
 }

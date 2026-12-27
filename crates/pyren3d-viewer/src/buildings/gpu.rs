@@ -1,7 +1,8 @@
 //! One static vertex buffer per site. Only the terrain height and cutaway
 //! change after upload. The distant draw stops before doors and windows.
 use super::{aid::Layout, night::CAPACITY, Model, Vertex};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3, Vec3Swizzles};
+use pyren3d_terrain::crossings::{Crossing, Crossings, Kind};
 use wgpu::util::DeviceExt;
 
 pub struct Buildings {
@@ -10,12 +11,19 @@ pub struct Buildings {
     lights: wgpu::Buffer,
     light_count: u32,
     pub sites: Vec<Option<Site>>,
+    crossings: Vec<Span>,
     pub station: Option<(Layout, Site)>,
     parking: Option<([f32; 3], Site, super::parking::Pavement)>,
     cave: Option<(usize, bool, Site)>,
     pub passage: [f32; 4],
     print: Option<(wgpu::Buffer, u32)>,
     pub shadows: [[f32; 4]; 12],
+}
+
+struct Span {
+    way: Crossing,
+    deck: Vec<Vec3>,
+    site: Site,
 }
 
 pub struct Site {
@@ -152,6 +160,7 @@ impl Buildings {
             light_count: 0,
             pipeline,
             sites: Vec::new(),
+            crossings: Vec::new(),
             station: None,
             parking: None,
             cave: None,
@@ -194,6 +203,77 @@ impl Buildings {
         }
         site.count = site.full;
         self.passage = feet.extend(cave.depth() as f32).to_array();
+    }
+
+    pub fn deck_height(&self, p: Vec2) -> Option<f32> {
+        self.crossings
+            .iter()
+            .filter_map(|s| s.way.height(&s.deck, p))
+            .reduce(f32::max)
+    }
+
+    /// The small set around the camera owns both the GPU buffers and the
+    /// profile used by the rigs. Streamed relief can change under the deck.
+    pub fn set_crossings(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        eye: Vec3,
+        crossings: &Crossings,
+        ground: impl Fn(Vec2) -> Option<f32>,
+    ) {
+        let near = |way: &Crossing| {
+            let range = if way.kind == Kind::Dam { 2000. } else { 750. };
+            way.center.distance_squared(eye.xz()) <= (range + way.radius).powi(2)
+        };
+        self.crossings.retain(|span| near(&span.way));
+        for way in crossings.items.iter().filter(|w| near(w)) {
+            let Some(deck) = way.deck(|p| {
+                let h = ground(p)?;
+                // A separate footbridge can straddle the dam's spillway.
+                if way.kind == Kind::Bridge {
+                    return Some(
+                        self.crossings
+                            .iter()
+                            .filter(|s| s.way.kind == Kind::Dam)
+                            .filter_map(|s| s.way.height(&s.deck, p))
+                            .fold(h, f32::max),
+                    );
+                }
+                Some(h)
+            }) else {
+                continue;
+            };
+            let close = way.center.distance(eye.xz()) < 160. + way.radius;
+            let make = || {
+                let site = Site::new(device, super::crossings::model(way, &deck));
+                queue.write_buffer(
+                    &site.placement,
+                    0,
+                    bytemuck::cast_slice(&[0_f32, 0., 0., 1.]),
+                );
+                site
+            };
+            let span = if let Some(span) = self.crossings.iter_mut().find(|s| s.way.id == way.id) {
+                if span.deck != deck {
+                    span.site = make();
+                    span.deck = deck;
+                }
+                span
+            } else {
+                self.crossings.push(Span {
+                    way: way.clone(),
+                    site: make(),
+                    deck,
+                });
+                self.crossings.last_mut().unwrap()
+            };
+            span.site.count = if close {
+                span.site.full
+            } else {
+                span.site.shell
+            };
+        }
     }
 
     // Keep the closest aid stop and its print. Gestures use the vertex
@@ -405,6 +485,7 @@ impl Buildings {
             .iter()
             .flatten()
             .chain(station)
+            .chain(self.crossings.iter().map(|s| &s.site))
             .chain(self.parking.iter().map(|(_, site, _)| site))
             .chain(self.cave.iter().map(|(_, _, s)| s))
             .filter(|s| s.count > 0)

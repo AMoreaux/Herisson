@@ -85,6 +85,13 @@ impl App {
         gpu.flow.set_drops(&gpu.queue, &drops);
     }
 
+    pub(super) fn can_collect_water(&self, [x, y]: [f64; 2]) -> bool {
+        self.trail_state
+            .areas
+            .as_ref()
+            .is_none_or(|areas| areas.can_collect_water(x, y))
+    }
+
     /// Once per frame, after the Trail moved the runner.
     pub(super) fn water_frame(&mut self, view_proj: Mat4) {
         if !self.water.started {
@@ -116,9 +123,12 @@ impl App {
         let active = self.trail_realiste_active() || self.trail.adventure.is_some();
         let feet = self.trail_feet();
         let runner = [feet[0], feet[2]];
-        self.water.nearest = active.then(|| nearest(&self.water.local, runner)).flatten();
+        let accessible = active && self.can_collect_water(runner);
+        self.water.nearest = accessible
+            .then(|| nearest(&self.water.local, runner))
+            .flatten();
         // A mapped water point in reach takes precedence, even if a bank is closer.
-        self.water.river_m = if active
+        self.water.river_m = if accessible
             && !self.trail.free.swimming
             && !self.water.nearest.is_some_and(|(_, d)| d <= h.remplir_m)
         {

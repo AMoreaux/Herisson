@@ -2277,7 +2277,9 @@ impl App {
     /// Ground under `(x, z)` for walking: finest loaded tile, nodata posts
     /// skipped, then the last ground the walker stood on, then the DEM minimum.
     fn walk_ground(&self, x: f32, z: f32) -> f32 {
-        let sampled = ground_height(&self.layout, &self.heights, f64::from(x), f64::from(z));
+        let sampled = self
+            .deck_height(x.into(), z.into())
+            .or_else(|| ground_height(&self.layout, &self.heights, f64::from(x), f64::from(z)));
         self.eye.resolve_ground(sampled, self.elevation_min)
     }
 
@@ -2301,9 +2303,20 @@ impl App {
                 f64::from(self.camera.position.z),
             ),
         };
-        let layout = &self.layout;
-        let heights = &self.heights;
-        let sample = |sx: f64, sy: f64| ground_height(layout, heights, sx, sy);
+        // Ignore the slope of the valley under a span, including the small
+        // step up at its entrance. The eye follows the visible deck below.
+        let sample = |sx, sy| {
+            if self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|a| a.crossings.contains(sx, sy))
+            {
+                None
+            } else {
+                ground_height(&self.layout, &self.heights, sx, sy)
+            }
+        };
         let step = walk_step(
             x,
             z,
@@ -2313,11 +2326,12 @@ impl App {
             &self.bounds,
             sample,
         );
+        let h = self
+            .deck_height(step.x, step.y)
+            .or_else(|| ground_height(&self.layout, &self.heights, step.x, step.y));
         self.refused_deg = step.refused_deg;
         self.walker = Some((step.x, step.y));
-        let eye = self
-            .eye
-            .update(sample(step.x, step.y), self.elevation_min, dt);
+        let eye = self.eye.update(h, self.elevation_min, dt);
         self.camera.position = Vec3::new(step.x as f32, eye, step.y as f32);
         self.camera.pitch_deg = clamp_ground_pitch(self.camera.pitch_deg);
         self.camera.fov_y_deg = GROUND_FOV_DEG;

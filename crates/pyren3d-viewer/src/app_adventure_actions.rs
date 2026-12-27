@@ -1530,7 +1530,8 @@ impl App {
                                 }
                             }
                             previous_m = at;
-                            let source = adventure_source(&coords, &points, xy, swimming);
+                            let blocked = swimming || !self.can_collect_water(xy);
+                            let source = adventure_source(&coords, &points, xy, blocked);
                             if let Some(w) = source {
                                 if last_source != Some(&w.id) {
                                     springs.push(json!({"atM":at.round(),"name":w.title(),"potable":w.potable}));

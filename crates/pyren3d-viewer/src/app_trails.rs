@@ -88,7 +88,8 @@ impl App {
         let areas = trails::take_areas();
         self.trail_state.areas_resolved |= areas.is_some();
         if let Some(Ok(mut extract)) = areas {
-            self.trail_state.areas = Some(Rc::new(extract.project(&self.layout.projection)));
+            self.trail_state.areas =
+                Some(Rc::new(extract.project_for_walk(&self.layout.projection)));
             // Only standing water hides the current. Keep mapped river banks
             // and sinks (Aiguallut) separate, and gameplay on the full extract.
             extract.roads.clear();

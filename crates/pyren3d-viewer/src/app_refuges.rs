@@ -308,7 +308,7 @@ impl App {
         let Some(gpu) = &mut self.gpu else { return };
         gpu.set_station(station);
         let stride = self.relief.stride();
-        gpu.set_parking(self.camera.position, |p| {
+        let ground = |p: glam::Vec2| {
             drawn_ground(
                 &self.layout,
                 &self.heights,
@@ -317,7 +317,13 @@ impl App {
                 p.x.into(),
                 p.y.into(),
             )
-        });
+        };
+        gpu.set_parking(self.camera.position, ground);
+        if let Some(areas) = &self.trail_state.areas {
+            gpu.set_crossings(self.camera.position, &areas.crossings, |p| {
+                self.relief.contact_height(p).or_else(|| ground(p))
+            });
+        }
         gpu.set_cave(cave);
         gpu.buildings.prepare(
             &gpu.queue,
