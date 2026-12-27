@@ -1053,10 +1053,17 @@ impl App {
                             return Err("Réponds d’abord à l’imprévu en cours.");
                         }
                         a.orders = Some(Verification {
+                            anchor: serde_json::from_value(v["anchor"].clone())
+                                .map_err(|_| INVALID)?,
                             inputs: Vec::new(),
                             achievements: serde_json::from_value(v["achievements"].clone())
                                 .map_err(|_| INVALID)?,
                         });
+                    }
+                    Some("anchor") => {
+                        let session = a.orders.as_mut().ok_or("Suivi interrompu.")?;
+                        session.anchor =
+                            serde_json::from_value(v["anchor"].clone()).map_err(|_| INVALID)?;
                     }
                     Some("progress") => {
                         let session = a.orders.as_mut().ok_or("Suivi interrompu.")?;
