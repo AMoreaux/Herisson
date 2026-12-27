@@ -153,8 +153,16 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
             let cell = vec2<i32>(uv * vec2<f32>(textureDimensions(land_cover,0)));
             snow = max(snow,textureLoad(land_cover,cell,0).a);
         }
-        let ink = mix(ridge_haze(ridge_path(light),dist),vec3<f32>(0.),snow);
-        let opacity = alpha*(1.-0.90*snow);
+        var earth = ridge_path(light);
+        var opacity = alpha*(1.-0.90*snow);
+        if network && !cretes() {
+            // No map casing on the hillside. Leave rock visible between the bends.
+            if in.dash.w > 0. { discard; }
+            let wear = ridge_noise(in.world.xz * 0.21);
+            earth = trail_soil(light, wear);
+            opacity *= 0.52 + 0.16 * wear;
+        }
+        let ink = mix(ridge_haze(earth,dist),vec3<f32>(0.),snow);
         if in.kind < 0.0 || network {
             let fade = smoothstep(56.0,85.0,dist);
             let visible = (1.-valley_cloud(in.world).a)*(1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));

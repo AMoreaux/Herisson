@@ -152,10 +152,29 @@ des rideaux d’averse se détachent devant les versants lointains. Ces effets
 ne déterminent pas la météo éprouvée par le marcheur.
 
 Sur les glaciers cartographiés, des fissures bleutées
-s’estompent sous la neige fraîche. Au bord des sentiers, le moteur dessine
-des traces d’érosion, des racines en forêt et des marches sur les pentes
-raides. Ces détails sont décoratifs. Ils ne localisent aucune crevasse réelle
-et ne modifient ni les collisions ni les règles de déplacement.
+s’estompent sous la neige fraîche. Ces détails sont décoratifs et ne
+localisent aucune crevasse réelle.
+
+En Réaliste sur ordinateur, les sentiers OpenStreetMap visibles près du sol
+forment un passage d’environ un mètre de large. Pour évoquer l’usure des
+traversées, le maillage réduit le dévers en creusant le talus amont et en
+rehaussant le bord aval. Le sol sous les pieds suit la hauteur du centre du
+sentier, quelle que soit sa direction. Dans les lacets serrés et aux
+croisements, un petit replat permet de pivoter. Deux branches voisines
+restent distinctes tant qu’elles ne se rejoignent pas.
+
+La largeur et la profondeur varient selon la position dans le massif.
+Le gravier et quelques pierres enchâssées remplacent les
+marches régulièrement espacées qui apparaissaient sur les pentes fortes.
+Au loin, la trace s’estompe et laisse transparaître la roche.
+
+Le jeu applique cette forme au relief LiDAR ou, en son absence, aux seules
+cellules du relief régional proches des sentiers. La correction s’atténue
+en bordure du maillage et laisse intacts les lacs et glaciers cartographiés.
+Les appuis visibles suivent les triangles dessinés. Le tracé, la pente de
+marche, le dénivelé enregistré et les conditions de passage continuent
+d’utiliser les données de navigation. Un itinéraire GPS hors sentier ne
+crée aucun chemin dans le paysage.
 
 Sur ordinateur, cocher **Vue immersive** sous **Au sol > Cinématique** pour
 masquer les lignes et les repères en vol ou en Trail libre. Le guidage GPS

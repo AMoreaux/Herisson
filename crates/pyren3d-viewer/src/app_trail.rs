@@ -532,17 +532,19 @@ impl App {
         // already be loaded without being visible at this detail level.
         let stride = self.relief.stride();
         // Camera clearance uses the actual surface even as the focus eases.
-        let lidar = self.trail.adventure.as_ref().map(|_| &self.relief.lidar);
+        let detail = self.trail.adventure.is_some() || !crate::ortho::illustrated();
         let sample = |x, z| {
+            let p = glam::vec2(x as f32, z as f32);
             if let Some(h) = self
                 .gpu
                 .as_ref()
-                .and_then(|gpu| gpu.buildings.deck_height(glam::vec2(x as f32, z as f32)))
+                .and_then(|gpu| gpu.buildings.deck_height(p))
             {
                 return Some(h);
             }
-            lidar
-                .and_then(|l| l.sample(glam::vec2(x as f32, z as f32)))
+            detail
+                .then(|| self.relief.refined_sample(p))
+                .flatten()
                 .map(|s| s.0)
                 .or_else(|| {
                     drawn_ground(&self.layout, &self.heights, &self.trail.drawn, stride, x, z)
@@ -3440,28 +3442,39 @@ impl App {
                 a.ledge = Default::default();
                 a.wind_brace = 0.;
             } else if on_foot {
+                let here = glam::Vec2::new(st.feet[0] as f32, st.feet[2] as f32);
                 let side = if moving
+                    && !on_deck
                     && surface.bare_rock
                     && !surface.water
                     && !surface.glacier
                     && !surface.scree
                     && cover < 0.3
                 {
-                    crate::adventure_ledge::traverse(course, |offset| {
-                        drawn_ground(
-                            &self.layout,
-                            &self.heights,
-                            &st.drawn,
-                            self.relief.stride(),
-                            st.feet[0] + f64::from(offset.x),
-                            st.feet[2] + f64::from(offset.y),
-                        )
-                    })
+                    crate::adventure_ledge::traverse(
+                        course,
+                        |offset| {
+                            drawn_ground(
+                                &self.layout,
+                                &self.heights,
+                                &st.drawn,
+                                self.relief.stride(),
+                                st.feet[0] + f64::from(offset.x),
+                                st.feet[2] + f64::from(offset.y),
+                            )
+                        },
+                        |offset| {
+                            let left = self.relief.refined_sample(here - offset)?.0;
+                            let right = self.relief.refined_sample(here + offset)?.0;
+                            let (_, index) = st.snap_index.as_ref()?;
+                            index.nearest([st.feet[0], st.feet[2]], 0.55)?;
+                            Some([left, right])
+                        },
+                    )
                 } else {
                     0.
                 };
                 a.ledge.advance(dt as f32, side);
-                let here = glam::Vec2::new(st.feet[0] as f32, st.feet[2] as f32);
                 let exposed = !surface.forest
                     && !surface.water
                     && (a.ledge.turn().abs() > 0.1
@@ -3685,8 +3698,22 @@ impl App {
             )
             .unwrap_or(feet.y);
         }
-        let detail = support_height
-            .filter(|_| (standing || st.adventure.is_none()) && !staging && !surface.water);
+        let detail = if st.adventure.is_none()
+            && self.dawn.is_none()
+            && !st.free.swimming
+            && st.swim.blend <= 0.1
+            && flight.is_none()
+            && self.seat.is_none()
+        {
+            // Outside Adventure, visual_support returns only the deck.
+            support_height.or_else(|| {
+                self.relief
+                    .refined_sample(glam::vec2(feet.x, feet.z))
+                    .map(|s| s.0)
+            })
+        } else {
+            support_height.filter(|_| standing && !staging && !surface.water)
+        };
         if let Some(y) = detail {
             feet.y = y;
         }
