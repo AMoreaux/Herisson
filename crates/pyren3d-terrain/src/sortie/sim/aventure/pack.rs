@@ -210,6 +210,13 @@ impl Pack {
         product(id).map(|p| (p.id, p.kind, p.capacity))
     }
 
+    /// Magnification for the fitting room, independent of any owned pair.
+    pub fn binocular_zoom(id: &str) -> Option<u8> {
+        product(id)
+            .filter(|p| p.kind == "binoculars")
+            .map(|p| p.zoom)
+    }
+
     fn carried(&self) -> impl Iterator<Item = (&'static Product, &Holding)> {
         self.stock.iter().filter_map(|(id, h)| {
             if h.carried > 0 {

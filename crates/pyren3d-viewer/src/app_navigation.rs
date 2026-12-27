@@ -23,6 +23,7 @@ struct ViewTransition {
 pub(super) struct Navigation {
     pub view: View,
     pub drone: crate::adventure_camera::DroneOrbit,
+    pub details: crate::adventure_camera::Details,
     back: Option<&'static str>,
     pub following: bool,
     pub manual_zoom: bool,

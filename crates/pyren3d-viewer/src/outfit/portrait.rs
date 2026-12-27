@@ -43,6 +43,21 @@ pub(crate) struct Expression {
 }
 
 impl Expression {
+    pub(crate) fn asleep() -> Self {
+        Self {
+            blink: 1.,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn tasting(sip: f32, bite: f32) -> Self {
+        Self {
+            sip: sip.clamp(0., 1.),
+            bite: bite.clamp(0., 1.),
+            ..Self::default()
+        }
+    }
+
     pub fn handling(mut self, motion: Option<Handling>) -> Self {
         if let Some(m) = motion {
             (self.sip, self.bite) = m.taste();

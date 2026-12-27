@@ -11,7 +11,10 @@ use pyren3d_terrain::{
     },
     trail_mode::{glb::GlbMesh, skeleton::Rig},
 };
+pub(crate) mod actor;
 mod adventure;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use adventure::room::RoomActor;
 mod garment;
 use adventure::load::{Compression, Load};
 pub(crate) use adventure::storage::{Motion as Handling, RemoteHandling, StorageClock};

@@ -1557,6 +1557,7 @@ body[data-habillage]:has(#race-hud[data-view="discovery"]:not([hidden]) #rh-scen
   box-shadow: 0 3px 12px #07101f30;
 }
 #race-hud #rh-views > button { height: 40px; padding: 8px 11px; font-size: 13px; }
+body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-views { right: var(--view-switch-side); }
 #race-hud[data-view="adventure"] .rh-weather #rh-view-toggle {
   width: 34px;
   height: 36px;
@@ -2617,12 +2618,12 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-quick button {
 }
 body[data-mobile] #race-hud[data-view="adventure"] {
   &[data-map] #rh-more { display: none; }
+  & .rh-weather { padding-block: 3px; }
   & #rh-options { top: calc(var(--top) + 60px); bottom: auto; max-height: 65dvh; }
 }
 
 /* Mobile map: group the occasional controls behind one action. */
 body[data-mobile] #race-hud[data-view="adventure"][data-map] {
-  & .rh-weather { padding-block: 3px; }
   & #rh-map-toggle { width: 44px; height: 44px; padding: 0; }
   & #rh-weather { min-width: 44px; min-height: 44px; }
   & #rh-views { right: 84px; top: calc(var(--top) + 60px); }

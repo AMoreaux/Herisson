@@ -19,16 +19,17 @@ for (const engine of [chromium, webkit]) {
     const page = await browser.newPage();
     page.setDefaultTimeout(5000);
     // Serve only the local modules, catalogue and logos. No live authentication or game server.
-    await page.route("**/*", route => {
+    const localModules = route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: '<div id="home"></div>' });
       if (/^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(url.pathname)) {
         return route.fulfill({ path: fileURLToPath(new URL(".." + url.pathname, import.meta.url)) });
       }
-      if (!/^\/(?:[\w-]+\.js|donnees\/[\w.-]+\.json|assets\/(?:app\/)?[\w-]+\.(?:png|svg))$/.test(url.pathname)) return route.abort();
+      if (!/^\/(?:(?:climbing\/)?[\w-]+\.js|donnees\/[\w.-]+\.json|assets\/(?:app\/)?[\w-]+\.(?:png|svg))$/.test(url.pathname)) return route.abort();
       return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), viewer)) });
-    });
+    };
+    await page.route("**/*", localModules);
     const button = name => page.getByRole("button", { name, exact: true });
 
     await t.test("login offers sports services, bib scanning and email registration", async () => {
@@ -140,6 +141,85 @@ for (const engine of [chromium, webkit]) {
         await page.waitForFunction(() => window.actions.at(-1).id === "close");
       }
       await page.setViewportSize({ width: 1280, height: 720 });
+    });
+
+    await t.test("Adventure HUD offers gestures and replay in Drone, with a usable 2D fallback", async t => {
+      const html = await readFile(new URL("index.html", viewer), "utf8");
+      for (const mobile of [false, true]) {
+        const page = await browser.newPage({ hasTouch: mobile });
+        t.after(() => page.close());
+        await page.route("**/*", localModules);
+        page.setDefaultTimeout(5000);
+        const button = name => page.getByRole("button", { name, exact: true });
+        const press = target => mobile ? target.tap() : target.click();
+        await page.goto(origin);
+        await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1280, height: 800 });
+        for (const name of ["ground", "adventure", "hud", "mobile"])
+          await page.addStyleTag({ path: fileURLToPath(new URL(name + ".css", viewer)) });
+        await page.evaluate(async ({ html, mobile }) => {
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          document.body.replaceChildren(...doc.body.children);
+          Object.assign(document.body.dataset, { adventure: "", adventureOnly: "", mode: "trail" });
+          document.body.toggleAttribute("data-mobile", mobile);
+          window.actions = [];
+          window.live = {
+            discovery: true, adventure: true, free: true, studioReady: true, gestureBlock: "Arrête-toi sur le sentier.",
+            camera: "drone", scene: 1700000000, intensity: 65, velocity: 0, journal: { heading: 0, drops: 300 },
+            metrics: {}, thresholds: [35, 55, 75, 90, 100], zoneNames: ["Repos"], fatigue: {}, quick: {}, actual: 0,
+            weather: { temp: 4, wind: 7, label: "Clair" },
+          };
+          window.pyren3dCourse = raw => {
+            const action = JSON.parse(raw);
+            if (action.action === "hud-now") return JSON.stringify(window.live);
+            window.actions.push(action);
+            if (action.op === "info") return JSON.stringify({
+              habits: ["watch", "laces"], details: true, journey: { drops: 300 }, status: {}, pack: { items: [] },
+            });
+            if (action.op === "cinema" && action.id === "details") return JSON.stringify({ details: action.enabled });
+            if (action.op === "cinema") return JSON.stringify({ active: true, cursor: null, duration: 12, free: true });
+            return "{}";
+          };
+          await import("./hud.js");
+          document.body.dataset.trailLive = "";
+        }, { html, mobile });
+        const gestures = button("Gestes à l’arrêt");
+        const photo = button("Photo et rejeu");
+        await press(gestures);
+        const laces = button("Refaire les lacets");
+        assert.ok(await laces.isDisabled());
+        await press(page.locator("[data-gesture-details]"));
+        assert.ok(await page.evaluate(() => window.actions.some(a => a.op === "cinema" && a.id === "details" && a.enabled === false)));
+        await page.evaluate(() => {
+          window.live.gestureBlock = null;
+          document.body.dataset.trailLive = "stopped";
+        });
+        await press(laces);
+        assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.op === "habit" || a.name === "camera")),
+          [{ action: "adventure", op: "habit", id: "laces" }]);
+        if (mobile) await page.setViewportSize({ width: 720, height: 360 });
+        await press(photo);
+        await press(button("Rejeu · 12,0 s"));
+        await press(page.locator('#av-studio [data-id="close"]'));
+        await page.waitForFunction(() => window.actions.some(a => a.id === "close"));
+        assert.ok(await page.evaluate(() => window.actions.some(a => a.id === "replay")));
+        await page.evaluate(() => {
+          window.live.camera = "eyes";
+          window.live.studioReady = false;
+          document.body.dataset.trailLive = "eyes";
+        });
+        await photo.waitFor({ state: "hidden" });
+        await press(gestures);
+        await press(laces);
+        assert.ok(await page.evaluate(() => window.actions.some(a => a.name === "camera" && a.value === "chase")));
+        await page.evaluate(() => {
+          document.documentElement.dataset.renderMode = "2d";
+          window.live.journal.packAccess = true;
+          document.body.dataset.trailLive = "2d";
+        });
+        await gestures.waitFor({ state: "hidden" });
+        assert.ok(await photo.isHidden());
+        assert.ok(await page.locator("#rh-access").isHidden());
+      }
     });
 
     await t.test("cinematic controls keep immersion optional and distance adaptive", async () => {

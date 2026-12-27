@@ -980,6 +980,68 @@ impl Rig {
         );
     }
 
+    /// Place the runner around explicit shelter contacts (left, right).
+    /// Positions are metres from the midpoint of the two hips, in model
+    /// axes. Return that pivot for placement on the seat, floor or bed.
+    pub fn contact_pose(
+        &self,
+        lean: f32,
+        lying: f32,
+        hands: [Vec3; 2],
+        ankles: [Vec3; 2],
+    ) -> (Pose, Vec3) {
+        use std::f32::consts::FRAC_PI_2;
+        let mut pose = self.rest.clone();
+        let g = self.globals(&pose);
+        let torso = Quat::from_rotation_x(lean.clamp(-FRAC_PI_2, 1.2));
+        let lying = lying.clamp(0., 1.);
+        let soles = Quat::from_rotation_x(-FRAC_PI_2 * lying);
+        self.rotate_global(&mut pose, &g, self.pelvis, torso);
+        let g = self.globals(&pose);
+        // A seated reach to the laces needs the spine to round as well as
+        // the hips to hinge. Leave the seat and the feet in place.
+        let low = -hands[0].y.min(hands[1].y);
+        let bend = crate::vegetation::smoothstep(0.65, 1.12, lean)
+            * crate::vegetation::smoothstep(0.26, 0.55, low);
+        if bend > 0. {
+            self.rotate_global(
+                &mut pose,
+                &g,
+                self.spine,
+                Quat::from_rotation_x(0.69 * bend),
+            );
+        }
+        let hips = self.legs.map(|leg| g[leg.thigh].w_axis.truncate());
+        let pivot = (hips[0] + hips[1]) * 0.5;
+        for (i, leg) in self.legs.iter().enumerate() {
+            self.reach_for(
+                &mut pose,
+                [leg.thigh, leg.calf, leg.foot],
+                pivot + ankles[i],
+                soles * Vec3::Z,
+                1.,
+            );
+            // Turn the fingers down for a low grip, leaving the thumb up
+            // on a cup. Both arm and leg solvers respect the bone lengths.
+            // On the bunk the palms settle beside the hips, fingers pointing
+            // along the mattress. Only the soles follow the torso's roll.
+            let low = (-hands[i].y * 3.).clamp(0., 1.) * (1. - lying);
+            self.reach_grip(
+                &mut pose,
+                i == 0,
+                pivot + hands[i],
+                Vec3::Y.lerp(Vec3::Z, low),
+                1.,
+            );
+        }
+        let g = self.globals(&pose);
+        for leg in self.legs {
+            let shoe = Quat::from_mat4(&(g[leg.foot] * self.inverse_bind[leg.foot])).normalize();
+            self.rotate_global(&mut pose, &g, leg.foot, soles * shoe.inverse());
+        }
+        (pose, pivot)
+    }
+
     /// The point just in front of the runner's lips, after neck and head motion.
     pub fn mouth(&self, pose: &Pose) -> Vec3 {
         let head = self.globals(pose)[self.head] * self.inverse_bind[self.head];
@@ -1397,6 +1459,78 @@ mod tests {
                     let other = hands[1 - i];
                     assert_eq!(skin[other], rig.skin_matrices(&start)[other]);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn shelter_contacts_follow_the_table_and_bunk_without_stretching() {
+        use std::f32::consts::FRAC_PI_2;
+        let (_, rig) = rig();
+        // refuge-actors.js, table and bunk in the actor's local frame.
+        let table = [
+            Vec3::new(0.158, 0.316, 0.366),
+            Vec3::new(-0.169, 0.312, 0.385),
+        ];
+        let sides = [1., -1.];
+        let seated = sides.map(|side| Vec3::new(0.108 * side, -0.49, 0.352));
+        let resting = sides.map(|side| Vec3::new(0.212 * side, 0.002, 0.068));
+        let bunk = sides.map(|side| Vec3::new(0.105 * side, -0.019, 0.852));
+        for (lean, lying, hands, ankles) in
+            [(0.108, 0., table, seated), (-FRAC_PI_2, 1., resting, bunk)]
+        {
+            let (pose, pivot) = rig.contact_pose(lean, lying, hands, ankles);
+            assert_eq!(pose.t, rig.rest.t);
+            assert!(pose.r.iter().all(|q| q.is_normalized()));
+            let g = rig.globals(&pose);
+            let up = Quat::from_rotation_x(-FRAC_PI_2 * lying) * Vec3::Y;
+            for (i, leg) in rig.legs.iter().enumerate() {
+                let skin = |j: usize| g[j] * rig.inverse_bind[j];
+                let hand = rig
+                    .names
+                    .iter()
+                    .position(|n| n == ["hand_l", "hand_r"][i])
+                    .unwrap();
+                let grip = skin(hand).transform_point3(Rig::grip_anchor(i == 0));
+                assert!(grip.distance(pivot + hands[i]) < 0.001);
+                if lying == 1. {
+                    let fingers = skin(hand).transform_vector3(Vec3::X * sides[i]);
+                    assert!(fingers.z > 0.9 && fingers.y.abs() < 0.001);
+                }
+                // The bed is 2.4 cm longer than the fully extended leg.
+                let ankle = g[leg.foot].w_axis.truncate();
+                assert!(ankle.distance(pivot + ankles[i]) < 0.001 + 0.025 * lying);
+                assert!(skin(leg.foot)
+                    .transform_vector3(Vec3::Y)
+                    .abs_diff_eq(up, 0.001));
+                let knee = g[leg.calf].w_axis.truncate() - pivot;
+                if lying == 0. {
+                    assert!(knee.z > 0.32);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shelter_entrance_and_boot_reach_stay_finite_at_full_extension() {
+        let (_, rig) = rig();
+        for (lean, height, forward, hand) in [
+            (0., -0.842, 0., Vec3::new(0.23, -0.103, 0.14)),
+            (1.143, -0.643, 0.406, Vec3::new(0.11, -0.557, 0.446)),
+        ] {
+            let feet = [1., -1.].map(|s| Vec3::new(s * 0.11, height, forward));
+            let (pose, pivot) =
+                rig.contact_pose(lean, 0., [hand, hand * Vec3::new(-1., 1., 1.)], feet);
+            assert!(pose.r.iter().all(|q| q.is_normalized()));
+            assert_eq!(pose.t, rig.rest.t);
+            if lean > 1. {
+                let left = rig.names.iter().position(|n| n == "hand_l").unwrap();
+                let grip = Mat4::from_cols_array(&rig.skin_matrices(&pose)[left]);
+                let palm = grip.transform_point3(Rig::grip_anchor(true));
+                assert!(palm.distance(pivot + hand) < 0.001, "palm {palm:?}");
+            }
+            for (ankle, target) in rig.ankles(&pose).into_iter().zip(feet) {
+                assert!(ankle.distance(pivot + target) < 0.02);
             }
         }
     }

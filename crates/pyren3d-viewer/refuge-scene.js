@@ -1,27 +1,11 @@
 import { refugeActors, roomOccupants } from "./refuge-actors.js";
-import { previewMesh } from "./adventure-avatar.js";
+import { visitorMesh } from "./adventure-avatar.js";
 import { renderMesh } from "./gear-render.js";
-import { product } from "./race-catalog.js";
 
 export function portrait(canvas, look) {
   canvas.width = 88;
   canvas.height = 144;
-  const [female, skin, hair, style, beard, shorts, cap] = look.style;
-  const kinds = ["top", "shoes", "lamp", "bag", "bottle", "bottle", "food", "food", "crampons",
-    "poles", "axe", "crampons", "poles", "axe"];
-  const items = [];
-  look.models.forEach((id, i) => {
-    if (!id) return;
-    const spec = product(id);
-    let kind = kinds[i];
-    if (i === 0 && spec?.vetement?.impermeable) kind = "jacket";
-    if (kind === "food" && spec?.hydratation?.volume_ml) kind = "bottle";
-    const slot = i >= 11 ? "strap" : i === 4 || i === 5 ? "pocket" : i === 6 || i === 7 ? "hand" : "worn";
-    items.push({ id, kind, slot });
-  });
-  if (look.shorts) items.push({ id: look.shorts, kind: "shorts", slot: "worn" });
-  if (look.harness) items.push({ kind: "harness", slot: "worn" });
-  renderMesh(canvas, previewMesh({ female, skin, hair, style, beard, shorts, cap }, items), -0.5, 0.06);
+  renderMesh(canvas, visitorMesh(look), -0.5, 0.06);
 }
 
 // Coordinates in metres as in tools/huts.py. One indexed draw per Blender
@@ -319,41 +303,39 @@ export async function interior(canvas, journal, signal) {
   });
   atlas.close();
   const { meshes, pick, occupants } = roomGeometry(common, room);
-  const draws = meshes.map(mesh => {
+  signal.addEventListener("abort",occupants.dispose,{once:true});
+  // Static Blender meshes, skinned characters and loose objects all use
+  // signed XYZ millimetres and four paint bytes. Keep one VAO per stream.
+  function meshSlot(indexed) {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
-    function buffer(target, array) {
+    function allocate(target) {
       const id = gl.createBuffer();
       gl.bindBuffer(target, id);
-      if (array) gl.bufferData(target, array, gl.STATIC_DRAW);
       signal.addEventListener("abort", () => gl.deleteBuffer(id));
       return id;
     }
-    const vertices = buffer(gl.ARRAY_BUFFER, mesh.key ? null : mesh.vertices);
-    if (!mesh.key) buffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indices);
+    const buffer = allocate(gl.ARRAY_BUFFER);
+    if (indexed) allocate(gl.ELEMENT_ARRAY_BUFFER);
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(0, 3, gl.SHORT, false, 10, 0);
     gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, false, 10, 6);
     signal.addEventListener("abort", () => gl.deleteVertexArray(vao));
-    return { vao, vertices, mesh };
+    return { vao, buffer };
+  }
+  const draws = meshes.map(mesh => {
+    const { vao, buffer } = meshSlot(true);
+    if (!mesh.key) {
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+    }
+    return { vao, buffer, mesh };
   });
-  // Stream all moving parts in a single draw using the room vertex format.
-  const actors = gl.createVertexArray(), buffer = gl.createBuffer();
-  gl.bindVertexArray(actors);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.enableVertexAttribArray(0);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(0, 3, gl.SHORT, false, 10, 0);
-  gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, false, 10, 6);
-  signal.addEventListener("abort", () => {
-    gl.deleteBuffer(buffer);
-    gl.deleteVertexArray(actors);
-  });
+  const { vao: actors, buffer } = meshSlot(false);
   let bytes = new DataView(new ArrayBuffer(0));
   let lastFaces;
   function stream(faces) {
-    gl.uniform1i(uniform("dynamicMesh"), 1);
     gl.bindVertexArray(actors);
     if (lastFaces === faces) {
       gl.drawArrays(gl.TRIANGLES, 0, 3*faces.length);
@@ -376,7 +358,24 @@ export async function interior(canvas, journal, signal) {
     gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bytes.buffer,0,size), gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.TRIANGLES, 0, 3*faces.length);
   }
-  function draw({ eye, camera, width, height, focal, door=0, faces, cinematic }, light, storm, time, moving) {
+  // At most the walker and one table companion. Upload topology once per
+  // outfit and keep the packed stream out of the triangle-array fallback.
+  const slots = [];
+  function bodySlot() {
+    const { vao, buffer } = meshSlot(true);
+    let last;
+    return body => {
+      gl.bindVertexArray(vao);
+      if (body.indices !== last) {
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, body.indices, gl.STATIC_DRAW);
+        last = body.indices;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, body.vertices, gl.DYNAMIC_DRAW);
+      gl.drawElements(gl.TRIANGLES, last.length, gl.UNSIGNED_SHORT, 0);
+    };
+  }
+  function draw({ eye, camera, width, height, focal, door=0, faces, bodies, cinematic }, light, storm, time, moving) {
     const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt((moving ? 340000 : 1500000)/(width*height)));
     const w = Math.round(width*ratio), h = Math.round(height*ratio);
     if (canvas.width !== w || canvas.height !== h) {
@@ -396,22 +395,26 @@ export async function interior(canvas, journal, signal) {
     gl.uniform1i(uniform("dynamicMesh"), 0);
     if (!cinematic) occupants.update(time);
     for (const batch of draws) {
-      const { mesh, vao, vertices } = batch;
+      const { mesh, vao, buffer } = batch;
       if (!mesh.indices.length || (mesh.key && cinematic)) continue;
       gl.bindVertexArray(vao);
-      if (!mesh.key) {
-        gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0);
-        continue;
+      if (mesh.key) {
+        gl.uniform1i(uniform("dynamicMesh"), 1);
+        if (mesh.indices !== batch.indices) {
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
+          batch.indices = mesh.indices;
+        }
+        if (mesh.revision !== batch.revision) {
+          gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+          gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.DYNAMIC_DRAW);
+          batch.revision = mesh.revision;
+        }
       }
-      gl.uniform1i(uniform("dynamicMesh"), 1);
-      if (mesh.revision !== batch.revision) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-        gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.DYNAMIC_DRAW);
-        batch.revision = mesh.revision;
-      }
-      gl.drawArrays(gl.TRIANGLES, 0, mesh.indices.length);
+      gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_SHORT,0);
     }
-    if (faces) stream(faces);
+    if (faces || bodies?.length) gl.uniform1i(uniform("dynamicMesh"), 1);
+    if (faces?.length) stream(faces);
+    bodies?.forEach((body, i) => (slots[i] ??= bodySlot())(body));
   }
   function gestures(time, inView) {
     const host = inView([-3.1,3.04,1.56]), friend = inView([3.108,-1.355,1.22]);

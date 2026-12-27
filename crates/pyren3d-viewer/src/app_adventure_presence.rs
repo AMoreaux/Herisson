@@ -277,20 +277,7 @@ impl App {
             }
             Some("self") => {
                 let x = &a.avatar;
-                let look = Outfit::adventure(
-                    &a.physio.run.rt,
-                    false,
-                    [
-                        x.female as u8,
-                        x.skin,
-                        x.hair,
-                        x.style,
-                        x.beard as u8,
-                        x.shorts,
-                        x.cap as u8,
-                    ],
-                    &a.pack,
-                );
+                let look = a.walker_outfit(false);
                 let mut sample = json!({"id":x.id,"name":x.name,"x":p[0],"y":p[1],"heading":self.trail.free.heading,"look":look.public_look()});
                 if let Some(f) = flight {
                     // The save and private party state remain at launch.
