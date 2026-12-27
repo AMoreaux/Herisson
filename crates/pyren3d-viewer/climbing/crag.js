@@ -245,9 +245,16 @@ export function createCrag(owner, source, onLoss) {
   canvas.hidden = true;
   const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
   if (!context) return null;
+  // Full-resolution PCF on a CPU rasterizer can stall input for seconds.
+  // Limit only the render targets. Picking and IK still use CSS pixels
+  // and the unmodified scan in every camera view.
+  const info = context.getExtension("WEBGL_debug_renderer_info");
+  const software = info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(
+    context.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  const pixelBudget = software ? 180000 : 1700000;
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = software ? THREE.BasicShadowMap : THREE.PCFShadowMap;
   renderer.localClippingEnabled = true;
   renderer.setClearColor(0xa6c8d3);
   const scene = new THREE.Scene();
@@ -255,7 +262,7 @@ export function createCrag(owner, source, onLoss) {
   const texture = url => {
     const image = loader.load(url);
     image.colorSpace = THREE.SRGBColorSpace;
-    image.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    if (!software) image.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return image;
   };
   const wall = createWallMesh(texture(source.src));
@@ -273,7 +280,8 @@ export function createCrag(owner, source, onLoss) {
   const kit = hardware(scene, rig);
   const sun = new THREE.DirectionalLight(0xffe6c6, 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  const shadowSize = software ? 256 : 1024;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sun.shadow.camera, { left: -1.65, right: 1.65, top: 1.65, bottom: -1.65, near: .4, far: 11 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -.00024;
@@ -303,7 +311,7 @@ export function createCrag(owner, source, onLoss) {
   }
   function draw(view) {
     const { goals, model, input, dt, time, width, height, light } = view;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1700000 / (width * height)));
+    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixelBudget / (width * height)));
     if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
       renderer.setSize(Math.floor(width * ratio), Math.floor(height * ratio), false);
     }

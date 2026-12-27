@@ -32,6 +32,8 @@ Garde le doigt sur une main ou un chausson pour alléger progressivement cet app
 
 La [caméra](../crates/pyren3d-viewer/climbing/orbit.js) fait un tour complet. Quand elle entre dans le bloc, la roche devient translucide pour garder le grimpeur visible. La molette ou le pincement change d’abord la distance au personnage, puis ouvre la vue de la paroi entière. Sur les autres voies ou en l’absence de WebGL 2, le jeu conserve son cadrage de face sur la paroi.
 
+Quand le navigateur signale un rendu WebGL logiciel, le jeu réduit la résolution de l’image et des ombres pour laisser les commandes réagir pendant le mouvement. Les prises, le relief utilisé pour les contacts et les calculs physiques restent identiques.
+
 ### Dézoomer jusqu’au massif
 
 Depuis la vue **Paroi**, recule encore à la molette, avec **−** ou en pinçant l’écran. Sur mobile, commence le pincement sur la roche, à l’écart du corps. Quand tu tiens une main ou un pied, le second doigt reste disponible pour déplacer le bassin. Les trois boutons de vue permettent de sauter directement à l’échelle voulue.

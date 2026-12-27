@@ -65,7 +65,10 @@ async function bigWall(page, press, mobile) {
   await preview.evaluate(img => img.decode());
   assert.match(await preview.getAttribute("src"), /zirben-david.webp/);
   await kit("start");
-  await wall.locator(".bw-webgl").waitFor();
+  // A visible canvas can still be compiling the first frame in software.
+  // Wait for the compositor before timing the controls and compare views.
+  const scene = wall.locator(".bw-webgl");
+  const back = await scene.screenshot({ timeout: 30000 });
   const session = mobile && await page.context().newCDPSession(page);
   const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
   const drag = async (x, y, tx, ty) => {
@@ -85,6 +88,7 @@ async function bigWall(page, press, mobile) {
   for (const mode of ["profile", "eyes", "void", "rear"]) {
     await action(mode);
     assert.equal(await wall.locator(`[data-wall=${mode}]`).getAttribute("aria-pressed"), "true");
+    if (mode === "profile") assert.ok(!back.equals(await scene.screenshot()));
   }
   await drag(...(mobile ? [322, 310, 116, 254] : [895, 390, 424, 320]));
   assert.match(await tip(), /Orbite libre/);
