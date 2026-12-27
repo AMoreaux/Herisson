@@ -37,13 +37,20 @@ test("l’assise garde les alertes visibles sans afficher les mesures ordinaires
   assert.equal(seatWarning({ ...trip, adventure: false, water: 0, journal }), "");
 });
 
-test("l’heure du massif suit les saisons et le jour restant suit le soleil", () => {
+test("la nuit, le lever suit l’heure du massif même si l’heure change avant l’aube", () => {
+  const night = Date.parse("2026-03-28T22:30:00Z") / 1000;
+  const sunrise = Date.parse("2026-03-29T05:47:00Z") / 1000;
+  assert.deepEqual(adventureClock(night, 0, sunrise), { hour: "23:30", light: "Lever à 07:47" });
+  assert.equal(adventureClock(sunrise - 1, 0, sunrise).light, "Lever à 07:47");
+});
+
+test("l’heure et le coucher du soleil suivent l’heure locale du massif", () => {
   const winter = Date.parse("2026-01-15T12:42:00Z") / 1000;
-  const summer = Date.parse("2026-07-15T12:42:00Z") / 1000;
-  assert.deepEqual(adventureClock(winter, 7500), { hour: "13:42", light: "Coucher dans 2 h 05" });
-  assert.deepEqual(adventureClock(summer, 600), { hour: "14:42", light: "Coucher dans 10 min" });
-  assert.equal(adventureClock(summer, 600, true).light, "Jour 10 min");
-  assert.equal(adventureClock(summer, 59).light, "Coucher dans < 1 min");
+  const summer = Date.parse("2026-07-15T15:13:00Z") / 1000;
+  assert.deepEqual(adventureClock(winter, 2400), { hour: "13:42", light: "Coucher à 17:42" });
+  assert.deepEqual(adventureClock(summer, 2420), { hour: "17:13", light: "Coucher à 21:15" });
+  assert.deepEqual(adventureClock(summer + 360, 2360), { hour: "17:19", light: "Coucher à 21:15" });
+  assert.equal(adventureClock(summer, 59).light, "Coucher à 17:18");
   assert.equal(adventureClock(summer, 0).light, "Il fait nuit");
   assert.equal(adventureClock(summer, null).light, "Soleil indisponible");
 });
