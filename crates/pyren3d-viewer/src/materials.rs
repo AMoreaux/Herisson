@@ -1,6 +1,6 @@
 //! Colour, OpenGL normal and AO/roughness/metal layers. At most one
-//! outstanding decode and one upload per frame. A missing set leaves
-//! the original substrate visible.
+//! outstanding decode and one upload per frame. Retry each layer once,
+//! then keep only the complete sets already uploaded.
 use crate::ortho_gpu::{fetch_square, upload_mips};
 use std::{cell::RefCell, rc::Rc};
 use wgpu::*;
@@ -14,7 +14,7 @@ pub(super) struct Library {
     inbox: Inbox,
     layer: u32,
     waiting: bool,
-    failed: bool,
+    layer_failures: u8,
 }
 impl Drop for Library {
     fn drop(&mut self) {
@@ -46,6 +46,7 @@ impl Library {
             min_filter: FilterMode::Linear,
             mag_filter: FilterMode::Linear,
             mipmap_filter: MipmapFilterMode::Linear,
+            anisotropy_clamp: 4,
             ..Default::default()
         });
         Self {
@@ -55,7 +56,7 @@ impl Library {
             inbox: Default::default(),
             layer: 0,
             waiting: false,
-            failed: false,
+            layer_failures: 0,
         }
     }
     pub fn enabled(&self) -> bool {
@@ -67,13 +68,15 @@ impl Library {
             if let Ok(bytes) = result {
                 upload_mips(&self.texture, queue, self.layer, bytes);
                 self.layer += 1;
+                self.layer_failures = 0;
             } else {
-                self.failed = true;
+                self.layer_failures += 1;
             }
         }
-        if !self.failed && !self.waiting && self.layer < 9 {
+        let level = 1. + (self.layer / 3) as f32;
+        if self.layer_failures < 2 && !self.waiting && self.layer < 9 {
             let Ok(controller) = web_sys::AbortController::new() else {
-                return 1.;
+                return level;
             };
             let signal = controller.signal();
             self.controller = Some(controller);
@@ -88,6 +91,6 @@ impl Library {
                 *inbox.borrow_mut() = Some(pixels);
             });
         }
-        1. + (self.layer / 3) as f32
+        level
     }
 }
