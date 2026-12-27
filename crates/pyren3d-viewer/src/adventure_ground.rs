@@ -46,6 +46,66 @@ pub fn tread(stones: &[Stone], at: Vec2, ground: f32) -> f32 {
     top.min(ground + 0.19)
 }
 
+/// Local X is the long axis of dead_tree_trunk_02.mesh.
+#[derive(Clone, Copy)]
+pub struct Log {
+    pub base: Vec3,
+    pub length: f32,
+    pub yaw: f32,
+    pub slope: Vec2,
+}
+impl Log {
+    pub fn clearance(self, at: Vec2, ground: f32) -> f32 {
+        let (s, c) = self.yaw.sin_cos();
+        let axis = Vec2::new(c, s);
+        let d = at - Vec2::new(self.base.x, self.base.z);
+        let side = d - axis * d.dot(axis).clamp(-0.49 * self.length, 0.49 * self.length);
+        let r = 0.11 * self.length;
+        let w = 1. - pyren3d_terrain::vegetation::smoothstep(r * 0.75, r + 0.16, side.length());
+        let lift = self.base.y + self.slope.dot(d) + 0.16 * self.length + 0.035 - ground;
+        ground + w * lift.clamp(0., 0.35)
+    }
+}
+
+/// A nearby top must support the heel as well as the forefoot. Leave high
+/// boulders and the smallest loose pebbles out of the landing targets.
+pub fn ford_step(stones: &[Stone], at: Vec2) -> Vec2 {
+    let mut best = None;
+    let mut avoid = Vec2::ZERO;
+    for stone in stones {
+        let delta = stone.centre() - at;
+        let d = delta.length();
+        if (0.25..=0.38).contains(&stone.size) && stone.rise <= 0.19 && d < 0.205 {
+            if best.is_none_or(|(dist, _)| d < dist) {
+                best = Some((d, delta));
+            }
+        } else if stone.size > 0.38 || stone.size < 0.25 {
+            let radius = 0.12 + 0.46 * stone.size;
+            if d < radius {
+                avoid -= delta.normalize_or_zero() * (radius - d);
+            }
+        }
+    }
+    best.map_or(avoid, |(_, delta)| delta)
+        .clamp_length_max(0.14)
+}
+
+/// Return the height and setback of a reachable seat under the hips.
+/// Avoid isolated steep edges, the standing boots and inaccessible summits.
+pub fn seat(stones: &[Stone], inverse: Mat4) -> Option<(f32, f32)> {
+    stones.iter().find_map(|s| {
+        let c = inverse.transform_point3(s.base);
+        let back = (-c.z).clamp(0.28, 0.43);
+        let d = Vec2::new(c.x, c.z + back).length();
+        let radius = s.size * 0.47;
+        if s.size < 0.65 || d > 0.75 * radius || -c.z < radius + 0.035 {
+            return None;
+        }
+        let y = c.y + s.rise * (1. - (d / radius).powi(2)).sqrt();
+        (0.34..0.59).contains(&y).then_some((y, back))
+    })
+}
+
 #[derive(Default)]
 pub struct Brace {
     anchor: Option<Vec3>,
@@ -116,6 +176,28 @@ impl Brace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn log_ford_and_rock_use_rendered_geometry() {
+        let log = Log {
+            base: Vec3::ZERO,
+            length: 1.75,
+            yaw: 0.,
+            slope: Vec2::ZERO,
+        };
+        assert!(log.clearance(Vec2::new(0.5, 0.), 0.) > 0.25);
+        assert_eq!(log.clearance(Vec2::Y, 0.), 0.);
+        let at = Vec2::new(0.11, 0.);
+        let step = Stone::block(Vec3::ZERO, 0.33, 1, 0.6, true);
+        assert_eq!(ford_step(&[step], at), -at);
+        assert_eq!(ford_step(&[step], Vec2::Y), Vec2::ZERO);
+        let rock = Stone {
+            base: Vec3::new(0., 0., -0.64),
+            size: 1.1,
+            rise: 0.51,
+        };
+        assert!(seat(&[rock], Mat4::IDENTITY).is_some());
+        assert!(seat(&[rock], Mat4::from_rotation_y(std::f32::consts::PI)).is_none());
+    }
     #[test]
     fn one_shoe_can_rest_on_a_block_but_not_through_snow_or_across_a_ledge() {
         let b = Stone::block(Vec3::new(0.12, 1., 0.), 0.25, 1, 0.5, false);

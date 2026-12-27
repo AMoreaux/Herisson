@@ -36,6 +36,12 @@ const bottles = new Map(
   }),
 );
 
+export function supplyItem(kind, item) {
+  return (kind === "water" && bottles.has(item)) ||
+    (kind === "food" && food.has(item)) ||
+    (kind === "rope" && item === "corde-30");
+}
+
 function transfer(pack, kind, item, receiving) {
   requireThat(typeof item === "string" && /^[a-z0-9-]+$/.test(item));
   const stock = pack.stock,
@@ -46,8 +52,11 @@ function transfer(pack, kind, item, receiving) {
   if (kind === "water") {
     const ml = current?.water_ml + direction * 150;
     requireThat(
-      current?.carried === 1 && ml >= 0 && ml <= bottles.get(item) && !pack.dissolved_g,
-      "Vérifie les flasques et les 150 ml disponibles.",
+      current?.carried === 1 && Number.isInteger(current.water_ml) &&
+        current.water_ml >= 0 && current.water_ml <= bottles.get(item) &&
+        ml >= 0 && ml <= bottles.get(item) && !pack.dissolved_g &&
+        !current.untreated && !current.pending_tablet,
+      "Vérifie les 150 ml, le traitement de l’eau et l’absence de mélange.",
     );
     current.water_ml = ml;
   } else if (kind === "food") {

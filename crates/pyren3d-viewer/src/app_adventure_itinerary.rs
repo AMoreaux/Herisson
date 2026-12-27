@@ -243,7 +243,7 @@ impl App {
         Ok(json!({"stages":self.project_itinerary(legs)?.rows}))
     }
 
-    fn survey_stage(&self, a: &Adventure, end: [f64; 2]) -> aventure::pack::CampSurvey {
+    pub(super) fn survey_stage(&self, a: &Adventure, end: [f64; 2]) -> aventure::pack::CampSurvey {
         let incomplete = std::cell::Cell::new(false);
         let height = actions::camp_height(&self.layout, &self.heights, &self.bounds, &incomplete);
         let trails = &self.trail_state;

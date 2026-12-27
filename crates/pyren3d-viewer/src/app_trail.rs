@@ -1874,7 +1874,7 @@ impl App {
     }
 
     pub(super) fn trail_orbit(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        self.nav.details.interrupt();
+        self.interrupt_shot();
         if self.nav.view == super::app_navigation::View::Drone && self.trail.adventure.is_some() {
             self.nav.drone.rotate(yaw_deg, pitch_deg);
             return;
@@ -1895,7 +1895,7 @@ impl App {
         if delta_y == 0. {
             return;
         }
-        self.nav.details.interrupt();
+        self.interrupt_shot();
         if self.nav.view == super::app_navigation::View::Drone && self.trail.adventure.is_some() {
             self.nav.drone.zoom(-delta_y.signum() as f32);
             return;
@@ -2233,7 +2233,7 @@ impl App {
         let dt = f64::from(dt);
         let now = now_s();
         self.trail_asset();
-        if self.cinema_frame(dt as f32, changing_mode) {
+        if !self.group_studio() && self.cinema_frame(dt as f32, changing_mode) {
             return;
         }
         if self.trail.autoplay && !changing_mode {
@@ -3662,8 +3662,32 @@ impl App {
         } else {
             &[]
         };
-        let tread =
-            |x, z| crate::adventure_ground::tread(stones, glam::Vec2::new(x, z), height(x, z));
+        let river = if on_foot
+            && (crossing.inside || ford > 0.)
+            && !self.weather.reduced
+            && self.gpu.as_ref().is_some_and(|gpu| gpu.vegetation.active)
+        {
+            self.vegetation.river_stones.as_slice()
+        } else {
+            &[]
+        };
+        let tread = |x, z| {
+            let at = glam::vec2(x, z);
+            let y = height(x, z);
+            let mut top = crate::adventure_ground::tread(stones, at, y)
+                .max(crate::adventure_ground::tread(river, at, y));
+            if on_foot
+                && !staging
+                && !self.weather.reduced
+                && !surface.water
+                && self.gpu.as_ref().is_some_and(|gpu| gpu.vegetation.active)
+            {
+                for log in &self.vegetation.logs {
+                    top = top.max(log.clearance(at, y));
+                }
+            }
+            top
+        };
         let footing = |mx, mz| {
             let w = model.transform_point3(Vec3::new(mx, 0., mz));
             (tread(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
@@ -3679,14 +3703,7 @@ impl App {
         if ford > 0. {
             rig.ford(&mut pose, ford, |sole| {
                 let p = model.transform_point3(sole);
-                let mut shift = glam::Vec2::ZERO;
-                for &(centre, size) in &self.vegetation.river_stones {
-                    let delta = glam::Vec2::new(p.x, p.z) - centre;
-                    let radius = 0.12 + 0.46 * size;
-                    if delta.length_squared() < radius * radius {
-                        shift += delta.normalize_or_zero() * (radius - delta.length());
-                    }
-                }
+                let shift = crate::adventure_ground::ford_step(river, glam::vec2(p.x, p.z));
                 inverse.transform_vector3(Vec3::new(shift.x, 0., shift.y))
             });
         }
@@ -3960,12 +3977,28 @@ impl App {
                 a.rock_brace = Default::default();
             }
             if !paused || self.weather.reduced {
+                let cold = self
+                    .weather
+                    .scene_conditions
+                    .as_ref()
+                    .is_some_and(|w| w.wind_chill_c.unwrap_or(w.t_c) < 4.);
+                let tired = a.physio.run.rt.visible_fatigue().cardio > 0.56;
+                a.habits.observe(
+                    elapsed,
+                    moving,
+                    on_foot && (st.slope > 11. || (st.slope > 5. && tired)),
+                    tired,
+                    cold,
+                );
                 a.habits
                     .advance(elapsed, kit, free && !moving, st.slope, a.wear.dirty());
             }
             let action = a.habits.active();
             if let Some(action) = action {
                 action.pose(rig, &mut pose, crate::relief::diorama());
+            }
+            if free && !moving && action.is_none() && !self.weather.reduced {
+                a.people.handoff_pose(rig, &mut pose, now_s());
             }
             let weather = self.weather.scene_conditions.as_ref();
             let sweat_l_h = a
@@ -3995,11 +4028,11 @@ impl App {
                 action,
             );
             patina = a.wear.shader(action);
+            if let Some(zip) = storage.and_then(|m| m.jacket_zip()) {
+                patina[3] = 2. + zip;
+            }
         }
         let n = normal_at(feet.x, feet.z);
-        if let Some(a) = st.adventure.as_mut().filter(|_| crossing.inside) {
-            a.footprints.soak(glam::Vec2::new(feet.x, feet.z));
-        }
         if let (Some(a), Some(foot)) = (&mut st.adventure, contact) {
             // In the runner mesh the middle of the sole is just
             // ahead of the ankle. Use the actual post-IK placement.
@@ -4012,8 +4045,10 @@ impl App {
                 .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
                 .unwrap_or_default();
             let point = glam::Vec2::new(sole.x, sole.z);
-            a.wet_step =
-                (!surface.water && self.waterways.crossing(point, heading).inside).then_some(foot);
+            a.wet_step = (!surface.water
+                && self.waterways.crossing(point, heading).inside
+                && sole.y <= height(sole.x, sole.z) + 0.045)
+                .then_some(foot);
             if a.wet_step.is_some() {
                 a.footprints.soak(point);
             } else if !surface.water {
@@ -4035,6 +4070,19 @@ impl App {
                         crate::footprints::loose(self.weather.snowpack.cover(sole.y)),
                     );
                 }
+                let soil = !surface.glacier
+                    && !surface.scree
+                    && !surface.bare_rock
+                    && !crossing.inside
+                    && sole.y <= height(sole.x, sole.z) + 0.015;
+                a.footprints.soil_wetness = if soil {
+                    self.weather
+                        .scene_conditions
+                        .as_ref()
+                        .map_or(0., |w| w.ground_h as f32)
+                } else {
+                    0.
+                };
                 a.footprints.stamp(
                     sole,
                     heading,
@@ -4059,6 +4107,13 @@ impl App {
             actor::balance(rig, &mut pose, st.posture.1, weights, 1. - st.swim.blend);
         }
         rig.swim_pose(&mut pose, st.swim);
+        if let Some(motion) = storage.filter(|_| {
+            !moving && standing && !staging && !self.weather.reduced && st.slope.abs() < 16.
+        }) {
+            motion.rest_on_ground(rig, &mut pose, || {
+                crate::adventure_ground::seat(stones, inverse)
+            });
+        }
         if let Some(actor) = &actor {
             actor.contact(rig, &mut pose);
         }
@@ -4094,7 +4149,9 @@ impl App {
             let look = actor.look;
             filmed = Some(look);
             body_vertices = wardrobe.body_vertices() as f32;
-            details = f32::from(look.detail_mask());
+            details = f32::from(
+                look.detail_mask() | st.adventure.as_ref().map_or(0, |a| a.habits.cuffs() << 4),
+            );
             let mesh = wardrobe.update(look, &mut joints, ground);
             if let Some([x, y, _]) = rappel {
                 let (x, z) = (x as f32, y as f32);
@@ -4151,12 +4208,20 @@ impl App {
                     let intensity = run.last_readout.map_or(0., |r| r.vo2r);
                     intensity.max(run.rt.visible_fatigue().cardio * 0.8) as f32
                 });
-                st.face.advance(
-                    if paused { 0. } else { dt as f32 },
-                    exertion,
-                    st.phases[1],
-                    v as f32,
-                )
+                let yawn = st
+                    .adventure
+                    .as_ref()
+                    .and_then(|a| a.habits.active())
+                    .filter(|a| a.kind == pyren3d_terrain::trail_mode::skeleton::habit::Habit::Yawn)
+                    .map_or(0., |a| a.weight());
+                st.face
+                    .advance(
+                        if paused { 0. } else { dt as f32 },
+                        exertion,
+                        st.phases[1],
+                        v as f32,
+                    )
+                    .yawn(yawn)
             });
             actor.finish(wardrobe, &mut joints, ground, expression);
             if let Some(f) = flight {
@@ -4261,7 +4326,9 @@ impl App {
                     && storage.is_none()
                     && a.habits.active().is_none();
                 let elapsed = if a.playback.paused() { 0. } else { dt };
-                a.studio.record(elapsed, &uniform, look, pose, free);
+                let gesture = storage.is_some() || a.habits.manual() && a.habits.active().is_some();
+                a.studio
+                    .record(elapsed, &uniform, look, pose, free, gesture);
             } else {
                 a.studio.clear();
             }

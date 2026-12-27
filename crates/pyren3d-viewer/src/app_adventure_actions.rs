@@ -1186,6 +1186,18 @@ impl App {
         });
         let board = || here.is_some() && a.table(p).iter().any(|s| s["id"] == id);
         match op {
+            "camp-survey" => {
+                if self.trail.free.target.is_some()
+                    || self.trail.speed > 0.01
+                    || a.pack.busy_s() > 0
+                {
+                    return Err("Arrête-toi avant de chercher un terrain plat.");
+                }
+                if !a.pack.can_survey_camp() || at_hut || water_or_glacier || a.book.indoors {
+                    return Err("Emporte un abri et rejoins la terre ferme, loin du refuge.");
+                }
+                return Ok(json!({"camp":self.survey_stage(a,p).plan}));
+            }
             "camp-preview" => {
                 if self.seat.is_some() {
                     return Err("Relève-toi avant de choisir un emplacement.");
@@ -1310,7 +1322,11 @@ impl App {
             }
             "party" => {
                 let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+                let old_partners = a.party.partners();
                 let replay = a.party.update(&v["state"]);
+                if old_partners != a.party.partners() {
+                    a.studio.change_party();
+                }
                 let changed = a.party.size() >= 2 && a.journey.social("rope");
                 if replay {
                     self.adventure_visits(true);

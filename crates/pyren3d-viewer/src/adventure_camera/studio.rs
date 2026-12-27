@@ -3,6 +3,9 @@ use glam::{Mat4, Vec3};
 use pyren3d_terrain::trail_mode::skeleton::{Pose, Rig};
 use std::collections::VecDeque;
 
+pub(crate) mod highlights;
+pub(crate) mod lens;
+
 const FPS: usize = 24;
 const SECONDS: usize = 30;
 const LIMIT: usize = SECONDS * FPS + 1;
@@ -51,6 +54,10 @@ impl<T> Film<T> {
         }
         self.frames.push_back((self.clock, frame()));
         true
+    }
+
+    pub fn latest_mut(&mut self) -> Option<&mut T> {
+        self.frames.back_mut().map(|(_, frame)| frame)
     }
 
     pub fn duration(&self) -> f32 {
@@ -155,6 +162,7 @@ mod tests {
             assert!(film.record(0., Vec3::X * 50., || -1));
             assert_eq!(film.duration(), 0.);
             assert_eq!(film.at(0.), Some(&-1));
+            assert_eq!(film.latest_mut(), Some(&mut -1));
         }
     }
 

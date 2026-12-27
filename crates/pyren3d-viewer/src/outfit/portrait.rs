@@ -43,6 +43,12 @@ pub(crate) struct Expression {
 }
 
 impl Expression {
+    pub(crate) fn yawn(mut self, weight: f32) -> Self {
+        self.blink = self.blink.max(weight);
+        self.breath = self.breath.max(1.4 * weight);
+        self
+    }
+
     pub(crate) fn asleep() -> Self {
         Self {
             blink: 1.,

@@ -87,6 +87,21 @@ function publicHandling(values) {
   return pose;
 }
 
+// Shared movement budget and sequence number. Only manual poses or the
+// visible part of a camp / handoff may pass. Never a gesture request,
+// private recipient, item identifier, inventory count or exact date.
+const visibleCues = new Set([
+  "watch", "cap", "view", "sleeve", "laces", "scratch", "brush",
+  "stretch", "yawn", "recover", "warm", "straps", "poles", "helmet", "gloves",
+  "pitch", "fold", "give", "take",
+]);
+function publicCue(values) {
+  if (!Array.isArray(values) || values.length !== 3) return;
+  const [name, phase, paused] = values;
+  if (visibleCues.has(name) && Number.isInteger(phase) && phase >= 0 && phase <= 1000 &&
+      typeof paused === "boolean") return [name, phase, paused];
+}
+
 function publicPosition(me, profile) {
   const look = publicLook(me?.look);
   if (!look || !uid(me.id) || !text(me.name, 24) || ![me.x, me.y, me.heading].every(finite)) return;
@@ -116,6 +131,9 @@ function publicPosition(me, profile) {
   else if (me.room === undefined && me.handling !== undefined) {
     const pose = publicHandling(me.handling);
     if (pose) point.handling = pose;
+  } else if (me.room === undefined && me.cue !== undefined) {
+    const cue = publicCue(me.cue);
+    if (cue) point.cue = cue;
   }
   const stats = me.profile;
   if (
@@ -188,7 +206,7 @@ export class Massif {
     if (quick) {
       const previous = this.me?.handling;
       if (previous?.[SERIAL] !== pose[SERIAL] || previous[PAUSED]) this.pendingQuick = { pose, at: now };
-    } else if (me.handling !== undefined || me.room !== undefined || point.wing) {
+    } else if (me.handling !== undefined || me.cue !== undefined || me.room !== undefined || point.wing) {
       // An explicit null from the engine cancels a queued action on e.g. entering water.
       this.pendingQuick = null;
     }
@@ -196,7 +214,7 @@ export class Massif {
     this.me = point;
     // A visible gesture shares the flight budget only while someone
     // nearby can see it. At ten seats keep the ordinary walking cadence.
-    const handling = (this.pendingQuick || (pose && !pose[PAUSED])) &&
+    const handling = (this.pendingQuick || (pose && !pose[PAUSED]) || (point.cue && !point.cue[2])) &&
       [...this.peers.values()].some(p => !this.muted.has(p.id) && near(point, p));
     const period = Math.max(
       point.wing || handling ? Math.min(2000, Math.max(500, 200 * this.subscribers)) : 2000,
@@ -223,7 +241,7 @@ export class Massif {
     const snapshot = JSON.stringify([position, sees]);
     if (pending && now - pending.at <= period + 500)
       position.handling = pending.pose;
-    else if (snapshot === this.previous && !pose?.[PAUSED] && (!point.wing || now - this.lastMove < 4000)) return;
+    else if (snapshot === this.previous && !pose?.[PAUSED] && !point.cue && (!point.wing || now - this.lastMove < 4000)) return;
     this.previous = snapshot;
     this.lastMove = now;
     this.sent++;
@@ -262,7 +280,7 @@ export class Massif {
       const point = publicPosition(message.point, true);
       if (point?.id !== from || !Array.isArray(message.sees) || message.sees.length > 9) return;
       const speed = peer ? Math.min(20, (distance(peer, point) * 1000) / Math.max(1, now - peer.at)) : 0;
-      if (point.handling) point.handlingSeq = message.seq;
+      if (point.handling || point.cue) point.handlingSeq = message.seq;
       this.peers.set(from, {
         ...point,
         speed,
@@ -494,7 +512,7 @@ export function connectPeople(owner, lifetime, eligible) {
                 ? [privatePosition.x, privatePosition.y]
                 : [p.x, p.y];
             // A party update can refresh a cached walker after the pose expired.
-            const handling = now - p.at < 6000 ? p.handling : undefined;
+            const { handling, cue } = now - p.at < 6000 ? p : {};
             return {
               id: p.id,
               name: p.name,
@@ -505,7 +523,8 @@ export function connectPeople(owner, lifetime, eligible) {
               partner: !p.wing && state.party.has(p.id),
               wing: p.wing,
               handling,
-              handlingSeq: handling && p.handlingSeq,
+              cue,
+              handlingSeq: (handling || cue) && p.handlingSeq,
             };
           })
       : [];
@@ -1091,6 +1110,7 @@ export function openPeople(view = "people", site) {
             const cached = state.world?.peers.get(peer.id);
             if (cached) {
               delete cached.handling;
+              delete cached.cue;
               delete cached.handlingSeq;
             }
             state.store();

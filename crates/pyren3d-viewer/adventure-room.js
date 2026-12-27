@@ -85,7 +85,7 @@ export function refugeRoom(action, party, readLook) {
     signs.setAttribute("aria-pressed", String(!hidden));
     signs.title = hidden ? "Afficher les repères" : "Masquer les repères";
   };
-  let session, walker, latest, leaving;
+  let session, walker, latest, leaving, hour;
   function layout(grid) {
     walker?.life.stop();
     walker?.reset();
@@ -129,7 +129,7 @@ export function refugeRoom(action, party, readLook) {
       interior.guests(presence.roomGuests(latest.journal.room));
       walker = walk(room, interior, signal, readLook);
       room.classList.remove("hut-loading");
-      walker.update(latest);
+      walker.update(latest,hour);
       const j = latest.journal;
       if (!j.incident && !j.rest && !latest.paused) walker.life.play("arrival");
     } catch (error) {
@@ -224,7 +224,9 @@ export function refugeRoom(action, party, readLook) {
     }
     show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
     show(el("strong span"), j.guide ? "∞" : String(j.drops));
-    show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour + (s.season ? " · " + s.season : "") : "");
+    const local = Number.isFinite(s.scene) ? adventureClock(s.scene,s.daylightS).hour : "";
+    hour = Number.parseInt(local,10);
+    show(el("time"), local ? " · " + local + (s.season ? " · " + s.season : "") : "");
     el('[data-av="incident"]').hidden = !j.incident;
     const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")
       + " · " + clock(Math.ceil(j.rest.remaining)) : "";
@@ -238,7 +240,7 @@ export function refugeRoom(action, party, readLook) {
       const locked = !!j.rest || !!j.incident || (button === exit && !!j.busy);
       if (button.disabled !== locked) button.disabled = locked;
     }
-    walker?.update(s);
+    walker?.update(s,hour);
     window.pyrenHutSound?.(room,s);
     rest(s, !!room.dataset.shot && room.dataset.shot === j.rest?.kind);
     if (modules) paint(s);

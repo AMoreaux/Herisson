@@ -1,17 +1,25 @@
 // The renderer owns the local film and the previous play/pause state.
 // All commands are visual. A PNG leaves the page only via a local download.
-export function studioControls({ duration, cursor, playing, free }) {
+export function studioControls({
+  duration, rawDuration = duration, cursor, playing, free, group, partners = 0, clips = 0, montage,
+}) {
   const film = cursor != null;
   const seconds = value => value.toFixed(1).replace(".", ",");
+  const hint = film
+    ? montage ? `${clips} plan${clips > 1 ? "s" : ""} de l’expédition · Glisse le curseur pour choisir un instant.`
+      : "Glisse le curseur pour choisir un instant."
+    : !free ? "Termine ton geste et libère tes mains pour changer de pose."
+      : group ? partners ? "Le cadrage libre inclut les partenaires proches."
+        : "Pour une photo de groupe, rapproche-toi de ta cordée."
+      : "Aventure en pause · Choisis ta pose et ton cadrage.";
   return {
     film,
-    canReplay: duration >= 1,
-    title: duration < 1 ? "Rejeu en préparation" : `Rejeu · ${seconds(duration)} s`,
+    canReplay: rawDuration >= 1,
+    canEdit: clips > 0,
+    title: rawDuration < 1 ? "Rejeu en préparation" : `Rejeu · ${seconds(rawDuration)} s`,
     toggle: playing ? "Pause" : cursor >= duration ? "Revoir" : "Lecture",
     time: film ? `${seconds(cursor)} / ${seconds(duration)} s` : "",
-    hint: film ? "Glisse le curseur pour choisir un instant."
-      : free ? "Aventure en pause · Choisis ta pose et ton cadrage."
-      : "Pose capturée · Termine ton geste et libère tes mains pour changer de pose.",
+    hint: group ? `La cordée continue en direct. ${hint}` : hint,
   };
 }
 
@@ -23,10 +31,21 @@ export function mountStudio(command, canvas) {
     <header>
       <button type="button" data-id="photo" aria-pressed="true">Photo</button>
       <button type="button" data-id="replay" aria-pressed="false">Rejeu</button>
+      <button type="button" data-id="highlights" aria-pressed="false">Moments forts</button>
       <button type="button" data-id="preview" aria-expanded="true" aria-controls="av-studio-tools">Aperçu</button>
       <button type="button" data-id="close" title="Fermer · Échap" autofocus>Fermer</button>
     </header>
     <div data-id="tools" id="av-studio-tools">
+      <div data-id="cameras">
+        <label>Caméra<select data-id="lens" aria-label="Caméra">
+          <option value="standard">Libre / suivi</option>
+          <option value="chest">Poitrine</option>
+          <option value="eyes">Subjective</option>
+          <option value="tripod">Bord du sentier</option>
+          <option value="aerial">Drone cinéma</option>
+        </select></label>
+        <button type="button" data-id="keep">Garder en marche</button>
+      </div>
       <div data-id="framing">
         <label>Pose<select data-id="pose" aria-label="Pose">
           <option value="natural">Sur le vif</option><option value="wave">Salut</option>
@@ -57,7 +76,16 @@ export function mountStudio(command, canvas) {
     if (!next.active) return dialog.close();
     const ui = studioControls(next);
     el("photo").setAttribute("aria-pressed", String(!ui.film));
-    el("replay").setAttribute("aria-pressed", String(ui.film));
+    el("replay").setAttribute("aria-pressed", String(ui.film && !next.montage));
+    el("highlights").setAttribute("aria-pressed", String(!!next.montage));
+    el("highlights").disabled = !ui.canEdit;
+    const lens = next.lens || "standard";
+    el("lens").value = lens;
+    el("keep").hidden = lens === (next.walking || "standard");
+    el("keep").textContent = lens === "standard" ? "Reprendre la vue normale" : "Garder en marche";
+    for (const key of ["angle", "distance", "elevation"]) {
+      el(key).parentElement.hidden = lens !== "standard";
+    }
     el("replay").textContent = ui.title;
     el("replay").disabled = !ui.canReplay;
     el("details").checked = next.details;
@@ -71,7 +99,8 @@ export function mountStudio(command, canvas) {
       el("time").setAttribute("aria-valuetext", ui.time);
       el("progress").textContent = ui.time;
     }
-    if (message) hint(ui.canReplay ? ui.hint : "Le rejeu sera disponible après une seconde sur le sentier.");
+    if (message) hint(ui.canReplay || ui.canEdit || next.group ? ui.hint
+      : "Le rejeu sera disponible après une seconde sur le sentier.");
   };
   const refresh = (id, args) => {
     try {
@@ -136,6 +165,16 @@ export function mountStudio(command, canvas) {
   el("photo").onclick = photo;
   el("framing").oninput = photo;
   el("replay").onclick = () => refresh("replay");
+  el("highlights").onclick = () => refresh("highlights");
+  el("lens").onchange = () => refresh("lens", { lens: el("lens").value });
+  el("keep").onclick = () => {
+    try {
+      send("keep");
+      dialog.close();
+    } catch (error) {
+      hint(error.message);
+    }
+  };
   el("toggle").onclick = () => refresh("toggle");
   el("details").onchange = () => refresh("details", { enabled: el("details").checked });
   el("time").oninput = () => refresh("seek", { time: el("time").valueAsNumber });
@@ -161,10 +200,10 @@ export function mountStudio(command, canvas) {
       try {
         paint(send("open"));
         dialog.setAttribute("data-active", "");
-        el("tools").hidden = el("preview").hidden = el("photo").hidden = el("replay").hidden = false;
+        el("tools").hidden = el("highlights").hidden = el("preview").hidden = el("photo").hidden = el("replay").hidden = false;
         timer = setInterval(() => refresh("status"), 150);
       } catch (error) {
-        el("tools").hidden = el("preview").hidden = el("photo").hidden = el("replay").hidden = true;
+        el("tools").hidden = el("highlights").hidden = el("preview").hidden = el("photo").hidden = el("replay").hidden = true;
         hint(error.message);
       }
     },

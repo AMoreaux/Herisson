@@ -217,7 +217,6 @@ impl Adventure {
     pub(super) fn studio_available(&self) -> bool {
         self.wing.is_none()
             && self.save_error.is_none()
-            && self.party.size() == 1
             && !self.party.paused()
             && !self.book.indoors
             && !self.pack.camped()

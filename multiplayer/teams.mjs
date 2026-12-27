@@ -1,6 +1,12 @@
 import { requireThat, uuid } from "./session.mjs";
 import { passage, gear } from "./passages.mjs";
-import { exchange } from "./supplies.mjs";
+import { exchange, supplyItem } from "./supplies.mjs";
+
+// Same vocabulary and rate limit as the private SQL channel.
+const gestures = new Set([
+  "hello", "nice", "thanks", "rope", "wait", "follow", "slow", "pause",
+  "lead", "back", "danger", "water", "food", "tired", "help",
+]);
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const random = () => crypto.randomUUID();
@@ -192,7 +198,8 @@ function act(db, t, m, a, now) {
         other && present(db, other, now) && (op === "leader" ? t.leader === m.id : between(m, other)),
         "Rapprochez-vous puis arrêtez-vous.",
       );
-      if (op !== "leader") requireThat(a.revision === db.get("save:" + m.owner).revision);
+      if (op !== "leader")
+        requireThat(supplyItem(op, a.item) && a.revision === db.get("save:" + m.owner).revision);
     }
     t.offers = t.offers.filter((o) => o.accepted || o.to !== seat[0] || o.kind !== op);
     t.offers.push({
@@ -202,7 +209,7 @@ function act(db, t, m, a, now) {
       to: seat[0],
       target: a.target,
       sender: m.id,
-      item: a.item,
+      item: supplyItem(op, a.item) ? a.item : undefined,
       revision: a.revision,
       expires: now + 60000,
     });
@@ -225,7 +232,7 @@ function act(db, t, m, a, now) {
         t.leader = m.id;
       } else if (o.kind !== "invite") {
         requireThat(
-          between(m, from) &&
+          between(m, from) && t.members.every((p) => present(db, p, now)) &&
             db.get("save:" + o.from).revision === o.revision &&
             db.get("save:" + m.owner).revision === a.revision,
           "Le sac a changé. Renouvelle le don.",
@@ -244,7 +251,10 @@ function act(db, t, m, a, now) {
       rotate(db, t);
     }
   } else if (op === "gesture") {
-    requireThat(typeof a.gesture === "string" && a.gesture.length < 40);
+    requireThat(
+      gestures.has(a.gesture) && (m.gestured == null || now - m.gestured >= 2000),
+      "Geste indisponible.",
+    );
     Object.assign(m, { gesture: a.gesture, gestured: now });
   } else
     requireThat(

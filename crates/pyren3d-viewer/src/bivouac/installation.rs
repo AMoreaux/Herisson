@@ -40,9 +40,37 @@ impl Installation {
         self.linger >= Self::END
     }
 
+    pub(crate) fn progress(self) -> f32 {
+        self.progress
+    }
+
+    /// The public channel never carries the actual pitch, kit or clock.
+    /// Use a neutral reference shelter only for the existing arm contacts.
+    pub(crate) fn companion_pose(rig: &Rig, phase: f32, folding: bool) -> Option<Pose> {
+        let kit = pyren3d_terrain::aventure::pack::CampView {
+            shelter: "tente-trek",
+            site: Some(0),
+            progress: if folding { 1. } else { phase },
+            duvet: None,
+            cooking: false,
+            lantern: None,
+            pad: None,
+        };
+        let camp = Shelter::place(kit, false, glam::Vec2::ZERO, 0., |_| Some(0.))?;
+        if folding {
+            let mut departure = Departure::new(camp)?;
+            departure.elapsed = f64::from(phase) * Departure::DURATION;
+            Some(departure.pose(rig, Vec3::ZERO))
+        } else {
+            let mut pitch = Self::new(camp, 0.);
+            pitch.progress = phase;
+            Some(pitch.pose(rig))
+        }
+    }
+
     pub fn scene_ms(self) -> f64 {
         // Only the scene crosses sunset. The actual adventure clock runs as usual.
-        self.sunset_ms + (f64::from(self.progress) * 106. - 90.) * 60_000.
+        self.sunset_ms + (f64::from(self.progress()) * 106. - 90.) * 60_000.
     }
 
     fn ramp(self, start: f32, end: f32) -> f32 {
@@ -129,7 +157,7 @@ impl Installation {
         if fly.kit.progress < 1. {
             fly.kit.progress = 0.72 + 0.15 * self.ramp(0.73, 0.81);
         }
-        fly.draw(parts, false);
+        fly.draw_bedding(parts, false, 0., smoothstep(0., 3.2, self.linger));
     }
 
     pub fn pose(self, rig: &Rig) -> Pose {

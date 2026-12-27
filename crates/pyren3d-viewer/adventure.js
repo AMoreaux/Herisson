@@ -4,7 +4,7 @@ import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
 import { canAdd, packActions, packSequence, sequenceEditor } from "./adventure-sequence.js";
-import { climbingTrial, gestureHint } from "./adventure-inventory.js";
+import { climbingTrial, gestureHint, nearbyPitch } from "./adventure-inventory.js";
 import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
@@ -1536,6 +1536,12 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (av === "stop") {
         document.querySelector('[data-h="stop-walk"]').click();
         return dialog.close();
+      }
+      if (av === "camp-survey") {
+        const result = content.querySelector("[data-camp-survey]");
+        result.textContent = nearbyPitch(command("camp-survey").camp);
+        result.hidden = false;
+        return;
       }
       if (av === "camp-refresh") return load("pack", "", true);
       if (av === "camp-cancel") return cancelPlacement();

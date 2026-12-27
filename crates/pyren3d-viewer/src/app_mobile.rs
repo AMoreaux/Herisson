@@ -55,7 +55,7 @@ impl MobileMap {
 impl App {
     pub(super) fn touch_map(&mut self, v: &Value) {
         if v["scale"].is_number() || v["dx"].is_number() || v["reset"] == true {
-            self.nav.details.interrupt();
+            self.interrupt_shot();
         }
         let number = |key: &str| v[key].as_f64().unwrap_or_default() as f32;
         if self.mode == CameraMode::Trail
