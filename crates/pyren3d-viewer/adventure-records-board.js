@@ -309,14 +309,23 @@ function filtersPanel(rows, selected, filters) {
 }
 function privateRows(rows) {
   if (!rows.length) return "<p>Aucune tentative personnelle sur ce parcours.</p>";
-  const best = rows.filter((r) => !r.conditions.changed).sort((a, b) => a.seconds - b.seconds)[0];
+  const timed = rows.filter((r) => !r.conditions.changed && !r.assisted && Number.isFinite(r.seconds) && r.seconds > 0)
+    .sort((a, b) => a.seconds - b.seconds);
+  const best = timed[0];
   const last = rows.at(-1);
+  const previous = timed.find((r) => r !== last);
   const line = (r, title) =>
     performance(r, title, r.ghost ? button("local", "Courir avec ce fantôme", r.id) : "", true, "local");
   let out = best
     ? line(best, best === last ? "Record personnel · dernière tentative privée" : "Record personnel · privé")
     : "";
   if (last !== best) out += line(last, "Dernière tentative · privée");
+  if (previous && timed.includes(last)) {
+    const gain = Math.floor(previous.seconds) - Math.floor(last.seconds);
+    if (gain >= 0)
+      out = '<p class="ar-rank"><strong>' + (gain ? "Record personnel amélioré de " + duration(gain) : "Record personnel égalé") +
+        "</strong><b>Précédent · " + duration(previous.seconds) + "</b></p>" + out;
+  }
   return out;
 }
 

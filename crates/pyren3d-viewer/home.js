@@ -2,6 +2,7 @@ import { assetUrl } from "./public-assets.js";
 import { parenthese, stories, storyMenu } from "./parentheses.js";
 import { appAction } from "./pwa.js";
 import { accountId } from "./access.js";
+import { savedSolo, showSoloResume } from "./solo-recovery.js";
 import { accountHasAdventure, startAdventure } from "./adventure-sync.js";
 import { currentClient } from "./auth.js";
 import { mountMassif } from "./massif.js";
@@ -207,10 +208,23 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       </div>
     </section>
     <section class="hm-actions hm-modes" aria-labelledby="hm-modes-title">
-      <h2 class="hm-kicker" id="hm-modes-title">Modes de jeu</h2>
+      <header class="hm-modes-head">
+        <h2 class="hm-kicker" id="hm-modes-title">Modes de jeu</h2>
+        <label>Rendu
+          <select aria-describedby="hm-render-info">
+            <option value="auto">Auto</option>
+            <option value="3d">3D</option>
+            <option value="2d">2D</option>
+          </select>
+        </label>
+        <div class="hm-render-state">
+          <span id="hm-render-info" role="status"></span>
+          <button type="button" hidden>Appliquer et recharger</button>
+        </div>
+      </header>
       <a class="hm-adventure" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
       <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
-      <a class="hm-valley hm-story" href="#vallee/recits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 10 min</small></span></a>
+      <a class="hm-valley hm-story" href="#vallee/recits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 10 min · 3D requise</small></span></a>
     </section>
     <section class="hm-actions" aria-labelledby="hm-disciplines-title">
       <h2 class="hm-kicker" id="hm-disciplines-title">Disciplines</h2>
@@ -220,6 +234,44 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       <a class="hm-wing" href="#parapente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 11C1 0 23 0 23 11Q12 4 1 11Zm2-1 7 7M7 8l3 9m11-7-7 7m3-9-3 9m-4 0 2 4 3-2"/><circle cx="12" cy="15" r="1.3"/></svg><span>Parapente<small>Vol de précision</small></span></a>
     </section>
   </main>`;
+}
+
+function mountRenderChoice(main, graphics, signal) {
+  const select = main.querySelector(".hm-modes-head select");
+  const info = main.querySelector("#hm-render-info");
+  const restart = main.querySelector(".hm-render-state button");
+  const story = main.querySelector(".hm-story small");
+  const description = story.textContent;
+  let saved = true;
+  function update() {
+    const active = graphics.active;
+    const map = graphics.value === "2d";
+    const pending = graphics.canSwitch;
+    select.value = graphics.value;
+    story.textContent = graphics.canUse3D ? description : "3D requise · Voir les alternatives";
+    restart.hidden = !saved || !pending;
+    restart.textContent = map ? "Recharger en 2D" : "Réessayer la 3D";
+    let message = "";
+    if (pending) message = active === "3d" ? "La 3D reste active jusqu’au rechargement." : "La carte 2D est active.";
+    else if (map) message = "Carte 2D pour l’Aventure et les courses.";
+    else if (!graphics.canUse3D) message = "WebGPU indisponible. L’Aventure et les courses se jouent en 2D.";
+    else if (graphics.value === "3d") message = "Si la 3D échoue, la carte 2D prend le relais.";
+    if (!saved) message = active ? "Stockage bloqué. Le rendu actuel reste actif."
+      : "Stockage bloqué. Ce choix ne sera pas mémorisé.";
+    info.textContent = message;
+    info.parentElement.hidden = !message;
+  }
+  function refresh() {
+    update();
+    graphics.checkAdapter().then(update);
+  }
+  select.onchange = () => {
+    saved = graphics.choose(select.value);
+    refresh();
+  };
+  restart.onclick = () => location.reload();
+  window.addEventListener("pyren3d-render-mode", update, { signal });
+  refresh();
 }
 
 // Horizontal distances, not the sample index: the terrain points are irregular.
@@ -303,14 +355,21 @@ export function courses(routes, mobile, today, hasReport, race = false) {
   </main>`;
 }
 
-export async function mountHome(mobile, loadViewer, loadProfile) {
+export async function mountHome(mobile, loadViewer, loadProfile, graphics) {
   const root = document.getElementById("home");
   const back = document.getElementById("home-return");
+  const alternative = document.getElementById("map-alternative");
+  const unavailable = hash => graphics && !graphics.canUse3D &&
+    (hash.startsWith("#vallee/") || !graphics.active && ["#explorer", "#joueurs"].includes(hash));
   const viewport = document.getElementById("viewport");
   const modal = "#profil-dialog:not([hidden]):not([data-inline]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])";
   document.body.classList.add("home-mode");
+  // A reload mid-run returns to the saved outing. Preserve ordinary world links.
+  if (location.hash === "#explorer" && performance.getEntriesByType("navigation")[0]?.type === "reload"
+      && await savedSolo().catch(() => null) && location.hash === "#explorer")
+    history.replaceState(null, "", "#accueil");
   // Direct links also wait for the home catalogue.
-  let dismiss = destination(location.hash, mobile, location.search).page === "viewer"
+  let dismiss = destination(location.hash, mobile, location.search).page === "viewer" && !unavailable(canonicalHash(location.hash))
     ? coverWorld(canonicalHash(location.hash)) : undefined;
   const { grid, routes } = await fetch(assetUrl("assets/home-routes.json")).then((response) => response.json());
   const daily = dailyRotation(routes, grid);
@@ -372,6 +431,13 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     }
     if (viewer) {
       root.replaceChildren();
+      if (unavailable(hash)) {
+        dismiss?.();
+        alternative.hidden = false;
+        alternative.querySelector("h2").focus();
+        destroy = () => { alternative.hidden = true; };
+        return;
+      }
       if (!document.getElementById("world-loading").open) dismiss = coverWorld(hash);
       const choosingStory = hash === "#vallee/recits";
       // Decode the camp alongside WASM. A slow decorative asset must never
@@ -584,6 +650,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       });
       const calendar = root.querySelector('.hm-actions [href="#competitions"] small');
       const controller = new AbortController();
+      if (!choosing) showSoloResume(root, controller.signal);
+      if (page === "accueil" && graphics)
+        mountRenderChoice(root.querySelector(".hm-hero"), graphics, controller.signal);
       if (page === "courses") {
         import("./competition.js").then(({ competitionAccess }) => competitionAccess(controller.signal))
           .then(showCompetition).catch(() => showCompetition(false));
@@ -708,7 +777,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
   }
   // Run before the planner and the competition page process the new hash.
   window.addEventListener("hashchange", (event) => {
-    const target = sessionTarget(new URL(event.oldURL).hash, location.hash,
+    // The fallback offers direct alternatives. No outing is under way there.
+    const previous = alternative.getClientRects().length ? "#accueil" : new URL(event.oldURL).hash;
+    const target = sessionTarget(previous, location.hash,
       read(window.pyren3dSortieInfo), document.body.classList.contains("race-tv"));
     if (target !== location.hash) history.replaceState(null, "", target);
     refresh();

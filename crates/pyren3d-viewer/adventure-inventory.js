@@ -168,6 +168,30 @@ export function supplies(plan, title = "Provisions pour l’aller", controls = {
     (mixMl > waterMl ? note("Prévoir " + num(mixMl) + " ml d’eau au total pour utiliser toutes les poudres.") : "");
 }
 
+// Both durations come from the simulation, in real seconds. At night the
+// sunset clock is zero and tells us nothing about the time until sunrise.
+export function daylightMargin(seconds, daylightS) {
+  if (!Number.isFinite(seconds) || seconds <= 0 || !Number.isFinite(daylightS) || daylightS <= 0) return "";
+  const delta = Math.round(daylightS - seconds);
+  if (!delta) return note("Arrivée prévue à la tombée de la nuit, hors pauses.");
+  const amount = Math.abs(delta);
+  const time = amount < 60 ? amount + " s" : Math.round(amount / 60) + " min";
+  return note("≈ " + time + (delta < 0 ? " de marche après la tombée de la nuit" : " de marge avant la nuit") + ", hors pauses.");
+}
+
+function gearImpact(before, after, route) {
+  const block = gate => gate.firstBlock?.reason || gate.reason;
+  if (route && block(route.planned) && !block(route.current))
+    return note("Trajet bloqué avec cet équipement · " + block(route.planned));
+  if (Number.isFinite(route?.daylightS) && route.before > 0 && route.before <= route.daylightS && route.after > route.daylightS)
+    return note("Avec cet équipement, la nuit devrait tomber en chemin. Vérifie ta frontale.");
+  if (before.rain && after.rain === false) return note("Tu perds ta protection imperméable contre la pluie.");
+  if (before.wind && after.wind === false) return note("Tu ne portes plus de coupe-vent.");
+  if (before.hands > 0 && after.hands === 0) return note("Tes deux mains seront occupées. En chemin, libère une main pour sortir un encas.");
+  if (before.filter && after.filter === false) return note("Sans filtre, prévois de l’eau potable ou des pastilles de purification.");
+  return "";
+}
+
 export function comparison({ before, after, wait, route }, balance) {
   const yes = (b) => b ? "Oui" : "Non";
   const values = [
@@ -206,7 +230,7 @@ export function comparison({ before, after, wait, route }, balance) {
       supplies(route.supplies, "Provisions prévues"),
     );
   }
-  return rows.join("");
+  return gearImpact(before, after, route) + rows.join("");
 }
 
 function sleepSite(site) {
@@ -495,6 +519,7 @@ function savedItinerary(s) {
   const trek = saved.plan.traverse;
   return (trek ? "<h3>" + (done ? "Traversée terminée" : "Traversée · " + ids.length + " jours") + "</h3>" : "") +
     (trek ? row("Marche en jeu", saved.elapsed == null ? "Hors classement · Secours" : clock(saved.elapsed)) : "") +
+    (trek && !done && saved.elapsed == null ? note("Le secours a annulé le classement. Tu peux reprendre à l’étape " + (completed + 1) + " sans chrono.") : "") +
     (saved.best ? row("Record personnel", clock(saved.best.seconds)) : "") +
     row(done ? "Plan terminé" : "Étapes validées", completed + " / " + ids.length) +
     (cost && !result ? row("Nuits à venir · Plan enregistré", drops(cost)) : "") +
@@ -546,7 +571,8 @@ export function itinerary(s) {
   const ready = ids.every(Boolean);
   const cost = plan.stays?.reduce((sum, stay) => sum + (stay ? plan.rates[stay.service] : 0), 0);
   return (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · " + plan.limit + " étapes maximum. Ravitaillement aux sources accessibles et aux refuges gardés intermédiaires.") +
-    '<div class="av-stages">' + fields.join("") + (plan.result ? "" : hutBudget(cost, s.status.drops)) + actions(
+    '<div class="av-stages">' + fields.join("") + (plan.result ? "" : hutBudget(cost, s.status.drops)) +
+    (ready ? "" : note("Choisis une arrivée pour chaque étape avant de poursuivre.")) + actions(
       ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
       button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +
     actions(saved?.ids.length ? button("plan-cancel", "Annuler") : "",
@@ -854,6 +880,7 @@ function useItem(i, s, reserve) {
   }
   if (!reserve && i.portions) ops.push(note("Ces boutons déplacent toute la pile. Pour déplacer une portion, utilise les onglets de rangement."));
   const blocked = new Set();
+  let impact = "";
   for (const move of i.moves || []) {
     const take = move.slot === i.slot || !i.qty;
     if (take !== reserve || (!s.here?.guarded && move.slot === "reserve")) continue;
@@ -865,6 +892,14 @@ function useItem(i, s, reserve) {
       blocked.add(move.error + (move.excessMl ? " · " + litres(move.excessMl) + " de trop" : ""));
       continue;
     }
+    if (!reserve && i.kind === "lamp" && i.slot === "worn" && s.pack.light)
+      impact = "Ranger la frontale l’éteindra.";
+    if (move.slot === "hand" && ["poles", "rope"].includes(i.kind))
+      impact = "En main, cet équipement occupe tes deux mains. Range-le pour sortir un encas en chemin.";
+    if (!reserve && i.kind === "crampons" && i.slot === "worn")
+      impact = "Certains passages exigent les crampons aux pieds. Vérifie la voie avant de les ranger.";
+    if (!reserve && i.kind === "axe" && i.slot === "hand")
+      impact = "Le piolet doit rester en main sur les passages qui l’exigent.";
     if (!reserve && move.slot === "hand" && i.qty === 1 && !["poles", "rope"].includes(i.kind)) {
       for (const [side, label] of [["left", "Main gauche"], ["right", "Main droite"]]) {
         if (!s.pack.items.some(item => item.slot === "hand" && item.side === side))
@@ -875,7 +910,7 @@ function useItem(i, s, reserve) {
     const label = (take && i.qty ? "Reprendre une unité" : verbs[move.slot]) + (move.seconds ? " · " + move.seconds + " s" : "");
     ops.push(button("move", label, i.id, `data-slot="${esc(move.slot)}"${reserve && !ops.length ? ' class="av-primary"' : ""}`));
   }
-  return (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
+  return (impact ? note(impact) : "") + (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
 }
 
 function replacement(item) {
@@ -1293,7 +1328,8 @@ export function inventory(s, view, ui = {}) {
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock, sellsTablets) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${shop && !ui.query && !ui.category && !ui.sort ? departmentsBar(ui, stock) : ""}
-      ${tablet ? button("tablet", tabletName + " · 1 goutte", "", s.journey?.drops >= 1 ? "" : "disabled") : ""}
+      ${tablet ? button("tablet", tabletName + " · 1 goutte", "", s.journey?.drops >= 1 ? "" : "disabled") +
+        (s.journey?.drops >= 1 ? "" : note("Il te manque 1 goutte pour acheter une pastille.")) : ""}
       ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
       ${tiles ? `<div class="av-grid">${tiles}</div>` : tablet ? "" : empty(s, { ...ui, section })}
       </div>

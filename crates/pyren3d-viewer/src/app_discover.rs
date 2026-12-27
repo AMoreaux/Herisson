@@ -1300,13 +1300,34 @@ impl App {
     }
 
     fn start_selected_route(&mut self, index: usize, duration: f64) {
-        let Some(RouteStart {
-            pose: (x, y, heading),
-            line,
-        }) = self.discover_route_start(index)
-        else {
+        let Some(start) = self.discover_route_start(index) else {
             return;
         };
+        let Some((key, name, profile)) = self.discover_profile_at(index) else {
+            return;
+        };
+        let departure = self
+            .refuge_start_override()
+            .unwrap_or(self.scene_unix_ms() / 1000.);
+        self.start_course_at(start, key, name, departure, duration);
+        if let Some(run) = self.trail_run_mut() {
+            run.route = Some(profile);
+        }
+    }
+
+    /// The same guide, bag and camera setup at departure and at local resume.
+    fn start_course_at(
+        &mut self,
+        start: RouteStart,
+        key: String,
+        name: String,
+        departure: f64,
+        duration: f64,
+    ) {
+        let RouteStart {
+            pose: (x, y, heading),
+            line,
+        } = start;
         let seconds = Some(duration);
         let params = Params::v1();
         let water = Some(route_water(
@@ -1315,9 +1336,6 @@ impl App {
             &self.water.potable,
             params.hydratation.remplir_m,
         ));
-        let departure = self
-            .refuge_start_override()
-            .unwrap_or(self.scene_unix_ms() / 1000.);
         let refuges = Some(
             pyren3d_terrain::ravitaillement::proximite::route_refuges_of_line(
                 &params.refuges,
@@ -1327,9 +1345,6 @@ impl App {
                 duration,
             ),
         );
-        let Some((key, name, p)) = self.discover_profile_at(index) else {
-            return;
-        };
         self.discover_set_open(false);
         self.label_layout.select(None);
         crate::overlay::request_select(None);
@@ -1349,9 +1364,6 @@ impl App {
                 estimate_s: seconds,
                 track_id: None,
             });
-            if let Some(run) = self.trail_run_mut() {
-                run.route = Some(p);
-            }
             // The Sac follows this same route, even after a profile change.
             self.sac.route_s = seconds;
             self.sac.route_water = water;

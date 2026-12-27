@@ -437,6 +437,8 @@ The site pipeline starts the ARM64 build (`workers`) and terrain lookup (`terrai
 - `adventure` verifies expeditions and checks inventory budgets with the native release build.
 - `viewer` builds the WebAssembly site with Trunk.
 
+The `gameplay` job runs the [local Chromium scenarios](docs/aventure-recette.md#contrôles-de-non-régression) against the release archive from `viewer`. It covers touch controls, sports, adventure objectives, climbing, solo recovery and loss of the WebGPU device. The final check waits for these scenarios before deployment.
+
 On a cache miss, `terrain` generates the tiles once and shares an archive. The `site` job combines the ARM64 executables and the viewer from the same run, uses the viewer’s tiles for the API, validates the package and only then caches new tiles. Intermediate archives expire after three days. Rerun the whole workflow if an archive or cache has expired.
 
 The [replay action](.github/actions/aneto-replays/action.yml) caches the Aneto 140 and 171 executables separately for native tests and ARM64 deployment. The exact key covers the target, compiler and both build scripts, including their pinned commits and patches. Only pushes to `main` populate this cache. On a miss, the action checks out both revisions and builds them. The current workers are always built from the revision under test.

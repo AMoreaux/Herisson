@@ -3,7 +3,7 @@
 use super::{
     now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
 };
-use crate::adventure_playback::{BackgroundWalk, Playback};
+use crate::adventure_playback::{save_delay, BackgroundWalk, Playback};
 use crate::bivouac::Evening;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
@@ -109,7 +109,6 @@ const STORAGE: &str = "pyren3d.aventure.v1";
 const INVALID: &str = "Sauvegarde Aventure illisible. La copie locale est conservée.";
 const UNAVAILABLE: &str =
     "Stockage local indisponible. Autorise le stockage pour jouer en Aventure.";
-const SAVE_DELAY: f64 = 15.;
 
 /// Session-only visual state. No inventory, replay, or checkpoint fields.
 #[derive(Clone, Copy)]
@@ -528,7 +527,7 @@ impl App {
             save_error: None,
             key,
             previous,
-            until_save: SAVE_DELAY,
+            until_save: save_delay(false),
             previous_weather: self.weather.meteo.choice,
             previous_snap: self.trail.snapper.enabled,
         });
@@ -644,6 +643,19 @@ impl App {
         Ok(())
     }
 
+    pub(in crate::app) fn toggle_adventure_pause(&mut self) {
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return;
+        };
+        // A failed write must never resume the game or erase the last copy.
+        // Retrying from the pause menu uses the same conflict check as exit.
+        let retry = a.save_error.is_some();
+        a.playback.toggle();
+        if a.playback.paused() || retry {
+            self.save_adventure();
+        }
+    }
+
     pub(in crate::app) fn save_adventure(&mut self) {
         if let Err(message) = self.write_adventure() {
             if let Some(a) = self.trail.adventure.as_mut() {
@@ -719,7 +731,7 @@ impl App {
             .set_item(&a.key, &value)
             .map_err(|_| "Échec de la sauvegarde. Vérifie l’espace disponible.")?;
         a.previous = Some(value);
-        a.until_save = SAVE_DELAY;
+        a.until_save = save_delay(a.journey.resting());
         notify("adventure-saved");
         Ok(())
     }

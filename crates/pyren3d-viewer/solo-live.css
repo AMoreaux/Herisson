@@ -629,7 +629,8 @@ body:has(#sortie-bilan:not([hidden]) #solo-results)
   color: #ffab73;
 }
 #solo-results .tv-run [data-reason] { font-size: 15px; color: white; margin: 10px 0; }
-#solo-results .tv-run :is([data-reason],dl):empty { display: none; }
+#solo-results .tv-run [data-advice] { font-size: 15px; line-height: 1.4; color: #b7f7e0; margin: 0 0 12px; }
+#solo-results .tv-run :is([data-reason],[data-advice],dl):empty { display: none; }
 #solo-results .result-clock {
   display: block;
   margin: 8px 0 0;
@@ -980,4 +981,88 @@ body.race-tv #sortie-bilan:not([hidden]):has(#solo-results) {
     & .run-axes h3 { font-size:16px; }
     & .run-labels { font-size:11px; gap:2px; }
   }
+}
+
+/* The recovery entry stays ahead of both the daily route and the catalogue. */
+#home .solo-resume {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 14px 20px;
+  margin: 0 clamp(12px, 1.4vw, 24px) 12px;
+  border: 1px solid #ffc59770;
+  border-radius: 16px;
+  background: #102539f5;
+}
+#home .solo-resume div { margin-right: auto; overflow-wrap: anywhere; }
+#home .solo-resume span { display: block; font-size: 14px; color: var(--mist); text-wrap: balance; }
+#home .solo-resume button { min-height: 44px; font-size: 14px; text-decoration: underline; }
+body:has(#solo-live) #realiste-pause { display: none; }
+body:has(#solo-live .solo-pause details[open]:not([hidden])) #render-notice {
+  top: auto;
+  bottom: calc(var(--solo-nav) + 10px);
+}
+#solo-live .solo-pause {
+  position: absolute;
+  top: calc(var(--solo-head) + 8px);
+  left: calc((100% - var(--solo-rail)) / 2);
+  transform: translateX(-50%);
+  z-index: 4;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - var(--solo-head) - var(--solo-nav) - 16px);
+  overflow: auto;
+  color: #fff;
+  text-align: center;
+  border-radius: 14px;
+}
+#solo-live .solo-pause details {
+  background: #102539fa;
+  border: 1px solid #ffffff42;
+  border-radius: 14px;
+  pointer-events: auto;
+}
+#solo-live .solo-pause summary {
+  padding: 12px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 650;
+  outline-offset: -4px;
+}
+#solo-live .solo-pause details > div {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  width: min(340px, calc(100vw - 24px));
+  padding: 0 10px 10px;
+}
+#race-hud #solo-live [data-solo] {
+  min-height: 44px;
+  line-height: 1.2;
+  font-size: 14px;
+  border-color: #ffffff52;
+}
+#race-hud #solo-live [data-solo=resume] { background: var(--orange); color: #102337; }
+#race-hud #solo-live [data-solo=save] { grid-column: 1 / -1; color: #b7f7e0; }
+#race-hud #solo-live [data-solo][hidden] { display: none; }
+#solo-live .solo-save {
+  display: block;
+  background: #13382fee;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.3;
+  max-width: 340px;
+}
+#solo-live .solo-save[data-error] { background: #73350df7; }
+#solo-live .solo-save:empty, #solo-live .solo-pause details:is([hidden], :not([open])) + .solo-save:not([data-error]) { display: none; }
+@media (max-width: 970px) {
+  #solo-live .solo-pause { left: 50%; }
+  #solo-live:not([data-screen=run], [data-screen=map]) .solo-pause:has(details:not([open])) { display: none; }
+}
+@media (max-width: 600px) {
+  #home .solo-resume { padding: 12px; gap: 6px 12px; }
+  #home .solo-resume div { width: 100%; }
+  #home .solo-resume a { width: auto; min-height: 44px; font-size: 15px; padding: 8px 12px; }
 }

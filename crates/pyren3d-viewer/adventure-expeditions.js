@@ -1,7 +1,7 @@
 import { esc } from "./course.js";
 import { accessText, iceDistance, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
-import { art as productArt, routeKit, supplies, slotNames } from "./adventure-inventory.js";
+import { art as productArt, daylightMargin, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
 const specialties = {
   "refuge:way/220270171": [
@@ -256,6 +256,12 @@ function siteSummary(site) {
   return [kinds[site.kind] || "Objectif", alt].filter(Boolean).join(" · ");
 }
 
+// The compass can target a nearby refuge door even with no active expedition.
+export function trackedExpedition({ journey, status }) {
+  const target = status?.objective;
+  return journey.pin && target?.id === journey.pin ? target.name : "";
+}
+
 export function expeditionProgress(j) {
   if (!j.quest && j.traverse) return "Étape " + (j.planStep + 1) + "/" + j.traverse.total + " · " + j.traverse.next;
   if (j.quest === "isard") return "Observer un isard";
@@ -289,6 +295,7 @@ export function expeditionCard(s, command) {
     <button data-action="more">${id === "isard" ? "Voir la faune" : ascent ? "Mes aptitudes" : "Voir le trajet"}</button>
     <button data-action="abandon" aria-label="Abandonner l’expédition">Abandonner</button>
   </div>
+  <p class="av-hold" role="status" hidden></p>
   <p class="av-group-warning" role="status" hidden></p>
   <div class="av-quest-actions" hidden>
     <button data-action="cancel">Annuler</button>
@@ -311,7 +318,7 @@ function challengeDetail(s, site) {
     ${active ? "" : note(isard
       ? `${drops(s.journey.rewards.animal)} pour l’observation, ${num(site.prize)} si tu suis ce défi.`
       : `Suis ce défi avant de franchir le seuil pour gagner ${drops(site.prize)}.`)}
-    ${expeditionHint(s, site)}
+    ${held(s) ? note(pause(s)) : expeditionHint(s, site)}
     ${actions(pin(s, site), button(isard ? "animals" : "athlete", isard ? "Voir la faune" : "Mes aptitudes"))}
   </div>`;
 }
@@ -648,6 +655,8 @@ function routeDetail(s, item, advice, alternative, stock) {
   const heading = `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(s, site, label, route)}
     ${route ? `<p class="av-path-stats"><span>${tripLabel(site, route)}</span> <b>${stats(route)}</b></p>` : ""}
+    ${route && (!reason || item.advisory) ? daylightMargin(route.seconds, s.daylightS) : ""}
+    ${atHut && !editing && s.status.gps === false ? note("Le gardien fournit le guidage au départ du refuge, même sans GPS.") : ""}
     ${!advice && !editing && s.here?.guarded && ["sommet", "col", "refuge"].includes(site.kind) ? button("quest-scores", "Records", site.id) : ""}
     ${route?.forecast?.round ? note("Guidage à l’aller uniquement") : ""}
     ${stop && !advice ? note(stop) : ""}
