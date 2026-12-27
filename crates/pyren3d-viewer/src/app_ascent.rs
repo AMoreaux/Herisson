@@ -97,6 +97,8 @@ impl App {
                 snow: [0.; 4],
                 garment: look.garment(),
                 patina: [0.; 4],
+                wing: RunnerUniform::NO_WING,
+                launch: RunnerUniform::NO_LAUNCH,
                 joints,
             };
             if let Some(slot) = secondary {

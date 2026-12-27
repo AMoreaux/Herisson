@@ -229,7 +229,10 @@ impl App {
     }
 
     pub(in crate::app) fn adventure_presence(&mut self, v: &Value) -> Reply {
-        let flight = self.paraglider_pose();
+        // The practice flight borrows only the camera. Stay in the hut for other players.
+        let flight = self
+            .paraglider_pose()
+            .filter(|_| self.trail.school.is_none());
         let brake = self.paraglider_brake();
         if flight.is_some() && !matches!(v["event"].as_str(), Some("self" | "move")) {
             return Err("Termine ton vol avant cette action.");

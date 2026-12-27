@@ -60,9 +60,13 @@ de blocs additionnels. Le budget partagé de la végétation reste prioritaire.
 | Ultra | 34 m | 50 cm | 2 600 |
 | Cinématique | 28 à 100 m | 25 cm | 4 000 à 7 600 |
 
-Le style Réaliste est réservé à la version ordinateur. Sur mobile, un lien
+Le choix du style Réaliste dans les réglages est réservé à la version ordinateur. Sur mobile, un lien
 `style=realiste` conserve le style compatible enregistré. Une ancienne
 préférence Réaliste ouvre Illustré sans modifier la préférence sur disque.
+En [Parapente](sports-montagne.md#parapente) et en [Marche et vol](aventure-marche.md#marche-et-vol-en-parapente),
+la 3D active temporairement Réaliste, même sur téléphone. En vol, touche la boussole ou appuie
+sur **M** pour passer du paysage à la carte orientée au nord et inversement. Si la 3D est indisponible,
+la carte 2D reste affichée sous les instruments.
 Le jeu mobile ne demande pas les fenêtres LiDAR.
 
 Au palier 3 du régulateur, le rayon et le plafond reviennent à 28 m et

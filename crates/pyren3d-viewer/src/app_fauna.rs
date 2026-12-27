@@ -108,19 +108,29 @@ impl App {
                 .map_or(0., |p| p.distance(eye) / dt.max(0.01))
         };
         self.fauna.last_eye = Some(eye);
+        let wing = self.paraglider_pose();
+        if wing.is_some_and(|p| p.phase == pyren3d_terrain::paraglider::Phase::Flying) {
+            // Ground speed is not a walking cadence.
+            speed = 0.;
+        }
         let run = self.trail_run();
         let replay = trail && !self.trail.sub.keyboard();
-        let playing = !self.dawn.as_ref().is_some_and(|d| d.paused)
-            && !reading()
-            && self.trail.adventure.as_ref().is_none_or(|a| {
-                !a.playback.paused()
-                    && !a.journey.resting()
-                    && !a.journey.waiting()
-                    && a.wake.is_none()
-                    && a.departure.is_none()
-            })
-            && (!replay || self.trail.playback.playing)
-            && run.is_none_or(|r| r.phase == Phase::Running);
+        let practice = self.trail.school.is_some();
+        let playing = if let Some(s) = &self.trail.school {
+            !s.paused()
+        } else {
+            !self.dawn.as_ref().is_some_and(|d| d.paused)
+                && !reading()
+                && self.trail.adventure.as_ref().is_none_or(|a| {
+                    !a.playback.paused()
+                        && !a.journey.resting()
+                        && !a.journey.waiting()
+                        && a.wake.is_none()
+                        && a.departure.is_none()
+                })
+                && (!replay || self.trail.playback.playing)
+                && run.is_none_or(|r| r.phase == Phase::Running)
+        };
         let session = run.map(|r| {
             (
                 self.trail.physio.as_ref().unwrap().version,
@@ -163,7 +173,7 @@ impl App {
         let visibility = weather.map_or(20000., |w| w.visibility_m as f32);
         let insect = self.firefly();
         let passing = self.hiker_contact();
-        let wing_time = self.paraglider_pose().map_or(0., |p| p.elapsed_s as f32);
+        let wing_time = wing.map_or(0., |p| p.elapsed_s as f32);
         let Some(gpu) = &mut self.gpu else { return };
         let f = &mut self.fauna;
         if session != f.run || sim_clock + 1. < f.last_clock {
@@ -454,6 +464,7 @@ impl App {
             }
             let alarm = std::mem::take(&mut a.alarm);
             let may_see = playing
+                && !practice
                 && !self
                     .trail
                     .adventure
@@ -524,9 +535,9 @@ impl App {
         // Air cues use the very same columns as lift. They never enter
         // wildlife discovery, stamps or followers' navigation targets.
         gpu.thermal_clouds = [[0.; 4]; 3];
-        if let Some(a) = self.trail.adventure.as_ref().filter(|_| trail) {
+        if trail {
             let time = wing_time;
-            for (slot, cue) in gpu.thermal_clouds.iter_mut().zip(a.flight_cues()) {
+            for (slot, cue) in gpu.thermal_clouds.iter_mut().zip(self.trail.flight_cues()) {
                 let [x, y, z] = cue.cloud.map(|n| n as f32);
                 *slot = [x, z, y, (cue.strength_mps as f32 / 4.).min(1.)];
                 let [x, y, z] = cue.bird.map(|n| n as f32);
@@ -709,7 +720,7 @@ impl App {
                 }
             }
             let bear = f.pop.animals[0].point;
-            let save = self.dawn.is_none() && now - f.saved_at >= 3000.;
+            let save = !practice && self.dawn.is_none() && now - f.saved_at >= 3000.;
             if save {
                 f.saved_at = now;
             }
@@ -730,7 +741,7 @@ impl App {
                 .trail
                 .adventure
                 .as_ref()
-                .filter(|a| !a.playback.paused());
+                .filter(|a| !practice && !a.playback.paused());
             let areas = self.trail_state.areas.as_ref();
             let ground = areas
                 .map(|a| a.flags_at(feet[0], feet[2]))
@@ -770,7 +781,7 @@ impl App {
                     .map(|w| w.elapsed)
                     .or_else(|| a.morning.and(a.departure).map(|d| d.elapsed))
             });
-            let on_path = adventure
+            let on_path = (adventure || practice)
                 && self.dawn.is_none()
                 && self.nav.view != super::app_navigation::View::Free;
             let person = Vec3::from_array(feet.map(|p| p as f32));
@@ -806,7 +817,7 @@ impl App {
                 };
                 // All moving clips share one cycle. Sample the contact side
                 // rather than synthesizing a cadence from simulation time.
-                let stride = (adventure && playing && !self.nav.overview()
+                let stride = (adventure && wing.is_none() && playing && !self.nav.overview()
                     && !self.trail.free.swimming && self.trail.speed >= IDLE_BELOW_MPS
                     && self.trail.rig.is_some())
                     .then(|| u8::from(self.trail.phases[1] >= 0.5))
@@ -837,7 +848,7 @@ impl App {
                     })
                 });
                 let mut audio = serde_json::json!({
-                    "adventure":adventure, "stride":stride, "campNight":night, "breath":breath,
+                    "adventure":adventure || practice, "practice":practice, "stride":stride, "campNight":night, "breath":breath,
                     "ridge":ridge.and_then(|r| r.cue()),
                     "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift).max(0.55*ledge.abs()).max(active.filter(|_| adventure && playing).map_or(0.,|a|a.wind_brace)),
                     "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),

@@ -358,7 +358,9 @@ impl VegetationGpu {
         let meshes = self
             .meshes
             .get_or_insert_with(|| all_meshes().into_iter().enumerate().map(upload).collect());
-        if crate::relief::cinematic() && meshes.len() == MESH_MOUNTAIN_PINE {
+        if meshes.len() == MESH_MOUNTAIN_PINE
+            && (crate::relief::cinematic() || crate::relief::school_detail())
+        {
             meshes.extend(
                 [3, 9].map(|seed| upload((MESH_MOUNTAIN_PINE, crate::cinema::mountain_pine(seed)))),
             );
@@ -399,7 +401,7 @@ impl VegetationGpu {
 
     /// This frame's draws and their uniforms.
     pub fn set_draws(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, draws: Vec<DrawCall>) {
-        if self.meshes.is_some() && crate::relief::cinematic() {
+        if self.meshes.is_some() && (crate::relief::cinematic() || crate::relief::school_detail()) {
             self.ensure_meshes(device);
         }
         let draws: Vec<DrawCall> = draws.into_iter().take(MAX_DRAWS).collect();

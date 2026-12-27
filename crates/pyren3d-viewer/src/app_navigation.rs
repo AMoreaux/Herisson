@@ -41,6 +41,10 @@ pub(super) struct Navigation {
 }
 
 impl Navigation {
+    pub fn cut(&mut self) {
+        self.transition = None;
+    }
+
     pub fn detached(&self) -> bool {
         matches!(self.view, View::Map | View::Free)
     }

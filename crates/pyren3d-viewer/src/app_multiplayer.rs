@@ -1248,6 +1248,8 @@ impl App {
                         snow: [0.; 4],
                         garment: outfit.unwrap_or_default().garment(),
                         patina: [0.; 4],
+                        wing: RunnerUniform::NO_WING,
+                        launch: RunnerUniform::NO_LAUNCH,
                         joints,
                     };
                     *self.mp.bodies.get_mut(&c.id).expect("body") = anim;

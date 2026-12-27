@@ -201,6 +201,19 @@ impl Outfit {
         }
     }
 
+    // Only alter the render copy. The rucksack is packed in the harness,
+    // and the flight helmet replaces the walking cap or climbing helmet.
+    pub(super) fn flight_kit(&mut self) {
+        self.pack = false;
+        if let Some(a) = &mut self.adventure {
+            a.style[6] = 0;
+            a.helmet = "";
+            a.harness = false;
+            a.bag = Default::default();
+            a.pockets = Default::default();
+        }
+    }
+
     /// Keep the inventory intact while both hands are folding the fly.
     pub fn free_hands(&mut self) {
         if let Some(a) = &mut self.adventure {
@@ -527,7 +540,12 @@ impl Wardrobe {
             mesh: m,
             joint: self.head,
         };
-        kit.hair(hair, cut, beard != 0, cap != 0 || !a.helmet.is_empty());
+        kit.hair(
+            hair,
+            cut,
+            beard != 0,
+            cap != 0 || !a.helmet.is_empty() || look.paraglider != WingView::Folded,
+        );
         kit.wear(a.helmet, Vec3::new(0., 1.675, 0.), look.handling);
         if !a.lamp.is_empty() {
             kit.front_light(a);

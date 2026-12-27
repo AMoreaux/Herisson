@@ -342,7 +342,7 @@ impl App {
         }
     }
 
-    fn discover_set_open(&mut self, open: bool) {
+    pub(super) fn discover_set_open(&mut self, open: bool) {
         if self.discover.open == open {
             return;
         }

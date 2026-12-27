@@ -77,6 +77,7 @@ struct Frame {
     print_region: vec4<f32>, // southwest origin, reciprocal cell size, number of prints
     headlamps: array<vec4<f32>,8>, // pairs of lens/range and aim/intensity
     thermal_clouds: array<vec4<f32>,3>, // world centres and strength
+    wing_shadow: mat4x4<f32>, // axes and reciprocal scales, centre and opacity
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -1365,7 +1366,9 @@ fn shore_stones(color: vec3<f32>, world: vec3<f32>, water: f32, pixel: f32,
 
 // Two filtered footprints estimate optical depth from the shoreline.
 // The terrain already shaded under the lake supplies submerged rock colour.
-fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility: f32) -> vec3<f32> {
+// Keep cinematic reflections out of the illustrated Metal pipeline entirely.
+// Compiling both paths there can exhaust the Apple shader compiler.
+fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility: f32, cinema: bool) -> vec3<f32> {
     let delta = world-frame.camera_pos.xyz;
     let range_m = max(length(delta),0.01);
     let uv = (world.xz-frame.cover.xy)*frame.cover.z;
@@ -1378,7 +1381,6 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility
     let lagoon = mix(vec3<f32>(0.055,0.21,0.27),vec3<f32>(0.046,0.51,0.46),daylight());
     let depth = mix(lagoon,vec3<f32>(0.008,0.085,0.177),interior);
     let body = mix(base,ridge_tone(depth),0.88)*(0.65+0.35*visibility);
-    let cinema = frame.photo_gain.w > 0.;
     let reflection = select(1.-smoothstep(550.,1250.,range_m),
         1.-smoothstep(850.,2100.,range_m), cinema);
     if reflection <= 0. { return body; }
@@ -1566,6 +1568,33 @@ fn basin_light(color: vec3<f32>, world: vec3<f32>, n: vec3<f32>, h: vec4<f32>,
     let gain = clear*frame.disc.w*(0.05+0.36*shade)*(1.-blocked*0.77);
     let fill = returned*gain;
     return mix(color,ambient+fill/(1.+2.4*fill),amount);
+}
+
+// Near the ground, trace sunlight back to an arched sail. The global
+// terrain shadow map cannot resolve a moving wing a few metres across.
+fn sail_shade(world: vec3<f32>, sun: vec3<f32>, visibility: f32) -> f32 {
+    let wing = frame.wing_shadow;
+    let offset = world - wing[3].xyz;
+    if wing[3].w <= 0. || dot(offset,offset) > 3600. { return 1.; }
+    let basis = transpose(mat3x3<f32>(wing[0].xyz * wing[0].w,
+        wing[1].xyz * wing[1].w, wing[2].xyz * wing[2].w));
+    let p = basis * offset;
+    let d = basis * sun;
+    // Intersect y = -2.05 x², where x is the fraction of half-span.
+    let b = d.y + 4.1 * p.x * d.x;
+    let c = p.y + 2.05 * p.x * p.x;
+    let det = b * b - 8.2 * d.x * d.x * c;
+    if det <= 0. { return 1.; }
+    // Use the stable form of the outward root on each side of the arch.
+    let t = select((sqrt(det) - b) / max(1.e-7, 4.1 * d.x * d.x),
+        -2. * c / max(1.e-7, b + sqrt(det)), b >= 0.);
+    if t <= 0. || t > 54. { return 1.; }
+    let hit = p + t * d;
+    let z = (hit.z + 0.8 * hit.x * hit.x) / 1.48;
+    let blur = 0.055 + 0.011 * t;
+    let rim = smoothstep(1.-blur,1.+blur,hit.x * hit.x + z*z);
+    let beam = visibility * smoothstep(0.02,0.22,sun.y) * (1.-0.86 * frame.atmosphere.x);
+    return 1. - 0.52 * wing[3].w * (1.-rim) * beam * (1.-smoothstep(27.,54.,t));
 }
 
 fn terrain_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, h: vec4<f32>) -> f32 {
@@ -1884,7 +1913,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let coverage = lake_coverage(world,r,local_lake);
     if coverage > 0. {
         let water = mix(vec3<f32>(0.17,0.11,0.24),vec3<f32>(0.012,0.29,0.35),day);
-        let surface = lake_surface(world,ridge_tone(water),ground,visibility);
+        let surface = lake_surface(world,ridge_tone(water),ground,visibility,false);
         let shallows = 1.-smoothstep(0.45,0.98,coverage);
         let jade = ridge_tone(mix(vec3<f32>(0.014,0.36,0.46),vec3<f32>(0.21,0.83,0.68),shallows)
             *(0.62+0.38*visibility));
@@ -2294,6 +2323,26 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     color = mix(color, forest*canopy(season,0.36*(1.-smoothstep(1450.,1820.,height)),0.5), forest_w * (1.0 - rock_w));
     color = mix(color, rock, rock_w);
 
+    // When the aerial imagery is missing or still streaming, keep the same
+    // forest, scree and outcrop boundaries as the Aventure cover atlas.
+    let school = frame.veg.w >= 4.;
+    let detailed = (u32(frame.veg.w) & 2u) != 0u;
+    if school && frame.pad1.x * photo.a < 1. {
+        let mapped = cover_map.rgb;
+        let field = ridge_noise(in.world.xz*0.017 + height*0.005);
+        var mottle = 0.;
+        if detailed && footprint < 5. {
+            mottle = ridge_noise(in.world.xz*0.128 + field*0.71) * (1.-smoothstep(1.,5.,footprint));
+        }
+        let heath = smoothstep(-0.45,0.65,field + 0.61*mottle);
+        color *= mix(vec3<f32>(0.58,0.75,0.61),vec3<f32>(1.08,0.98,0.83),heath)*meadow_w + (1.-meadow_w);
+        let timber = 1.-smoothstep(2040.,2280.,height + field*80.);
+        color = mix(color,forest*canopy(season,0.24,0.5),mapped.r*timber*(1.-rock_w));
+        color = mix(color,scree,mapped.g);
+        color = mix(color,rock,mapped.b);
+        color *= 0.90 + 0.17*field + 0.16*mottle;
+    }
+
     // Snow on the fallback terrain. North aspects carry snow lower.
     let north = clamp(n.z, 0.0, 1.0);
     let snow_line = mix(2750.0, 2500.0, north);
@@ -2459,25 +2508,39 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     let loose = smoothstep(0., 0.68, max(cover_map.g, path_cover));
     let soil = mix(max(ground_rock, alpine * 0.49), 0.5, loose);
     let blend = clamp(soil + 0.16 * margin, 0., 1.);
-    if dist < 43. && footprint < 0.45 {
+    // At launch the camera looks obliquely across several large triangles.
+    // Ground derivatives jump at their edges. Use the smooth terrain normal
+    // and the 55 degree field of view to filter nearby turf continuously.
+    var soil_pixel = footprint;
+    if school && dist < 43. {
+        let projected = 1.04 * dist / (max(1., frame.params.z) * max(0.14, dot(geo_n,view_dir)));
+        soil_pixel = mix(projected, footprint, smoothstep(25.,43.,dist));
+    }
+    if dist < 43. && soil_pixel < 0.45 {
         // A 13 mm grain should disappear before a pixel covers it. Fade
         // both bands individually to avoid sparkling on a moving camera.
-        let grain = ridge_noise(in.world.xz*18.7) * (1. - smoothstep(0.013, 0.043, footprint));
+        let grain = ridge_noise(in.world.xz*18.7) * (1. - smoothstep(0.013, 0.043, soil_pixel));
         let mottling = 0.5+0.5*ridge_noise(in.world.xz*1.35);
-        let near = (1.-smoothstep(8.,43.,dist))*(1.-smoothstep(0.06,0.45,footprint));
+        let near = (1.-smoothstep(8.,43.,dist))*(1.-smoothstep(0.06,0.45,soil_pixel));
         let turf = mix(vec3<f32>(0.122,0.132,0.039),vec3<f32>(0.34,0.31,0.155),mottling);
         let gravel = mix(vec3<f32>(0.18,0.148,0.103),vec3<f32>(0.41,0.36,0.28),mottling);
         let gravel_weight = select(max(path_cover, max(rock_w, alpine)), smoothstep(0.05, 0.5, blend), cinema);
         var substrate = mix(turf,gravel,gravel_weight);
-        if frame.veg.w>1.5 {
+        if detailed {
             // Darker, cooler earth on the tread, green between the clumps.
             substrate *= mix(vec3<f32>(0.62,0.78,0.51),vec3<f32>(0.64,0.63,0.68),gravel_weight);
         }
         lit = mix(lit,substrate*light,near*(0.50+0.26*path_cover)*bare);
-        let grit = ridge_noise(in.world.xz*76.3) * (1. - smoothstep(0.003, 0.010, footprint));
-        lit *= 1.+near*bare*(grain*0.35+grit*0.24+(mottling-0.5)*0.26);
+        let grit = ridge_noise(in.world.xz*76.3) * (1. - smoothstep(0.003, 0.010, soil_pixel));
+        var texture_band = grain*0.35+grit*0.24;
+        if school && soil_pixel < 0.135 {
+            // Keep clumps of cut grass legible after individual blades fade.
+            let tufts = ridge_noise(in.world.xz*7.2 + mottling*0.45);
+            texture_band += tufts * 0.27 * (1.-smoothstep(0.047,0.135,soil_pixel));
+        }
+        lit *= 1.+near*bare*(texture_band+(mottling-0.5)*0.26);
     }
-    if frame.photo_gain.w>=2. && dist<95. && footprint<0.24 && bare>0. {
+    if frame.photo_gain.w>=2. && dist<95. && soil_pixel<0.24 && bare>0. {
         let close=1.-smoothstep(32.,95.,dist);
         // Fade through the shared grit layer at both transitions. A fully
         // covered pixel still reads just one complete material.
@@ -2486,24 +2549,26 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
             frame.photo_gain.w >= select(3., 4., layer == 6));
         var mapped = lit;
         if amount < 1. {
-            mapped = mineral_layer(lit,in.world,geo_n,visibility,footprint,0);
+            mapped = mineral_layer(lit,in.world,geo_n,visibility,soil_pixel,0);
         }
         if amount > 0. {
-            mapped = mix(mapped, mineral_layer(lit,in.world,geo_n,visibility,footprint,layer), amount);
+            mapped = mix(mapped, mineral_layer(lit,in.world,geo_n,visibility,soil_pixel,layer), amount);
         }
-        lit=mix(lit,mapped,close*bare*(1.-smoothstep(0.10,0.24,footprint)));
+        lit=mix(lit,mapped,close*bare*(1.-smoothstep(0.10,0.24,soil_pixel)));
     }
     lit *= tread;
-    if dist < frame.contact.w {
+    var contact_dist = dist;
+    if school { contact_dist = distance(in.world.xz,frame.contact.xy); }
+    if contact_dist < frame.contact.w {
         let uv=(in.world.xz-frame.contact.xy)*frame.contact.z+0.5;
         let shade_at_foot=textureSampleLevel(contact_map,ortho_sampler,uv,0.).r;
-        let detailed_contact = frame.veg.w>1.5;
-        lit *= 1.-select(0.42,0.72,detailed_contact)*shade_at_foot*(1.-smoothstep(frame.contact.w*0.6,frame.contact.w,dist));
-        if detailed_contact { lit *= canopy_shade(in.world,sun); }
+        lit *= 1.-select(0.42,0.72,detailed)*shade_at_foot*(1.-smoothstep(frame.contact.w*0.6,frame.contact.w,contact_dist));
+        if detailed { lit *= canopy_shade(in.world,sun); }
     }
+    lit *= sail_shade(in.world, sun, visibility);
     let coverage = lake_coverage(in.world,radius,local_lake);
     if coverage > 0. {
-        var water = lake_surface(in.world,vec3<f32>(0.016,0.165,0.21)*light,lit,visibility);
+        var water = lake_surface(in.world,vec3<f32>(0.016,0.165,0.21)*light,lit,visibility,frame.photo_gain.w > 0.);
         if frame.swimmer.w >= 0.0 && radius < 5.0 {
             let time = frame.params.x;
             let p = in.world.xz;

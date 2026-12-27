@@ -757,7 +757,7 @@ function guardian(s, trips, choice, easy, detail) {
     ${s.here.guarded ? climbingLoan(s.journey.schoolKit) : ""}
     ${s.here.guarded && !s.store ? `<details class="av-school">
       <summary>École de montagne · Alpinisme et parapente</summary>
-      <p>Parcours fictifs, matériel fourni et records locaux. L’exercice ne modifie ni ton sac ni tes succès. Si ta partie est en cours, le temps continue de passer au refuge.</p>
+      <p>Matériel fourni. Vole sur le massif ou mène une cordée sur un sommet fictif. Ton sac et tes succès restent inchangés.</p>
       ${actions(button("practice", "Alpinisme", "alpinisme"), button("practice", "Parapente", "parapente"))}
     </details>` : ""}
     <h4>Progression</h4>

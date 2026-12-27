@@ -13,7 +13,7 @@ try {
       const file = new URL(route.request().url()).pathname.slice(1);
       if (!file) return route.fulfill({ contentType: "text/html",
         body: '<link rel="stylesheet" href="adventure.css"><body data-adventure><input hidden id="master-volume" type="range" value="60">' });
-      if (!["adventure.css", "adventure-paraglider.js", "master-audio.js"].includes(file)) return route.abort();
+      if (!["adventure.css", "adventure-paraglider.js", "master-audio.js", "sports/wing-audio.js", "sports/wing-nav.js", "sports/wing-map.js", "sports/wing-departure.js", "public-assets.js"].includes(file)) return route.abort();
       await route.fulfill({
         contentType: file.endsWith(".css") ? "text/css" : "text/javascript",
         body: await readFile(new URL("../crates/pyren3d-viewer/" + file, import.meta.url)),
@@ -99,6 +99,15 @@ try {
     if (width < 1000) await button("camera").tap();
     else await button("camera").click();
     assert.ok(await page.evaluate(() => readings.eyes));
+    if (width < 1000) await button("map").tap();
+    else await button("map").click();
+    assert.ok(await page.locator(".wing-map").isVisible());
+    await page.keyboard.press("m");
+    assert.ok(await page.locator(".wing-map").isHidden());
+    await page.keyboard.press("h");
+    assert.ok(await button("sound").count() === 0);
+    await page.keyboard.press("h");
+    assert.ok(await button("sound").isVisible());
     assert.equal(await page.evaluate(() => tones.length), 0);
     await page.evaluate(() => { readings.flight.sinkMps = -1.5; });
     await page.getByText("+1,5 m/s", { exact: true }).waitFor();

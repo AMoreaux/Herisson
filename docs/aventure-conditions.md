@@ -344,7 +344,11 @@ Pour chaque voie rocheuse, prévoir une migration SQL qui reconnaît tous ses po
 
 ### S’entraîner au refuge
 
-Dans un refuge gardé, ouvre **Gardien → École de montagne** pour essayer [l’alpinisme et le parapente](sports-montagne.md). Ces exercices fictifs fournissent tout le matériel sur place. Les records restent sur ton appareil. Revenir au refuge te ramène au dialogue du gardien sans valider de sommet ni modifier ton sac. Pour voler sur le massif, il faut toujours réunir les conditions de décollage et disposer de ton propre équipement.
+Dans un refuge gardé, ouvre **Gardien → École de montagne** pour essayer [l’alpinisme et le parapente](sports-montagne.md). L’école prête le matériel dès l’Hospice de France. En parapente, tu peux choisir une pente sur la carte et [régler l’heure de départ](sports-montagne.md#choisir-lheure-de-départ). Essaie **Lever** et **Coucher** au même endroit pour comparer le vent et la lumière.
+
+L’heure choisie vaut uniquement pour le vol. Le calendrier commun d’Aventure suit son cours et ton personnage reste au refuge avec son sac. Les essais ne valident aucun sommet et ne s’ajoutent pas au carnet de vol.
+
+Pour décoller en cours d’expédition, suis les règles de [Marche et vol](aventure-marche.md#marche-et-vol-en-parapente). Il faut alors rejoindre la pente avec ton propre équipement et tenir compte des conditions du moment.
 
 ### Voies équipées et rappel
 

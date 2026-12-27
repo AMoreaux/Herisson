@@ -195,11 +195,7 @@ impl App {
         let walking = self.walking_landscape();
         let walking_3d = walking && !self.nav.overview();
         let now = js_sys::Date::now();
-        let adventure_time = self
-            .trail
-            .adventure
-            .as_ref()
-            .map(|_| pyren3d_terrain::aventure::climate::game_time(now / 1000.));
+        let adventure_time = self.massif_time(now);
         let landscape = walking_3d
             || (self.race.is_none()
                 && matches!(self.mode, CameraMode::Ground | CameraMode::Flight));
@@ -465,7 +461,9 @@ impl App {
                 .seat
                 .as_ref()
                 .map_or(1., |s| (s.rate as f32).sqrt().min(12.));
-            let speed = if adventure_time.is_some() {
+            let speed = if self.trail.school.is_some() {
+                1.
+            } else if adventure_time.is_some() {
                 pyren3d_terrain::aventure::climate::RATE as f32
             } else {
                 speed
@@ -690,6 +688,7 @@ impl App {
     }
 
     fn weather_paint(&mut self, now: f64) {
+        let scene = self.massif_time(now).unwrap_or_default();
         // US-33 (P0-4): one canonical weather badge, the pill, in every
         // mode (Carte, Vol, Au sol, Trail); hidden only by U in the Réaliste.
         // The Météo block keeps the scenarios, the source and the credit.
@@ -699,10 +698,7 @@ impl App {
         let key = match (w.conditions, w.resolved) {
             (Some(c), Some(r)) => {
                 let (age, other) = match r.source {
-                    Source::Adventure => (
-                        pyren3d_terrain::aventure::climate::game_time(now / 1000.),
-                        false,
-                    ),
+                    Source::Adventure => (scene, false),
                     Source::Live { age_s, .. } => (age_s, false),
                     Source::Cached {
                         age_s, other_cell, ..
@@ -754,7 +750,6 @@ impl App {
         if self.weather.painted == Some(key) {
             return;
         }
-        let _ = now;
         let w = &mut self.weather;
         w.painted = Some(key);
         match (w.conditions, w.resolved) {
@@ -763,7 +758,6 @@ impl App {
                 let mut source = source_line(r.source);
                 if matches!(r.source, Source::Adventure) {
                     use pyren3d_terrain::aventure::climate;
-                    let scene = climate::game_time(now / 1000.);
                     source.push_str(&format!(" · {}", climate::season(scene)));
                     if climate::distant_storm(scene) && c.code != 95 {
                         source.push_str(" · Orage au loin");

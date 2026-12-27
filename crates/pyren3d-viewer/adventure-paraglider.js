@@ -1,6 +1,10 @@
 // The engine rechecks the strip and the weather on launch. The instruments
 // below only display readings. Input changes are independent of frame rate.
-import { audioOutput } from "./master-audio.js";
+import { mountDeparture } from "./sports/wing-departure.js";
+import { flightAudio } from "./sports/wing-audio.js";
+import { mountFlightMap } from "./sports/wing-map.js";
+import { approach, mountNavigation } from "./sports/wing-nav.js";
+export { varioTone } from "./sports/wing-audio.js";
 
 const round = Math.round;
 export function bearing(degrees) {
@@ -50,86 +54,103 @@ export function pilotAlert(f) {
   return "";
 }
 
-// Only the wing's net climb drives the sound. Lift can be positive while
-// the pilot is still descending, for instance during a tight turn.
-export function varioTone(climb) {
-  if (!(climb >= .1)) return null;
-  const rate = Math.min(6, climb);
-  return { hz: 550 + 160 * rate, period: 1 / (1 + rate) };
-}
+const symbol = path => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+const back = symbol("M20 12H4m7-7-7 7 7 7");
+const wing = symbol("M2 12C2 0 22 0 22 12Q12 6 2 12Zm0 0 8 8m12-8-8 8M7 10l4 9m6-9-4 9m-3 1h4");
+const panorama = symbol("M3 9V4h5M16 4h5v5M3 15v5h5m8 0h5v-5M4 16l5-6 4 5 3-3 4 4");
+const briefing = `
+  <section class="wing-check wing-brief">
+    <header>
+      <button data-do="close" aria-label="Retour">${back}</button>
+      <span data-view>Parapente</span>
+      <button data-do="choose" aria-expanded="false" aria-controls="wing-picker" aria-keyshortcuts="M">${symbol("m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16")}<span>Choisir sur la carte</span></button>
+      <button data-do="help" aria-label="Comment voler" aria-expanded="false">?</button>
+    </header>
+    <div class="wing-picker" id="wing-picker" hidden>
+      <canvas tabindex="0" aria-label="Choisir le décollage. Flèches pour déplacer le point, Maj pour dix mètres."></canvas>
+      <div class="wing-zoom">
+        <button data-do="zoom-in" aria-label="Zoom avant">+</button>
+        <button data-do="zoom-out" aria-label="Zoom arrière">−</button>
+        <button data-do="fit" aria-label="Recentrer la carte">${symbol("M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6M9 12h6m-3-3v6")}</button>
+      </div>
+      <p>Touche une pente pour choisir ton départ</p>
+    </div>
+    <div class="wing-guide" hidden>
+      <h2>Lire le ciel</h2>
+      <p>Choisis un départ ou pose ton point sur la carte. Le jeu cherche un cap selon la pente et le vent. En vol libre, choisis toi-même ton lieu de posé.</p>
+      <p>Règle l’heure locale à la minute ou touche Lever ou Coucher. Le soleil peut rester caché derrière les crêtes. La lumière et le vent évoluent pendant le vol.</p>
+      <p>La voile prend son élan seule. Maintiens ← ou → pour virer et relâche pour redresser. Fais glisser le paysage pour regarder autour de toi.</p>
+      <p>Sur la boussole, le point blanc suit ta route au sol. Le vent vient de la flèche bleue. Le repère orange indique le pré, si tu veux le rejoindre. Touche la boussole ou appuie sur M pour passer du paysage à la carte, nord en haut.</p>
+      <p>Les oiseaux tournent dans l’air qui monte. Le variomètre tient compte de la chute de la voile. Ses bips accélèrent quand tu gagnes de l’altitude.</p>
+      <p>Pour te poser, garde la voile à plat et freine avec ↓ près du sol. Un freinage prolongé peut faire décrocher la voile. R ouvre le secours.</p>
+      <p>Espace ou Échap pour la pause, V pour le son, C pour la caméra et H pour masquer les instruments.</p>
+      <small>Conditions simulées. Ces départs et ces prés ne sont pas des sites de vol vérifiés.</small>
+      <button data-do="help">Retour au décollage</button>
+      <button data-do="precision">Exercice de précision</button>
+    </div>
+    <div class="wing-departure">
+      <div class="wing-site">
+        <div class="wing-step"><span>Maladeta</span><span data-index></span></div>
+        <div class="wing-place">
+          <h2></h2>
+          <div>
+            <button data-do="previous" aria-label="Départ précédent">${symbol("m15 6-6 6 6 6")}</button>
+            <button data-do="next" aria-label="Départ suivant">${symbol("m9 6 6 6-6 6")}</button>
+          </div>
+        </div>
+        <p data-meadow-label></p>
+        <p data-weather></p>
+        <p data-conditions role="status"></p>
+        <button data-do="near" hidden>Chercher une pente proche</button>
+        <p data-search-result role="status"></p>
+      </div>
+      <div class="wing-options">
+        <div class="wing-clock">
+          <div class="wing-date"><label for="wing-clock">Heure locale · <span data-date></span></label>
+            <button data-do="restore" hidden>Départ conseillé</button>
+          </div>
+          <div class="wing-hours">
+            <button data-do="sunrise">${symbol("M2 19h20M6 16a6 6 0 0 1 12 0M3 16H1m22 0h-2M12 8V2m-3 3 3-3 3 3M5 10 3 8m16 2 2-2")}<span>Lever<b></b></span></button>
+            <input id="wing-clock" data-clock type="time" step="60" required>
+            <button data-do="sunset">${symbol("M2 19h20M6 16a6 6 0 0 1 12 0M3 16H1m22 0h-2M12 2v6m-3-3 3 3 3-3M5 10 3 8m16 2 2-2")}<span>Coucher<b></b></span></button>
+          </div>
+          <input type="range" min="0" max="1439" step="1" data-timeline aria-label="Heure de décollage">
+        </div>
+        <button data-do="launch" disabled>${wing} Décoller</button>
+      </div>
+    </div>
+  </section>`;
 
-function variometer(button) {
-  const key = "pyren3d.paraglider.vario";
-  let enabled = true, ctx, voice, last;
-  try { enabled = localStorage.getItem(key) !== "off"; } catch {}
-  button.hidden = !window.AudioContext;
-  function paint() {
-    button.setAttribute("aria-pressed", String(enabled));
-    button.title = (enabled ? "Couper" : "Activer") + " le son du variomètre (V)";
-  }
-  paint();
-  function silence() {
-    voice?.disconnect();
-    voice = last = undefined;
-  }
-  function close() {
-    silence();
-    ctx?.close().catch(() => {});
-    ctx = undefined;
-  }
-  // Browsers require a user gesture to open or resume an audio context.
-  function unlock() {
-    if (!enabled || button.hidden) return;
-    try {
-      ctx ??= new AudioContext();
-      if (ctx.state !== "running") ctx.resume().catch(() => {});
-    } catch { button.hidden = true; }
-  }
-  return {
-    unlock,
-    close,
-    toggle() {
-      if (button.hidden) return;
-      enabled = !enabled;
-      try { localStorage.setItem(key, enabled ? "on" : "off"); } catch {}
-      paint();
-      if (enabled) unlock();
-      else silence();
+export function mountMassifFlight(root, options) {
+  const request = (_, data) => {
+    const reply = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "wing-school", ...data })));
+    if (reply.error) throw Error(reply.error);
+    return reply;
+  };
+  let precision;
+  const flight = mountParaglider(request, {
+    ...options,
+    precision(mount) {
+      precision = mount(root, options);
+      flight.close();
+      request(null, { command: "close" });
     },
-    play(climb) {
-      const tone = varioTone(climb);
-      if (!enabled || !tone || ctx?.state !== "running" || document.hidden) return silence();
-      const now = ctx.currentTime;
-      if (last != null && now - last < tone.period) return;
-      try {
-        const end = now + Math.min(.13, tone.period * .55);
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(.045, now + .008);
-        gain.gain.linearRampToValueAtTime(0, end);
-        gain.connect(audioOutput(ctx));
-        voice = ctx.createOscillator();
-        voice.frequency.value = tone.hz;
-        voice.connect(gain);
-        voice.start(now);
-        voice.stop(end);
-        // Keep the fractional interval between 125 ms instrument updates.
-        // Otherwise every climb faster than 3 m/s produces the same cadence.
-        last = last == null ? now : now - (now - last) % tone.period;
-      } catch {
-        // A failed audio output must never cost the pilot the controls.
-        close();
-        button.hidden = true;
-      }
-    },
+  });
+  flight.open();
+  return () => {
+    precision?.();
+    flight.dispose();
+    if (!precision) request(null, { command: "close" });
   };
 }
 
-export function mountParaglider(command) {
+export function mountParaglider(command, school = null) {
   const panel = document.createElement("dialog");
-  panel.id = "av-wing";
+  panel.className = "wing-panel";
+  panel.id = school ? "massif-flight" : "av-wing";
   panel.setAttribute("aria-label", "Parapente");
-  panel.innerHTML = `
+  panel.innerHTML = (school ? briefing : `
     <section class="wing-check">
       <header><h2>Parapente</h2><button data-do="close" aria-label="Fermer">×</button></header>
       <div class="wing-strip">
@@ -156,7 +177,7 @@ export function mountParaglider(command) {
         <details>
           <summary>Commandes et vol à plusieurs</summary>
           <p>Maintiens ← ou → pour virer. Freine brièvement avec ↓ pour l’arrondi. Si la voile décroche, relâche les freins.</p>
-          <p>Les bips accélèrent quand tu montes. Touche le haut-parleur ou appuie sur V pour les couper.</p>
+          <p>Le point blanc suit ta route au sol et la flèche bleue montre d’où vient le vent. Touche la boussole pour ouvrir la carte (M). Les bips accélèrent quand tu montes. V coupe le son du vol, H masque les instruments.</p>
           <p>Le secours (R) s’ouvre en trois secondes et te laisse dériver. Un posé brutal peut te blesser ou nécessiter une évacuation.</p>
           <p>Pour voler ensemble, rends-toi visible dans Rencontres et décolle hors groupe. En vol, le compteur indique les autres pilotes dans un rayon de 1 km.</p>
         </details>
@@ -164,12 +185,14 @@ export function mountParaglider(command) {
         <button data-do="launch">Gonfler et courir</button>
       </div>
     </section>
-    <section class="wing-flight" hidden>
+    `) + `<section class="wing-flight" hidden>
+      <button class="wing-compass" data-do="map" aria-keyshortcuts="M" aria-pressed="false" title="Carte du vol (M)"></button>
+      <button class="wing-panorama" data-do="panorama" title="Masquer les instruments (H)" aria-label="Vue dégagée" aria-pressed="false">${panorama}</button>
       <div class="wing-readings">
         <div class="wing-instruments">
           <header>
             <strong></strong>
-            <button data-do="sound" aria-label="Son du variomètre" aria-keyshortcuts="V">
+            <button data-do="sound" aria-label="Son du vol" aria-keyshortcuts="V">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3 9h4l5-4v14l-5-4H3z"/>
                 <path class="wing-on" d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>
@@ -192,10 +215,18 @@ export function mountParaglider(command) {
             <span></span>
           </div>
           <div data-air></div>
+          <small data-temperature hidden></small>
           <small data-nearby hidden></small>
           <p data-alert role="status" hidden></p>
         </div>
       </div>
+      <p class="wing-approach" hidden></p>
+      ${school ? `<div class="wing-break" hidden>
+        <h2>Vol en pause</h2>
+        <button data-do="pause">Reprendre le vol</button>
+        <button data-do="retry">Changer de départ</button>
+        <button data-do="close">${school.fromRefuge ? "Retour au refuge" : "Retour à l’accueil"}</button>
+      </div>` : ""}
       <div class="wing-pilot">
         <button data-do="cancel">Interrompre le décollage</button>
         <div data-pilot hidden>
@@ -219,21 +250,66 @@ export function mountParaglider(command) {
         <span>Altitude max.<b></b></span><span>Montée max.<b></b></span>
         <span>Thermique max.<b></b></span><span>Secours<b></b></span>
       </div>
-      <button data-do="close">Continuer</button>
+      ${school ? '<button data-do="retry">Voler à nouveau</button>' : ""}
+      <button data-do="close">${school ? "Retour" : "Continuer"}</button>
     </section>`;
   document.body.append(panel);
   const el = selector => panel.querySelector(selector);
   const call = (action, data) => command("paraglider", { command: action, ...data });
   const held = new Map();
-  const vario = variometer(el("[data-do=sound]"));
+  const compass = mountNavigation(el(".wing-compass"));
+  const sound = el("[data-do=sound]");
+  const scenery = el("[data-do=panorama]");
+  const guide = el(".wing-guide");
+  const camera = el("[data-do=camera]");
+  const dial = el(".wing-compass");
+  let chartOpen = false;
+  const canvas = document.createElement("canvas");
+  canvas.className = "wing-map";
+  canvas.setAttribute("aria-label", "Carte du vol, nord en haut");
+  canvas.hidden = true;
+  panel.prepend(canvas);
+  const map = mountFlightMap(canvas);
+  function drawMap(f) {
+    // WebGPU can also be lost mid-flight. Keep flying on the same terrain.
+    const flat = document.documentElement.dataset.renderMode === "2d";
+    if (flat) {
+      chartOpen = true;
+      dial.disabled = true;
+      dial.title = "Boussole";
+      if (school) el("[data-view]").textContent = "Parapente 2D";
+    }
+    camera.hidden = chartOpen;
+    dial.setAttribute("aria-pressed", String(chartOpen));
+    canvas.hidden = !chartOpen;
+    map.update(f, target);
+  }
+  let audio, target;
+  const departure = school && mountDeparture(panel, call, bearing, map, (f, meadow) => {
+    target = meadow;
+    map.reset();
+    drawMap(f);
+  });
+  function showSound() {
+    sound.hidden = !audio.supported;
+    sound.setAttribute("aria-pressed", String(audio.enabled));
+    sound.title = (audio.enabled ? "Couper" : "Activer") + " le son du vol (V)";
+  }
+  function quiet(value) {
+    if (value && el(".wing-instruments :focus, .wing-compass:focus")) scenery.focus();
+    panel.toggleAttribute("data-quiet", value);
+    scenery.setAttribute("aria-pressed", String(value));
+    scenery.title = (value ? "Afficher" : "Masquer") + " les instruments (H)";
+  }
   const reserve = el("[data-do=reserve]");
-  let heading, timer, mode, drag;
+  let heading, timer, mode, drag, guideRevision = 0;
   function show(next) {
     mode = next;
-    for (const section of panel.children) section.hidden = !section.classList.contains("wing-" + mode);
+    for (const section of panel.querySelectorAll(":scope > section")) section.hidden = !section.classList.contains("wing-" + mode);
     panel.dataset.mode = mode;
   }
   function check() {
+    if (school) return departure.refresh();
     const s = call("check", { heading });
     heading = s.heading;
     el("[data-wind]").textContent = `Vent de ${bearing(s.from)} · ${round(s.wind)} km/h · Rafales ${round(s.gust)} km/h`;
@@ -248,7 +324,7 @@ export function mountParaglider(command) {
   }
   function done(message, summary) {
     clearInterval(timer);
-    vario.close();
+    audio?.close();
     held.clear();
     for (const key of keys) key.classList.remove("held");
     drag = null;
@@ -282,10 +358,26 @@ export function mountParaglider(command) {
       if (!f) return done(message, state.summary);
       const flying = f.phase === "flying";
       const climb = -f.sinkMps;
-      vario.play(flying && !paused ? climb : 0);
+      audio.update(f, paused);
+      showSound();
+      compass.update(f, target);
+      drawMap(f);
+      if (paused) quiet(false);
+      if (school) {
+        const resuming = !paused && !el(".wing-break").hidden;
+        el(".wing-break").hidden = !paused;
+        el(".wing-readings").inert = paused;
+        el(".wing-pilot").hidden = paused;
+        scenery.hidden = paused;
+        if (resuming) el("[data-do=pause]").focus();
+        if (paused && !el(".wing-break :focus")) el(".wing-break button").focus();
+      }
+      const heat = el("[data-temperature]");
+      heat.hidden = !state.temperature;
+      if (state.temperature) heat.textContent = `${round(state.temperature.air)} °C · Ressenti ${round(state.temperature.felt)} °C`;
       el(".wing-readings strong").textContent = paused ? "En pause" : flying ? bearing(f.headingDeg) :
         f.phase === "running" ? "Course d’élan" : `Gonflage ${round(f.inflation * 100)} %`;
-      el("[data-do=camera]").textContent = eyes ? "Poursuite" : "Vue pilote";
+      camera.textContent = eyes ? "Poursuite" : "Vue pilote";
       el("[data-do=pause]").textContent = paused ? "Reprendre" : "Pause";
       el("[data-do=cancel]").hidden = flying;
       el("[data-pilot]").hidden = !flying;
@@ -308,6 +400,10 @@ export function mountParaglider(command) {
       const warning = flying ? pilotAlert(f) : "";
       alert.hidden = !warning;
       if (alert.textContent !== warning) alert.textContent = warning;
+      const hint = el(".wing-approach");
+      const text = school && flying && !warning && !paused ? approach(f, target) : "";
+      hint.hidden = !text;
+      if (hint.textContent !== text) hint.textContent = text;
     } catch (e) { done(e.message); }
   }
   function steer() {
@@ -321,22 +417,83 @@ export function mountParaglider(command) {
     held.clear();
     steer();
   }
-  function act(action) {
-    if (action === "close") return panel.close();
+  function prepare() {
+    clearInterval(timer);
+    audio?.close();
+    held.clear();
+    drag = null;
+    heading = undefined;
+    quiet(false);
+    compass.reset();
+    chartOpen = false;
+    canvas.hidden = true;
+    dial.title = "Carte du vol (M)";
+    map.reset();
+    el(".wing-readings").inert = false;
+    for (const key of keys) key.classList.remove("held");
+    show("check");
+    timer = setInterval(update, 1000);
     try {
+      if (school) departure.select();
+      else check();
+      if (panel.open && !panel.contains(document.activeElement)) el("[data-do=launch]").focus();
+    } catch (e) { done(e.message); }
+  }
+  function act(action) {
+    if (action === "close") return school ? school.onExit() : panel.close();
+    if (action === "retry") return prepare();
+    if (action === "camera" && chartOpen) return;
+    if (action === "map") {
+      if (dial.disabled) return;
+      if (panel.hasAttribute("data-quiet")) quiet(false);
+      if (document.activeElement === camera) dial.focus();
+      chartOpen = !chartOpen;
+      dial.title = chartOpen ? "Retour au paysage (M)" : "Carte du vol (M)";
+      return update();
+    }
+    if (action === "precision") {
+      const button = el("[data-do=precision]");
+      button.disabled = true;
+      const revision = guideRevision;
+      import("./sports/wing.js").then(m => m.loadWing()).then(mount => {
+        // A slow download must never replace a flight started meanwhile.
+        if (panel.open && mode === "check" && revision === guideRevision) school.precision(mount);
+      }).catch(() => {
+        button.textContent = "Réessayer l’exercice de précision";
+      }).finally(() => { button.disabled = false; });
+      return;
+    }
+    if (action === "help") {
+      departure.hideMap();
+      guideRevision++;
+      guide.hidden = !guide.hidden;
+      el(".wing-departure").hidden = !guide.hidden;
+      el("[data-do=choose]").hidden = !guide.hidden;
+      el("header [data-do=help]").focus();
+      el("header [data-do=help]").setAttribute("aria-expanded", String(!guide.hidden));
+      return;
+    }
+    if (action === "panorama") {
+      if (chartOpen && !dial.disabled) act("map");
+      return quiet(!panel.hasAttribute("data-quiet"));
+    }
+    try {
+      if (mode === "check" && departure?.action(action)) return;
       if (action === "left" || action === "right") heading += action === "left" ? -15 : 15;
       else if (action === "launch") {
         call("launch", { heading });
-        vario.unlock();
+        departure?.hideMap();
+        audio = flightAudio();
+        audio.unlock();
         show("flight");
-        el("[data-do=camera]").focus();
+        el("[data-do=pause]").focus();
         clearInterval(timer);
         timer = setInterval(update, 125);
-      } else if (action === "sound") vario.toggle();
+      } else if (action === "sound") audio.toggle();
       else {
         if (action === "reserve" && reserve.disabled) return;
         if (action === "pause" || action === "reserve") release();
-        if (action === "pause") vario.unlock();
+        if (action === "pause") audio.unlock();
         call(action);
       }
       update();
@@ -350,12 +507,12 @@ export function mountParaglider(command) {
     if (action) act(action);
   });
   panel.addEventListener("pointerdown", e => {
-    if (mode !== "flight" || e.target.closest("[data-do]") || e.target.disabled) return;
+    if (mode !== "flight" || e.target.closest("[data-do],.wing-break") || e.target.disabled) return;
     panel.setPointerCapture(e.pointerId);
     if (e.target.dataset.key) {
       held.set(e.pointerId, e.target.dataset.key);
       steer();
-    } else drag = e.pointerId;
+    } else if (!chartOpen) drag = e.pointerId;
   });
   panel.addEventListener("pointermove", e => {
     if (drag === e.pointerId) {
@@ -369,11 +526,26 @@ export function mountParaglider(command) {
   });
   panel.addEventListener("keydown", e => {
     e.stopPropagation();
+    if (school && mode === "check" && guide.hidden) {
+      if (e.target.matches("input") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "KeyM") {
+        if (!e.repeat) act("choose");
+        return;
+      }
+      if (e.target.matches("canvas") || !["ArrowLeft", "ArrowRight"].includes(e.code)) return;
+      e.preventDefault();
+      if (!e.repeat) act(e.code === "ArrowLeft" ? "previous" : "next");
+      return;
+    }
     if (mode !== "flight" || e.ctrlKey || e.metaKey || e.altKey ||
-      !["ArrowLeft", "ArrowRight", "ArrowDown", "Space", "KeyV", "KeyR"].includes(e.code)) return;
+      !["ArrowLeft", "ArrowRight", "ArrowDown", "Space", "KeyV", "KeyR", "KeyC", "KeyH", "KeyM"].includes(e.code)) return;
     e.preventDefault();
     if (e.repeat) return;
     if (e.code === "Space") return act("pause");
+    if (school && !el(".wing-break").hidden) return;
+    if (e.code === "KeyH") return act("panorama");
+    if (e.code === "KeyM") return act("map");
+    if (e.code === "KeyC") return act("camera");
     if (e.code === "KeyV") return act("sound");
     if (e.code === "KeyR") return act("reserve");
     if (keys[0].disabled) return;
@@ -388,18 +560,19 @@ export function mountParaglider(command) {
     if (mode === "flight") {
       e.preventDefault();
       act("pause");
+    } else if (school) {
+      e.preventDefault();
+      if (mode === "check" && departure.planning) departure.hideMap();
+      else act(mode === "check" && !guide.hidden ? "help" : "close");
     }
   });
-  window.addEventListener("blur", () => { if (panel.open) release(); });
-  document.addEventListener("visibilitychange", () => {
-    if (mode === "flight" && panel.open && document.hidden) {
-      release();
-      vario.play(0);
-    }
-  });
+  const blur = () => { if (panel.open && mode === "flight") release(); };
+  const hide = () => { if (document.hidden) blur(); };
+  document.addEventListener("visibilitychange", hide);
+  window.addEventListener("blur", blur);
   panel.addEventListener("close", () => {
     if (panel.open) return;
-    vario.close();
+    audio?.close();
     clearInterval(timer);
     held.clear();
     drag = null;
@@ -408,13 +581,19 @@ export function mountParaglider(command) {
     get opened() { return panel.open; },
     open() {
       if (panel.open) return;
-      heading = undefined;
-      el("details").open = false;
-      show("check");
+      if (!school) el("details").open = false;
       panel.showModal();
-      timer = setInterval(update, 1000);
-      update();
+      prepare();
     },
     close() { if (panel.open) panel.close(); },
+    dispose() {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("blur", blur);
+      clearInterval(timer);
+      audio?.close();
+      panel.close();
+      departure?.dispose();
+      panel.remove();
+    },
   };
 }
