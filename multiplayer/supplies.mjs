@@ -42,6 +42,32 @@ export function supplyItem(kind, item) {
     (kind === "rope" && item === "corde-30");
 }
 
+// Mirrors Holding::portions. The save counts all carried units, including
+// those in secondary pockets. Only the primary slot can be a hand.
+const foodStorage = new Set([
+  "bag", "jacket", "coatleft", "coatright", "shortleft", "shortright", "shortback",
+  "waist", "sideleft", "sideright", "rear",
+]);
+const powders = new Set(["maurten-drink-mix-160", "decathlon-iso-plus-orange", "decathlon-iso-plus-neutre"]);
+function primaryQuantity(id, { carried, slot, extra = [] }) {
+  requireThat(Number.isInteger(carried) && carried >= 0 && carried <= 50000 && Array.isArray(extra));
+  if (!extra.length) return carried;
+  // The catalogue uses a different berry gel ID than the legacy offer list.
+  requireThat((food.has(id) || id === "decathlon-energy-gel-fruits-rouges") && !powders.has(id) &&
+    (slot === "hand" || foodStorage.has(slot)));
+  const seen = new Set([slot]);
+  let quantity = carried;
+  for (const part of extra) {
+    requireThat(Array.isArray(part) && part.length === 2);
+    const [pocket, count] = part;
+    requireThat(foodStorage.has(pocket) && !seen.has(pocket) &&
+      Number.isInteger(count) && count > 0 && count < quantity);
+    seen.add(pocket);
+    quantity -= count;
+  }
+  return quantity;
+}
+
 function transfer(pack, kind, item, receiving) {
   requireThat(typeof item === "string" && /^[a-z0-9-]+$/.test(item));
   const stock = pack.stock,
@@ -60,10 +86,12 @@ function transfer(pack, kind, item, receiving) {
     );
     current.water_ml = ml;
   } else if (kind === "food") {
+    const primary = current ? primaryQuantity(item, current) : 0;
     const carried = (current?.carried ?? 0) + direction,
       total = (current?.total ?? 0) + direction;
     requireThat(
       food.has(item) &&
+        Number.isInteger(total) &&
         carried >= 0 &&
         carried <= total &&
         total <= 50000 &&
@@ -71,14 +99,22 @@ function transfer(pack, kind, item, receiving) {
       "Ration indisponible.",
     );
     if (!total) delete stock[item];
-    else
+    else {
+      let slot = !carried ? "reserve" : receiving ? "hand" : current.slot;
+      let extra = current?.extra;
+      if (!receiving && primary === 1 && extra?.length) {
+        slot = extra[0][0];
+        extra = extra.slice(1);
+      }
       stock[item] = {
         carried,
         total,
         water_ml: 0,
         charge: 0,
-        slot: !carried ? "reserve" : receiving ? "hand" : current.slot,
+        slot,
+        ...(extra?.length ? { extra } : {}),
       };
+    }
   } else if (kind === "rope") {
     requireThat(
       !pack.loan &&
@@ -101,7 +137,7 @@ function transfer(pack, kind, item, receiving) {
   }
   const hands = Object.entries(stock).reduce(
     (n, [id, o]) =>
-      n + (o.slot !== "hand" ? 0 : /^(black-diamond-distance|kiprun-trail-)/.test(id) ? 2 : o.carried),
+      n + (o.slot !== "hand" ? 0 : /^(black-diamond-distance|kiprun-trail-)/.test(id) ? 2 : primaryQuantity(id, o)),
     0,
   );
   requireThat(hands <= 2, "Libère une main avant de recevoir le don.");

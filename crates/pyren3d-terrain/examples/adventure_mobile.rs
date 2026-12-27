@@ -10,6 +10,32 @@ use pyren3d_terrain::{
 };
 use serde_json::json;
 
+fn stacked_food() -> serde_json::Value {
+    let mut run = start([0., 0., 1380.], 1_798_675_200., SimWeather::None);
+    let mut pack = Pack::default();
+    let mut drops = 50_000;
+    let puree = "baouw-puree-energetique-mangue-passion-gingembre";
+    for id in ["salomon-adv-skin-5", puree, puree, puree] {
+        pack.apply(
+            &mut run,
+            &mut drops,
+            Some(FIRST_HUT),
+            false,
+            &json!({"op":"buy","id":id}),
+        )
+        .unwrap();
+    }
+    let before = pack.snapshot(&run, None, false, PackView::Inventory);
+    let take = json!({"op":"move","id":puree,"fromSlot":"bag","slot":"hand","side":"right"});
+    pack.apply(&mut run, &mut drops, None, false, &take)
+        .unwrap();
+    for _ in 0..pack.busy_s() {
+        pack.tick(&mut run);
+    }
+    let after = pack.snapshot(&run, None, false, PackView::Inventory);
+    json!({"pack":before,"take":take,"after":after})
+}
+
 fn main() {
     let mut run = start([0., 0., 1380.], 1_798_675_200., SimWeather::None);
     let mut journey = Journey::new_adventure();
@@ -48,6 +74,7 @@ fn main() {
             "climbing": {"inventory":trial_pack.snapshot(&trial_run,hut,true,PackView::Inventory),
               "initial":initial,"up":up,"down":down},
             "pack": pack.snapshot(&run, hut, true, PackView::Inventory),
+            "stackedFood": stacked_food(),
             "shop": pack.catalogue(&run, hut, true, &journey, None),
         })
     );
