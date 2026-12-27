@@ -176,7 +176,8 @@ struct App {
     canvas: HtmlCanvasElement,
     render_ratio: f64,
     mobile_frames: crate::graphics::MobileFrames,
-    last_mobile_camera: Option<Camera>,
+    last_camera: Option<Camera>,
+    idle_render: crate::graphics::IdleRender,
     gpu: Option<Gpu>,
     layout: QuadtreeLayout,
     camera: Camera,
@@ -433,7 +434,8 @@ async fn boot() -> Result<(), String> {
         canvas,
         render_ratio: 1.,
         mobile_frames: Default::default(),
-        last_mobile_camera: None,
+        last_camera: None,
+        idle_render: Default::default(),
         gpu,
         layout,
         camera: home,
@@ -1272,7 +1274,10 @@ impl App {
         if self.backgrounded && self.trail.adventure.is_some() {
             return;
         }
-        if self.mobile.is_some() && (self.backgrounded || !mobile_frame_due(time_ms)) {
+        let saver = self.canvas.has_attribute("data-battery-saver");
+        if (self.mobile.is_some() && self.backgrounded)
+            || ((self.mobile.is_some() || saver) && !mobile_frame_due(time_ms))
+        {
             return;
         }
         let frame_ms = time_ms - self.last_time;
@@ -1282,7 +1287,9 @@ impl App {
             gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
         }
         self.relief_frame_start(frame_ms);
-        self.resize_if_needed(frame_ms);
+        let initial_camera = self.camera;
+        let unchanged = self.last_camera.replace(initial_camera) == Some(initial_camera);
+        self.resize_if_needed(frame_ms, !saver && unchanged);
         self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
             self.set_immersive(false);
@@ -1549,7 +1556,17 @@ impl App {
             self.draw_scene(frame_ms, dt);
             self.camera = previous;
         } else {
-            self.draw_scene(frame_ms, dt);
+            // Keep simulation, input and adaptive quality on the active clock.
+            let stationary = saver
+                && self.race.is_none()
+                && self.dawn.is_none()
+                && unchanged
+                && initial_camera == self.camera
+                && self.trail.feet == previous
+                && self.trail.free.speed == 0.;
+            if let Some(elapsed) = self.idle_render.advance(frame_ms, stationary) {
+                self.draw_scene(frame_ms, (elapsed / 1000.).clamp(0., 0.1) as f32);
+            }
         }
     }
 
@@ -1984,18 +2001,16 @@ impl App {
         self.discover.descent = (t < 1.).then_some((t + dt / 2.5).min(1.));
     }
 
-    fn resize_if_needed(&mut self, frame_ms: f64) {
+    fn resize_if_needed(&mut self, frame_ms: f64, stationary: bool) {
         let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
         let css_width = f64::from(self.canvas.client_width());
         let css_height = f64::from(self.canvas.client_height());
         let area = css_width * css_height;
         let ceiling = self.relief.quality.render_ratio(native, self.relief.level);
         self.render_ratio = if self.mobile.is_some() {
-            let stationary = self.last_mobile_camera.replace(self.camera) == Some(self.camera)
-                && self.race.is_none();
             self.mobile_frames.update(
                 frame_ms,
-                stationary,
+                stationary && self.race.is_none(),
                 self.relief.quality,
                 self.relief.level,
                 native,
