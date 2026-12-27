@@ -1077,14 +1077,14 @@ impl App {
                         let at = model.transform_point3(Vec3::new(x, 0., z));
                         (app.mp_footing(at.x, at.z, feet.y) - feet.y).clamp(-0.5, 0.5)
                     };
-                    let normal = if walker {
+                    // Distant bodies can share a tangent plane across sole probes.
+                    // A grounded pack always uses the real surface.
+                    let planar = walker && *lod == BodyLod::Mesh1 && c.handling.is_none();
+                    let normal = if planar {
                         crate::lidar::surface_normal(0., 0., 0.4, |x, z| height(self, x, z))
                     } else {
                         Vec3::Y
                     };
-                    // For a distant body, reuse the shadow plane for the many
-                    // sole probes. A grounded pack always uses the real surface.
-                    let planar = walker && *lod == BodyLod::Mesh1 && c.handling.is_none();
                     let support = |app: &App, x: f32, z: f32| {
                         if planar {
                             (-(x * normal.x + z * normal.z) / normal.y).clamp(-0.5, 0.5)
@@ -1153,11 +1153,6 @@ impl App {
                         && !c.swimming
                         && c.wing.is_none();
                     let shadow = SHADOW_OPACITY * sun_up * alpha;
-                    let n = if walker {
-                        model.transform_vector3(normal)
-                    } else {
-                        Vec3::Y
-                    };
                     let focus = self
                         .race
                         .as_ref()
@@ -1244,7 +1239,6 @@ impl App {
                         model: model.to_cols_array(),
                         tee,
                         params: [alpha, shadow, desat, body],
-                        plane: [n.x, n.y, n.z, n.dot(feet)],
                         snow: [0.; 4],
                         garment: outfit.unwrap_or_default().garment(),
                         patina: [0.; 4],

@@ -4088,7 +4088,6 @@ impl App {
                 patina[3] = 2. + zip;
             }
         }
-        let n = normal_at(feet.x, feet.z);
         if let (Some(a), Some(foot)) = (&mut st.adventure, contact) {
             // In the runner mesh the middle of the sole is just
             // ahead of the ankle. Use the actual post-IK placement.
@@ -4403,7 +4402,6 @@ impl App {
             model: model.to_cols_array(),
             tee: hex_to_linear_rgba(&tee, details),
             params: [st.fade as f32, shadow, 0.0, body_vertices],
-            plane: [n.x, n.y, n.z, n.dot(feet)],
             snow,
             garment: filmed.unwrap_or_default().garment(),
             patina,

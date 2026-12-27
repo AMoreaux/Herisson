@@ -156,7 +156,7 @@ impl ShadowMap {
         });
         Self {
             quality,
-            view: depth_texture(device, quality.size()),
+            view: depth_texture(device, quality.size(), quality.size()),
             sampler,
             pipeline,
             uniform,
@@ -178,7 +178,7 @@ impl ShadowMap {
             return;
         }
         self.quality = quality;
-        self.view = depth_texture(device, quality.size());
+        self.view = depth_texture(device, quality.size(), quality.size());
         self.signature = None;
         self.fit = None;
     }
@@ -264,14 +264,13 @@ impl ShadowMap {
 
 /// The map, or a 1×1 placeholder when shadows are off (the bind group still
 /// needs a depth texture; the shader does not read it).
-fn depth_texture(device: &wgpu::Device, size: u32) -> wgpu::TextureView {
-    let size = size.max(1);
+pub fn depth_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("shadow-map"),
             size: wgpu::Extent3d {
-                width: size,
-                height: size,
+                width: width.max(1),
+                height: height.max(1),
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,

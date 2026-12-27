@@ -118,6 +118,8 @@ struct FrameUniforms {
     headlamps: crate::adventure_headlamps::Beams,
     thermal_clouds: [[f32; 4]; 3],
     wing_shadow: [[f32; 4]; 4],
+    runner_light: [[f32; 4]; 4],
+    runner_casters: crate::runner_gpu::ShadowCasters,
 }
 
 const MASK_SIZE: u32 = 512;
@@ -352,16 +354,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
                 },
                 count: None,
             },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
+            depth_map(1),
+            depth_map(15),
             wgpu::BindGroupLayoutEntry {
                 binding: 2,
                 visibility: wgpu::ShaderStages::FRAGMENT,
@@ -492,12 +486,13 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         mapped_at_creation: false,
     });
     let materials = materials::Library::new(&device, false);
+    let runner = RunnerGpu::new(&device, &bind_layout, &uniform, view_format, &terrain_wgsl);
     let bind_group = frame_bind_group(
         &device,
         &bind_layout,
         &materials,
         [&uniform, &footprints],
-        &shadow,
+        (&shadow, &runner.shadow_map),
         [
             &lake_mask,
             &lake_mask,
@@ -713,7 +708,6 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let buildings =
         crate::buildings::gpu::Buildings::new(&device, &pipeline_layout, view_format, &shader);
     let fauna = crate::fauna_gpu::FaunaGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
-    let runner = RunnerGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let others = ImpostorGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let precip = PrecipGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let (azimuth, elevation) = SunPreset::ApresMidi.sun();
@@ -806,6 +800,17 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     })
 }
 
+fn depth_map(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Depth,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        ..sampled_map(binding)
+    }
+}
+
 fn sampled_map(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -824,7 +829,7 @@ fn frame_bind_group(
     layout: &wgpu::BindGroupLayout,
     materials: &materials::Library,
     [uniform, footprints]: [&wgpu::Buffer; 2],
-    shadow: &ShadowMap,
+    (shadow, runner_shadow): (&ShadowMap, &wgpu::TextureView),
     [lake_mask, land_cover, lake_relief, map_lakes, horizons, contacts]: [&wgpu::Texture; 6],
     flow: &crate::waterways_gpu::FlowGpu,
 ) -> wgpu::BindGroup {
@@ -843,6 +848,10 @@ fn frame_bind_group(
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: wgpu::BindingResource::TextureView(shadow.view()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 15,
+                resource: wgpu::BindingResource::TextureView(runner_shadow),
             },
             wgpu::BindGroupEntry {
                 binding: 2,
@@ -1286,7 +1295,7 @@ impl Gpu {
             &self.bind_layout,
             &self.materials,
             [&self.uniform, &self.footprints],
-            &self.shadow,
+            (&self.shadow, &self.runner.shadow_map),
             [
                 &self.lake_mask,
                 self.land_cover.as_ref().unwrap_or(&self.lake_mask),
@@ -1421,7 +1430,7 @@ impl Gpu {
             .dress_other(&self.device, slot, wardrobe, look, joints);
     }
 
-    /// This frame's runner pose, tint and shadow plane.
+    /// This frame's runner pose, tint and shadow origin.
     pub fn write_runner(&mut self, uniform: &RunnerUniform) {
         self.wing_shadow = uniform.wing_shadow();
         self.runner.write(&self.queue, uniform);
@@ -1440,7 +1449,7 @@ impl Gpu {
     }
 
     /// Another player's pose in mesh slot `slot` (US-24).
-    pub fn write_other_runner(&self, slot: usize, uniform: &RunnerUniform) {
+    pub fn write_other_runner(&mut self, slot: usize, uniform: &RunnerUniform) {
         self.runner.write_other(&self.queue, slot, uniform);
     }
 
@@ -1681,6 +1690,14 @@ impl Gpu {
             print_region: self.print_region,
             headlamps: self.headlamps,
             thermal_clouds: self.thermal_clouds,
+            // Cinema already draws the animated bodies in its local sun map.
+            runner_casters: if cinema || intensity <= 0. {
+                Default::default()
+            } else {
+                self.runner.shadow_casters()
+            },
+            runner_light: crate::shadow_fit::runner_light(light.direction.into())
+                .to_cols_array_2d(),
             wing_shadow: if self.runner.visible && intensity > 0. {
                 self.wing_shadow
             } else {
@@ -1767,6 +1784,8 @@ impl Gpu {
         } else {
             self.queue
                 .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
+            self.runner
+                .draw_shadows(&mut encoder, &uniforms.runner_casters);
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
