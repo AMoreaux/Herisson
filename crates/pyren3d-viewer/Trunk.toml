@@ -34,6 +34,11 @@ if command -v node >/dev/null; then
 fi
 
 modules="$TRUNK_SOURCE_DIR/../../node_modules"
+if [ -f "$modules/three/build/three.module.js" ]; then
+  cp "$modules/three/build/three.module.js" "$TRUNK_STAGING_DIR/climbing/three.js"
+  cp "$modules/three/build/three.core.js" "$TRUNK_STAGING_DIR/climbing/three.core.js"
+  cp "$modules/three/LICENSE" "$TRUNK_STAGING_DIR/three-license.txt"
+fi
 if [ -f "$modules/qrcode-generator/dist/qrcode.mjs" ]; then
   cp "$modules/qrcode-generator/dist/qrcode.mjs" "$TRUNK_STAGING_DIR/qrcode.js"
 fi

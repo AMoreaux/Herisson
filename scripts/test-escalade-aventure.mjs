@@ -369,8 +369,8 @@ async function play(page, mobile, rain, map, reference) {
     await press("#prairie-climb [data-arm=lh]");
     await checkStartingArms(ready.arms);
     assert.equal((await step(page)).arms, ready.arms);
-    // The first double ring on Premiers pas at this fixed phone size.
-    await wall.locator("canvas").tap({ position: { x: 156, y: 175 } });
+    // The canvas extends behind the HUD. Tap the first hold at 390 × 774.
+    await wall.locator("canvas").tap({ position: { x: 148, y: 218 } });
   } else {
     // The pinch next to the first hint stays reachable even in the rain.
     await page.keyboard.press("ArrowRight");

@@ -2,7 +2,7 @@
 
 Dans la rubrique **Disciplines** de l’accueil, choisis **Alpinisme** (`/#alpinisme`) ou **Parapente** (`/#parapente`). En Aventure, tu retrouves ces deux activités dans **Gardien → École de montagne** dès l’Hospice de France.
 
-L’école prête le matériel. Même après un incident, ton personnage reste au refuge avec son sac intact. Les essais ne font progresser ni le passeport ni le carnet de vol. Les records d’alpinisme et du défi de précision en parapente restent sur ce navigateur, par compte et par parcours.
+L’école prête le matériel. Même après un incident, ton personnage reste au refuge avec son sac intact. Les essais ne font progresser ni le passeport ni le carnet de vol. Les records d’alpinisme et du défi de précision en parapente restent sur ce navigateur, par compte et par parcours. L’[escalade en grande paroi ou à l’école](escalade.md) suit ses propres règles.
 
 ## Alpinisme
 
