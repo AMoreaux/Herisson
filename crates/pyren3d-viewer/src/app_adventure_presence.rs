@@ -353,13 +353,7 @@ impl App {
                             .public_handling(&a.pack, &a.physio.run, look, paused)
                     {
                         sample["handling"] = packet;
-                    } else if let Some((name, phase)) = a.habits.public_gesture() {
-                        sample["cue"] = Cue::packet(name, phase, paused);
-                    } else if let Some(pass) = a
-                        .people
-                        .handoff(now)
-                        .filter(|_| a.habits.active().is_none())
-                    {
+                    } else if let Some(pass) = a.people.handoff(now) {
                         sample["cue"] = pass.pass_packet();
                     }
                 } else {

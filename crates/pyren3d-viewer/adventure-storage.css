@@ -1,33 +1,14 @@
 /* Clothing and bag storage share the same turntable and inventory. */
-[data-gear] nav.av-storage-tabs {
-  background: #0e1c2a;
-  justify-content: center;
-  gap: clamp(4px, 2vw, 36px);
-  padding-inline: 8px;
-}
-[data-gear] nav.av-storage-tabs button {
-  flex: 0 1 152px;
-  padding: 8px 4px;
-  min-height: 40px;
-  color: #e2e8ef;
-}
-[data-gear] nav.av-storage-tabs button[aria-pressed=true] {
-  color: #ffad60;
-  background: linear-gradient(transparent, #ff821821);
-}
 .av-storage {
-  --edge: #8e9ba8;
-  --warm: #ff9a2c;
+  --edge: #7191a9;
   --mint: #78f3be;
-  --paper: #fffaf1;
-  --quiet: #d3dae2;
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max(390px, 46%);
   grid-template-rows: minmax(0, 1fr);
-  color: var(--paper);
-  background: #091422;
+  color: var(--av-fg);
+  background: var(--night);
   container: storage / size;
 }
 .av-storage-view {
@@ -45,19 +26,14 @@
 .av-storage-title {
   align-self: stretch;
   margin-inline: 4%;
-  border-left: 5px solid var(--warm);
+  border-left: 3px solid var(--av-gold);
   padding-inline-start: 14px;
-  font-size: clamp(16px, 1.65cqw, 30px);
+  font-size: var(--av-label);
   overflow-wrap: anywhere;
-  font-weight: 650;
+  font-weight: 500;
+  color: #ddeaf4;
 }
-.av-storage .av-storage-title h3, .av-store .av-store-heading h3 {
-  font-size: clamp(28px, min(3.35cqw, 6.3cqh), 64px);
-  letter-spacing: -.035em;
-  font-weight: 800;
-  line-height: 1.1;
-  margin: 0;
-}
+.av-storage-title h3 { color: var(--av-fg); }
 .av-storage-turn {
   flex: 1;
   position: relative;
@@ -89,22 +65,20 @@
   position: absolute;
   transform: translateY(-50%);
   color: #fff;
-  border: 2px solid #eef2f6d1;
+  border: 1px solid #aac3d7;
   background: #0b111af0;
   padding: 6px 10px;
   max-width: 31%;
   min-width: 22%;
-  font-size: clamp(13px, 1.11cqw, 20px);
+  font-size: var(--av-body);
   line-height: 1.2;
-  font-weight: 720;
   box-shadow: 0 2px 6px #040b1580;
   overflow-wrap: anywhere;
 }
 .av-storage:not([data-dragging]) .av-storage-turn button[aria-pressed=true] {
-  background: #073631;
-  color: #fff;
-  border-color: var(--mint);
-  box-shadow: inset 0 0 0 1px var(--mint), 0 2px 6px #040b1580;
+  background: var(--av-selected);
+  border-color: var(--av-gold);
+  box-shadow: inset 0 0 0 1px var(--av-gold);
 }
 .av-storage-turn button[aria-disabled=true] {
   border-style: dashed;
@@ -128,21 +102,22 @@
 .av-face {
   display: flex;
   background: #080e17e6;
-  border: 1px solid #d5d8da;
-  border-radius: 30px;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
 }
 .av-storage .av-face button {
   border: 2px solid transparent;
   margin: -1px;
-  border-radius: 30px;
+  border-radius: 11px;
   padding: 7px clamp(18px, 2.2cqw, 36px);
-  font-size: clamp(14px, 1.3cqw, 21px);
+  font-size: var(--av-body);
   color: #fff;
   background: transparent;
 }
 .av-storage .av-face button[aria-pressed=true] {
-  background: #512711;
-  border-color: var(--warm);
+  background: var(--av-selected);
+  color: var(--av-gold);
+  border-color: var(--av-gold);
 }
 
 /* The grid shows real stacks. Empty cells are visual guides, never extra capacity. */
@@ -155,7 +130,7 @@
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
-  background: radial-gradient(at 20% 5%, #182738, #0b1626 56%, #06111f);
+  background: radial-gradient(at 20% 5%, #122d42, var(--night) 65%);
 }
 .av-store-stats, .av-store-stats b {
   display: flex;
@@ -166,19 +141,19 @@
 .av-store-stats {
   margin-top: 10px;
   line-height: 1.25;
-  font-size: clamp(12px, 1.03cqw, 18px);
-  color: var(--quiet);
+  font-size: var(--av-small);
+  color: var(--av-muted);
 }
 .av-store-stats b {
-  font-size: clamp(17px, 1.89cqw, 34px);
-  color: var(--paper);
+  font-size: var(--av-section);
+  color: var(--av-fg);
   white-space: nowrap;
 }
 .av-store-stats > * + * {
   padding-left: clamp(10px, 1.6cqw, 28px);
-  border-left: 1px solid var(--edge);
+  border-left: 1px solid var(--av-line);
 }
-.av-store-stats svg { width: 1.1em; height: 1.1em; color: var(--quiet); }
+.av-store-stats svg { width: 1.1em; height: 1.1em; color: var(--av-muted); }
 .av-store .av-list {
   flex: 0 1 auto;
   min-height: 78px;
@@ -193,11 +168,11 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #bfd1df;
-  font-size: clamp(12px, 1cqw, 16px);
+  color: var(--av-muted);
+  font-size: var(--av-small);
   margin-block: calc(-.24 * var(--space));
 }
-.av-drag-hint svg { width: 1.25em; flex: none; color: var(--warm); }
+.av-drag-hint svg { width: 1.25em; flex: none; color: var(--av-gold); }
 .av-store:not(:has([data-av=stow])) .av-drag-hint { display: none; }
 .av-store .av-list > * {
   position: relative;
@@ -206,13 +181,12 @@
   padding: 0;
   width: 100%;
   aspect-ratio: 1;
-  background: radial-gradient(ellipse at 30% 20%, #212c39, #111923);
-  border: 2px solid var(--edge);
-  box-shadow: inset 0 2px 8px #0009, 0 2px 5px #0006;
-  border-radius: clamp(8px, .9cqw, 16px);
+  background: var(--av-tile);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
   touch-action: pan-y;
 }
-.av-store .av-list i { border-color: #83909d; }
+.av-store .av-list i { border-color: var(--av-line); background: #04121e55; }
 /* Empty slots should never create a scrollbar. Keep the second row only
    where it can fit, sizing both tracks from the actual space left by the item. */
 @container storage (width < 930px) or (height < 565px) {
@@ -232,9 +206,9 @@
 }
 .av-store .av-list button[aria-pressed=true] {
   color: #fff;
-  background: radial-gradient(ellipse at 45% 45%, #4f3924, #211d1e);
-  border-color: var(--warm);
-  box-shadow: inset 0 0 0 2px var(--warm), 0 0 8px #ff84006b;
+  background: var(--av-selected);
+  border-color: var(--av-gold);
+  box-shadow: inset 0 0 0 1px var(--av-gold);
 }
 .av-store .av-list b {
   position: absolute;
@@ -243,7 +217,9 @@
   background: #0b111af2;
   padding: 1px 5px;
   border-radius: 5px;
-  font-size: clamp(11px, .95cqw, 16px);
+  font-size: clamp(11px, .94cqw, 14px);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .av-store .av-list canvas.av-art {
   position: absolute;
@@ -262,7 +238,7 @@
   flex: 1 0 auto;
   flex-direction: column;
   gap: calc(.75 * var(--space));
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid var(--av-line);
   padding-top: var(--space);
 }
 .av-store-item {
@@ -279,39 +255,35 @@
 }
 .av-store-item > div { min-width: 0; overflow-wrap: anywhere; }
 .av-store .av-store-item h3 {
-  font-size: clamp(18px, 1.85cqw, 36px);
-  line-height: 1.15;
-  margin: 0 0 3px;
-  letter-spacing: -.02em;
+  margin: 0 0 4px;
+  text-wrap: pretty;
 }
-.av-store-item span { font-size: clamp(13px, 1.2cqw, 20px); }
+.av-store-item span { font-size: var(--av-body); }
 .av-store-item small, .av-zones small {
   display: block;
   line-height: 1.35;
-  color: var(--quiet);
-  font-size: clamp(12px, .94cqw, 16px);
+  color: var(--av-muted);
+  font-size: var(--av-small);
 }
 .av-store-item small b { color: #ffbf87; }
 .av-store-item button {
   padding: 7px 12px;
-  border: 1px solid #8494a2;
-  color: #fff;
-  background: #142638;
+  font-size: var(--av-small);
 }
 .av-zone-heading {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  font-size: clamp(14px, 1.24cqw, 22px);
+  font-size: var(--av-body);
 }
 .av-zone-heading span {
-  color: var(--quiet);
+  color: var(--av-muted);
   font-size: .9em;
 }
 .av-zone-heading:has(+ .av-zones[data-more]) span::after {
   content: " ↓";
-  font-weight: 800;
-  color: var(--warm);
+  font-weight: 600;
+  color: var(--av-gold);
 }
 .av-zones {
   display: flex;
@@ -328,16 +300,16 @@
   align-items: center;
   gap: 12px;
   text-align: left;
-  border: 1.5px solid #8494a2;
+  border: 1px solid var(--edge);
   padding: 6px 10px;
-  background: #071321;
-  color: var(--paper);
-  font-size: clamp(13px, 1.11cqw, 20px);
+  background: #071724;
+  color: var(--av-fg);
+  font-size: var(--av-body);
   line-height: 1.25;
 }
 .av-zones button[aria-disabled=true] { border-style: dashed; }
 .av-zones button i {
-  border: 1.5px solid var(--quiet);
+  border: 1.5px solid var(--av-muted);
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -345,12 +317,11 @@
   place-items: center;
 }
 .av-store .av-zones button[aria-pressed=true] {
-  border-color: var(--mint);
-  background: #0d272e;
-  color: #fff;
-  box-shadow: inset 0 0 0 .5px var(--mint);
+  border-color: var(--av-gold);
+  background: var(--av-selected);
+  box-shadow: inset 0 0 0 1px var(--av-gold);
 }
-.av-zones button[aria-pressed=true] i { background: var(--mint); border-color: var(--mint); }
+.av-zones button[aria-pressed=true] i { background: var(--av-gold); border-color: var(--av-gold); }
 .av-zones button[aria-pressed=true] i::after {
   content: "";
   width: 5px;
@@ -361,30 +332,23 @@
   border-width: 0 2px 2px 0;
 }
 .av-zones b {
-  font-size: .94em;
+  font-size: var(--av-small);
   color: #ffb567;
   padding: 3px 5px;
   border-radius: 5px;
   white-space: nowrap;
 }
 .av-zones [data-quick=true] b { color: var(--mint); }
-.av-store .av-zones [data-quick=true][aria-pressed=true] b { background: var(--mint); color: #082524; }
 .av-store-detail button[data-transfer] {
-  font-size: clamp(15px, 1.38cqw, 24px);
-  line-height: 1.2;
-  color: #100f0a;
-  background: linear-gradient(#ff9a35, #ff7810);
-  font-weight: 800;
   margin-top: auto;
-  padding-block: clamp(9px, 1.45cqh, 16px);
-  border-color: #ffbd7f;
+  padding-block: 10px;
 }
 .av-store-detail button[data-transfer]:disabled {
   opacity: 1;
   background: #243546;
-  color: var(--quiet);
+  color: var(--av-muted);
   border-color: #526476;
-  font-size: 15px;
+  font-size: var(--av-body);
 }
 @container storage (min-width: 930px) and (min-height: 510px) {
   .av-store .av-list > * { max-height: 15.5cqh; }
@@ -436,7 +400,7 @@
   border: 2px solid #0a1622;
   border-radius: 50%;
   font-size: 15px;
-  font-weight: 850;
+  font-weight: 600;
   color: #0a1622;
   text-shadow: none;
 }
@@ -452,11 +416,10 @@
   outline-offset: -4px;
 }
 @media (hover: hover) {
-  .av-storage button:hover:not(:disabled) { border-color: var(--warm); }
+  .av-storage button:hover:not(:disabled) { border-color: var(--av-gold); }
 }
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 579px) {
-  [data-gear] nav.av-storage-tabs button:first-child { flex-basis: 226px; }
   .av-storage {
     grid-template-columns: 1fr;
     grid-template-rows: max(240px, 34%) minmax(390px, 1fr);
@@ -465,7 +428,6 @@
 }
 @media (min-width: 580px) and (max-height: 510px) and (orientation: landscape) {
   .av-storage { grid-template-columns: minmax(240px, 1fr) max(340px, 49%); }
-  [data-gear] nav.av-storage-tabs button { padding: 3px; min-height: 34px; }
 }
 @container storage (max-width: 760px) or (max-height: 480px) {
   .av-storage-view { padding-block: 8px; gap: 0; }
@@ -477,7 +439,7 @@
     align-items: baseline;
     gap: 8px;
   }
-  .av-storage .av-storage-title h3, .av-store .av-store-heading h3 { font-size: 20px; }
+  .av-storage-view, .av-store { --av-title: 20px; --av-small: 12px; }
   .av-storage .av-storage-turn button {
     font-size: 12px;
     padding: 4px;
@@ -495,25 +457,28 @@
   .av-store-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .av-store-stats { margin: 0; gap: 5px; }
   .av-store-stats b { font-size: 14px; gap: 4px; }
+  .av-store .av-list b { right: 1px; padding-inline: 3px; }
   .av-store-stats b + b { padding-left: 6px; }
   .av-store-stats span { display: none; }
-  .av-store-item { gap: 8px; grid-template-columns: 58px 1fr auto; }
+  .av-store-item { --av-section: 16px; --av-body: 13px; gap: 8px; grid-template-columns: 58px 1fr auto; }
   .av-store-item canvas { max-height: 58px; }
-  .av-store .av-store-item h3 { font-size: 16px; }
   .av-store .av-zones button { gap: 7px; padding: 5px 7px; }
   .av-store .av-list { min-height: 64px; max-height: 20cqh; }
-  .av-store-detail { min-height: 252px; }
+  /* Let long pocket lists scroll before pushing the transfer button below the screen. */
+  .av-store-detail { flex-shrink: 1; min-height: 252px; }
+  .av-store-detail > :not(.av-zones) { flex-shrink: 0; }
   .av-storage .av-store-item button { padding-inline: 9px; font-size: 13px; }
 }
 @container storage (max-width: 345px) {
   .av-store-stats svg { display: none; }
+  .av-store .av-list b { right: 0; padding-inline: 2px; font-size: 10px; }
 }
 /* Keep the quantity badge visible when a successful move adds a status line. */
 @container storage (max-width: 579px) {
   .av-store .av-list { min-height: max(64px, 20cqw - 4px); }
 }
 @container storage (max-height: 400px) {
-  .av-store-detail { min-height: auto; }
+  .av-store-detail { flex-shrink: 0; }
   .av-store .av-list { flex: none; max-height: 74px; }
 }
 @container storage (max-height: 575px) {
