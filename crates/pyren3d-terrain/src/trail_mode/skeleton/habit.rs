@@ -14,6 +14,14 @@ pub enum Habit {
     Laces,
     Brush,
     View,
+    Stretch,
+    Yawn,
+    Recover,
+    Warm,
+    Straps,
+    Poles,
+    Helmet,
+    Gloves,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -138,11 +146,98 @@ impl Action {
                     rig.reach_grip(pose, i == 0, target, Vec3::Y, near);
                 }
             }
+            Recover => {
+                let breath = (t * TAU * 3.).sin();
+                rig.fold(pose, w, 0.145, 0.11, 51. + breath * 3.);
+                rig.glance(pose, 0., -0.08 * w);
+                let g = rig.globals(pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let knee = g[leg.calf].w_axis.truncate();
+                    rig.reach_grip(pose, i == 0, knee + v(0., 0.07, 0.048), Vec3::Y, w);
+                }
+            }
+            Warm | Stretch | Straps | Poles => {
+                let shake = (TAU * 19. * t).sin() * 0.009;
+                let lift = (TAU * t * 2.).sin();
+                rig.apply_posture(
+                    pose,
+                    0.,
+                    w * match self.kind {
+                        Warm => -10. + shake * 110.,
+                        Stretch => 7.,
+                        _ => -5.,
+                    },
+                );
+                rig.glance(
+                    pose,
+                    0.,
+                    w * if self.kind == Stretch { 0.25 } else { -0.21 },
+                );
+                let chest = skin(pose, rig.spine);
+                for (i, side) in [1., -1.].into_iter().enumerate() {
+                    let dest = chest.transform_point3(match self.kind {
+                        Stretch => v(side * 0.244 + lift * 0.095, 2.062, 0.125),
+                        Warm => v(-side * 0.202, 1.34 + side * 0.052 + shake, 0.164),
+                        Straps => v(side * 0.127, 1.38 - pull * 0.142, 0.16 + pull * 0.055),
+                        _ => v(side * 0.27, 1.22 + side * lift * 0.108, 0.35),
+                    });
+                    rig.reach_pocket(pose, i == 0, dest, w);
+                }
+            }
+            Yawn => {
+                rig.glance(pose, -0.09 * w, 0.26 * w);
+                let dest = head(pose, v(-0.027, 1.609, 0.164));
+                rig.reach_pocket(pose, false, dest, w);
+            }
+            Helmet => {
+                rig.glance(pose, 0., -0.17 * w);
+                for side in [1., -1.] {
+                    let rim = v(side * 0.11, 1.735 + 0.013 * pull, 0.02);
+                    let buckle = v(side * 0.045, 1.585, 0.116);
+                    let dest = head(pose, rim.lerp(buckle, smoothstep(0.35, 0.65, t)));
+                    rig.reach_pocket(pose, side > 0., dest, w);
+                }
+            }
+            Gloves => {
+                rig.glance(pose, 0., -0.42 * w);
+                let chest = skin(pose, rig.spine);
+                let swap = smoothstep(0.41, 0.59, t);
+                for side in [1., -1.] {
+                    let tip = v(side * 0.115, 1.256, 0.421);
+                    let cuff = v(-side * 0.115, 1.298, 0.28 + 0.152 * pull);
+                    let point = tip.lerp(cuff, if side > 0. { swap } else { 1. - swap });
+                    rig.reach_pocket(pose, side > 0., chest.transform_point3(point), w);
+                }
+            }
             View => {
                 let look = 0.5 - smoothstep(0.25, 0.77, t);
                 rig.glance(pose, look * 0.92 * w, w * (0.18 - 0.14 * look));
                 rig.apply_posture(pose, 0., 2.8 * w);
             }
+        }
+    }
+}
+
+impl Rig {
+    /// Move the hips down and back, preserving the terrain contacts and both
+    /// boot orientations. Used for recovery, water collection and sitting.
+    pub fn fold(&self, pose: &mut Pose, weight: f32, drop: f32, back: f32, lean: f32) {
+        if weight <= 0. {
+            return;
+        }
+        let boots = self.ankles(pose);
+        let before = self.globals(pose);
+        pose.t[self.pelvis] -=
+            self.parent_rotation(&before, self.pelvis).inverse() * Vec3::Z * (back * weight);
+        self.apply_posture(pose, -drop * weight, -lean * weight);
+        for (i, leg) in self.legs.iter().enumerate() {
+            for _ in 0..3 {
+                self.two_bone(pose, &self.globals(pose), *leg, boots[i]);
+            }
+            let g = self.globals(pose);
+            let restore = self.parent_rotation(&before, leg.foot)
+                * self.parent_rotation(&g, leg.foot).inverse();
+            self.rotate_global(pose, &g, leg.foot, restore);
         }
     }
 }
@@ -182,7 +277,10 @@ mod tests {
         let stand = resting(&rig);
         let boots = rig.ankles(&stand);
         use Habit::*;
-        for kind in [Scratch, Cap, Watch, Sleeve, Laces, Brush, View] {
+        for kind in [
+            Scratch, Cap, Watch, Sleeve, Laces, Brush, View, Stretch, Yawn, Recover, Warm, Straps,
+            Poles, Helmet, Gloves,
+        ] {
             for t in [0., 0.17, 0.35, 0.5, 0.63, 0.85, 1.] {
                 let mut pose = stand.clone();
                 Action { kind, t }.pose(&rig, &mut pose, false);

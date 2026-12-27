@@ -1,4 +1,4 @@
-import { advice, cues, tipText } from "./adventure-guide.js";
+import { advice, cues, fieldAdvice, tipText } from "./adventure-guide.js";
 
 const firstHut = "refuge:way/63820853";
 const distance = s => s.journal.lifetime?.[0] ?? 0;
@@ -159,6 +159,12 @@ export function lesson(p, s, page, touch, detail) {
   }
 }
 
+// Presence already filters hidden players. Retain neither their profile nor their position.
+export function nearbyEncounter(detail) {
+  return !!(detail?.online && !detail.flying && detail.peers?.some(p =>
+    p.id && p.id !== detail.self && p.nearby && p.outdoors && p.altitude == null));
+}
+
 export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
   const panel = document.createElement("section");
   panel.id = "av-tutorial";
@@ -166,7 +172,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
   panel.setAttribute("aria-live", "polite");
   const touch = matchMedia("(pointer: coarse)");
   let key, live, page, lastStep, lastHTML, highlighted;
-  let owner, created = false, nearby = false;
+  let owner, created = false, nearby = false, guidedMeeting = false;
   let p = fresh(), tip, expires = 0, nextTip = 0;
   function save() {
     if (!key) return;
@@ -187,7 +193,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     hide();
   }
   function leave() {
-    nearby = false;
+    nearby = guidedMeeting = false;
     live = null;
     key = null;
     hide();
@@ -198,10 +204,11 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     created = detail.created;
   });
   window.addEventListener("adventure-people", ({ detail }) => {
-    nearby = detail?.peers?.some(peer => peer.nearby && peer.outdoors) ?? false;
+    nearby = nearbyEncounter(detail);
+    if (!nearby) guidedMeeting = false;
   });
   window.addEventListener("adventure-online", ({ detail }) => {
-    if (!detail.online) nearby = false;
+    if (!detail.online) nearby = guidedMeeting = false;
   });
   function currentTip() {
     const now = performance.now();
@@ -210,6 +217,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     if (!tip && now >= nextTip) {
       tip = active.find(id => !p.seen.includes(id));
       if (!tip) return;
+      if (tip === "people" && nearby) guidedMeeting = true;
       p.seen.push(tip);
       save();
       expires = now + 14000;
@@ -282,7 +290,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     let html, target;
     const waiting = p.mode === "playing" && p.step === 9 && !p.small && distance(live) < 1000 && j.recording && !j.recording.paused;
     const available = !["playing", "choice", "welcome"].includes(p.mode) || waiting;
-    if (available && p.tips && host === document.body && !live.paused && currentTip()) {
+    if (available && p.tips && host === document.body && !live.paused && (waiting || !fieldAdvice(live)) && currentTip()) {
       const [title] = advice[tip];
       const text = tipText(tip, live);
       html = `<strong>${title}</strong><p>${text}</p><div>${button("guide", "Ouvrir le guide")}${button("dismiss", "Compris")}</div>`;
@@ -340,5 +348,9 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     event(page);
     draw();
   }
-  return { tick, event, handle, progress: () => p };
+  function trailContext() {
+    if (!p.tips || dialog.open || panel.isConnected || live?.camera === "map") return null;
+    return { nearby: nearby && !guidedMeeting && !live?.journal?.partners?.length };
+  }
+  return { tick, event, handle, progress: () => p, trailContext };
 }

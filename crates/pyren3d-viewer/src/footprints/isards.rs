@@ -34,6 +34,7 @@ fn hoof(
     }
     Some(Print {
         wet: false,
+        mud: false,
         pole: None,
         previous: None,
         center,

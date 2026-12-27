@@ -425,3 +425,20 @@
 
 #av-room[data-shot] nav { visibility: hidden; }
 #av-room[data-quiet] [data-seat] { display: none; }
+
+#hut-help[data-dialogue] > span { display: none; }
+#hut-help[data-dialogue]::after {
+  content: attr(data-dialogue);
+  color: #ffefd8;
+  font-weight: 650;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the exterior visible until the porch is ready. The same shot
+     clock drives the return, so pause, skipping and tab changes stay in sync. */
+  #av-room:not([data-list]).hut-loading,
+  #av-room:not([data-list]).hut-loading .hut-pan,
+  #av-room:not([data-list]).hut-loading::backdrop,
+  #av-room:is([data-shot=arrival],[data-shot=departure])::backdrop { background: transparent; }
+  #av-room:not([data-list]).hut-loading canvas { visibility: hidden; }
+  #av-room:is([data-shot=arrival],[data-shot=departure]) { opacity: var(--threshold,1); }
+}

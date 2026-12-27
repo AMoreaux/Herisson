@@ -7,6 +7,7 @@ import { accountId, offlineOwner, requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
 import { setupApp, appAction } from "./pwa.js";
 import { mountHome, mountLocalAdventure } from "./home.js";
+import { forgetSolo } from "./solo-recovery.js";
 
 // Device signals stay stable across window resizing and landscape rotation.
 export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, touchOnly) {
@@ -18,6 +19,7 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
 }
 
 export async function start(jsUrl, wasmUrl) {
+  window.addEventListener("solo-forget", () => forgetSolo(accountId()).catch(() => {}));
   try {
     await boot(jsUrl, wasmUrl);
   } finally {
@@ -82,8 +84,9 @@ async function boot(jsUrl, wasmUrl) {
     // Fetch the profile binary alongside the home catalogue, only after
     // account verification. Instantiate it only if the route still needs it.
     if (location.hash === "#athlete") preload(profileWasm);
+    const graphics = renderPreferences(window);
     const { world, profile } = loaders(
-      () => loadViewer(jsUrl, wasmUrl, false),
+      () => loadViewer(jsUrl, wasmUrl, false, false, graphics),
       () => loadViewer("./athlete-profile.js", profileWasm, true),
       () => location.reload(),
     );
@@ -91,7 +94,7 @@ async function boot(jsUrl, wasmUrl) {
       const { installMobile } = await import("./mobile.js");
       installMobile();
     }
-    await mountHome(mobile, world, profile);
+    await mountHome(mobile, world, profile, graphics);
   } catch (error) {
     document.body.classList.remove("home-mode");
     document.getElementById("home").hidden = true;
@@ -131,18 +134,70 @@ function preload(href) {
   document.head.append(link);
 }
 
+// A preference belongs to this browser. Once the world has started, its
+// device is fixed for the page lifetime, except for the automatic fallback.
+export function renderPreferences(win) {
+  const key = "pyren3d.renderMode";
+  let choice = "auto", started = false, forceMap = false, check;
+  const gpu = win.navigator?.gpu;
+  let capable = !!gpu?.requestAdapter;
+  try {
+    const stored = win.localStorage.getItem(key);
+    if (stored === "2d" || stored === "3d") choice = stored;
+  } catch { /* A temporary choice still works before the world starts. */ }
+  const mapLink = () => new URLSearchParams(win.location.search).get("rendu") === "2d";
+  return {
+    get value() { return mapLink() ? "2d" : choice; },
+    get active() {
+      if (win.document.documentElement.dataset.renderMode === "2d") return "2d";
+      if (started) return forceMap ? "2d" : "3d";
+    },
+    get canUse3D() { return this.active ? this.active === "3d" : capable && this.value !== "2d"; },
+    get canSwitch() {
+      return this.value === "2d" ? this.active === "3d" : capable && this.active === "2d";
+    },
+    async checkAdapter() {
+      if (started || !this.canUse3D) return;
+      // Test availability only. The renderer owns requestDevice and device loss.
+      check ??= Promise.resolve().then(() => gpu.requestAdapter()).then(Boolean, () => false);
+      capable = await check;
+    },
+    choose(value) {
+      if (!["auto", "2d", "3d"].includes(value)) return false;
+      choice = value;
+      if (mapLink() && value !== "2d") {
+        const url = new URL(win.location.href);
+        url.searchParams.delete("rendu");
+        win.history.replaceState(win.history.state, "", url);
+      }
+      try {
+        win.localStorage.setItem(key, value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    begin(retry) {
+      started = true;
+      forceMap = retry || this.value === "2d" || (this.value === "auto" && !capable);
+      return forceMap;
+    },
+  };
+}
+
 // Device loss normally leaves the game running. An aborted Wasm instance
 // cannot be resumed, so only an explicit user action can restart the page.
-export function installRenderRecovery(win) {
+export function installRenderRecovery(win, graphics = renderPreferences(win)) {
   const { document, location } = win;
   const by = id => document.getElementById(id);
   const key = "pyren3d-retry-map";
+  let retry = false;
   try {
-    if (win.sessionStorage.getItem(key) === "1") {
-      win.sessionStorage.removeItem(key);
-      by("viewport").dataset.forceMap = "";
-    }
+    retry = win.sessionStorage.getItem(key) === "1";
+    if (retry) win.sessionStorage.removeItem(key);
   } catch { /* Storage can be disabled. WebGPU detection still works. */ }
+  const requestedMap = retry || graphics.value === "2d";
+  if (graphics.begin(retry)) by("viewport").dataset.forceMap = "";
   const updateRoute = () => {
     // Include legacy links to a 3D camera or a summit. The planner, the
     // adventure and reports provide their own map or waiting screen.
@@ -152,12 +207,13 @@ export function installRenderRecovery(win) {
     updateRoute();
     win.addEventListener("hashchange", updateRoute);
     const notice = by("render-notice");
+    if (requestedMap) notice.textContent = "Carte 2D activée";
     notice.hidden = false;
     win.setTimeout(() => { notice.hidden = true; }, 7000);
   }, { once: true });
   win.addEventListener("pyren3d-render-aborted", () => {
     const message = document.querySelector("#fatal p");
-    message.textContent = "Le moteur 3D s’est arrêté. Le redémarrage en 2D reprendra la dernière sauvegarde disponible. Une course en cours sera interrompue.";
+    message.textContent = "Le moteur 3D s’est arrêté. Redémarrer en 2D interrompt la partie. L’Aventure reprend à la dernière sauvegarde. Si ta sortie solo a été sauvegardée, tu pourras la reprendre depuis l’accueil.";
     const restart = by("retry-map");
     restart.hidden = false;
     restart.onclick = () => {
@@ -181,12 +237,12 @@ export function installRenderRecovery(win) {
   }, { once: true });
 }
 
-async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
+async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false, graphics) {
   try {
     // Only the world consumes these resources. Match the URLs and fetch
     // credentials used by app.rs so the browser can reuse in-flight loads.
     if (!profileOnly) {
-      installRenderRecovery(window);
+      installRenderRecovery(window, graphics);
       watchWorld();
       window.pyren3dStartFrames = startFrames;
       if (new URLSearchParams(location.search).get("mesures") === "rendu") {

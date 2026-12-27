@@ -45,6 +45,7 @@ pub fn winter_footing(
 
 struct Print {
     wet: bool,
+    mud: bool,
     pole: Option<Vec2>,
     previous: Option<Vec2>,
     center: Vec2,
@@ -123,7 +124,9 @@ impl Grid {
                     p.side,
                     p.cover,
                     p.depth,
-                    if p.wet {
+                    if p.mud {
+                        3.
+                    } else if p.wet {
                         2.
                     } else if link.is_some() {
                         -(self.marks.len() as f32)
@@ -159,6 +162,7 @@ pub struct Footprints {
     pub grid: Grid,
     contact: Option<usize>,
     soaked: Option<(Vec2, f32)>,
+    pub soil_wetness: f32,
     continuous: bool,
     elapsed: f32,
     dirty: bool,
@@ -196,7 +200,8 @@ impl Footprints {
         if let Some((_, amount)) = &mut self.soaked {
             *amount = (*amount - 0.125).max(0.);
         }
-        let wet = moisture > 0. && cover < 0.25 && !glacier;
+        let mud = self.soil_wetness > 0.55 && cover < 0.15 && !glacier;
+        let wet = mud || (moisture > 0. && cover < 0.25 && !glacier);
         // Higher slopes may carry permanent snow, even in summer. The
         // terrain shader checks the exact exposure and patch at each pixel.
         if cover <= 0. && sole.y < 2350. && !glacier && !wet {
@@ -221,6 +226,7 @@ impl Footprints {
         self.continuous = true;
         self.prints.push_back(Print {
             wet,
+            mud,
             pole: pole.filter(|_| loose(cover) > 0.),
             previous,
             center: sole.xz(),
@@ -228,7 +234,13 @@ impl Footprints {
             forward: Vec2::new(x, z),
             side,
             cover,
-            depth: if wet { moisture } else { 1. },
+            depth: if mud {
+                self.soil_wetness.min(1.)
+            } else if wet {
+                moisture
+            } else {
+                1.
+            },
         });
         self.dirty = true;
     }
@@ -256,7 +268,7 @@ impl Footprints {
         }
         self.prints.retain_mut(|p| {
             if p.wet {
-                p.depth -= dt / 24.;
+                p.depth -= dt / if p.mud { 95. } else { 24. };
                 return p.depth > 0. && pack.cover(p.altitude) < 0.25;
             }
             p.depth -= pack.erosion(p.altitude);
@@ -351,6 +363,24 @@ mod tests {
         assert_eq!(links(&steps.grid), [0.; 4]);
     }
 
+    #[test]
+    fn muddy_tracks_are_distinct_from_wet_stone_and_fade_before_snow() {
+        let mut steps = Footprints::default();
+        let mut pack = Snowpack::default();
+        let sole = Vec3::Y * 1640.;
+        steps.soak(Vec2::ZERO);
+        steps.stamp(sole, 0., 0, &pack, false, None);
+        steps.soil_wetness = 0.86;
+        steps.stamp(sole + Vec3::Z, 0., 1, &pack, false, None);
+        steps.update(0., Vec2::ZERO, &pack);
+        assert_eq!(steps.grid.marks[0][1][3], 2.);
+        assert_eq!(steps.grid.marks[1][1][3], 3.);
+        steps.update(25., Vec2::ZERO, &pack);
+        assert_eq!(steps.grid.marks.len(), 1);
+        pack.bands = [[1.; 4]; 4];
+        steps.update(1., Vec2::ZERO, &pack);
+        assert!(steps.grid.marks.is_empty());
+    }
     #[test]
     fn bare_ground_and_thawed_snow_do_not_reveal_old_steps() {
         let mut steps = Footprints::default();

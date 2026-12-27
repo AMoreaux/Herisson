@@ -22,6 +22,7 @@ fn step(speed: f64, dt: f64) -> Step {
         speed,
         dt,
         reduced: false,
+        cue: None,
     }
 }
 
@@ -139,5 +140,41 @@ fn at_rest_both_pole_tips_follow_the_same_cross_slope_as_the_companion() {
         let pole = Mat4::from_cols_array(&joints[hand]);
         let tip = pole.transform_point3(Vec3::NEG_Y * length);
         assert!((ground(tip.x, tip.z) - tip.y).abs() < 0.001);
+    }
+}
+
+#[test]
+fn camp_handoff_and_manual_gestures_share_the_walkers_rig_and_respect_reduced_motion() {
+    use crate::{
+        adventure_habits::{Habits, Kit},
+        adventure_motion::cue::{Cue, RemoteCue},
+    };
+    let (rig, _) = model();
+    let kit = Kit::default();
+    let mut habits = Habits::default();
+    assert!(habits.public_gesture().is_none());
+    habits.request(kit, "view", 0.).unwrap();
+    let (manual, _) = habits.public_gesture().unwrap();
+    let render = |cue, reduced| {
+        let mut step = step(0., 0.05);
+        step.cue = cue;
+        step.reduced = reduced;
+        let pose = Companion::default().pose(&rig, &mut [0.; 4], step, None, |_, z| 0.12 * z);
+        skin(&rig, &pose)
+    };
+    let idle = render(None, false);
+    for name in ["give", "take", "pitch", "fold", manual] {
+        let packet = Cue::packet(name, 0.45, false);
+        let remote = RemoteCue::update(None, &packet, kit, 1, 0.).unwrap();
+        let cue = remote.sample(0.).unwrap();
+        assert_eq!(cue.camp(), matches!(name, "pitch" | "fold"));
+        let gesture = render(Some((cue, false)), false);
+        assert!(gesture.iter().flatten().all(|v| v.is_finite()));
+        assert_ne!(gesture, idle, "{name}");
+        assert_eq!(
+            render(Some((cue, false)), true),
+            render(None, true),
+            "{name}"
+        );
     }
 }

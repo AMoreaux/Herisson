@@ -22,7 +22,7 @@ struct RunnerU {
     snow: vec4<f32>,
     // RGB and trim, sleeve length, lower hem in undeformed coordinates.
     garment: array<vec4<f32>, 3>,
-    // Sweat, mud, snow, and signed pull (cuff or boot laces).
+    // Sweat, mud, snow, and pull (-1..1) or jacket zipper (2..3).
     patina: vec4<f32>,
     joints: array<mat4x4<f32>, 64>,
 }
@@ -65,23 +65,30 @@ fn runner_bayer(p: vec2<f32>) -> f32 {
 
 // Apply the same expansion to the jacket and shadow. Keep shoulders,
 // hands and poles attached to the original pose.
-fn runner_position(in:RunnerIn) -> vec3<f32> {
+fn runner_position(in:RunnerIn,index:u32) -> vec3<f32> {
     let p = in.position;
     // The top eyelets stay put as the two lace ends are pulled apart.
     if in.color.a == -2. {
         return p+max(-runner.patina.w,0.)*vec3<f32>(sign(p.x-0.096)*0.085,0.054,0.);
     }
-    if cretes() || runner.params.w<=0. { return p; }
+    if runner.params.w<=0. { return p; }
     let chest = smoothstep(1.09,1.36,p.y)*(1.-smoothstep(1.41,1.51,p.y))
         *(1.-smoothstep(0.135,0.229,abs(p.x)))*smoothstep(-0.02,0.085,p.z);
-    return p+vec3<f32>(0.,0.002,0.005)*chest*sin(frame.cover.w*2.7);
+    var flutter = vec3<f32>(0.);
+    if index < u32(runner.params.w) && frame.cover.w>0. && runner.garment[1].w!=0. {
+        let breeze = smoothstep(0.35,11.,length(frame.wind.xy));
+        let hem = smoothstep(1.04,1.10,p.y)*(1.-smoothstep(1.10,1.33,p.y));
+        let gust = sin(27.*p.x+12.*p.z+frame.cover.w*8.)+0.42*sin(13.*frame.cover.w-34.*p.z);
+        flutter = in.normal*(0.012*breeze*hem*gust);
+    }
+    return p+flutter+vec3<f32>(0.,0.002,0.005)*chest*sin(frame.cover.w*2.7);
 }
 
 @vertex
 fn vs_runner(in: RunnerIn, @builtin(vertex_index) index: u32) -> RunnerOut {
     var out: RunnerOut;
     let m = runner.model * runner_skin(in);
-    let p = runner_position(in);
+    let p = runner_position(in,index);
     out.normal = (m * vec4<f32>(in.normal, 0.0)).xyz;
     var depth = 0.;
     if any(runner.snow > vec4<f32>(0.)) {
@@ -121,7 +128,7 @@ fn stripe(d: f32, radius: f32, aa: f32) -> f32 {
 fn shirt_edge(p: vec3<f32>) -> f32 {
     let neck = length(vec2<f32>(p.x,0.92*(p.z+0.042)));
     let collar = max(neck - 0.090,1.478-p.y);
-    let push = select(0.,max(0.,runner.patina.w)*0.132,p.x>0.);
+    let push = select(0.,max(0.,runner.patina.w)*0.132,p.x>0. && runner.patina.w<=1.);
     return min(collar,abs(runner.garment[1].w)-push-abs(p.x));
 }
 
@@ -133,6 +140,10 @@ fn garment_color(p: vec3<f32>, base: vec3<f32>, aa: f32) -> vec3<f32> {
     let y = p.y;
     let ink = vec3<f32>(0.009,0.018,0.038);
     let ice = vec3<f32>(0.76,0.90,0.98);
+    let mitten = select(32u,16u,p.x>0.);
+    if (u32(runner.tee.w) & mitten)!=0u && x>0.661 && y>1.31 {
+        return mix(ink,top.rgb,0.2+0.65*stripe(x-0.678,0.008,aa));
+    }
     if y>=1.55 || x>=0.741 || y<0.17 { return base; }
     if y<1.045 {
         // Preserve the shoes and socks of the original mesh.
@@ -164,7 +175,10 @@ fn garment_color(p: vec3<f32>, base: vec3<f32>, aa: f32) -> vec3<f32> {
     fabric = mix(fabric,ink,0.70*max(hem,cuff));
     fabric = mix(fabric,trim,stripe(edge-0.017,0.003,aa));
     if top.w>0.6 && p.z>0. {
-        fabric = mix(fabric,trim,stripe(x,0.006,aa));
+        let zip = select(1.,runner.patina.w-2.,runner.patina.w>=2.);
+        let opening = max(0.,y-(1.09+0.46*zip))*0.31;
+        fabric = mix(fabric,ink,1.-smoothstep(-aa,aa,x-opening));
+        fabric = mix(fabric,trim,stripe(x-opening,0.006,aa));
     }
     return mix(skin.rgb,fabric,smoothstep(-aa,aa,edge));
 }
@@ -245,6 +259,11 @@ fn trail_details(p: vec3<f32>, base: vec3<f32>, aa: f32) -> vec3<f32> {
 @fragment
 fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     if frame.photo_gain.w<0. {return vec4<f32>(0.);}
+    // Hide the local head and headwear in bind space for body cameras.
+    // Arms raised to the mouth, hand-held props and the cast shadow remain.
+    if (u32(runner.tee.w) & 64u)!=0u && in.powder.y>1.525 && abs(in.powder.x)<0.26 {
+        discard;
+    }
     if (runner_bayer(in.clip.xy) >= runner.params.x) {
         discard;
     }
@@ -372,9 +391,9 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
 }
 
 @vertex
-fn vs_runner_shadow(in: RunnerIn) -> @builtin(position) vec4<f32> {
+fn vs_runner_shadow(in: RunnerIn,@builtin(vertex_index) index:u32) -> @builtin(position) vec4<f32> {
     let m = runner.model * runner_skin(in);
-    let world = (m * vec4<f32>(runner_position(in), 1.0)).xyz;
+    let world = (m * vec4<f32>(runner_position(in,index), 1.0)).xyz;
     let sun = normalize(frame.sun_dir.xyz);
     let n = runner.plane.xyz;
     let along = max(dot(n, sun), 0.08);

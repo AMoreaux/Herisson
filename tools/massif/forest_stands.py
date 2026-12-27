@@ -115,7 +115,7 @@ def sample(mix, heights, draws):
     return taxa | (kind << 6)
 
 
-def classify(points, ground, mixtures, direct):
+def classify(points, ground, mixtures, direct, forest_count=None):
     x, y, height, _ = points.T
     draws = variates(x, y)
     ids = direct.copy()
@@ -123,6 +123,9 @@ def classify(points, ground, mixtures, direct):
     # A 75 m altitude change costs as much as 150 m horizontal separation.
     missing = ids == 0
     known = ~missing
+    # Isolated trees can inherit a nearby stand but cannot redefine it.
+    if forest_count is not None:
+        known[forest_count:] = False
     if missing.any() and known.any():
         space = np.column_stack((x, y, 2 * ground))
         # A canonical input order also settles equidistant ties consistently.

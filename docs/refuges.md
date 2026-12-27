@@ -83,6 +83,17 @@ Pour vérifier la scène en exploration, ouvrir la recherche avec `/`, choisir u
 
 Le [parcours en salle](aventure-marche.md#se-déplacer-dans-le-refuge) utilise six modèles Blender. Les photos publiques servent à reconnaître le mobilier et les finitions. La salle de 12 × 8 m et les passages sont une adaptation pour le jeu. Le dortoir, le poêle et le comptoir tiennent sur un niveau commun pour limiter les détours. Le plan et les services ne décrivent pas les conditions réelles d’accueil.
 
+**Vie du refuge en Aventure**
+
+Le paysage reste visible pendant le chargement. Un fondu relie la vue extérieure au perron de la salle WebGL. La caméra suit le personnage à travers la porte, passe devant le banc et rejoint la position de marche. Le trajet inverse commence depuis la position où le joueur lance la sortie. Les deux moteurs conservent leurs propres coordonnées et leurs modèles du bâtiment.
+
+Au comptoir, le gardien soulève le couvercle, remue la soupe, remplit le bol et essuie le bois. Quand un repas est accepté, le service précède la dégustation. Passer la scène laisse le repas acquis. De jour, Noé entre et échange quelques mots avec Maïa avant de repartir. Leurs répliques apparaissent quand on regarde la table. Les places de la table opposée restent réservées aux visiteurs dont la présence est partagée.
+
+Les animations suivent l’heure locale du jeu. Un voisin occupe une couchette de 20 h à 7 h et un second de 22 h à 6 h. Pendant le sommeil accéléré, les voisins restent dans le champ jusqu’au réveil collectif. La couchette basse près de la cloison reste libre pour le joueur. S’il pleut ou neige, les vêtements suspendus près du poêle s’éclaircissent progressivement en 24 minutes de jeu. Ces horaires et le temps de séchage sont des choix de mise en scène. Ils ne modifient ni les services, ni les affaires du joueur, ni sa récupération.
+
+Les gestes d’ambiance sont échantillonnés au plus huit fois par seconde. La réduction des animations laisse les poses fixes et passe directement aux interactions. La liste 2D et les commandes de repos restent disponibles. Pour contrôler le parcours, lancer `node --test crates/pyren3d-viewer/refuge-*.test.mjs`, puis `node scripts/test-adventure-room.mjs` avec Chromium installé.
+
+
 Les fenêtres donnent sur un panorama à 360° calculé à la position de chaque refuge. Le relief provient des tuiles de la Maladeta et les contours des lacs proches d’OpenStreetMap. Les arbres, les rochers au premier plan et les couleurs du sol sont des interprétations. La perspective tourne avec le regard, sans parallaxe entre deux fenêtres. Le ciel et les précipitations suivent la lumière et la météo de la partie.
 
 | Photos de référence | Éléments repris |

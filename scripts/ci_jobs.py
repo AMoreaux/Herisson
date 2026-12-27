@@ -5,7 +5,7 @@ import subprocess
 
 # The browser job also owns the shared PostgreSQL assertions for the camp tests.
 TEST_JOBS = {"tests", "browsers"}
-SITE_JOBS = TEST_JOBS | {"terrain", "camps", "adventure", "workers", "viewer", "site"}
+SITE_JOBS = TEST_JOBS | {"terrain", "camps", "adventure", "workers", "viewer", "gameplay", "site"}
 ALL = SITE_JOBS | {"benchmarks", "competition"}
 VIEWER = "crates/pyren3d-viewer/"
 # Also copied into the competition function by scripts/pack-vercel.mjs.

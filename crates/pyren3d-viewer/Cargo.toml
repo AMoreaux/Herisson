@@ -8,6 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
 glam = "0.30"
 lunar-position = "0.1.0"
 
@@ -21,7 +23,6 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 pyren3d-terrain = { path = "../pyren3d-terrain" }
 miniz_oxide = "0.9"
 serde_json = { version = "1", features = ["float_roundtrip"] }
-serde = {version = "1", features = ["derive"]}
 bytemuck = { version = "1", features = ["derive"] }
 console_error_panic_hook = "0.1"
 futures-util = "0.3"

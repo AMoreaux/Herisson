@@ -188,31 +188,51 @@ function stow(faces, actor, hip, yaw, lean, poles, bag, side = 1) {
   return { handle, strap: [position[0],position[1],position[2]+(actor.belt ? .14 : .465)] };
 }
 
-function entrance(faces, actor, t, leaving) {
-  const opening = ease(t,.12,1.31);
-  const door = 1.49*opening*(1-ease(t,2.13,2.88));
-  const progress = leaving ? ease(t,.99,2.55) : ease(t,.15,2.22);
-  const stride = 4*PI*progress, step = sin(PI*progress);
-  const y = leaving ? -3.247+.868*opening-2.27*progress : -4.27+1.94*progress;
-  const hip = [-.21-.17*sin(PI*opening),y,.949+.016*step*Math.abs(sin(stride))];
-  const yaw = leaving ? PI : 0;
-  const grip = [.685-1.145*cos(door)-.049*sin(door),-3.84+1.145*sin(door)-.049*cos(door),1.04];
-  const body = frame(hip,yaw), side = leaving ? -1 : 1;
-  const { handle } = stow(faces,actor,hip,yaw,0,0,0,side);
-  const hands = [mix(grip,body([-side*.22,-.11,.12]),ease(t,.51,.86)),
-    actor.poles ? handle : body([side*.23,-.103,.14])];
-  const handles = [t < .67 ? .017 : 0, actor.poles ? .025 : 0];
-  drawHiker(faces,actor,{ hip,yaw,boots:[0,0],hands:leaving ? hands.reverse() : hands,
-    handles: leaving ? handles.reverse() : handles,
-    feet: sides.map(s => [hip[0]+side*.114*s,y+.17*s*step*sin(stride),
-      (actor.shoeMesh.length ? .118 : .104)+.116*step*Math.max(0,s*cos(stride))]),
-  });
+function porch(faces,door) {
   const a = [-5,-6,0], b = [5,-6,0], c = [5,-6,4], d = [-5,-6,4];
   faces.push([a,b,c,linen,4],[a,c,d,linen,4]);
   const g = geometry(faces);
   g.quad(a,b,[5,-4,0],[-5,-4,0],"#99937e");
   g.quad([-.67,-4.18,.023],[.67,-4.18,.023],[.67,-3.69,.023],[-.67,-3.69,.023],"#75634b");
-  return { eye: [-1.34,-.67,1.38], target: [0,-3.24,.98], door };
+  for (const side of sides) g.box(side*.734,-4.03,1.14,.056,.153,1.14,"#704832");
+  g.box(0,-4.03,2.31,.79,.153,.058,"#704832");
+  // Handle on the outside of the same slab as the Blender lock.
+  const hinge = frame([.685,-3.84,0],door);
+  g.rod(hinge([-1.205,1.04,-.04]),hinge([-1.205,1.04,-.129]),.023,ink);
+  g.rod(hinge([-1.205,1.04,-.129]),hinge([-1.074,1.04,-.129]),.022,brass);
+  for (const z of [.24,.49,1.97]) g.rod(hinge([-1.35,z,-.038]),hinge([-.02,z,-.038]),.017,"#4c352a",6);
+}
+
+function walkingFeet(hip,yaw,stride,step,sole) {
+  const foot = frame([hip[0],hip[1],sole],yaw);
+  return sides.map(s => foot([.112*s,.104*step*Math.max(0,s*cos(stride)),.183*s*step*sin(stride)]));
+}
+
+function entrance(faces, actor, t, leaving) {
+  // Follow the same path in both directions. The lens clears the threshold
+  // before the door shuts and reaches exactly the bench framing at 2.88 s.
+  const u = leaving ? 2.88-t : t;
+  const door = 1.49*ease(t,.12,1.1)*(1-ease(t,2.13,2.88));
+  const across = ease(u,.25,1.78), turn = ease(u,1.28,2.88);
+  const stride = 4*PI*(across+turn)*(leaving ? -1 : 1);
+  const step = ease(u,0,.4)*(1-ease(u,2.53,2.88));
+  const hip = [-.21-1.87*turn,-4.38+2.01*across-.42*turn,.938+.019*step*Math.abs(sin(stride))];
+  const yaw = (leaving ? PI : 0)-PI/2*ease(u,1.19,1.89)+(leaving ? -1 : 1)*PI/2*ease(u,2.31,2.88);
+  const grip = frame([.685,-3.84,0],door)([-1.145,1.04,-.129]);
+  const body = frame(hip,yaw), side = leaving ? -1 : 1;
+  const { handle } = stow(faces,actor,hip,yaw,0,0,0,side);
+  const hands = [mix(grip,body([-side*.22,-.11,.12]),ease(u,.47,.74)),
+    actor.poles ? handle : body([side*.23,-.103,.14])];
+  const handles = [u < .59 ? .017 : 0, actor.poles ? .025 : 0];
+  drawHiker(faces,actor,{ hip,yaw,boots:[0,0],hands:leaving ? hands.reverse() : hands,
+    handles: leaving ? handles.reverse() : handles,
+    feet: walkingFeet(hip,yaw,stride,step,actor.shoeMesh.length ? .118 : .104),
+  });
+  porch(faces,door);
+  const follow = ease(u,.78,2.88);
+  return { eye:[.14-.8*ease(u,1.92,2.88),-5.86+4.71*follow,1.42-.14*follow],
+    target:[hip[0]+.12*turn,hip[1]-.295*turn,1.12-.2*turn], door,
+    zoom:.9+.1*turn-.397*(ease(u,1.32,1.98)-ease(u,2.01,2.73)) };
 }
 
 function bench(faces, actor, t, nap) {
@@ -252,6 +272,13 @@ function cup(faces, pose, mouth, yaw, lift) {
   return vessel([.092,.071,0]);
 }
 
+function soup(faces,place,filled = true) {
+  const bowl = [];
+  geometry(bowl).profile(0,0,0,[[0,.062],[.073,.115],[.081,.115],[.081,.104],[.071,.099],[.071,0]],
+    [linen,"#287f83",linen,linen,filled ? "#f7a43a" : linen]);
+  append(faces,bowl,frame(place));
+}
+
 function table(faces, player, guest, kind, t) {
   const g = geometry(faces);
   const lift = ease(t,.28,1.34)-ease(t,2.07,3.02);
@@ -263,10 +290,7 @@ function table(faces, player, guest, kind, t) {
     const mouth = body(!other && player.dress(false) ? [0,.682,.115] : [.008,.639,.14]);
     const gesture = .5+.5*sin(2.4*t);
     if (!other && kind === "meal") {
-      const bowl = [];
-      geometry(bowl).profile(0,0,0,[[0,.062],[.073,.115],[.081,.115],[.081,.104],[.071,.099],[.071,0]],
-        [linen,"#287f83",linen,linen,"#f7a43a"]);
-      append(faces,bowl,frame(pose([.01,.255,.431])));
+      soup(faces,pose([.01,.255,.431]));
       const spoon = mix(pose([.014,.343,.416]),mouth,lift);
       const grip = mix(hand,[spoon[0]-.102,spoon[1]-.114,spoon[2]-.028],lift);
       g.rod(spoon,grip,.009,"#c9dded");
@@ -284,13 +308,15 @@ function table(faces, player, guest, kind, t) {
   return { eye:[1.28,-.674,1.27], target:[3.125,-.664,1.049] };
 }
 
-function bunk(faces, actor, t) {
-  const lying = ease(t,0,1.63);
-  const hip = [2.77,-2.73-.619*ease(t,.54,1.61),.756+.028*lying];
-  const yaw = -PI*.5*lying, lean = -PI*.5*lying;
+function bunk(faces, actor, t, dx = 0, dz = 0) {
+  // On the top berth sit up against the pillow, inside the guardrail.
+  const stretch = dz ? 1-ease(t,1.04,1.86) : 0;
+  const lying = dz ? 1 : ease(t,0,1.63);
+  const hip = [2.77+dx,-2.73-.619*(dz ? 1 : ease(t,.54,1.61)),.756+dz+.028*lying];
+  const yaw = -PI*.5*lying, lean = -PI*.5*lying+.91*stretch;
   const body = frame(hip,yaw,lean);
-  const feet = sides.map(s => mix([2.77+s*.107,-2.487,.105],[1.918,-3.35+s*.105,.765],lying));
-  drawHiker(faces,actor,{ hip, yaw,lean,lying,feet,asleep:lying > .94,
+  const feet = sides.map(s => mix([2.77+dx+s*.107,-2.487,.105+dz],[1.918+dx,-3.35+s*.105,.765+dz],lying));
+  drawHiker(faces,actor,{ hip, yaw,lean,lying,feet,asleep:lying > .94 && stretch < .12,
     hands:sides.map(s => body(mix([s*.155,.209,.154],[s*.212,-.068,.002],lying))) });
   const pull = ease(t,1.13,2.08);
   if (pull) {
@@ -298,15 +324,16 @@ function bunk(faces, actor, t) {
     geometry(blanket).profile(0,0,0,[[0,0,0],[.018,.31,.238],[.111,.35,.304],[.302,.35,.216],
       [.645,.382,.20],[1.19,.347,.174],[1.249,.337,.165],[1.255,0,0]],
       ["#a94629","#a94629","#c65c39","#c65c39","#d97348",linen,linen],14);
-    const pose = frame([1.819,-3.349,.757],PI/2,PI/2);
+    const pose = frame([1.819+dx,-3.349,.757+dz],PI/2,PI/2);
     append(faces,blanket,([x,y,z]) => pose([x,y*pull,z]));
   }
-  return { eye:[2.98,-1.74,1.044], target:[2.96,-3.32,1.08-.147*lying] };
+  return { eye:[3.79,-1.16,1.46], target:[3.72,-3.32,1.38-.12*lying], wide:true };
 }
 
 export function refugeActors(look) {
   const actor = hiker(look,{player:true});
   const guest = maia();
+  let cook;
   const equipment = [];
   stow(equipment,actor,[-2.08,-3.056,.734],0,0,1,1);
   for (const side of sides) append(equipment,actor.shoeMesh,frame(bootSpot(side)));
@@ -318,6 +345,11 @@ export function refugeActors(look) {
       const leaving = kind === "departure";
       const t = leaving ? 4.4-time : time-2.88;
       view = t<0 ? entrance(faces,actor,leaving ? -t : time,leaving) : bench(faces,actor,t,false);
+    } else if (kind === "service") {
+      cook ??= innkeeper();
+      const lid = kitchen(faces,cook,time);
+      const handover = ease(time,2.4,4);
+      view = { eye:[-3.68+.54*handover,1.34,1.83], target:[-4.39+.65*handover,2.55,1.32-.12*handover], lid };
     } else if (kind === "sleep" || kind === "wake") {
       view = bunk(faces,actor,kind === "sleep" ? time : 2.16-time);
     } else if (kind === "nap") view = bench(faces,actor,5,true);
@@ -328,7 +360,9 @@ export function refugeActors(look) {
     const x = sin(yaw), y = cos(yaw), s = sin(pitch), c = cos(pitch);
     const camera = [y,-x,0, -x*s,-y*s,c, x*c,y*c,s];
     const bodies = [actor.body, guest.body].filter(Boolean);
-    return { eye,camera,width,height,door,faces,bodies,focal: Math.min(width*.82,height*1.013) };
+    const focal = view.wide ? Math.min(width*.427,height*.532)
+      : Math.min(width*.82,height*1.013)*(view.zoom ?? 1);
+    return { eye,camera,width,height,door,lid:view.lid,faces,bodies,focal };
   }
   return { shot, equipment, dispose() { actor.dispose(); guest.dispose(); } };
 }
@@ -373,13 +407,53 @@ function welcome(keeper,t,glance) {
   return faces;
 }
 
-function seated(faces, actor, x, yaw, lift) {
+// The lid belongs to the Blender kitchen. Its knob and the left hand
+// follow the same displacement (also applied by the vertex shader).
+function kitchen(faces,keeper,t) {
+  const g = geometry(faces);
+  const approach = ease(t,-1.7,0), serve = ease(t,2.75,4);
+  const clean = ease(t,4.35,4.87)-ease(t,6.91,7.36);
+  const lift = ease(t,0,.62)-ease(t,2.09,2.72);
+  const scoop = ease(t,1.34,1.89)-ease(t,2.14,2.71);
+  const lid = [.247*lift,.187*lift,.201*lift+.052*sin(PI*lift)];
+  const hip = [-3.1-1.42*approach+.72*serve+.70*ease(t,4.36,5.17),3.04,.94];
+  const pose = frame(hip,PI);
+  const bowl = [-4.204+.45*serve,2.19+.03*serve,1.052+.133*sin(PI*serve)];
+  const reach = ease(t,-.6,0)-ease(t,2.76,3.04);
+  const left = mix(pose([-.23,.16,.51]),[-4.489+lid[0],2.39+lid[1],1.39+lid[2]],reach);
+  const right = pose([.232,.16,.48]);
+  if (t >= 0 && t < 2.82) {
+    // Stir in a small circle, then pour into the waiting bowl.
+    const stir = ease(t,.29,.62)-ease(t,1.39,1.66);
+    const ladle = mix([-4.489+.106*cos(8*t)*stir,2.39+.106*sin(8*t)*stir,1.46-.133*stir],
+      [bowl[0],bowl[1],1.22],scoop);
+    ladle[2] += .11*sin(PI*scoop);
+    const grip = [ladle[0]-.134,ladle[1]+.183,ladle[2]+.16];
+    right.splice(0,3,...grip);
+    g.rod(ladle,grip,.014,ink);
+    g.rod(ladle,[ladle[0],ladle[1],ladle[2]+.034],.034,"#adc3ce",10,.059);
+    if (t>1.3 && t<2.1) g.rod([ladle[0],ladle[1],ladle[2]+.034],
+      [ladle[0],ladle[1],ladle[2]+.04],.052,"#f7a43a");
+    if (lift) g.rod([-4.489,2.39,1.311],[-4.489,2.39,1.315],.173,"#f7a43a",16);
+  }
+  if (t<4.36) soup(faces,bowl,t>1.93);
+  const offer = ease(t,2.57,2.95)-ease(t,4.06,4.48);
+  const wipe = [-2.895+.205*cos(9*t),2.56+.083*sin(9*t),1.105];
+  if (clean) g.box(wipe[0],wipe[1],1.061,.124,.078,.01,"#6ab0b3");
+  drawHiker(faces,keeper,{ hip,yaw:PI,lean:.09+.27*Math.max(reach,offer,clean),
+    hands:[mix(mix(left,[bowl[0]+.105,bowl[1],bowl[2]+.054],offer),wipe,clean),
+      mix(right,[bowl[0]-.105,bowl[1],bowl[2]+.054],offer)],
+    feet:walkingFeet(hip,PI,7*hip[0],Math.abs(sin(PI*(approach+serve))),.071) });
+  return lid;
+}
+
+function seated(faces, actor, x, yaw, lift, talk = 0) {
   const hip = [x,yaw ? .025 : -1.355,.587], pose = frame(hip,yaw);
-  const lean = .11+(lift || 0)*.13;
+  const lean = .11+(lift || 0)*.13+talk*.097;
   const mouth = actor.dress(false) ? [0,.682,.115] : [.008,.639,.14];
   const right = lift == null ? pose([.216,.304,.317])
     : cup(faces,pose,frame(hip,yaw,lean)(mouth),yaw,lift);
-  drawHiker(faces,actor,{ hip,yaw,lean,hands:[pose([-.202,.313,.353]),right],
+  drawHiker(faces,actor,{ hip,yaw,lean,hands:[pose([-.202-talk*.07,.313+talk*.217,.353]),right],
     sip:lift ?? 0, handles:[0,lift == null ? 0 : .013],
     feet:seatedFeet(pose) });
 }
@@ -393,7 +467,7 @@ function batch(key) {
 function poseBatch(mesh, faces, bodies = []) {
   const props = faces.length*3;
   const count = bodies.reduce((n,b) => n + b.vertices.byteLength/10,props);
-  if (count > 65535) throw new RangeError("Trop de sommets à la table du refuge");
+  if (count > 65535) throw new RangeError("Trop de sommets dans un groupe du refuge");
   if (mesh.vertices.length !== count*5) mesh.vertices = new Int16Array(count*5);
   if (props !== mesh.props || bodies.length !== mesh.parts.length ||
       bodies.some((b,i) => mesh.parts[i] !== b.indices)) {
@@ -410,7 +484,7 @@ function poseBatch(mesh, faces, bodies = []) {
   const bytes = new DataView(mesh.vertices.buffer);
   let i = 0;
   for (const face of faces) {
-    const paint = parseInt(face[3].slice(1),16)<<8;
+    const paint = (parseInt(face[3].slice(1),16)<<8) | (face[4] ?? 0);
     for (let j=0; j<3; j++) {
       const xyz = face[j];
       for (let k=0; k<3; k++) mesh.vertices[i+k] = Math.round(xyz[k]*1000);
@@ -427,29 +501,142 @@ function poseBatch(mesh, faces, bodies = []) {
   mesh.revision++;
 }
 
+// A local walker uses the aisle and an unreserved place opposite Maïa.
+// Actual visitors are still drawn only from the public presence list.
+function visit(faces,actor,time,reply) {
+  const u = Math.min(time,25-time);
+  if (u >= 7) {
+    seated(faces,actor,3.89,PI,null,reply);
+    return 0;
+  }
+  const door = 1.49*ease(u,0,.91)*(1-ease(u,2.01,2.82));
+
+  const aisle = ease(u,.22,4.35), cross = ease(u,3.62,6.53), sit = ease(u,6.37,7);
+  const stride = 11*PI*aisle+6*PI*cross;
+  const hip = [-.372+.802*ease(u,2.02,2.83)+3.46*cross,-5.61+6.46*aisle-.825*sit,.94-.353*sit];
+  const yaw = PI/2*(ease(u,3.51,4.51)+ease(u,5.89,6.57))+(time>12.5 ? PI*(1-sit) : 0);
+  const pose = frame(hip,yaw);
+  const feet = walkingFeet(hip,yaw,stride,1-sit,.104);
+  const finalFeet = seatedFeet(pose);
+  drawHiker(faces,actor,{ hip,yaw,lean:.11*sit,
+    hands:sides.map(s => pose([s*.22,-.09+.4*sit,.12+.193*sit+.149*s*sin(stride)])),
+    feet: feet.map((p,i) => mix(p,finalFeet[i],sit)) });
+  return door;
+}
+
+function laundry(wet) {
+  const faces = [], g = geometry(faces), y = -3.48;
+  const line = x => 2.384+.142*(x+2.17)**2;
+  for (const x of [-3.24,-1.1]) g.rod([x,-4,line(x)],[x,y,line(x)],.017,brass);
+  g.line(Array.from({length:17},(_,i) => [-3.24+i*.134,y,line(-3.24+i*.134)]),.009,linen,5);
+  // Panels dry from the shoulders down. Leave the hem darker for longer.
+  for (const [x,w,h,dry,damp] of [[-2.85,.13,.42,"#e28c36","#9b5128"],[-2.51,.13,.42,"#e28c36","#9b5128"],
+    [-1.83,.24,.71,"#46b8c2","#24667a"]]) {
+    const top = line(x);
+    for (const s of sides) g.box(x+s*w*.72,y,line(x+s*w*.72),.015,.026,.057,"#deab72");
+    const point = (i,j) => [x+w*(i/4-1),y+.033*cos(i*2.7),top-h*j/8+.013*sin(i*1.6)];
+    for (let i=0;i<8;i++) for (let j=0;j<8;j++)
+      g.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),j===6 ? linen : j>=8-wet ? damp : dry);
+    if (w>.2) for (const s of sides) {
+      g.rod([x+s*.2,y,top-.072],[x+s*.36,y,top-.286],.089,dry,8,.069);
+      g.rod([x+s*.354,y,top-.277],[x+s*.376,y,top-.309],.071,linen,8);
+    }
+  }
+  return faces;
+}
+
 export function roomOccupants() {
   const host = batch("advice"), friend = batch("seat"), visitors = batch("people");
-  const keeper = innkeeper(), guest = maia();
-  let lastFrame, lastWave, lastGlance, lastLift;
+  const guestSeat = batch("seat"), dorm = batch("dorm"), line = batch("bench"), sill = batch("exit");
+  const keeper = innkeeper(), guest = maia(), sleepers = [];
+  let lastFrame, lastWave, lastGlance, lastLift, lastTalk, lastKitchen, lastBed, lastVisit;
+  let walker, door = 0, lid, wetSince, moisture, occupied = 0, atRest = 0, quiet = false, dialogue = "";
+  function conditions(scene,hour,wet) {
+    // Time and weather are read-only game signals. The hanging clothes
+    // belong to the hut, never to the player's inventory.
+    const count = hour>=22 || hour<6 ? 2 : hour>=20 || hour<7 ? 1 : 0;
+    quiet = count === 2;
+    if (wet && Number.isFinite(scene)) wetSince ??= scene;
+    const damp = wetSince == null || !Number.isFinite(scene) ? 0
+      : Math.max(0,8-Math.floor(Math.max(0,scene-wetSince)/180));
+    if (damp === moisture && count === occupied) return false;
+    if (moisture !== damp) poseBatch(line,laundry(damp));
+    moisture = damp;
+    occupied = count;
+    lastFrame = undefined;
+    return true;
+  }
+  function beds(kind,time) {
+    // Keep companions present through the accelerated night, even if the
+    // in-game clock already reads morning when the rest timer expires.
+    atRest = kind === "sleep" ? Math.max(atRest,occupied) : kind === "wake" ? atRest : 0;
+    const count = Math.max(occupied,atRest);
+    const rise = kind === "wake" && count ? Math.floor(time*12)/12 : 0;
+    const key = count+":"+rise;
+    if (key === lastBed) return;
+    lastBed = key;
+    const faces = [], bodies = [];
+    while (sleepers.length>count) sleepers.pop().dispose();
+    for (let i=0;i<count;i++) {
+      const person = sleepers[i] ??= hiker(npcLook([i,1,1,1,0,0,0],
+        i ? "arcteryx-beta-sl-jacket-homme" : "kiprun-run-900-pluie-h"));
+      bunk(faces,person,Math.max(i ? 1.04 : 0,2.16-rise*(i ? 1.06 : 1.36)),2.07,i ? 1.17 : 0);
+      if (person.body) bodies.push(person.body);
+    }
+    poseBatch(dorm,faces,bodies);
+  }
   function update(time = 0) {
-    // Sample gestures at most eight times a second. Between movements even
-    // the vertex buffers stay untouched while the camera and fire animate.
+    beds(null,0);
     const frame = Math.floor(time*8);
     if (frame === lastFrame) return;
     lastFrame = frame;
     const t = frame/8;
     const wave = t < 2.84 ? t : 0;
     const glance = ease(t%17,8,9)-ease(t%17,10,11);
-    if (wave !== lastWave || glance !== lastGlance) {
+    const prep = t%27-13;
+    const cooking = prep>=-1.7 && prep<7.36 ? prep : null;
+    if (wave !== lastWave || glance !== lastGlance || cooking !== lastKitchen) {
       lastWave = wave;
       lastGlance = glance;
-      poseBatch(host,welcome(keeper,wave,glance));
-    }
-    const sip = t%13, lift = ease(sip,3,4.2)-ease(sip,4.96,6);
-    if (lift !== lastLift) {
-      lastLift = lift;
+      lastKitchen = cooking;
       const faces = [];
-      seated(faces,guest,3.108,0,lift);
+      lid = cooking == null ? null : kitchen(faces,keeper,cooking);
+      poseBatch(host,lid ? faces : welcome(keeper,wave,glance));
+    }
+    const visitTime = t%43-6;
+    const stay = quiet || visitTime<0 || visitTime>=25 ? null : visitTime;
+    dialogue = stay>=7 && stay<10 ? "Noé · Tu repars par le col ?"
+      : stay>=10 && stay<13 ? "Maïa · Oui, dès les premières lueurs."
+      : stay>=13 && stay<16 ? "Noé · On prend le petit déjeuner ensemble ?"
+      : stay>=16 && stay<18 ? "Maïa · D’accord. Je prépare le café !" : "";
+    const gesture = dialogue ? .6+.4*sin(5*t) : 0;
+    const replying = dialogue.startsWith("Noé");
+    const visitPose = !replying && stay>=7 && stay<=18 ? "seated" : stay;
+    if (visitPose !== lastVisit) {
+      lastVisit = visitPose;
+      const faces = [];
+      if (stay == null) {
+        walker?.dispose();
+        walker = null;
+        door = 0;
+      } else {
+        walker ??= hiker(npcLook([0,1,1,2,0,0,0],"kiprun-run-900-pluie-h"));
+        door = visit(faces,walker,stay,replying ? gesture : 0);
+      }
+      poseBatch(guestSeat,faces,walker?.body ? [walker.body] : []);
+      if (door || sill.indices.length) {
+        const outdoor = [];
+        if (door) porch(outdoor,door);
+        poseBatch(sill,outdoor);
+      }
+    }
+    const sip = t%13, talk = dialogue.startsWith("Maïa") ? gesture : 0;
+    const lift = talk ? 0 : ease(sip,3,4.2)-ease(sip,4.96,6);
+    if (lift !== lastLift || talk !== lastTalk) {
+      lastLift = lift;
+      lastTalk = talk;
+      const faces = [];
+      seated(faces,guest,3.108,0,lift,talk);
       poseBatch(friend,faces,guest.body ? [guest.body] : []);
     }
   }
@@ -471,5 +658,11 @@ export function roomOccupants() {
     }
     poseBatch(visitors,faces,bodies);
   }
-  return { meshes:[host,friend,visitors], update, guests, dispose:guest.dispose };
+  return { meshes:[host,friend,visitors], scenery:[line,dorm,guestSeat,sill], update, guests, conditions, beds,
+    get door() { return door; }, get lid() { return lid; }, get dialogue() { return dialogue; },
+    dispose() {
+      guest.dispose();
+      walker?.dispose();
+      sleepers.forEach(actor => actor.dispose());
+    } };
 }

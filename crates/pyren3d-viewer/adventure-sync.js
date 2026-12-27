@@ -387,6 +387,20 @@ export function adventureStatus() {
   return current?.status() ?? local;
 }
 
+// A session handoff can pause the engine while the old device is still visible.
+export function adventurePauseLocked() {
+  return current?.pauseLocked() ?? false;
+}
+
+// Explicit saves must never fall back to the navigation guard's discard path.
+// The engine detaches only after committing the local copy. Closing the active
+// session also schedules the final upload when the account is online.
+export function saveAndLeaveAdventure() {
+  if (!current) throw new Error(inactive);
+  current.close(true);
+  location.replace("#accueil");
+}
+
 // Party operations must read a confirmed revision and re-read the owner's
 // save after an authoritative transfer. No local inventory is rebased here.
 export async function partySync() {
@@ -565,7 +579,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     }
     update(status === conflict ? conflict : local, displaced ? occupied : "");
     if (e.type === "adventure-checkpoint") return schedule(350);
-    // Reuse the engine's 15 s snapshots. Keep the slower cadence for
+    // Reuse the engine's local snapshots. Keep the slower cadence for
     // stationary play and large journals, with no second polling loop.
     if (!remote || operating || closing || displaced || !navigator.onLine) return;
     const raw = replica.read();
@@ -602,13 +616,19 @@ export async function startAdventure(createAvatar, valid = () => true) {
     })();
     return pending;
   }
-  function close() {
+  function close(requireSave = false) {
+    if (requireSave) {
+      check();
+      if (!joined) throw new Error(inactive);
+      if (operating) throw new Error("Synchronisation en cours. Réessaie dans un instant.");
+    }
     if (closing) return;
     if (operating) return false;
     if (joined) {
       try {
         command("leave-adventure");
       } catch (error) {
+        if (requireSave) throw error;
         if (!window.confirm(error.message + "\nQuitter sans enregistrer les derniers pas ?")) return false;
         command("leave-adventure", { discard: true });
       }
@@ -1070,7 +1090,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
       }, 30000);
       window.addEventListener("focus", renew, { signal });
     }
-    current = { close, manage, reconcile, status: visibleStatus };
+    current = { close, manage, reconcile, status: visibleStatus, pauseLocked: () => operating || displaced || closing };
     update(status, warning);
     startCache((value) => {
       ready = value;

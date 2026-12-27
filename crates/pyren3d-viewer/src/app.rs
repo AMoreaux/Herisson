@@ -783,10 +783,10 @@ fn listen(state: &Rc<RefCell<App>>) {
         if let Some(sub) = trail_sub.filter(|_| plain) {
             if code == "Space" && sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun {
                 let mut app = keys.borrow_mut();
-                if let Some(a) = app.trail.adventure.as_mut() {
+                if app.trail.adventure.is_some() {
                     event.prevent_default();
                     if !event.repeat() {
-                        a.playback.toggle();
+                        app.toggle_adventure_pause();
                     }
                 } else if app.trail.free.target.is_some() && !event.repeat() {
                     event.prevent_default();
@@ -1371,6 +1371,11 @@ impl App {
         }
         self.handling = None;
         self.trail_frame(dt, changing_mode);
+        // A group keeps the normal simulation and network clock running.
+        // Its local film replaces only the final visual pose.
+        if self.group_studio() {
+            self.cinema_frame(dt, changing_mode);
+        }
         if self
             .trail
             .adventure
@@ -1452,6 +1457,11 @@ impl App {
             if let Some(a) = self.trail.adventure.as_mut() {
                 a.dream = dream;
             }
+        } else if let Some(shot) = self.walking_shot(dt) {
+            let previous = self.camera;
+            self.camera = shot;
+            self.draw_scene(frame_ms, dt);
+            self.camera = previous;
         } else if let Some((mut focus, heading, range, lift, pitch)) =
             self.interaction_detail().or_else(|| {
                 let a = self.trail.adventure.as_ref()?;
@@ -1573,11 +1583,14 @@ impl App {
         }
         // Keep nearby airborne subjects in front of the near plane even
         // when the valley floor is hundreds of metres below the camera.
-        let (view_proj, inv_view_proj) = if paragliding
+        let (view_proj, inv_view_proj) = if self.body_camera() {
+            self.camera.matrices_near(aspect, 0.055)
+        } else if paragliding
             || self.dawn.as_ref().is_some_and(|d| {
                 d.christmas.is_some()
                     || d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Bird)
-            }) {
+            })
+        {
             self.camera.matrices_near(aspect, 0.4)
         } else {
             self.camera.matrices(aspect, ground)

@@ -2107,6 +2107,64 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 #av-quick .av-shortcuts button { padding:8px; min-width:44px; justify-content:center; }
 #av-quick .av-shortcuts [data-av=character] svg { display:block; }
 #av-quick .av-shortcuts [data-av=rescue] { color:#ffb198; font-size:12px; }
+#av-direction {
+  display: grid;
+  width: min(250px, 30vw);
+  min-width: 0;
+  background: #0c2032f5;
+  border: 1px solid var(--av-line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+#av-quick #av-direction button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 44px;
+  gap: 1px 5px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+}
+#av-quick #av-direction button:is(:hover, :focus-visible) { background: #284660; outline-offset: -3px; }
+#av-direction button::after { content: "›"; font-size: 20px; grid-area: 1/2/3; }
+#av-direction small { color: var(--av-blue); font-size: 11px; }
+#av-direction em { display: none; font-style: normal; color: #ffbf8a; }
+#av-direction strong { grid-row: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#av-quick #av-direction [data-av="field-action"] {
+  border-top: 1px solid var(--av-line);
+  color: #ffbf8a;
+}
+#av-direction [data-av="field-action"]::after { grid-area: 1/2; }
+body:has(> #av-tutorial, #trail-pill:not([hidden]), #av-celebration > div) #av-direction { display: none; }
+body[data-mobile] #av-direction {
+  width: min(250px, 100vw - var(--compass-width, 76px) - 30px);
+  flex: none;
+}
+/* On small screens the objective and the advice share one entry to the notebook. */
+@media (max-height: 660px) and (orientation: portrait) {
+  body[data-mobile]:has(#rh-grip[aria-expanded=true]) #av-quick #av-direction [data-av=field-action] { display: none; }
+  body[data-mobile]:has(#rh-grip[aria-expanded=true]) #av-direction em { display: inline; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  body[data-mobile] #av-quick { max-width: calc(100vw - 294px); }
+  body[data-mobile] #av-quick .av-shortcuts button { padding-inline: 5px; }
+  body[data-mobile] #av-direction { width: clamp(100px, 100vw - 450px, 250px); }
+  body[data-mobile] #av-quick #av-direction [data-av=field-action] { display: none; }
+  body[data-mobile] #av-direction em { display: inline; }
+  body[data-mobile] #av-quick #av-direction button { grid-template-columns: minmax(0, 1fr); padding: 4px; font-size: 12px; }
+  body[data-mobile] #av-direction small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body[data-mobile] #av-quick #av-direction button::after { display: none; }
+}
+.av-route-advice:not(:empty) {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #20394c;
+  border-radius: 12px;
+}
+.av-route-advice strong, .av-hold { color: #ffbf8a; }
+.av-route-advice .av-actions { margin-bottom: 0; }
 body[data-mobile] #av-quick .av-shortcuts [data-av=book] :is(span,svg) { display:none; }
 .av-dialog[data-book] > footer { padding:0 10px; }
 #adventure-sync { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; }
@@ -2130,6 +2188,8 @@ body[data-mobile] #av-quick .av-shortcuts [data-av=book] :is(span,svg) { display
 .av-dialog .av-target h3, .av-target .av-actions { margin:4px 0; }
 .av-dialog .av-target button { display:block; padding:4px 0; background:none; border:none; text-align:left; }
 .av-target button::after { content:"  ›"; color:var(--av-gold); }
+.av-suggestion span { color:var(--av-muted); font-size:14px; }
+.av-dialog .av-suggestion button { min-height:44px; color:var(--av-gold); }
 .av-challenge { padding:12px 0; border-bottom:1px solid var(--av-line); }
 .av-challenge svg { width:46px; }
 .av-challenge span, .av-entries span { display:block; font-size:13px; color:var(--av-muted); margin-top:4px; }
@@ -2551,7 +2611,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
   background: #ff99571c;
 }
 #av-idle h2 { margin: 10px 0 6px; font-size: 22px; line-height: 1.2; }
-#av-idle p { margin: 0 auto 22px; max-width: 29ch; color: #bfd2df; }
+#av-idle p { margin: 0 auto 16px; max-width: 29ch; color: #bfd2df; text-wrap: balance; }
 #av-idle button {
   display: flex;
   align-items: center;
@@ -2569,6 +2629,24 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 }
 #av-idle button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 #av-idle button:hover { background: #ffad76; }
+#av-idle button[hidden] { display: none; }
+#av-idle [data-pause] { background: #213d51; color: #f3f8fc; margin-top: 8px; }
+#av-idle [data-pause]:hover { background: #325572; }
+#av-idle [data-pause=reduce] { background: transparent; color: #c2d8e6; font-size: 14px; }
+#av-idle [role=status]:not(:empty) { display: block; margin-top: 6px; color: #bdd9d3; }
+#av-idle [role=alert]:not(:empty) { color: #ffce99; margin-top: 8px; }
+@media (max-height: 490px) {
+  #av-idle { width: min(520px, calc(100vw - 20px)); padding: 10px 16px; }
+  #av-idle > svg { display: none; }
+  #av-idle h2 { margin-top: 0; font-size: 18px; }
+  #av-idle p { font-size: 13px; max-width: none; margin-bottom: 4px; }
+  #av-idle button, #av-idle [data-pause] { min-height: 44px; margin-top: 4px; font-size: 14px; }
+}
+@media (min-width: 500px) and (max-height: 390px) {
+  #av-idle[open] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
+  #av-idle :is(h2, p, [role]), #av-idle [hidden] + [data-pause=reduce] { grid-column: 1 / -1; }
+  #av-idle [role]:empty { display: none; }
+}
 
 .av-departments {
   display:flex;
@@ -2621,6 +2699,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 .av-moments time { font-variant-numeric: tabular-nums; }
 .av-moments small { color: var(--av-gold); }
 .av-moments span { color: var(--av-blue); }
+.av-dialog .av-moments button { min-height: 44px; padding: 6px 9px; }
 @media (max-width: 720px) {
   .av-finds { grid-template-columns: 1fr; gap: 5px; }
   .av-moments li { gap: 8px; font-size: 13px; }
@@ -2945,7 +3024,7 @@ body:has(#av-studio[open][data-active]) :is(
   accent-color: #ff9957;
   &::backdrop { background: transparent; }
   & [hidden] { display: none !important; }
-  & :is(header, footer, [data-id="transport"]) {
+  & :is(header, footer, [data-id="transport"], [data-id="cameras"]) {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -2967,11 +3046,15 @@ body:has(#av-studio[open][data-active]) :is(
   & :focus-visible { outline: 2px solid #73d4f4; outline-offset: 2px; }
   & [aria-pressed="true"] { color: #73d4f4; background: #73d4f41c; border-color: #73d4f45c; }
   & [data-id="close"] { margin-left: auto; }
-  & :is(header, footer) { flex-wrap: wrap; }
+  & :is(header, footer, [data-id="cameras"]) { flex-wrap: wrap; }
+  & [data-id="cameras"] { margin-top: 10px; }
+  & [data-id="cameras"] label { display: flex; align-items: center; gap: 8px; flex: 1 1 180px; }
+  & [data-id="lens"] { flex: 1; }
+  & [data-id="keep"] { flex: 1 1 auto; color: #73d4f4; }
   &[data-preview] {
     width: fit-content;
     padding: 6px;
-    & :is([data-id="photo"], [data-id="replay"], [data-id="framing"], [data-id="director"], [data-id="transport"], footer label) { display: none; }
+    & :is([data-id="photo"], [data-id="replay"], [data-id="highlights"], [data-id="cameras"], [data-id="framing"], [data-id="director"], [data-id="transport"], footer label) { display: none; }
     & :is(header, [data-id="tools"]) { display: inline-flex; vertical-align: middle; }
     & p { position: absolute; width: 1px; height: 1px; overflow: hidden; }
   }
@@ -3017,7 +3100,10 @@ body:has(#av-studio[open][data-active]) :is(
     inset: auto max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto;
     max-height: calc(100dvh - 16px);
     font-size: 13px;
-    & [data-id="framing"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    padding: 8px;
+    & [data-id="cameras"] { margin-top: 5px; }
+    & [data-id="framing"] { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 5px 0; }
+    & p { margin-top: 4px; }
     & :is(button, select) { padding: 5px 6px; }
   }
 }

@@ -774,11 +774,18 @@ impl App {
     }
 
     pub(super) fn mp_bodies(&mut self, dt_ms: f64, now: f64) {
+        if let Some(count) = self.draw_studio_group() {
+            self.mp.lamps.clear();
+            self.mp.meshes = count;
+            self.mp.impostors = 0;
+            return;
+        }
         let eye = v3(self.camera.position);
         let offline = self.mp.roster.offline_since.is_some();
         struct Candidate {
             outfit: Option<crate::outfit::Outfit>,
             handling: Option<crate::outfit::Handling>,
+            cue: Option<crate::adventure_motion::cue::Cue>,
             wing: Option<crate::adventure_motion::Wing>,
             id: String,
             feet: Vec3d,
@@ -802,6 +809,7 @@ impl App {
                     heading: h.heading,
                     look: Some(crate::outfit::Outfit::ascent(h.coat)),
                     handling: None,
+                    cue: None,
                     wing: None,
                     partner: false,
                     alpha: h.alpha,
@@ -860,6 +868,7 @@ impl App {
                     desat: body.look.is_none(),
                     outfit: body.look,
                     handling: body.handling,
+                    cue: body.cue,
                 });
             }
         } else if let Some(race) = &self.race {
@@ -901,6 +910,7 @@ impl App {
                 candidates.push(Candidate {
                     outfit,
                     handling,
+                    cue: None,
                     wing: None,
                     id,
                     feet,
@@ -928,6 +938,7 @@ impl App {
                 candidates.push(Candidate {
                     outfit: None,
                     handling: None,
+                    cue: None,
                     wing: None,
                     id: p.id.clone(),
                     feet,
@@ -1084,6 +1095,9 @@ impl App {
                     let ground = |x, z| support(self, x, z);
                     let actor = c.outfit.map(|look| {
                         let mut look = look.styled(self.mobile.is_some());
+                        if c.cue.is_some_and(|cue| cue.camp()) && !self.weather.reduced {
+                            look.free_hands();
+                        }
                         if let Some(wing) = c.wing {
                             look.free_hands();
                             look.paraglider = if wing.reserve {
@@ -1101,6 +1115,7 @@ impl App {
                     });
                     let mut pose = if walker {
                         let step = Step {
+                            cue: c.cue.map(|cue| (cue, crate::relief::diorama())),
                             model,
                             heading: c.heading,
                             speed,
@@ -1243,6 +1258,13 @@ impl App {
                             gpu.runner.shadow_on = shadow_on;
                         }
                         continue;
+                    }
+                    if peer && c.colour == 0 {
+                        if let (Some(a), Some(look)) = (&mut self.trail.adventure, outfit) {
+                            if a.party.size() > 1 {
+                                a.studio.partner(&uniform, look);
+                            }
+                        }
                     }
                     uniforms.push((slot, uniform, *lod == BodyLod::Mesh0, shadow_on));
                     slot += 1;

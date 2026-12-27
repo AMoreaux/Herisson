@@ -22,8 +22,6 @@ impl Departure {
             return None;
         }
         camp.kit.lantern = None;
-        camp.kit.pad = None;
-        camp.kit.duvet = None;
         camp.hearth = None;
         Some(Self { camp, elapsed: 0. })
     }
@@ -97,7 +95,7 @@ impl Departure {
             let depth = 1. - 0.93 * gather;
             fly.base += fly.axes.z_axis * fly.size.z * (1. - depth);
             fly.axes *= Mat3::from_diagonal(v(1. - 0.74 * gather, 1. - 0.94 * flat, depth));
-            fly.draw(parts, false);
+            fly.draw_bedding(parts, false, 0., 1. - self.ramp(0., 1.45));
         }
         let roll = self.ramp(4.4, 5.25) * (1. - self.ramp(5.95, 6.4));
         if roll <= 0. {

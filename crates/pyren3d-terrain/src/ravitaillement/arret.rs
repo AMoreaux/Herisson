@@ -13,7 +13,7 @@ use crate::physio::params::Params;
 use super::au_refuge::AuRefuge;
 
 /// A stop in progress.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RefugeStop {
     /// Index of the site and its name.
     pub site: usize,

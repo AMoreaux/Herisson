@@ -88,22 +88,28 @@ def confirmed(rgb):
     )
 
 
-def keep_crowns(points, cache, ign):
-    """Return a mask in input order. Missing files must never silently skip a tile."""
+def tile_photos(points, cache, ign):
+    """Yield the matching orthophoto and metre offsets for each group."""
     cache.mkdir(parents=True, exist_ok=True)
     x, y, _, source = points.T
     # 2 km tiles, 20 m overlap on every side. Pixels start in the northwest.
     tile = (x // 2000 + 5) + 10 * (y // 2000 + 5)
     keys = 2 * tile + (source == ign)
-    keep = np.ones(len(points), bool)
-    candidates = 0
     for key in np.unique(keys):
         k, fr = divmod(int(key), 2)
         east, north = (k % 10 - 5) * 2000 + 1000, (k // 10 - 5) * 2000 + 1000
         rgb = photo(cache / f"{k}_{fr}.jpg", fr, east, north, 2040, 3000)
         ids = np.flatnonzero(keys == key)
-        col = ((x[ids] + 0.5 - east + 1020) / 0.68).astype(int)
-        row = ((north + 1020 - y[ids] - 0.5) / 0.68).astype(int)
+        yield ids, rgb, x[ids] + 0.5 - east + 1020, north + 1020 - y[ids] - 0.5, fr
+
+
+def keep_crowns(points, cache, ign):
+    """Return a mask in input order. Missing files must never silently skip a tile."""
+    x, y = points[:, :2].T
+    keep = np.ones(len(points), bool)
+    candidates = 0
+    for ids, rgb, u, v, fr in tile_photos(points, cache, ign):
+        col, row = (u / 0.68).astype(int), (v / 0.68).astype(int)
         for i in ids[open_ground(rgb, col, row)]:
             candidates += 1
             path = cache / f"detail-{fr}-{x[i]}-{y[i]}.jpg"
@@ -112,3 +118,49 @@ def keep_crowns(points, cache, ign):
         f"Orthophotos: {len(points)} checked, {candidates} reviewed, {(~keep).sum()} removed"
     )
     return keep
+
+
+def crown_signal(rgb, grey, u, v):
+    """Check a 5x5 metre footprint, keeping the centre on the LiDAR peak."""
+    # The 20 m tile margins cover all windows, including at the four corners.
+    dx, dy = np.meshgrid(np.arange(-2, 3), np.arange(-2, 3))
+    col = ((u[:, None] + dx.ravel()) / 0.68).astype(int)
+    row = ((v[:, None] + dy.ravel()) / 0.68).astype(int)
+
+    def sample(image, radius):
+        d = np.arange(-radius, radius + 1)
+        return image[row[..., None, None] + d[:, None], col[..., None, None] + d]
+
+    # 6.12 m for colour, 15.64 m for contrast and cast shadows.
+    r, g, b = sample(rgb, 4).mean(axis=(2, 3), dtype="f").transpose(2, 0, 1)
+    light = (r + g + b) / 3
+    green = g - np.maximum(r, b)
+    context = sample(grey, 11)
+    contrast = context.std(axis=(2, 3), dtype="f")
+    dark = (context < 77).mean(axis=(2, 3))
+    # A black or white no-data edge must not supply the missing contrast.
+    extreme = ((context < 3) | (context > 251)).mean(axis=(2, 3))
+    canopy = (
+        (extreme <= 0.05)
+        & (light >= 31)
+        & (light < 137)
+        & (green > 0.5)
+        & (contrast > 13)
+        & (dark >= 0.085)
+    )
+    strong = canopy & (green > 1) & (contrast >= 16) & (dark >= 0.12) & (light < 126)
+    return canopy[:, 12] & (canopy.sum(1) >= 12) & (strong.sum(1) >= 8)
+
+
+def confirmed_additions(points, cache, ign):
+    """Require positive photo evidence, including for previously empty tiles."""
+    keep = np.zeros(len(points), bool)
+    for ids, rgb, u, v, _ in tile_photos(points, cache, ign):
+        grey = np.asarray(Image.fromarray(rgb).convert("L"))
+        for start in range(0, len(ids), 128):
+            part = slice(start, start + 128)
+            keep[ids[part]] = crown_signal(rgb, grey, u[part], v[part])
+    print(
+        f"Outside forests: {len(points)} LiDAR candidates, {keep.sum()} supported by photos"
+    )
+    return points[keep]

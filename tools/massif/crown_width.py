@@ -89,16 +89,20 @@ def measure(height, source, row, col, strip=384):
     return widths
 
 
-def width_codes(widths, heights):
+def width_codes(widths, heights, forest_count=None):
     """Quarter metres, bit 7 set for the median from similar LiDAR heights."""
     valid = np.isfinite(widths)
-    if not valid.any():
+    # New open-country trees must not change existing forest medians.
+    reference = valid.copy()
+    if forest_count is not None:
+        reference[forest_count:] = False
+    if not reference.any():
         raise ValueError("No supported LiDAR diameters")
     filled = widths.copy()
     for height in np.unique(heights[~valid]):
         # Pool adjacent classes for very tall, uncommon trees.
-        sample = valid & (np.abs(heights.astype(int) - int(height)) <= 1)
+        sample = reference & (np.abs(heights.astype(int) - int(height)) <= 1)
         if not sample.any():
-            sample = valid
+            sample = reference
         filled[(heights == height) & ~valid] = np.median(widths[sample])
     return np.rint(filled * 4).astype("u1") | ((~valid).astype("u1") << 7)

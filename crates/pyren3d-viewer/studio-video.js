@@ -14,7 +14,7 @@ export function mountVideo({ canvas, dialog, el, send, hint }) {
   let take;
 
   function lock(active) {
-    for (const key of ["photo", "replay", "details", "png", "transport", "director"]) {
+    for (const key of ["photo", "replay", "highlights", "cameras", "details", "png", "transport", "director"]) {
       el(key).inert = active;
     }
     dialog.toggleAttribute("data-recording", active);

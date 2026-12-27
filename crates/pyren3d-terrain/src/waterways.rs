@@ -448,6 +448,56 @@ impl Waterways {
         Some((origin, pixels))
     }
 
+    /// Small groups of shallow, stable cobbles on mapped minor streams.
+    /// Use the same stream index as crossing(), without treating stones as
+    /// bridges, water sources or proof a route is safe.
+    pub fn stepping_stones(&self, eye: Vec2) -> Vec<(Vec2, f32, f32)> {
+        let mut out = Vec::new();
+        let lo = stream_cell(eye - 16.);
+        let hi = stream_cell(eye + 16.);
+        let mut visited = std::collections::BTreeSet::new();
+        for x in lo.x..=hi.x {
+            for y in lo.y..=hi.y {
+                let Some(ids) = self.streams.get(&glam::ivec2(x, y)) else {
+                    continue;
+                };
+                for &i in ids {
+                    if !visited.insert(i) {
+                        continue;
+                    }
+                    let s = self.segments[i];
+                    let delta = s.b - s.a;
+                    if delta.length() < 2. || s.nearest(eye).distance_squared(eye) > 256. {
+                        continue;
+                    }
+                    let along = delta.normalize();
+                    let n = (delta.length() / 5.).ceil() as u32;
+                    for k in 0..n {
+                        let centre = s.a.lerp(s.b, (k as f32 + 0.5) / n as f32);
+                        if centre.distance_squared(eye) > 256.
+                            || self
+                                .sites
+                                .iter()
+                                .any(|f| f.point.distance_squared(centre) < 36.)
+                        {
+                            continue;
+                        }
+                        let mut rng = crate::vegetation::CandidateRng::new(0x54ea, i as u32, k);
+                        let last = (s.radius / 0.43).round() as i32;
+                        for j in -last..=last {
+                            let seed = rng.next_f32();
+                            let at = centre
+                                + along.perp() * (j as f32 * 0.43)
+                                + along * (0.092 * (j % 2) as f32 + 0.04 * seed);
+                            out.push((at, 0.29 + 0.067 * seed, 0.41 + 0.41 * seed));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Stable stones along banks, more and larger around the mapped falls.
     /// Returned positions are decorative, never collision or routing data.
     pub fn rocks(&self, eye: Vec2) -> Vec<(Vec2, f32, f32)> {
@@ -613,6 +663,20 @@ mod tests {
         assert!(w.crosses(-Vec2::Y, Vec2::Y));
         assert!(!w.crosses(Vec2::Y, Vec2::ZERO));
         assert!(!w.crosses(Vec2::X, Vec2::X * 2.));
+    }
+
+    #[test]
+    fn stepping_stones_are_fixed_and_leave_falls_clear() {
+        let w = water();
+        let rocks = w.stepping_stones(Vec2::new(10., 0.));
+        assert!(rocks.len() > 6);
+        for (p, size, _) in &rocks {
+            assert!(p.length() > 5. && p.y.abs() < 1.8 && *size <= 0.36);
+        }
+        let adjacent = w.stepping_stones(Vec2::new(11., 0.));
+        for r in rocks.iter().filter(|r| r.0.x > 6. && r.0.x < 20.) {
+            assert!(adjacent.contains(r));
+        }
     }
 
     #[test]

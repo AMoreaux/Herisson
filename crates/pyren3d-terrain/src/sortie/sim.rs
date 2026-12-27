@@ -98,7 +98,7 @@ impl Phase {
 }
 
 /// « Gestion en autoplay ».
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Gestion {
     /// « Automatique, pause sur alerte » (default, PO 32.1).
     #[default]
@@ -481,7 +481,7 @@ pub struct Sample {
 
 /// The weather the run reads, fixed at the start (US-30 forecast fetched
 /// once, or a scenario): no call during the run.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum SimWeather {
     #[default]
     None,
@@ -626,7 +626,7 @@ pub struct StepOut {
 }
 
 /// Fixed inputs of a run.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Setup {
     /// Scene time at the start, Unix s (US-18), and the sunset of that day.
     pub start_unix_s: f64,
@@ -795,7 +795,7 @@ fn sp(p: &Params) -> &SParams {
 }
 
 /// Additional services at a simulated solo checkpoint, independent of natural water points.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Station {
     pub m: f64,
     pub refill: bool,

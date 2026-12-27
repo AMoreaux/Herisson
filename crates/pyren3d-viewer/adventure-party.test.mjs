@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { belayNeighbors, exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { helpRequests, confirmedPass, waterChoices, belayNeighbors, exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -378,4 +378,47 @@ test("seuls les voisins de corde présents peuvent être assurés au relais", ()
   const lost = disconnectedParty({...group, assuring:"c", belay:"dalles:1"}, 0, 1000);
   assert.equal(lost.assuring,null);
   assert.equal(lost.belay,null);
+});
+
+test("une demande privée disparaît sur retrait, pause ou reconnexion sans renouveler son délai", () => {
+  const request = { id: "b", gesture: "tired", gestured: "2026-12-27T10:00:00Z" };
+  const party = { party: "party", members: [{ id: "a" }, request] };
+  const first = helpRequests(new Map(), party, 1000);
+  assert.equal(first.get("b").until, 61000);
+  const stale = helpRequests(first, { ...party, members: [{ id: "a" }, { ...request, gesture: null }] }, 4500);
+  assert.equal(stale.get("b").gesture, "tired");
+  assert.equal(helpRequests(stale, party, 98000).get("b").until, 61000);
+  assert.equal(helpRequests(first, party, 1100, true).get("b").until, 0);
+  assert.equal(helpRequests(first, { ...party, paused: true }, 1250).size, 0);
+  assert.equal(helpRequests(first, { ...party, members: [{ id: "a" }] }, 1250).size, 0);
+  for (const gesture of ["thanks", "give", "take", "hello"]) {
+    const withdrawn = { ...party, members: [{ id: "a" }, { ...request, gesture, gestured: 2000 }] };
+    assert.equal(helpRequests(first, withdrawn, 2500).get("b").until, 0);
+  }
+});
+
+test("une remise visible exige la proposition locale ou l’accord associé au reçu", () => {
+  const receipts = [{ kind: "food", nonce: "bar" }];
+  const sent = new Map([["bar", { kind: "food" }]]);
+  const ping = { op: "ping" };
+  assert.deepEqual(confirmedPass(ping, receipts, sent), { receiving: false });
+  assert.equal(confirmedPass(ping, receipts, new Map()), undefined);
+  assert.equal(confirmedPass(ping, [{ kind: "water", nonce: "bar" }], sent), undefined);
+  assert.equal(confirmedPass(ping, [{ ...receipts[0], returned: true }], sent), undefined);
+  const accept = nonce => confirmedPass({ op: "accept", nonce }, receipts, new Map());
+  assert.deepEqual(accept("bar"), { receiving: true });
+  assert.equal(accept("old"), undefined);
+});
+
+test("barres, traitements et mélanges sont distingués à la proposition comme à la réception", () => {
+  const bar = { id: "clif-bar-chocolate-chip", kind: "food", name: "Clif Bar", qty: 1 };
+  assert.equal(exchangeChoices([bar])[0].title, "Proposer une barre");
+  const flask = { kind: "bottle", qty: 1, capacityMl: 500, waterMl: 350 };
+  for (const receive of [true, false]) {
+    assert.deepEqual(waterChoices([flask], receive), [flask]);
+    for (const invalid of [{ untreated: true }, { pendingTablet: true }, { qty: 0 }, { drinkName: "Iso" }])
+      assert.deepEqual(waterChoices([{ ...flask, ...invalid }], receive), []);
+    assert.deepEqual(waterChoices([flask, { drinkCarbsG: 12 }], receive), []);
+  }
+  assert.deepEqual(waterChoices([{ ...flask, waterMl: 351 }], true), []);
 });

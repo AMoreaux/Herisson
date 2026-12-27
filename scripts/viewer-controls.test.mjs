@@ -78,13 +78,18 @@ for (const engine of [chromium, webkit]) {
         const { mountStudio } = await import("./adventure-studio.js");
         const canvas = document.createElement("canvas");
         document.body.append(canvas);
-        const state = { active: true, duration: 12, cursor: null, playing: false, free: true, details: true };
+        const state = {
+          active: true, duration: 12, rawDuration: 12, cursor: null, playing: false,
+          free: true, details: true, lens: "standard", clips: 2, group: true, partners: 1,
+        };
         window.actions = [];
         const studio = mountStudio((op, options) => {
           if (op !== "cinema") throw new Error("Unexpected gameplay command");
           if (options.id !== "status") window.actions.push(options);
-          if (options.id === "photo") Object.assign(state, { cursor: null, playing: false });
-          if (options.id === "replay") Object.assign(state, { cursor: 0, playing: true });
+          if (options.id === "photo") Object.assign(state, { cursor: null, playing: false, montage: false });
+          if (options.id === "lens") state.lens = options.lens;
+          if (options.id === "replay") Object.assign(state, { cursor: 0, playing: true, duration: 12, montage: false });
+          if (options.id === "highlights") Object.assign(state, { cursor: 0, playing: true, duration: 6, montage: true });
           if (options.id === "director") Object.assign(state, {
             shot: options.shot, timelapse: options.timelapse, solarTime: options.timelapse ? "6 h 38" : null,
           });
@@ -106,6 +111,22 @@ for (const engine of [chromium, webkit]) {
         const shot = page.getByLabel("Plan caméra");
         const sun = page.getByLabel("Du lever au coucher");
         assert.ok(await shot.isHidden());
+        const lens = page.getByLabel("Caméra", { exact: true });
+        for (const id of ["chest", "eyes", "tripod", "aerial"]) {
+          await lens.selectOption(id);
+          assert.equal(await page.evaluate(() => window.actions.at(-1).lens), id);
+          assert.ok(await button("Garder en marche").isVisible());
+          assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+        }
+        await lens.selectOption("standard");
+        assert.match(await modal.getByRole("status").innerText(), /continue en direct/);
+        await button("Moments forts").click();
+        assert.equal(await button("Moments forts").getAttribute("aria-pressed"), "true");
+        assert.equal(await modal.getByRole("slider").getAttribute("max"), "6");
+        await lens.selectOption("chest");
+        assert.ok(await shot.isDisabled());
+        await lens.selectOption("standard");
+        assert.ok(await shot.isEnabled());
         await button("Rejeu · 12,0 s").click();
         await button("Pause").click();
         assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -167,6 +188,12 @@ for (const engine of [chromium, webkit]) {
         await modal.waitFor({ state: "hidden" });
         await page.waitForFunction(() => window.actions.at(-1).id === "close");
       }
+      await page.evaluate(() => window.openStudio());
+      await page.getByLabel("Caméra", { exact: true }).selectOption("chest");
+      await button("Garder en marche").click();
+      await modal.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => window.actions.at(-1).id === "close");
+      assert.deepEqual(await page.evaluate(() => window.actions.slice(-2).map(action => action.id)), ["keep", "close"]);
       await page.setViewportSize({ width: 1280, height: 720 });
     });
 

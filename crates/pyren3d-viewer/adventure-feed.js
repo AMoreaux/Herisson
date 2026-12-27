@@ -4,6 +4,8 @@ import { drop, drops, num, questArt } from "./adventure-ui.js";
 const kinds = {
   milestone: ["Palier", "M5 22V3h14l-3 5 3 5H5"],
   context: ["Sur le parcours", "M12 3 2 21h20ZM12 10v4m0 3v1"],
+  weather: ["Météo", "M6 16a4 4 0 0 1 0-8 6 6 0 0 1 12 1 3.5 3.5 0 1 1 0 7ZM8 19l-1 3m6-3-1 3m6-3-1 3"],
+  meeting: ["Rencontre", "M2 20v-1a6 6 0 0 1 12 0v1M8 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8ZM16 4a3 3 0 0 1 0 6m1 3q5 1 5 7"],
   place: ["Lieu découvert", "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"],
   visit: ["Étape", "M5 22V3h14l-3 5 3 5H5"],
   animal: ["Faune", "M4 17q8-14 16 0c2 8-5 3-8 3s-10 5-8-3ZM4 8v2M9 4v2M15 4v2M20 8v2"],
@@ -37,8 +39,20 @@ export function nextGoals(j) {
   });
 }
 
-export function trailEvents(announce, progress) {
-  let previous, start, elapsed = 0, lastCue = -Infinity;
+function weatherShift(before, weather) {
+  if (!before?.label || !weather?.label) return null;
+  if (before.precipMmH > 0 && weather.precipMmH > 0 && before.snowing !== weather.snowing)
+    return weather.snowing ? "La pluie se change en neige · Vérifie ton adhérence."
+      : "La neige fait place à la pluie · Vérifie ton imperméable.";
+  if (before.precipMmH > 0 && weather.precipMmH === 0)
+    return "Les précipitations cessent · Vérifie si tes vêtements sont encore mouillés.";
+  if (before.label !== weather.label)
+    return before.label + " → " + weather.label + " · Adapte tes couches à la température.";
+  return null;
+}
+
+export function trailEvents(announce, progress, context = () => ({})) {
+  let previous, start, elapsed = 0, lastCue = -Infinity, met = false;
   const reset = totals => {
     start = totals;
     elapsed = 0;
@@ -55,7 +69,8 @@ export function trailEvents(announce, progress) {
       return;
     }
     const before = previous;
-    previous = { totals, now, trip: s.walkName, outing: j.trip, weather: before?.weather || s.weather?.label };
+    previous = { totals, now, trip: s.walkName, outing: j.trip, weather: s.weather };
+    if (!before || j.trip !== before.outing || totals[0] < before.totals[0]) met = false;
     if (!before || totals[0] < before.totals[0]) {
       seen.clear();
       reset(totals);
@@ -78,13 +93,13 @@ export function trailEvents(announce, progress) {
     if (j.room || j.rest || j.camp || j.distress || j.incident) {
       reset(totals);
       seen.clear();
-      previous.weather = s.weather?.label;
       return;
     }
     if (s.walkName !== before.trip) seen.delete("dark");
     // Lifetime counters update at committed simulation ticks, not every HUD frame.
     if (totals[0] === before.totals[0]) {
       previous.now = before.now;
+      previous.weather = before.weather;
       return;
     }
     elapsed += Math.min(2000, Math.max(0, now - before.now));
@@ -105,10 +120,17 @@ export function trailEvents(announce, progress) {
         announce({ kind: "context", name: label() });
       }
     }
-    previous.weather = s.weather?.label;
-    if (previous.weather && before.weather && previous.weather !== before.weather && elapsed - lastCue >= 90000) {
-      lastCue = elapsed;
-      announce({ kind: "context", name: "Le temps change · Vérifie tes couches pour garder une température confortable." });
+    if (elapsed - lastCue >= 90000 && !j.rock && !j.sacs?.active && !j.sight && !j.busy && !j.waiting) {
+      const trail = context();
+      const shift = weatherShift(before.weather, s.weather);
+      if (trail && shift) {
+        lastCue = elapsed;
+        announce({ kind: "weather", name: shift });
+      } else if (!met && (j.size ?? 1) === 1 && trail?.nearby) {
+        met = true;
+        lastCue = elapsed;
+        announce({ kind: "meeting", name: "Un autre joueur est proche · Ouvre Rencontres pour le saluer." });
+      }
     }
     if (elapsed - Math.max(0, lastCue) >= 240000) {
       lastCue = elapsed;
@@ -157,11 +179,27 @@ function line(row) {
 }
 
 const discoveries = { sommet: "Première ascension", lac: "Lac découvert", refuge: "Premier passage au refuge", col: "Col franchi" };
+const altitudeLabel = (alt, estimated) => (estimated ? "≈ " : "") + num(alt) + " m";
+
+export function journalMoment(event, at) {
+  const { kind, family, alt, estimated } = event;
+  let title = kinds[kind][0];
+  let name = event.name.replace(/^Défi · /, "");
+  if (kind === "place") {
+    if (!family) title = "Étape";
+    else if (Object.hasOwn(discoveries, family)) title = discoveries[family];
+    if (alt > 0) name += " · " + altitudeLabel(alt, estimated);
+  }
+  if (kind === "meeting") name = "Un autre joueur croisé sur le chemin";
+  if (kind === "weather") name = name.split(" · ")[0];
+  return { ...event, at, title, name };
+}
+
 const firstKm = (kind, name) => kind === "badge" && name === "1 km";
 
 export function highlight({ kind, name, count, target, promotion, amount, family, alt, estimated, returnBonus }) {
   if (kind === "place" && Object.hasOwn(discoveries, family)) {
-    const altitude = alt > 0 ? (estimated ? "≈ " : "") + num(alt) + " m · " : "";
+    const altitude = alt > 0 ? altitudeLabel(alt, estimated) + " · " : "";
     const bonus = returnBonus ? " · +" + drops(returnBonus) + " si retour sans secours" : "";
     return [discoveries[family], name, altitude + "+" + drops(amount) + bonus];
   }
@@ -174,6 +212,7 @@ export function highlight({ kind, name, count, target, promotion, amount, family
   if (target && count === target)
     return ["Niveau Légende atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
   if (firstKm(kind, name)) return [promotion ? "Nouveau statut · " + promotion : "Succès débloqué", "1 km cumulé", "Voir le sac de 5 L ›"];
+  if (name === "Premier sommet") return [promotion ? "Nouveau statut · " + promotion : "Succès débloqué", name, "Sac de 20 L et voile disponibles au coffre"];
   if (promotion) return ["Nouveau statut · " + count + " succès", promotion, name];
   const progress = count < target ? count + " / " + target + " succès vers le niveau Légende" : "";
   return ["Succès débloqué", name, progress];
@@ -246,9 +285,8 @@ export function mountFeed(controls, progress) {
   const moments = [];
   let trip, scene;
   function paint(event) {
-    if (event && ["unlock", "badge", "goal", "rank", "homecoming", "party", "milestone", "animal", "place", "visit"].includes(event.kind)) {
-      const title = event.kind === "place" && !event.family ? "Étape" : kinds[event.kind][0];
-      moments.unshift({ ...event, at: scene, title, name: event.name.replace(/^Défi · /, "") });
+    if (event && ["unlock", "badge", "goal", "rank", "skill", "homecoming", "party", "milestone", "animal", "place", "visit", "weather", "meeting"].includes(event.kind)) {
+      moments.unshift(journalMoment(event, scene));
       if (moments.length > 12) moments.pop();
     }
     const labels = event && highlight(event);

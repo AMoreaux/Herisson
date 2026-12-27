@@ -120,7 +120,11 @@ function lock(clearAlerts = true) {
       })
       .catch(() => {});
   }
-  location.reload();
+  if (clearAlerts && previous) {
+    const purge = import("./solo-recovery.js").then(({ forgetSolo }) => forgetSolo(previous));
+    Promise.race([purge.catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))])
+      .then(() => location.reload());
+  } else location.reload();
 }
 
 export async function accountToken() {
