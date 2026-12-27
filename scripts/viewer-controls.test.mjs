@@ -84,6 +84,9 @@ for (const engine of [chromium, webkit]) {
           if (options.id !== "status") window.actions.push(options);
           if (options.id === "photo") Object.assign(state, { cursor: null, playing: false });
           if (options.id === "replay") Object.assign(state, { cursor: 0, playing: true });
+          if (options.id === "director") Object.assign(state, {
+            shot: options.shot, timelapse: options.timelapse, solarTime: options.timelapse ? "6 h 38" : null,
+          });
           if (options.id === "toggle") state.playing = !state.playing;
           if (options.id === "seek") Object.assign(state, { cursor: options.time, playing: false });
           return { ...state };
@@ -99,12 +102,36 @@ for (const engine of [chromium, webkit]) {
         assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
         await page.getByLabel("Pose", { exact: true }).selectOption("victory");
         assert.equal(await page.evaluate(() => window.actions.at(-1).pose), "victory");
+        const shot = page.getByLabel("Plan caméra");
+        const sun = page.getByLabel("Du lever au coucher");
+        assert.ok(await shot.isHidden());
         await button("Rejeu · 12,0 s").click();
         await button("Pause").click();
+        assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+        assert.ok(await shot.isVisible());
+        for (const plan of ["drone", "low", "ridge"]) {
+          await shot.selectOption(plan);
+          assert.deepEqual(await page.evaluate(() => window.actions.at(-1)), {
+            id: "director", shot: plan, timelapse: false,
+          });
+        }
+        await sun.check();
+        assert.ok(await button("Lecture").isVisible());
+        assert.equal(await modal.locator('[data-id="solar-time"]').textContent(), "6 h 38");
+        assert.deepEqual(await page.evaluate(() => window.actions.at(-1)), {
+          id: "director", shot: "ridge", timelapse: true,
+        });
+        await button("Aperçu").click();
+        assert.ok(await shot.isHidden());
+        assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await button("Réglages").click();
+        assert.equal(await shot.inputValue(), "ridge");
+        await sun.uncheck();
         const time = page.getByRole("slider", { name: "Position du rejeu" });
         await time.press("End");
         assert.equal(await time.inputValue(), "12");
         await button("Photo").click();
+        assert.ok(await shot.isHidden());
         assert.equal(await page.getByLabel("Pose", { exact: true }).inputValue(), "victory");
         if (width === 1200) {
           // Deliver the frame immediately, but finish encoding after the

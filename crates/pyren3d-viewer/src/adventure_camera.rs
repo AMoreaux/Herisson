@@ -1,6 +1,7 @@
 //! Reversible framing relative to the live trail camera. Nothing here
 //! changes the player's heading, zoom, destination or simulation clock.
 
+pub(crate) mod director;
 mod ridge;
 pub(crate) mod studio;
 pub(crate) use ridge::{Ridge, Shot};

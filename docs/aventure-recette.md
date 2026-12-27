@@ -268,6 +268,9 @@ Entrer à l’Hospice avec chaussures, sac et bâtons, puis essayer **À table**
 1. Marcher avec le sac, s’arrêter, boire et utiliser les gestes de pause. Vérifier le retour au cadre ordinaire et l’absence de rotation en vue libre ou avec la réduction des animations.
 2. Appuyer sur P, changer la pose et le cadrage, enregistrer une photo puis ouvrir le PNG. Les doigts et le visage restent attachés, les pieds sont au sol. Avec un objet en main ou un geste en cours, seule la pose courante est disponible.
 3. Revenir sur un geste dans le rejeu, reprendre la lecture, puis fermer. Vérifier la position, les ressources et l’état initial de pause. Une nouvelle aventure ne doit jamais reprendre un film précédent.
+4. Mettre le rejeu en pause près d’une crête. Passer de **Drone automatique** à **Travelling de crête**, puis à **Contre-plongée**. Le curseur et la pose restent en place, la caméra s’ajuste à la pente. Comparer les plans en lecture normale et avec la réduction des animations.
+5. Cocher **Du lever au coucher**. Aller du début à la fin puis revenir au milieu. Contrôler l’heure du plan, le ciel et les ombres sur une journée claire. Décocher la case puis fermer le studio. L’heure de jeu ne doit pas sauter au coucher du soleil.
+6. Sur navigateur compatible, exporter une vidéo. Vérifier depuis le fichier téléchargé que la capture couvre tout le rejeu, sans menus ni son. Relancer puis annuler, masquer l’onglet ou fermer le studio en cours de capture. Aucun film incomplet ne doit être téléchargé.
 
 ### Vérifier les frontales de nuit
 
