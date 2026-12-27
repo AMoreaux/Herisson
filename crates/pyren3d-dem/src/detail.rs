@@ -1,6 +1,8 @@
 //! Add the fine levels (MDT05, US-15) to a tileset that already holds the
 //! GLO-30 base. Levels 0 to 4 are read, never rewritten.
 
+mod repair;
+
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -89,6 +91,9 @@ pub fn add_detail(dem: &DemRaster, dir: &Path, options: &DetailOptions) -> Resul
     layout.max_level = max_level;
     let coverage = coverage_of(dem);
     let base = read_base(dir, &index, base_max)?;
+    // Both resolutions and both sides of each seam must see the same surface.
+    let repaired = repair::mdt05(dem, &layout.projection);
+    let dem = repaired.as_ref().unwrap_or(dem);
 
     for level in min_level..16 {
         let path = dir.join(level.to_string());

@@ -94,6 +94,24 @@ Après [régénération des tuiles fines](mdt05.md#rebuild), lancer
 Le test reprend les lacets du chemin OSM 121016642 sur les niveaux 4, 5 et 6
 et contrôle les altitudes et la pente dans le sens de marche.
 
+### Traverser les Crabioules et un raccord en cours de chargement
+
+Après [régénération du relief](mdt05.md#rebuild), lancer
+`cargo test -p pyren3d-viewer --lib crabioules_and_delayed_aneto_tile -- --ignored`.
+Rejouer les deux cas sur ordinateur et téléphone.
+
+- Sur le sentier T5 des Crabioules, suivre les points 175 à 177 du chemin
+  OSM 793538869 dans les deux sens, près de 0,53116° E et 42,70216° N.
+  En qualité **Détaillé** et **Haute**, le guidage peut ajouter des lacets
+  mais doit rejoindre le dernier point. La cuvette qui coupait le sentier
+  a été corrigée dans le modèle de relief.
+- Sur le Tour de l’Aneto, suivre les points 4 et 5 du chemin OSM 188485326
+  en **Détaillé**. Retarder la tuile `5/28/19.u16` en laissant arriver
+  `5/28/20.u16`, puis inverser. La marche doit franchir la jonction sans
+  pause ni faux mur, même avant la réception de la tuile manquante.
+  Les deux altitudes qui servent à mesurer la pente doivent provenir du
+  même niveau de détail. Vérifier le retour du relief fin après réception.
+
 ### Préparer une sortie depuis l’Hospice
 
 1. Choisir l’Aneto dans le passeport, suivre un défi et recharger. Les deux objectifs restent distincts et le sommet reste masqué sur la carte tant qu’il est inconnu.
