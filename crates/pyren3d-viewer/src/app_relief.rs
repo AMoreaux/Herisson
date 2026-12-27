@@ -411,7 +411,7 @@ impl App {
             )
         };
         if cap >= self.relief.fine_min && self.relief.detail.is_some() {
-            if self.trail_realiste_active() {
+            if self.walking_landscape() || self.trail_realiste_active() {
                 let [x, _, y] = self.trail_feet();
                 // Include the widest local switchback (24 m) and the slope probes.
                 drawn.match_ground_levels(&self.layout, [x, y], 30., self.relief.base_max);

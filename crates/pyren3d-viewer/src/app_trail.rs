@@ -93,6 +93,9 @@ impl Terrain for World<'_> {
     fn height(&self, x: f64, y: f64) -> Option<f32> {
         ground_height(self.layout, self.heights, x, y)
     }
+    fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+        pyren3d_terrain::ground_height_and_level(self.layout, self.heights, x, y)
+    }
     fn height_pair(&self, points: [[f64; 2]; 2]) -> Option<[f32; 2]> {
         pyren3d_terrain::common_ground_heights(self.layout, self.heights, points).map(|(h, _)| h)
     }

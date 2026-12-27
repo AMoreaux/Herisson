@@ -139,6 +139,11 @@ pub trait Terrain {
         None
     }
     fn height(&self, x: f64, y: f64) -> Option<f32>;
+    /// Grid of the current altitude for the rolling grade. Static surfaces
+    /// keep the same reference for the entire walk.
+    fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+        self.height(x, y).map(|height| (height, 0))
+    }
     /// Streaming terrain must measure both ends of a slope on the same grid.
     fn height_pair(&self, [[ax, ay], [bx, by]]: [[f64; 2]; 2]) -> Option<[f32; 2]> {
         Some([self.height(ax, ay)?, self.height(bx, by)?])
@@ -567,10 +572,10 @@ fn move_runner<const DISCOVERY: bool>(
         0.
     } else if DISCOVERY {
         terrain.slope_along(x, y, dir).unwrap_or_default()
-    } else if let Some(z) = terrain.height(x, y) {
+    } else if let Some((z, level)) = terrain.height_and_level(x, y) {
         slope
             .path
-            .sample(x, y, f64::from(z))
+            .sample_at_level(x, y, f64::from(z), level)
             .or_else(|| terrain.slope_along(x, y, dir))
             .unwrap_or_default()
     } else {

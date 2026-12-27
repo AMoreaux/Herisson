@@ -11,11 +11,24 @@ pub(crate) struct GradeWindow {
     count: u8,
     fraction: f64,
     last: [f64; 3],
+    // Which grid the local samples came from depends on the tile cache.
+    #[serde(skip)]
+    level: u32,
 }
 
 impl GradeWindow {
     pub(crate) fn is_empty(&self) -> bool {
         self.count == 0
+    }
+
+    /// A change in the source grid is not a climb. Start the new window
+    /// with the current height and use the local slope until it fills.
+    pub(crate) fn sample_at_level(&mut self, x: f64, y: f64, z: f64, level: u32) -> Option<f64> {
+        if self.level != level {
+            self.count = 0;
+            self.level = level;
+        }
+        self.sample(x, y, z)
     }
 
     /// Movement substeps and GPS probes are at most three metres apart.
@@ -76,6 +89,19 @@ mod tests {
         path.sample(6., 7., 106.);
         assert_eq!(path.sample(6., 10., 106.), Some(0.));
         assert_eq!(path.sample(100., 10., 120.), None);
+    }
+
+    #[test]
+    fn crossing_between_grids_does_not_count_a_vertical_step() {
+        let mut path = GradeWindow::default();
+        for x in 0..=10 {
+            path.sample_at_level(x as f64, 0., 1382., 5);
+        }
+        assert_eq!(path.sample_at_level(11., 0., 1406., 4), None);
+        assert_eq!(path.sample_at_level(12., 0., 1406.25, 4), Some(0.25));
+        // The delayed tile arrives while the walker is stationary.
+        assert_eq!(path.sample_at_level(12., 0., 1382., 5), None);
+        assert_eq!(path.sample_at_level(13., 0., 1382., 5), Some(0.));
     }
 
     #[test]

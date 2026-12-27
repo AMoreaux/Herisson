@@ -124,10 +124,11 @@ mod tests {
     }
 
     fn walk(world: &impl Terrain, a: Point, b: Point) {
-        assert!(traverse(world, a, b) > 0);
+        assert!(traverse(world, a, b).0 > 0);
     }
 
-    fn traverse(world: &impl Terrain, a: Point, b: Point) -> usize {
+    fn traverse(world: &impl Terrain, a: Point, b: Point) -> (usize, f64) {
+        let mut max_grade = 0.0_f64;
         let mut turns = 0;
         let mut runner = FreeRunner::new(a[0], a[1], 0.);
         let mut path = WalkPath::default();
@@ -152,6 +153,7 @@ mod tests {
                 world,
                 |_, _, _, _| (remaining / 0.1).min(1.),
             );
+            max_grade = max_grade.max(runner.slope.value().abs());
             path.commit_step(&mut runner, step);
             if let Some(block) = runner.blocked {
                 assert!(matches!(block, Blocked::Slope(_)));
@@ -167,7 +169,7 @@ mod tests {
         assert_eq!(route.last(), Some(&b));
         assert!(turns < 100);
         assert!(runner.target.is_none() && distance([runner.x, runner.y], b) < 1e-6);
-        turns
+        (turns, max_grade)
     }
 
     #[test]
@@ -264,6 +266,9 @@ mod tests {
             fn height(&self, x: f64, y: f64) -> Option<f32> {
                 ground_height(&self.layout, &self.heights, x, y)
             }
+            fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+                pyren3d_terrain::ground_height_and_level(&self.layout, &self.heights, x, y)
+            }
             fn height_pair(&self, points: [Point; 2]) -> Option<[f32; 2]> {
                 pyren3d_terrain::common_ground_heights(&self.layout, &self.heights, points)
                     .map(|(h, _)| h)
@@ -302,8 +307,11 @@ mod tests {
         for y in [19, 20] {
             let id = TileId { level: 5, x: 28, y };
             world.heights.insert(id, load(id));
-            assert_eq!(traverse(&world, a, b), 0);
-            assert_eq!(traverse(&world, b, a), 0);
+            for (from, to) in [(a, b), (b, a)] {
+                let (turns, grade) = traverse(&world, from, to);
+                assert_eq!(turns, 0);
+                assert!(grade < 0.5, "phantom grade {grade} on the Tour de l'Aneto");
+            }
             world.heights.remove(&id);
         }
         // Crabioules. Cover both sides of the damaged area and leave

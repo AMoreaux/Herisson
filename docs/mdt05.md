@@ -67,8 +67,10 @@ original GeoTIFFs, the base terrain and the 50° walking limit are unchanged.
 
 Movement measures both ends of a slope on the finest grid available at
 both points. A missing child or parent falls back to the next common level.
-The same rule applies to testing local switchbacks. In realistic trail mode
-the viewer also holds neighbouring meshes near the walker at a shared detail
+The same rule applies to testing local switchbacks. A change of grid starts
+a new rolling grade window, so the offset between the two DEMs does not
+count as a sudden climb. In Adventure and the walking modes the viewer
+holds neighbouring meshes within 30 m of the walker at a shared detail
 level while the next tiles load. This does not delay network requests.
 
 ## Layout and size
