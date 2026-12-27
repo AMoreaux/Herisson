@@ -43,8 +43,8 @@ export function dropAction(item, target, bottle) {
   if (move?.error && (!side || item.slot !== "hand")) return { error: move.error };
   const data = { id, slot };
   if (side) data.side = side;
-  if (item.fromSlot) data.fromSlot = item.fromSlot;
-  const name = item.name + (item.fromSlot || target === "reserve" ? " ×1" : "");
+  if (item.fromSlot && !swap) data.fromSlot = item.fromSlot;
+  const name = item.name + (item.fromSlot || target === "reserve" || (item.portions && side) ? " ×1" : "");
   return { op: "move", data, seconds: move?.seconds || 0,
     message: name + " · " + labels[target] + (move?.seconds ? " · " + move.seconds + " s" : "") };
 }
@@ -69,7 +69,14 @@ export function nearbyPocket(view, x, y) {
   return nearest;
 }
 
-const bothHands = item => ["poles", "rope"].includes(item.kind) || item.qty === 2;
+// A food stack can span a hand and several pockets. Only the portion
+// being picked up (or already held) contributes to hand occupancy.
+export function handQuantity(item) {
+  if (item.slot === "hand") return item.portions?.[0]?.qty ?? item.qty;
+  return item.kind === "food" && !dilution(item) ? 1 : item.qty;
+}
+
+export const bothHands = item => ["poles", "rope"].includes(item.kind) || handQuantity(item) === 2;
 
 // Keep the simulation's preview, cost and command together. A pocket label,
 // its projected point and a shortcut can all represent the same destination.
@@ -109,7 +116,7 @@ export function dropChoices(item, pack, chest = false) {
   add("worn", "Équiper", dropAction(item, "worn"));
   for (const side of ["left", "right"]) {
     const action = dropAction(item, side);
-    if (!action || item.fromSlot) continue;
+    if (!action) continue;
     if (item.slot === "hand" && bothHands(item) && hands.length === 1) continue;
     if (item.slot !== "hand" && bothHands(item)) {
       if (hands.length) action.error ||= "Libère tes deux mains.";
@@ -258,9 +265,11 @@ function makeTag({ source, item, choices }, dialog) {
   const tag = document.createElement("div");
   tag.className = "av-drag-tag";
   tag.setAttribute("aria-hidden", "true");
-  const art = source.querySelector(".av-art");
+  const art = source.querySelector(".av-art, canvas[data-tool]");
   if (art) {
     const copy = art.cloneNode(true);
+    copy.classList.add("av-art");
+    copy.removeAttribute("data-tool");
     copy.removeAttribute("data-product");
     if (art.matches("canvas")) copy.getContext("2d").drawImage(art, 0, 0);
     tag.append(copy);
@@ -290,6 +299,50 @@ function positionTag({ tag, clientX, clientY }) {
   const x = Math.max(5, Math.min(clientX - tag.offsetWidth/2, innerWidth - tag.offsetWidth - 5));
   const top = clientY - tag.offsetHeight - 18;
   tag.style.transform = "translate3d(" + x + "px," + (top < 5 ? clientY + 24 : top) + "px,0)";
+}
+
+// Dropping anywhere on the bar means "keep within reach". Only consider
+// compartments the carrier exposes in the bar, even at a shelter.
+export function stowChoice(item, pack, side, origin, choices = dropChoices(item, pack)) {
+  const quick = new Set(pack.storage?.flatMap(model => model.zones.filter(z => z.quick).map(z => z.slot)));
+  const shared = item.portions?.map(p => p.slot) ?? [];
+  for (const slot of [origin, ...shared, "pocket", "flaskright", "strap", ...quick]) {
+    if (!quick.has(slot)) continue;
+    const action = choices.get(slot);
+    if (action?.op !== "move" || action.error) continue;
+    const data = action.data.fromSlot === "hand" ? { ...action.data, side } : action.data;
+    return { ...action, data, label: "Ranger · " + action.label };
+  }
+  return { error: item.moveError || "Aucun rangement accessible disponible. Ouvre le sac." };
+}
+
+// Use the same move previews and feedback in both directions as in the pack.
+export function handDropPreview(source, item, pack, cells, strip, origin) {
+  const choices = dropChoices(item, pack);
+  const map = new Map();
+  const side = source.dataset.cell;
+  if (side) map.set(strip, stowChoice(item, pack, side, origin, choices));
+  for (const button of cells.querySelectorAll('[data-cell="left"], [data-cell="right"]')) {
+    if (button === source) continue;
+    const action = choices.get("hand") || choices.get(button.dataset.cell);
+    if (action) map.set(button, action);
+  }
+  for (const [el, action] of map) showChoice(el, action, false);
+  source.dataset.lifted = "";
+  const drag = { map, ...makeTag({ source, item, choices: map }, document.body) };
+  return {
+    move({ clientX, clientY }) {
+      const target = document.elementFromPoint(clientX, clientY)?.closest("[data-cell], #rh-slots");
+      updateHover(drag, map.get(target));
+      positionTag({ tag: drag.tag, clientX, clientY });
+      return drag.over;
+    },
+    remove() {
+      drag.tag.remove();
+      source.removeAttribute("data-lifted");
+      for (const button of map.keys()) button.removeAttribute("data-drop");
+    },
+  };
 }
 
 // Only scroll a list under the pointer. The two edge bands must never overlap

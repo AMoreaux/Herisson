@@ -20,6 +20,7 @@ mod multi_day;
 const RENCLUSE: &str = "refuge:way/220270171";
 const FLASK: &str = "salomon-soft-flask-500-42";
 const BAR: &str = "clif-bar-chocolate-chip";
+const PUREE: &str = "baouw-puree-energetique-mangue-passion-gingembre";
 const BAG: &str = "salomon-adv-skin-5";
 const POLES: &str = "kiprun-trail-carbone-120";
 const JACKET: &str = "kiprun-run-900-pluie-h";
@@ -3139,6 +3140,85 @@ fn side_pockets_and_both_flask_holders_obey_the_carrier() {
 }
 
 #[test]
+fn quick_gear_follows_belt_contents_and_accessible_straps() {
+    let mut p = Player::new();
+    let belt = "ceinture-trail-2";
+    let watch = "montre-gps";
+    let powder = "maurten-drink-mix-160";
+    for id in [belt, BAR, powder, watch] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"move","id":watch,"slot":"bag"}));
+    let item = |pack: &Pack, id: &str| {
+        pack.quick_gear()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == id)
+            .cloned()
+            .unwrap_or_default()
+    };
+    for id in [BAR, powder, watch] {
+        assert_eq!(item(&p.pack, id)["quick"], true, "{id}");
+    }
+    assert_eq!(item(&p.pack, powder)["powder"], true);
+    p.ok(json!({"op":"buy","id":BAG,"replace":belt}));
+    assert_eq!(item(&p.pack, BAR)["quick"], false);
+    assert!(item(&p.pack, watch).is_null());
+    p.buy(POLES);
+    p.ok(json!({"op":"move","id":POLES,"slot":"strap"}));
+    assert_eq!(item(&p.pack, POLES)["quick"], true);
+    p.ok(json!({"op":"buy","id":"sac-rando-20","replace":BAG}));
+    assert_eq!(item(&p.pack, POLES)["quick"], false);
+}
+
+#[test]
+fn changing_from_a_belt_to_a_pack_keeps_the_shortcut_immediate() {
+    let mut p = Player::new();
+    let belt = "ceinture-trail-2";
+    for id in [belt, "short-trail", PUREE, PUREE] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"move","id":PUREE,"fromSlot":"bag","slot":"shortleft"}));
+    assert_eq!(p.pack.stock[PUREE].slot, Slot::Bag);
+    p.ok(json!({"op":"buy","id":BAG,"replace":belt}));
+    assert_eq!(p.pack.stock[PUREE].slot, Slot::ShortLeft);
+    // A save from before the belt change was handled can still list the bag first.
+    let stack = p.pack.stock.get_mut(PUREE).unwrap();
+    stack.slot = Slot::Bag;
+    stack.extra = vec![(Slot::ShortLeft, 1)];
+    p.resume();
+    assert_eq!(p.pack.stock[PUREE].slot, Slot::ShortLeft);
+    p.at(None, json!({"op":"eat","id":PUREE})).unwrap();
+    assert_eq!(p.pack.busy_s(), 0);
+    assert_eq!(p.pack.stock[PUREE].slot, Slot::Bag);
+    assert_eq!(p.pack.count(PUREE), 1);
+}
+
+#[test]
+fn quick_gear_separates_held_pocket_and_buried_portions() {
+    let mut p = Player::new();
+    for id in [BAG, PUREE, PUREE, PUREE] {
+        p.buy(id);
+    }
+    for slot in ["waist", "hand"] {
+        p.ok(json!({"op":"move","id":PUREE,"fromSlot":"bag","slot":slot}));
+    }
+    let gear = p.pack.quick_gear();
+    let item = &gear["items"][0];
+    assert_eq!(item["id"], PUREE);
+    assert_eq!(item["qty"], 3);
+    assert_eq!(
+        item["portions"],
+        json!([
+            {"slot":"hand","qty":1,"quick":false},
+            {"slot":"waist","qty":1,"quick":true},
+            {"slot":"bag","qty":1,"quick":false}
+        ])
+    );
+}
+
+#[test]
 fn reservoir_is_only_hands_free_when_connected_to_a_compatible_pack() {
     let mut p = Player::new();
     let hose = "hydrapak-contour-2l";
@@ -3460,7 +3540,6 @@ fn alpine_accessories_use_pack_space_only_when_carried() {
 
 #[test]
 fn split_fruit_puree_between_pockets_and_eat_quick_portions_first() {
-    const PUREE: &str = "baouw-puree-energetique-mangue-passion-gingembre";
     let mut p = Player::new();
     for id in [BAG, "short-trail", PUREE, PUREE, PUREE] {
         p.buy(id);
@@ -3504,5 +3583,154 @@ fn split_fruit_puree_between_pockets_and_eat_quick_portions_first() {
         assert_eq!(p.pack.busy_s(), 0);
         assert_eq!(p.pack.count(PUREE), left);
     }
+    assert_eq!(p.pack.stock[PUREE].slot, Slot::Bag);
+}
+
+#[test]
+fn take_one_puree_in_the_chosen_hand_and_eat_it_first() {
+    let mut p = Player::new();
+    for id in [BAG, PUREE, PUREE, PUREE] {
+        p.buy(id);
+    }
+    let mass = p.pack.mass_g();
+    let view = p.pack.snapshot(&p.run, None, false, PackView::Inventory);
+    let row = view["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == PUREE)
+        .unwrap();
+    let take = row["moves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["slot"] == "hand")
+        .unwrap();
+    assert_eq!(take, &json!({"slot":"hand","seconds":12}));
+    let grab = |side: &str| json!({"op":"move","id":PUREE,"slot":"hand","side":side});
+    p.at(None, grab("right")).unwrap();
+    assert_eq!(p.pack.busy_s(), 12);
+    assert_eq!(p.pack.hands(), [None; 2]);
+    p.resume();
+    assert_eq!(p.pack.access_action().unwrap().hand, Some(1));
+    p.wait();
+    p.resume();
+    assert_eq!(p.pack.mass_g(), mass);
+    assert_eq!(p.pack.load().used, 240);
+    assert_eq!(p.pack.load().hands, 1);
+    assert_eq!(p.pack.hands(), [None, Some(PUREE)]);
+    p.at(None, grab("left")).unwrap();
+    assert_eq!(p.pack.hands(), [Some(PUREE), None]);
+    p.at(None, json!({"op":"eat","id":PUREE})).unwrap();
+    assert_eq!(p.pack.busy_s(), 0);
+    assert_eq!(p.pack.hands(), [None; 2]);
+    assert_eq!(p.pack.count(PUREE), 2);
+    assert_eq!(p.pack.stock[PUREE].slot, Slot::Bag);
+    assert_eq!(p.pack.load().used, 240);
+}
+
+#[test]
+fn taking_a_second_puree_keeps_the_first_in_its_hand_during_access() {
+    let mut p = Player::new();
+    for id in [BAG, PUREE, PUREE] {
+        p.buy(id);
+    }
+    let grab =
+        |side: &str| json!({"op":"move","id":PUREE,"fromSlot":"bag","slot":"hand","side":side});
+    p.ok(grab("right"));
+    assert_eq!(p.pack.hands(), [None, Some(PUREE)]);
+    p.at(None, grab("left")).unwrap();
+    p.resume();
+    assert_eq!(p.pack.hands(), [None, Some(PUREE)]);
+    assert_eq!(p.pack.access_action().unwrap().hand, Some(0));
+    p.wait();
+    assert_eq!(p.pack.hands(), [Some(PUREE); 2]);
+    p.ok(json!({"op":"move","id":PUREE,"slot":"bag"}));
+    assert_eq!(p.pack.hands(), [None, Some(PUREE)]);
+    assert_eq!(p.pack.load().used, 120);
+}
+
+#[test]
+fn stowing_one_of_two_identical_servings_frees_the_dragged_hand() {
+    for (side, index, slot) in [
+        ("left", 0, "waist"),
+        ("right", 1, "waist"),
+        ("right", 1, "bag"),
+    ] {
+        let mut p = Player::new();
+        for id in [BAG, PUREE, PUREE, PUREE] {
+            p.buy(id);
+        }
+        let mass = p.pack.mass_g();
+        for hand in ["left", "right"] {
+            p.ok(json!({"op":"move","id":PUREE,"fromSlot":"bag","slot":"hand","side":hand}));
+        }
+        let stow = json!({"op":"move","id":PUREE,"fromSlot":"hand","side":side,"slot":slot});
+        assert_eq!(p.pack.quick_action(&stow).unwrap().hand, Some(index));
+        p.at(None, stow.clone()).unwrap();
+        p.resume();
+        if slot == "bag" {
+            assert_eq!(p.pack.hands(), [Some(PUREE); 2]);
+            assert_eq!(p.pack.access_action().unwrap().hand, Some(index));
+            p.wait();
+        }
+        assert_eq!(p.pack.busy_s(), 0);
+        let mut expected = [Some(PUREE); 2];
+        expected[index] = None;
+        assert_eq!(p.pack.hands(), expected);
+        assert_eq!(p.pack.mass_g(), mass);
+        assert_eq!(p.pack.count(PUREE), 3);
+        let before = p.pack.layout();
+        let mut wrong_hand = stow;
+        wrong_hand["slot"] = json!("bag");
+        assert!(p.at(None, wrong_hand).is_err());
+        assert_eq!(p.pack.layout(), before);
+        assert_eq!(p.pack.hands(), expected);
+        let remaining = if index == 0 { "right" } else { "left" };
+        p.at(
+            None,
+            json!({"op":"move","id":PUREE,"fromSlot":"hand","side":remaining,"slot":"bag"}),
+        )
+        .unwrap();
+        p.resume();
+        assert_eq!(p.pack.hands(), expected);
+        assert_eq!(p.pack.access_action().unwrap().hand, Some(1 - index));
+        p.wait();
+        assert_eq!(p.pack.hands(), [None; 2]);
+    }
+}
+
+#[test]
+fn hand_transfers_preserve_other_pockets_and_respect_occupied_hands() {
+    let mut p = Player::new();
+    for id in [BAG, FLASK, PUREE, PUREE, PUREE] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"move","id":PUREE,"fromSlot":"bag","slot":"waist"}));
+    p.ok(json!({"op":"move","id":FLASK,"slot":"hand","side":"left"}));
+    let grab =
+        |side: &str| json!({"op":"move","id":PUREE,"fromSlot":"bag","slot":"hand","side":side});
+    let before = p.pack.layout();
+    assert!(p.at(None, grab("left")).is_err());
+    assert_eq!(p.pack.layout(), before);
+    p.at(None, grab("right")).unwrap();
+    assert_eq!(p.pack.busy_s(), 12);
+    p.wait();
+    assert_eq!(p.pack.hands(), [Some(FLASK), Some(PUREE)]);
+    assert_eq!(p.pack.load().hands, 2);
+    assert_eq!(p.pack.load().used, 240);
+    assert!(p.at(None, grab("right")).is_err());
+    p.at(None, json!({"op":"move","id":PUREE,"slot":"bag"}))
+        .unwrap();
+    p.wait();
+    assert_eq!(p.pack.layout(), before);
+    p.at(
+        None,
+        json!({"op":"move","id":PUREE,"slot":"hand","side":"right"}),
+    )
+    .unwrap();
+    assert_eq!(p.pack.busy_s(), 0);
+    p.at(None, json!({"op":"eat","id":PUREE})).unwrap();
+    assert_eq!(p.pack.hands(), [Some(FLASK), None]);
     assert_eq!(p.pack.stock[PUREE].slot, Slot::Bag);
 }

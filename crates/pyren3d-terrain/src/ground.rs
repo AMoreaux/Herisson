@@ -390,30 +390,45 @@ pub fn ground_height_and_level(
     x: f64,
     y: f64,
 ) -> Option<(f32, u32)> {
-    if !x.is_finite() || !y.is_finite() || layout.root_size_m <= 0.0 {
-        return None;
-    }
+    common_ground_heights(layout, tiles, [[x, y]]).map(|([h], level)| (h, level))
+}
+
+/// Sample a group of points at the finest *shared* resolution. Neighbouring
+/// tiles stream independently, and even a parent may arrive after its child.
+/// Comparing different DEMs across an edge can invent a cliff on level ground.
+pub fn common_ground_heights<const N: usize>(
+    layout: &QuadtreeLayout,
+    tiles: &HashMap<TileId, Vec<u16>>,
+    points: [[f64; 2]; N],
+) -> Option<([f32; N], u32)> {
     let (ox, oy) = (layout.origin_x, layout.origin_y);
     let root = layout.root_size_m;
-    if x < ox || y < oy || x > ox + root || y > oy + root {
+    if root <= 0.
+        || !points
+            .iter()
+            .all(|&[x, y]| (ox..=ox + root).contains(&x) && (oy..=oy + root).contains(&y))
+    {
         return None;
     }
-    for level in (0..=layout.max_level).rev() {
+    'levels: for level in (0..=layout.max_level).rev() {
         let n = layout.tiles_per_side(level);
         let size = layout.tile_size(level);
-        let tx = (((x - ox) / size).floor().max(0.0) as u32).min(n - 1);
-        let ty = (((y - oy) / size).floor().max(0.0) as u32).min(n - 1);
-        let id = TileId {
-            level,
-            x: tx,
-            y: ty,
-        };
-        let Some(heights) = tiles.get(&id) else {
-            continue;
-        };
-        if let Some(height) = sample_tile_lenient(layout, heights, id, x, y) {
-            return Some((height, level));
+        let mut result = [0.; N];
+        for (height, &[x, y]) in result.iter_mut().zip(&points) {
+            let id = TileId {
+                level,
+                x: (((x - ox) / size).floor() as u32).min(n - 1),
+                y: (((y - oy) / size).floor() as u32).min(n - 1),
+            };
+            let Some(h) = tiles
+                .get(&id)
+                .and_then(|tile| sample_tile_lenient(layout, tile, id, x, y))
+            else {
+                continue 'levels;
+            };
+            *height = h;
         }
+        return Some((result, level));
     }
     None
 }
@@ -932,6 +947,49 @@ mod tests {
         assert!((sw - 1_200.0).abs() < 1e-3, "{sw}");
         let ne = ground_height(&layout, &tiles, 1_000.0, 1_000.0).unwrap();
         assert!((ne - 1_100.0).abs() < 1e-3, "{ne}");
+    }
+
+    #[test]
+    fn slope_probes_share_a_grid_even_when_a_parent_is_late() {
+        let layout = square_layout(2, 4);
+        let flat = |z| vec![meters_to_u16(z); 25];
+        let mut tiles = HashMap::from([(root(), flat(1100.))]);
+        let a = TileId {
+            level: 2,
+            x: 1,
+            y: 0,
+        };
+        let b = TileId {
+            level: 2,
+            x: 2,
+            y: 0,
+        };
+        let points = [[499., 100.], [501., 100.]];
+        tiles.insert(a, flat(1125.));
+        tiles.insert(
+            TileId {
+                level: 1,
+                x: 1,
+                y: 0,
+            },
+            flat(1110.),
+        );
+        assert_eq!(
+            common_ground_heights(&layout, &tiles, points),
+            Some(([1100.; 2], 0))
+        );
+        tiles.insert(b, flat(1125.));
+        assert_eq!(
+            common_ground_heights(&layout, &tiles, points),
+            Some(([1125.; 2], 2))
+        );
+        tiles.remove(&a);
+        assert_eq!(
+            common_ground_heights(&layout, &tiles, points),
+            Some(([1100.; 2], 0))
+        );
+        tiles.remove(&root());
+        assert_eq!(common_ground_heights(&layout, &tiles, points), None);
     }
 
     #[test]

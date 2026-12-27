@@ -47,10 +47,20 @@ pub fn slope_along(
     dir_deg: f64,
     sample: &impl Fn(f64, f64) -> Option<f32>,
 ) -> Option<f64> {
+    slope_from_pair(x, y, dir_deg, |[[ax, ay], [bx, by]]| {
+        Some([sample(ax, ay)?, sample(bx, by)?])
+    })
+}
+
+fn slope_from_pair(
+    x: f64,
+    y: f64,
+    dir_deg: f64,
+    sample: impl FnOnce([[f64; 2]; 2]) -> Option<[f32; 2]>,
+) -> Option<f64> {
     let h = dir_deg.to_radians();
     let (dx, dy) = (h.sin() * SLOPE_PROBE_M, h.cos() * SLOPE_PROBE_M);
-    let ahead = sample(x + dx, y + dy)?;
-    let behind = sample(x - dx, y - dy)?;
+    let [ahead, behind] = sample([[x + dx, y + dy], [x - dx, y - dy]])?;
     Some(f64::from(ahead - behind) / (2.0 * SLOPE_PROBE_M))
 }
 
@@ -129,6 +139,18 @@ pub trait Terrain {
         None
     }
     fn height(&self, x: f64, y: f64) -> Option<f32>;
+    /// Grid of the current altitude for the rolling grade. Static surfaces
+    /// keep the same reference for the entire walk.
+    fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+        self.height(x, y).map(|height| (height, 0))
+    }
+    /// Streaming terrain must measure both ends of a slope on the same grid.
+    fn height_pair(&self, [[ax, ay], [bx, by]]: [[f64; 2]; 2]) -> Option<[f32; 2]> {
+        Some([self.height(ax, ay)?, self.height(bx, by)?])
+    }
+    fn slope_along(&self, x: f64, y: f64, dir_deg: f64) -> Option<f64> {
+        slope_from_pair(x, y, dir_deg, |points| self.height_pair(points))
+    }
     fn in_bounds(&self, x: f64, y: f64) -> bool;
     fn in_water(&self, x: f64, y: f64) -> bool;
     fn in_glacier(&self, x: f64, y: f64) -> bool;
@@ -157,8 +179,7 @@ pub fn check_step(
     if terrain.in_water(tx, ty) && terrain.in_water(x, y) {
         return Ok(());
     }
-    let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
-    if let Some(s) = slope_along(tx, ty, dir_deg, &sample) {
+    if let Some(s) = terrain.slope_along(tx, ty, dir_deg) {
         let deg = s.atan().to_degrees();
         if deg.abs() > MAX_SLOPE_DEG {
             return Err(Blocked::Slope(deg));
@@ -175,9 +196,10 @@ pub fn valid_start(terrain: &impl Terrain, x: f64, y: f64) -> bool {
     if terrain.in_water(x, y) {
         return true;
     }
-    let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
     [0.0, 45.0, 90.0, 135.0].iter().all(|&dir| {
-        slope_along(x, y, dir, &sample).is_none_or(|s| s.atan().to_degrees().abs() <= MAX_SLOPE_DEG)
+        terrain
+            .slope_along(x, y, dir)
+            .is_none_or(|s| s.atan().to_degrees().abs() <= MAX_SLOPE_DEG)
     })
 }
 
@@ -542,7 +564,6 @@ fn move_runner<const DISCOVERY: bool>(
     } else {
         dir
     };
-    let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
     let mut slope = runner.slope;
     let (x, y) = (runner.x, runner.y);
     // Only physiology-driven movement uses the travelled path. Contemplatif
@@ -550,12 +571,12 @@ fn move_runner<const DISCOVERY: bool>(
     let raw = if runner.swimming {
         0.
     } else if DISCOVERY {
-        slope_along(x, y, dir, &sample).unwrap_or_default()
-    } else if let Some(z) = sample(x, y) {
+        terrain.slope_along(x, y, dir).unwrap_or_default()
+    } else if let Some((z, level)) = terrain.height_and_level(x, y) {
         slope
             .path
-            .sample(x, y, f64::from(z))
-            .or_else(|| slope_along(x, y, dir, &sample))
+            .sample_at_level(x, y, f64::from(z), level)
+            .or_else(|| terrain.slope_along(x, y, dir))
             .unwrap_or_default()
     } else {
         slope.reset();

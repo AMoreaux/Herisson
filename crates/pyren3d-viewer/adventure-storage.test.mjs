@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fieldCharacter, inventory } from "./adventure-inventory.js";
 import { mountStorage, storagePanel, storageChoices } from "./adventure-storage.js";
-import { dropChoices, nearbyPocket, storageItems } from "./adventure-drag.js";
+import { dropChoices, nearbyPocket, storageItems, stowChoice } from "./adventure-drag.js";
 
 function fixture() {
   const carrier = { id: "sac", name: "Sac de trail", slot: "worn", kind: "bag", qty: 1 };
@@ -37,6 +37,36 @@ test("les quantités, l’emplacement précis et la fiche suivent la sélection 
   const bottle = inventory({pack}, "pack", {storage:"sac", stow:{id:"flasque"}});
   assert.match(bottle, /350 \/ 500 ml/);
   assert.match(bottle, /data-av="pick" data-id="flasque"/);
+});
+
+test("la barre privilégie la poche d’origine puis une autre poche accessible compatible", () => {
+  const { pack } = fixture();
+  const fruit = pack.items[1];
+  const moves = [{slot:"bag"}, {slot:"shortleft"}, {slot:"waist"}];
+  Object.assign(fruit, {slot:"hand", side:"left", portions:[
+    {slot:"hand", qty:2, moves}, {slot:"waist", qty:1},
+  ]});
+  const held = storageItems(pack).find(i => i.slot === "hand");
+  const stow = () => stowChoice(held, pack, "right", "shortleft");
+  assert.deepEqual(stow().data, {id:"fruit", fromSlot:"hand", side:"right", slot:"shortleft"});
+  moves[1].error = "Poche pleine.";
+  assert.equal(stow().data.slot, "waist");
+  moves[2].error = "Poche pleine.";
+  assert.ok(stow().error);
+  assert.equal(stow().data, undefined);
+});
+
+test("la barre range une flasque dans son porte-flasque et les bâtons sur les fixations", () => {
+  const { pack, bag } = fixture();
+  bag.zones[0].quick = true;
+  bag.zones.push({slot:"strap", label:"Fixations", quick:true});
+  const bottle = pack.items[2];
+  Object.assign(bottle, {slot:"hand", side:"right", waterMl:0, moves:[{slot:"bag"}, {slot:"pocket"}]});
+  assert.deepEqual(stowChoice(bottle, pack, "right").data, {id:"flasque", slot:"pocket"});
+  const poles = {id:"pair", kind:"poles", slot:"hand", qty:1, moves:[{slot:"strap",seconds:15}]};
+  const action = stowChoice(poles, {...pack, items:[poles]}, "left");
+  assert.deepEqual(action.data, {id:"pair", slot:"strap"});
+  assert.equal(action.seconds, 15);
 });
 
 test("une poche rapide peut demander un arrêt pour sortir une portion du fond du sac", () => {
@@ -77,6 +107,33 @@ test("les raccourcis suivent la portion glissée et les délais du moteur sur ch
   for (const key of ["left", "right", "bag", "reserve"]) assert.ok(!targets.has(key), key);
   assert.equal(dropChoices(waist, pack).get("bag").data.fromSlot, "waist");
   assert.deepEqual(pack, before);
+});
+
+test("glisser une purée en main conserve le reste de la pile dans le sac", () => {
+  const { pack } = fixture();
+  const fruit = pack.items[1];
+  fruit.slots = ["hand", "bag", "waist"];
+  fruit.slot = "bag";
+  fruit.portions = [{ slot:"bag", qty:3, moves:[{slot:"hand", seconds:12}] }];
+  const [, bag] = storageItems(pack);
+  const choices = dropChoices(bag, pack);
+  for (const side of ["left", "right"]) {
+    assert.deepEqual(choices.get(side).data, { id:"fruit", fromSlot:"bag", slot:"hand", side });
+    assert.equal(choices.get(side).seconds, 12);
+  }
+  fruit.slot = "hand";
+  fruit.side = "right";
+  fruit.qty = 2;
+  fruit.portions = [{slot:"hand", qty:1, moves:[{slot:"bag", seconds:12}]},
+    {slot:"bag", qty:1, moves:[{slot:"hand", seconds:12}]}];
+  const html = inventory({pack}, "pack");
+  assert.match(html, /Dans le sac[\s\S]*data-from="bag"[^>]*data-id="fruit"/);
+  assert.match(html, /Gauche · Libre[\s\S]*data-from="hand"[^>]*Droite · Purée/);
+  const [, held, rest] = storageItems(pack);
+  assert.match(dropChoices(rest, pack).get("right").error, /occupée/);
+  assert.equal(dropChoices(rest, pack).get("left").op, "move");
+  assert.deepEqual(dropChoices(held, pack).get("left").data, {id:"fruit", slot:"hand", side:"left"});
+  assert.deepEqual(dropChoices(held, pack).get("bag").data, {id:"fruit", fromSlot:"hand", slot:"bag"});
 });
 
 test("les mains occupées bloquent une prise mais autorisent l’échange de deux objets tenus", () => {

@@ -50,6 +50,29 @@ datum note, raster extent, blend width, and the tiles that exist per level).
 Running `pyren3d-dem tile` again rebuilds the base and **deletes** levels 5
 and 6; run `detail` after it.
 
+## Two isolated depressions in the source
+
+At Crabioules and Lézat, two 7 × 4 pixel patches drop hundreds of metres
+below their immediate neighbours. The [repair](../crates/pyren3d-dem/src/detail/repair.rs)
+runs on the joined raster before either fine level is sampled. It requires
+the known centre values near each location and a complete, high perimeter.
+If the signature disappears on a new download, it leaves that area alone.
+
+The repair estimates heights inside each patch by harmonic interpolation
+from the fixed perimeter, accounting for the different pixel dimensions.
+It never lowers a sample. These heights are estimates for the game. The
+original GeoTIFFs, the base terrain and the 50° walking limit are unchanged.
+
+## Crossing a partially loaded area
+
+Movement measures both ends of a slope on the finest grid available at
+both points. A missing child or parent falls back to the next common level.
+The same rule applies to testing local switchbacks. A change of grid starts
+a new rolling grade window, so the offset between the two DEMs does not
+count as a sudden climb. In Adventure and the walking modes the viewer
+holds neighbouring meshes within 30 m of the walker at a shared detail
+level while the next tiles load. This does not delay network requests.
+
 ## Layout and size
 
 With the northern extension to 42.75° N the root spans 19 995.50 m.

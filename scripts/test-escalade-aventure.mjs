@@ -228,7 +228,8 @@ async function refuge(page) {
   await step(page, 15);
   assert.deepEqual(await carried(), [["bottle", "hand"]]);
   await action("close");
-  assert.match(await room.innerText(), /Tenue incomplète/);
+  // The refuge banner updates on the next HUD tick, independently of the simulation.
+  await room.getByText("Tenue incomplète", { exact: true }).waitFor();
   await service("advice");
   await desk.locator("[data-keeper-destination]").selectOption({ label: "Initiation · Boucle de l’Hospice" });
   await press("Partir quand même");

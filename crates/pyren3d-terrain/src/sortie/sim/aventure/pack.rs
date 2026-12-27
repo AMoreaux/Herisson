@@ -403,31 +403,25 @@ impl Pack {
         for (p, h) in self.carried() {
             load.grams += h.packed_g(p) + h.water_ml;
             load.water += h.water_ml;
-            if !h.extra.is_empty() {
-                for (slot, qty) in h.portions() {
-                    if slot.owner() == Some("bag") {
-                        load.used += p.ml * qty;
+            for (slot, qty) in h.portions() {
+                match slot {
+                    Slot::Worn if p.kind == "bag" => load.carrier = p.carrier(),
+                    Slot::Bag
+                    | Slot::Hose
+                    | Slot::Rear
+                    | Slot::SideLeft
+                    | Slot::SideRight
+                    | Slot::Waist => load.used += p.ml * qty,
+                    Slot::Hand => {
+                        load.hands += if matches!(p.kind, "poles" | "rope") {
+                            2
+                        } else {
+                            qty
+                        }
                     }
+                    Slot::Pocket | Slot::FlaskRight => load.pockets += 1,
+                    _ => {}
                 }
-                continue;
-            }
-            match h.slot {
-                Slot::Worn if p.kind == "bag" => load.carrier = p.carrier(),
-                Slot::Bag
-                | Slot::Hose
-                | Slot::Rear
-                | Slot::SideLeft
-                | Slot::SideRight
-                | Slot::Waist => load.used += p.ml * h.carried,
-                Slot::Hand => {
-                    load.hands += if matches!(p.kind, "poles" | "rope") {
-                        2
-                    } else {
-                        h.carried
-                    }
-                }
-                Slot::Pocket | Slot::FlaskRight => load.pockets += 1,
-                _ => {}
             }
         }
         load
@@ -571,6 +565,15 @@ impl Pack {
             return Err("Porte-flasque gauche occupé.");
         }
         let h = self.stock.get_mut(p.id).ok_or("Article non possédé.")?;
+        // A hand takes or stows one serving, even from the aggregate item card.
+        if h.carried > 1
+            && p.can_split()
+            && ((slot == Slot::Hand && h.slot != Slot::Hand)
+                || (h.slot == Slot::Hand && slot.owner().is_some()))
+        {
+            let from = h.slot;
+            return self.move_portion(p, from, slot);
+        }
         if slot == Slot::Reserve || slot == h.slot || h.carried == 0 {
             if !hut {
                 return Err(HUT);
@@ -921,17 +924,23 @@ impl Pack {
                     next.relocate(p, dest, true)?;
                 }
             }
-            Some("move") if cmd.get("fromSlot").is_some() => {
-                let from = serde_json::from_value(cmd["fromSlot"].clone()).map_err(|_| INVALID)?;
-                next.move_portion(product(id).ok_or(UNKNOWN)?, from, selected(cmd)?)?;
-            }
-            Some("move") if cmd["slot"] == "hand" && cmd.get("side").is_some() => {
-                next.take_in_hand(id, cmd["side"].as_str().ok_or(INVALID)?)?;
-            }
             Some("move") => {
                 let p = product(id).ok_or(UNKNOWN)?;
                 let slot = selected(cmd)?;
-                next.relocate(p, slot, hut.is_some())?;
+                let from = cmd
+                    .get("fromSlot")
+                    .map(|slot| serde_json::from_value(slot.clone()))
+                    .transpose()
+                    .map_err(|_| INVALID)?;
+                if slot == Slot::Hand && cmd.get("side").is_some() {
+                    next.take_in_hand(p, cmd["side"].as_str().ok_or(INVALID)?, from)?;
+                } else if from == Some(Slot::Hand) && cmd.get("side").is_some() {
+                    next.stow_serving(p, cmd["side"].as_str().ok_or(INVALID)?, slot)?;
+                } else if let Some(source) = from {
+                    next.move_portion(p, source, slot)?;
+                } else {
+                    next.relocate(p, slot, hut.is_some())?;
+                }
                 if p.kind == "lamp" && slot == Slot::Worn && cmd["switchOn"] == true {
                     if next.stock[id].charge == 0 {
                         return Err("Remplace la batterie.");
@@ -1085,6 +1094,7 @@ impl Pack {
         }
         next.check(run)?;
         let wait = if hut.is_some() {
+            next.prioritize_portions();
             0
         } else {
             self.duration(&next, run)
