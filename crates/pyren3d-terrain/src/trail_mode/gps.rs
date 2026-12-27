@@ -1,5 +1,5 @@
 //! Contemplatif GPS estimates in simulated seconds.
-use super::speed::{runner_speed, slope_along, swim_speed, SlopeSmoother, Terrain};
+use super::speed::{runner_speed, swim_speed, SlopeSmoother, Terrain};
 
 /// A rise is confirmed once, then credited all the way to its peak.
 /// Requiring another 5 m at each sample loses the last part of a climb
@@ -71,7 +71,7 @@ pub fn profile(line: &[[f64; 2]], terrain: &impl Terrain, mut ascent: Ascent) ->
                 swim_speed(false, false)
             } else {
                 let ice = terrain.in_glacier(a, b);
-                let raw = slope_along(a, b, heading, &height).unwrap_or_default();
+                let raw = terrain.slope_along(a, b, heading).unwrap_or_default();
                 let dt = ds / runner_speed(raw, false, ice, false);
                 runner_speed(slope.push(raw, dt), false, ice, false)
             };
