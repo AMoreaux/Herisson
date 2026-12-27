@@ -46,7 +46,7 @@ test("hinged door opens and closes in each direction without changing the walkin
 test("the bed, meal, door and bench poses fit the signed millimetre buffer", () => {
   const cases = {
     arrival:[.42,1.56,3.54,4.14,6.17], departure:[3.15,5.74],
-    sleep:[0,.75,2.1], nap:[.12], wake:[1], meal:[0,1.63], cup:[1.72], table:[0],
+    sleep:[0,.75,2.1], nap:[.12], wake:[1], meal:[0,1.63], service:[0,.8,2,3.98], cup:[1.72], table:[0],
   };
   for (const [kind,times] of Object.entries(cases)) for (const time of times) {
     const {faces,camera,focal} = shot(kind,time,390,600);
@@ -192,4 +192,86 @@ test("seated visitors keep indexed bodies pickable after the pose is released", 
   assert.equal(visitors.vertices.length,0);
   room.dispose();
   assert.equal(active,0);
+});
+
+test("la caméra traverse le seuil ouvert dans les deux sens et rejoint le banc sans coupe", () => {
+  const view = t => shot("arrival",t,960,640);
+  const a = view(1.59), b = view(1.89);
+  assert.ok(a.eye[1]<-4.12 && b.eye[1]>-3.84);
+  assert.ok(a.door>1.3 && b.door>1.3);
+  assert.ok(Math.abs(a.eye[0])<.45 && Math.abs(b.eye[0])<.45);
+  for (const [t,pose] of [[1.59,a],[1.89,b]]) {
+    const reverse = shot("departure",7.28-t,960,640);
+    assert.ok(reverse.door>1.3);
+    assert.ok(reverse.eye.every((x,i) => Math.abs(x-pose.eye[i])<.001));
+  }
+  const end = view(2.879), bench = view(2.88);
+  for (const key of ["eye","camera"])
+    assert.ok(end[key].every((x,i) => Math.abs(x-bench[key][i])<.001));
+});
+
+test("le service déplace le couvercle, remplit le bol et se termine au comptoir", () => {
+  const at = t => shot("service",t,620,420);
+  assert.deepEqual(at(0).lid,[0,0,0]);
+  assert.ok(at(.82).lid[2]>.18);
+  const bowl = at(3.96);
+  assert.equal(bowl.lid[2],0);
+  assert.ok(bowl.faces.some(([a,,,c]) => c==="#f7a43a" && a[0]>-3.9 && a[1]<2.35));
+  const hut = roomOccupants();
+  hut.update(19);
+  assert.ok(someVertex(hut.meshes[0],(x,y,z,paint) => paint===0x6ab0b3 && z>1050));
+  hut.dispose();
+});
+
+test("la visite traverse la salle et dialogue sans inventer de présence en ligne", () => {
+  const hut = roomOccupants(), online = hut.meshes[2];
+  const seat = hut.scenery.find(m => m.key==="seat");
+  hut.update(7);
+  assert.ok(seat.indices.length && hut.door>1.3);
+  hut.update(14);
+  assert.equal(hut.door,0);
+  assert.match(hut.dialogue,/^Noé/);
+  assert.ok(someVertex(seat,(x,y) => x>3700 && y>-100));
+  hut.update(17);
+  assert.match(hut.dialogue,/^Maïa/);
+  const idle = seat.revision;
+  hut.update(17.5);
+  assert.equal(seat.revision,idle);
+  hut.update(30);
+  assert.ok(hut.door>1.3);
+  hut.update(32);
+  assert.equal(hut.door,0);
+  assert.equal(seat.indices.length,0);
+  assert.equal(online.indices.length,0);
+  hut.dispose();
+});
+
+test("le linge sèche à l’heure du jeu et les voisins restent au dortoir jusqu’au réveil", () => {
+  const hut = roomOccupants();
+  const [line,dorm,walker] = hut.scenery;
+  const wet = () => someVertex(line,(x,y,z,rgb) => rgb===0x24667a);
+  assert.equal(hut.conditions(100,19,1),true);
+  assert.ok(wet());
+  assert.equal(hut.conditions(101,19,1),false);
+  assert.equal(dorm.indices.length,0);
+  hut.conditions(1540,20,1);
+  assert.ok(!wet());
+  hut.update(0);
+  const one = dorm.indices.length;
+  assert.ok(one>0);
+  hut.conditions(1600,23,0);
+  hut.update(14);
+  assert.equal(walker.indices.length,0);
+  assert.ok(dorm.indices.length>one);
+  assert.ok(!someVertex(dorm,(x,y,z) => x<3750 && z<1400));
+  hut.beds("sleep",42);
+  const night = dorm.revision;
+  hut.conditions(10000,8,0);
+  hut.beds("wake",0);
+  assert.equal(dorm.revision,night);
+  hut.beds("wake",2);
+  assert.ok(dorm.revision>night && someVertex(dorm,(x,y,z) => x>4100 && y>-2800 && z<1450));
+  hut.update(15);
+  assert.equal(dorm.indices.length,0);
+  hut.dispose();
 });

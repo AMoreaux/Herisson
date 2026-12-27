@@ -530,3 +530,43 @@ test("l’enchaînement ne publie que les positions de départ et d’arrivée d
   }
   assert.equal(a.move({ ...sample(0, 17), handling: [...drink, 1] }, 30000).point.handling, undefined);
 });
+
+test("visible camp, handoff and manual gestures use only public movement, with no private fields", () => {
+  const [a, b] = group(2);
+  for (const [i, name] of ["give", "take", "pitch", "fold", "straps", "helmet", "stretch"].entries()) {
+    const at = i * 2000;
+    const cue = [name, 340, false];
+    const packet = a.move({ ...sample(0), cue, target: "never", nonce: "never" }, at);
+    assert.deepEqual(packet.point.cue, cue);
+    assert.doesNotMatch(JSON.stringify(packet), /never|profile|inventory|trace|handlingSeq/);
+    b.receive(packet, at);
+    assert.deepEqual(b.peers.get(a.id).cue, cue);
+    assert.equal(b.peers.get(a.id).handlingSeq, packet.seq);
+    b.receive({ ...packet, point: { ...packet.point, cue: ["pitch", 900, false] } }, at + 50);
+    assert.deepEqual(b.peers.get(a.id).cue, cue);
+  }
+  const frozen = { ...sample(0), cue: ["pitch", 340, true] };
+  assert.ok(a.move(frozen, 14000));
+  assert.ok(a.move(frozen, 16000));
+  b.receive(a.move(sample(0), 18000), 18000);
+  assert.equal(b.peers.get(a.id).cue, undefined);
+});
+
+test("private requests, unsupported cues, flight and rooms cannot override an actor", () => {
+  const [a, b] = group(2);
+  const look = sample(0);
+  const cue = ["give", 400, false];
+  for (const [i, point] of [
+    { ...look, cue: ["tired", 0, false] }, { ...look, cue: ["help", 0, false] },
+    { ...look, cue: ["give", 1001, false] }, { ...look, cue: ["give", -1, false] },
+    { ...look, cue: [...cue, "never"] }, { ...look, cue: ["give", 0, 0] },
+    { ...look, cue, handling: drink }, { ...pilot(0), cue },
+    { ...look, cue, room: "refuge:way/75" },
+  ].entries()) {
+    const at = i * 2000;
+    const packet = a.move({ ...point, x: i }, at);
+    assert.equal(packet.point.cue, undefined);
+    b.receive({ ...packet, point }, at);
+    assert.equal(b.peers.get(a.id).cue, undefined);
+  }
+});

@@ -48,3 +48,34 @@ test("le banc et la table suivent la tenue du sac et libèrent chaque vue une se
   controller.abort();
   assert.deepEqual(released,rebuilt);
 });
+
+test("le réveil conserve le dortoir sans vue de marche intermédiaire et respecte le mouvement réduit", t => {
+  const ui = new EventTarget(), controller = new AbortController();
+  ui.querySelector = () => ui;
+  ui.hasAttribute = ui.contains = () => false;
+  ui.dataset = {};
+  ui.matches = false;
+  const before = {};
+  for (const [key,value] of Object.entries({
+    document:ui, requestAnimationFrame:() => 1, cancelAnimationFrame:() => {},
+  })) {
+    before[key] = globalThis[key];
+    globalThis[key] = value;
+  }
+  t.after(() => Object.assign(globalThis,before));
+  const look = npcLook([0,1,0,1,0,1,0],"kiprun-run-900-pluie-h");
+  const frames = [];
+  const life = refugeLife(ui,controller.signal,ui,() => look,() => ({}),
+    (_,kind) => frames.push(kind),() => frames.push("walk"));
+  const rest = sleeping => life.update({ journal:{rest:sleeping ? {kind:"sleep"} : null} });
+  rest(true);
+  rest(false);
+  assert.deepEqual(frames,["sleep","wake"]);
+  life.stop();
+  ui.matches = true;
+  rest(true);
+  rest(false);
+  assert.deepEqual(frames.slice(-2),["sleep","walk"]);
+  assert.equal(life.play("meal"),false);
+  controller.abort();
+});

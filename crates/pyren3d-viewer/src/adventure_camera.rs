@@ -2,6 +2,7 @@
 //! changes the player's heading, zoom, destination or simulation clock.
 
 mod details;
+pub(crate) mod director;
 mod ridge;
 pub(crate) mod studio;
 #[cfg(target_arch = "wasm32")]

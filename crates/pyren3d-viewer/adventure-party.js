@@ -4,6 +4,7 @@ import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 import { currentClient } from "./auth.js";
 import { people, partyRelay, sendInvite, gestures } from "./adventure-presence.js";
 import { partySync, partyChanged } from "./adventure-sync.js";
+import { product } from "./race-catalog.js";
 
 // Render positions at the original cadence. In relay mode the SQL lease
 // lasts 3 seconds. Renew well before expiry, even when nobody moves.
@@ -36,7 +37,44 @@ let snapshot = empty(),
   controller;
 const pending = new Map(),
   declined = new Set(),
-  messages = new Map();
+  messages = new Map(),
+  sentSupplies = new Map();
+let requests = new Map();
+
+// A help request is an invitation to accompany a walker or offer supplies,
+// never permission to move them, debit their pack or grant recovery.
+// Match only the private roster. Public greetings cannot open these actions.
+export function helpRequests(previous, group, now, resumed = false) {
+  const next = new Map();
+  if (group.paused || !group.party || group.members.length < 2) return next;
+  for (const { id, absent, gesture, gestured } of group.members) {
+    if (absent || !gestured) continue;
+    const old = previous.get(id);
+    if (!resumed && old?.token === gestured) {
+      next.set(id, old);
+      continue;
+    }
+    const request = !resumed && ["tired", "help", "food", "water"].includes(gesture);
+    // Keep the last token even after expiration to prevent a replay.
+    next.set(id, { token: gestured, gesture, until: request ? now + 60000 : 0 });
+  }
+  return next;
+}
+
+function requestFor(id) {
+  const request = requests.get(id);
+  return request?.until > stamp() ? request.gesture : undefined;
+}
+
+export function confirmedPass(action, updates, sent) {
+  // A reconnect may bring receipts for old transfers. Only animate a
+  // locally initiated proposal or acceptance with a matching fresh receipt.
+  for (const { nonce, kind, returned } of updates || []) {
+    if (returned || !supplies.has(kind)) continue;
+    if (action.op === "accept" && action.nonce === nonce) return { receiving: true };
+    if (sent.get(nonce)?.kind === kind) return { receiving: false };
+  }
+}
 let leaving = false;
 // The server may be creating or restoring a group while the local roster
 // is still empty. A takeoff must wait for that response.
@@ -90,6 +128,8 @@ function bindWait(id) {
     checking = undefined;
     leaving = false;
     messages.clear();
+    sentSupplies.clear();
+    requests.clear();
     declined.clear();
     pending.clear();
     notice = "";
@@ -146,6 +186,8 @@ function publish(state) {
   }
   const resumed = state.party !== snapshot.party || snapshot.paused;
   if (!state.confirmed || state.paused || state.party !== snapshot.party) belayIntent = null;
+  requests = helpRequests(requests, state, stamp(), resumed);
+  if (resumed || state.paused || !state.members.length) sentSupplies.clear();
   snapshot = state;
   snapshot.ids = state.members.map((m) => m.id);
   if (!snapshot.ids.length) pending.clear();
@@ -608,7 +650,17 @@ async function request(action, sample) {
     await partyChanged();
     if (!stillConnected()) return;
     notice = "Transfert confirmé. Ton inventaire est à jour.";
+    const pass = confirmedPass(action, data.updates, sentSupplies);
+    if (pass && !data.paused && snapshot.party === data.party && !journal?.room) {
+      try {
+        command("presence", { event: "handoff", ...pass });
+      } catch {
+        // A scene change can interrupt the animation, never the committed save.
+      }
+    }
   }
+  for (const { nonce } of data.updates || []) sentSupplies.delete(nonce);
+  for (const [nonce, sent] of sentSupplies) if (now >= sent.until) sentSupplies.delete(nonce);
   if (!data.confirmed || data.minimum > data.members.length) {
     const escape = escapeOptions(step, data.expired || snapshot.expired);
     if (escape.retreat || escape.freeRescue) Object.assign(data, escape, { expired: true });
@@ -717,7 +769,12 @@ async function submit(op, fields = {}) {
       closeGroup();
     }
     if (op === "leader") notice = "Proposition envoyée. Le groupe doit être à l’arrêt pour changer de chef.";
-    if (supplies.has(op)) notice = "Proposition envoyée. Reste à l’arrêt jusqu’à la réponse.";
+    if (supplies.has(op)) {
+      sentSupplies.set(fields.nonce, { kind: op, until: stamp() + 60000 });
+      notice = "Proposition envoyée pour 60 s. Reste à l’arrêt jusqu’à la réponse.";
+    }
+    if (op === "gesture" && fields.gesture === "tired")
+      notice = "Demande d’accompagnement envoyée au groupe pour 60 s.";
   } catch (error) {
     report(error);
   } finally {
@@ -801,12 +858,23 @@ function renderMembers(parent, s, name) {
   }
 }
 
+export function waterChoices(items, receive) {
+  if (items.some(i => i.drinkName || i.drinkCarbsG > 0)) return [];
+  return items.filter(i => i.kind === "bottle" && i.qty === 1 && !i.untreated && !i.pendingTablet &&
+    Number.isInteger(i.waterMl) && i.waterMl >= 0 &&
+    (receive ? i.capacityMl - i.waterMl >= 150 : i.waterMl >= 150));
+}
+
 export function exchangeChoices(items) {
   const choices = [];
+  const bottles = waterChoices(items, false);
   for (const item of items) {
     if (!(item.qty > 0)) continue;
-    if (item.kind === "food") choices.push({ op: "food", item: item.id, title: "Proposer une ration", detail: item.name });
-    if (item.kind === "bottle" && !item.untreated && item.waterMl >= 150)
+    if (item.kind === "food") {
+      const bar = product(item.id)?.alimentation?.forme === "barre";
+      choices.push({ op: "food", item: item.id, title: bar ? "Proposer une barre" : "Proposer une ration", detail: item.name });
+    }
+    if (bottles.includes(item))
       choices.push({ op: "water", item: item.id, title: "Proposer 150 ml d’eau", detail: item.name });
     if (item.id === "corde-30") choices.push({ op: "rope", item: item.id, title: "Confier la corde", detail: "Portage · 30 m" });
   }
@@ -815,6 +883,7 @@ export function exchangeChoices(items) {
 
 const actionPaths = {
   stop: "M8 5v14M16 5v14",
+  help: "M3 21v-3a5 5 0 0 1 10 0v3M5 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0M18 7v8m-4-4h8",
   food: "m3 16 13-13 5 5-13 13z M6 13l5 5m2-12 5 5",
   water: "M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12ZM9 14q0 3 3 3",
   rope: "M12 20a8 8 0 1 1 8-8 5 5 0 0 1-10 0 2 2 0 0 1 4 0M12 20h9",
@@ -858,8 +927,28 @@ function renderMember(s, member, name, rows) {
   // A brief reconnection must not send the player back to the roster.
   // Keep the profile readable while exchanges and movement are unavailable.
   if (self || member.absent || s.paused) return;
+  const peer = people().peers.find(p => p.id === id && p.outdoors && p.altitude == null);
+  const need = peer && requestFor(id);
+  const assist = need && !journal?.room && !s.retry && !s.incomplete &&
+    (!s.expedition || (s.expedition.phase === "live" && s.expedition.states[id] !== "withdrawn"));
+  if (need) {
+    element(box, "strong", gestures[need][0]);
+    if (assist && following !== id) {
+      memberAction(box, "help", peer.nearby ? "Marcher à son rythme" : "Rejoindre pour aider",
+        peer.nearby ? "Tu t’arrêtes dès que ton partenaire s’arrête." : "Par les sentiers connus, puis à son rythme.",
+        () => {
+          if (!requestFor(id) || snapshot.party !== s.party || snapshot.paused) return draw();
+          try {
+            command("presence", { event: "rendezvous", id });
+            closeGroup();
+          } catch (error) {
+            report(error);
+          }
+        });
+    }
+  }
   const guide = rows.find(row => row.id === id && row.guide);
-  if (guide && (guide.watching || !s.expedition ||
+  if (guide && (!assist || guide.watching) && (guide.watching || !s.expedition ||
       (s.expedition.phase === "live" && s.expedition.states[id] !== "withdrawn"))) {
     memberAction(box, "follow", guide.watching ? "Ne plus suivre" : "Suivre " + name(id),
       !guide.watching && walking && !following && "Met le guidage en pause",
@@ -868,12 +957,12 @@ function renderMember(s, member, name, rows) {
   const exchanges = element(box, "div");
   exchanges.className = "party-exchanges";
   const choices = exchangeChoices(command("info").pack.items);
+  if (need) choices.sort((a, b) => Number(b.op === need) - Number(a.op === need));
   if (choices.length) {
     element(exchanges, "b", "Échanges").className = "party-subtitle";
     element(exchanges, "small", "À confirmer à l’arrêt, à 5 m maximum.").className = "party-range";
     for (const { op, item, title, detail } of choices) {
-      const multiple = choices.filter(c => c.op === op).length > 1;
-      memberAction(exchanges, op, title, multiple && detail, () => submit(op, { item, target: id, nonce: uuid() }));
+      memberAction(exchanges, op, title, detail, () => submit(op, { item, target: id, nonce: uuid() }));
     }
   } else element(exchanges, "small", "Aucune provision ni corde à proposer.");
   if (s.leader === s.self)
@@ -924,11 +1013,16 @@ function draw() {
   const name = (id) => (id === s.self ? "Toi" : names.get(id) || "Partenaire");
   const urgent = s.paused || s.retry || s.incomplete || s.retreat || s.freeRescue;
   const offer = s.offers.some((o) => !declined.has(o.nonce));
+  const help = s.members.flatMap(m => {
+    const gesture = requestFor(m.id);
+    return !m.absent && m.id !== s.self && gesture && names.has(m.id) ? [{ id: m.id, gesture }] : [];
+  });
   let title = "Cordée";
   if (incoming) title = "Invitation · " + name(incoming.id);
   else if (s.paused) title = "Reconnexion · " + s.remaining + " s";
   else if (urgent) title = "Cordée à vérifier";
   else if (offer) title = "Proposition";
+  else if (help.length) title = "Aide · " + name(help[0].id);
   else if (s.expedition?.phase === "preparing") title = "Départ · " + tripSummary(s);
 
   else if (tracked) title = "Suivi · " + tracked.name + " · " + Math.round(tracked.distance) + " m";
@@ -939,18 +1033,18 @@ function draw() {
     caption.textContent = title;
     launcher.title = title + " · Voir les actions";
   }
-  const attention = !!(incoming || urgent || offer);
+  const attention = !!(incoming || urgent || offer || help.length);
   launcher.classList.toggle("attention", attention);
   if (notice && notice !== panel.dataset.notice) {
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => { notice = ""; draw(); }, 5000);
   }
   panel.dataset.notice = notice;
-  const memberText = s.members.map((m) => [name(m.id), m.id, m.absent, m.tied, m.harness, m.rope]);
+  const memberText = s.members.map((m) => [name(m.id), m.id, m.absent, m.tied, m.harness, m.rope, requestFor(m.id)]);
   const selected = !panel.hidden && s.members.find(m => m.id === selectedMember);
   if (!selected) selectedMember = undefined;
   const key = JSON.stringify([
-    live, selectedMember, walking,
+    live, selectedMember, walking, (selected || offer) && journal?.rev,
     incoming,
     notice,
     memberText,
@@ -1044,14 +1138,13 @@ function draw() {
   for (const offer of s.offers) {
     if (declined.has(offer.nonce)) continue;
     const group = element(panel, "div");
-    element(group, "span", name(offer.sender) + " propose " + label[offer.kind] + ".");
+    const food = offer.kind === "food" && product(offer.item)?.produit;
+    element(group, "span", name(offer.sender) + " propose " + (food || label[offer.kind]) + ".");
     const accept = (container) =>
       submit("accept", { nonce: offer.nonce, container, transfer: supplies.has(offer.kind) });
     if (offer.kind === "water") {
-      const bottles = command("info").pack.items.filter(
-        (i) => i.kind === "bottle" && i.qty > 0 && i.capacityMl - i.waterMl >= 150,
-      );
-      if (!bottles.length) element(group, "small", "Il faut 150 ml de place dans une flasque.");
+      const bottles = waterChoices(command("info").pack.items, true);
+      if (!bottles.length) element(group, "small", "Il faut 150 ml de place dans une flasque, sans mélange ni eau non traitée.");
       for (const b of bottles) button(group, "Recevoir · " + b.name, () => accept(b.id));
     } else button(group, "Accepter", () => accept());
     button(group, "Refuser", () => {
@@ -1063,12 +1156,21 @@ function draw() {
     renderMember(s, selected, name, rows);
     return updateDistance(s);
   }
+  for (const { id, gesture } of help) {
+    memberAction(panel, "help", "Aider " + name(id), gestures[gesture][0], () => selectMember(id));
+  }
   if (s.expedition) renderTrip(panel, s, name, rows);
   else if (s.members.length) renderMembers(panel, s, name);
   updateDistance(s);
   if (s.paused) return;
   if (s.members.length > 1) {
     const self = s.members.find(m => m.id === s.self);
+    if (!journal?.room && !flying) {
+      const requested = !!requestFor(s.self);
+      memberAction(panel, "help", requested ? "Merci, ça va" : "Demander un accompagnement",
+        requested ? "Ferme ta demande auprès du groupe." : "Signale au groupe que tu es épuisé. Tu gardes la main.",
+        () => submit("gesture", { gesture: requested ? "thanks" : "tired" }));
+    }
     const line = element(panel, "div");
     line.className = "party-rope";
     const hint = s.confirmed ? "Restez à portée de corde." : self?.tied
@@ -1230,7 +1332,8 @@ export function installParty(dispatch, navigation, controls) {
 export function updateParty(s) {
   const moving = s?.walkRemaining != null || !!s?.journal?.following;
   if (journal?.room !== s?.journal?.room || !s?.journal) closeGroup();
-  const changedGuide = moving !== walking || journal?.room !== s?.journal?.room || journal?.guidedQuest !== s?.journal?.guidedQuest ||
+  const changedGuide = (journal?.rev !== s?.journal?.rev && (selectedMember || snapshot.offers.length)) ||
+    moving !== walking || journal?.room !== s?.journal?.room || journal?.guidedQuest !== s?.journal?.guidedQuest ||
     journal?.quest !== s?.journal?.quest || journal?.recording?.paused !== s?.journal?.recording?.paused;
   walking = moving;
   journal = s?.journal;
@@ -1257,6 +1360,8 @@ export function updateParty(s) {
     deadline = 0;
     leaving = false;
     messages.clear();
+    sentSupplies.clear();
+    requests.clear();
     declined.clear();
     pending.clear();
     incoming = disconnected = null;

@@ -4,6 +4,7 @@ import {
   personalRecord,
   soloRecordKey,
   measuredSectors,
+  soloRetryAdvice,
   soloSummary,
   soloProfile,
   thermalRecap,
@@ -41,6 +42,20 @@ const report = {
     ],
   },
 };
+
+test("les conseils de reprise dépendent du motif d’arrêt fourni par la simulation", () => {
+  const advice = reason => soloRetryAdvice({ completed: false, reason });
+  assert.match(advice("déficit hydrique persistant"), /eau/);
+  assert.match(advice("réserves et apports insuffisants"), /ravitaillements/);
+  assert.match(advice("troubles digestifs persistants"), /fractionne/i);
+  assert.match(advice("épuisement prolongé"), /effort/);
+  assert.match(advice("hypothermie sévère"), /chaud/);
+  assert.match(advice("Glacier 14° · Pas de crampons dans le sac"), /Mon sac/);
+  assert.match(advice("Pente 34° · Piolet en main · usage « pente raide » manquant"), /Mon sac/);
+  assert.match(advice("piolet requis (glacier 34°)"), /Mon sac/);
+  assert.equal(soloRetryAdvice({ completed: true, reason: "épuisement prolongé" }), "");
+  for (const reason of [null, undefined, "arrêt volontaire", "inconnu"]) assert.equal(advice(reason), "");
+});
 
 test("only completed solo routes set a personal best for that account and route", (t) => {
   const key = soloRecordKey(report, "one");

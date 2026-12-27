@@ -2,6 +2,16 @@
 //! inactivity. Frame timestamps are monotonic and independent of game speed.
 const IDLE_MS: f64 = 180_000.;
 
+/// Real seconds between local writes. A nap or a night compresses a much
+/// longer recovery into a short session. Network sync has its own cadence.
+pub(crate) fn save_delay(resting: bool) -> f64 {
+    if resting {
+        5.
+    } else {
+        15.
+    }
+}
+
 /// Wall time survives device sleep. Keep the unprocessed interval across
 /// callbacks, including when a hidden tab becomes visible again.
 #[derive(Default, Debug)]
@@ -98,6 +108,12 @@ impl Playback {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shorter_save_interval_during_rest_only() {
+        assert_eq!(super::save_delay(false), 15.);
+        assert_eq!(super::save_delay(true), 5.);
+    }
+
     use super::*;
 
     #[test]

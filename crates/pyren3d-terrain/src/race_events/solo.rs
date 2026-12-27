@@ -47,7 +47,7 @@ enum Action {
     SwapBattery,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Solo {
     engine: Engine,
     history: History,

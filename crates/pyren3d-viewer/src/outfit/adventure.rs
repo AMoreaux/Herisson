@@ -172,6 +172,9 @@ impl Outfit {
     pub fn break_kit(&self) -> crate::adventure_habits::Kit {
         let a = self.adventure.unwrap_or_default();
         crate::adventure_habits::Kit {
+            helmet: !a.helmet.is_empty(),
+            poles: self.poles == Place::On,
+            straps: self.gesture_gear().straps,
             watch: a.watch,
             cap: a.has_cap() && a.lamp.is_empty(),
             sleeves: self

@@ -1818,6 +1818,37 @@ test("le rangement 3D propose les mêmes zones sur le modèle et au clavier", as
   assert.equal(dropAction(bar,"shortback"),undefined);
 });
 
+test("la pause manuelle propose de reprendre ou quitter sans bloquer la consultation du terrain", () => {
+  const resume = new EventTarget();
+  const dialog = {
+    open: false, querySelector: () => resume,
+    showModal() { this.open = true; }, close() { this.open = false; },
+  };
+  let blocked = true;
+  const update = idleNotice(dialog, () => {}, () => blocked);
+  const state = { adventure: true, paused: true, journal: { trip: "test" } };
+  update(state);
+  assert.equal(dialog.open, false, "une autre décision reste prioritaire");
+  update({ ...state, paused: false });
+  blocked = false;
+  update(state);
+  assert.equal(dialog.open, true);
+  dialog.close();
+  update(state);
+  assert.equal(dialog.open, false, "la consultation du terrain ne relance pas le menu");
+  update({ ...state, paused: false });
+  update(state);
+  assert.equal(dialog.open, true);
+  update(state, true);
+  assert.equal(dialog.open, false, "une reprise sur un autre appareil ferme le menu");
+  update({ ...state, paused: false });
+  update(state, true);
+  update(state);
+  assert.equal(dialog.open, false, "le transfert ne déclenche pas de pause manuelle");
+  update(null);
+  assert.equal(dialog.open, false);
+});
+
 test("la pause automatique attend une reprise explicite et suit la session", () => {
   const button = new EventTarget();
   let calls = 0;

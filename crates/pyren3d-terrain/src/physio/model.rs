@@ -303,7 +303,7 @@ fn continuous_speed(
 }
 
 /// Surface under the runner (malus added to `m_tech`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Surface {
     #[default]
     Normal,

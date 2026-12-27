@@ -11,7 +11,7 @@ use crate::refuges::{Refuge, RefugeKind};
 use super::saisons::{etat_v1, Etat};
 
 /// A refuge of the US-20 extract, in local metres.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RefugeSite {
     /// OSM id (`way/220270171`), the key of the seasons file.
     pub id: String,
@@ -58,7 +58,7 @@ pub enum Change {
 /// refuge whose radius the runner is in, with the 30 / 40 m hysteresis.
 /// « Une seule fois par passage dans le rayon »: once used or ignored, the
 /// passage is `handled` until the runner leaves beyond 40 m.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Proximity {
     /// Index in the sites.
     pub current: Option<usize>,
@@ -119,7 +119,7 @@ impl Proximity {
 }
 
 /// One passage of a route in a refuge's radius (D32-16).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RoutePassage {
     /// Index in the sites.
     pub site: usize,

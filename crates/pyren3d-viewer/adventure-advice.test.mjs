@@ -1,11 +1,80 @@
 import { groupBriefing, expeditionCard, expeditionProgress, previewOffers } from "./adventure-expeditions.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderBook, searchPlaces } from "./adventure-carnet.js";
+import { adviceCard, renderBook, searchPlaces } from "./adventure-carnet.js";
+import { fieldAdvice } from "./adventure-guide.js";
+import { fieldGoal } from "./adventure.js";
 
 const hut = { id: "hut", kind: "refuge", name: "Refuge", prize: 30 };
 const lake = { id: "lake", kind: "lac", name: "Lac", prize: 30 };
 const summit = { id: "peak", kind: "sommet", name: "Pic <nord>", prize: 250 };
+
+test("sur le terrain, l’objectif reprend l’expédition, le retour ou la prochaine étape du Carnet", () => {
+  const s = { adventure: true, journal: { quest: "lake", objective: lake } };
+  const book = { ambition: summit, journey: { pendingReturn: 50 } };
+  assert.equal(fieldGoal(s, book), lake.name);
+  s.journal.quest = "isard";
+  assert.equal(fieldGoal(s, book), "Observer un isard");
+  s.journal = { traverse: { total: 4, next: "Vénasque" }, planStep: 2 };
+  assert.match(fieldGoal(s, book), /Étape 3\/4 · Vénasque/);
+  s.journal = {};
+  assert.equal(fieldGoal(s, book), "Retour au refuge");
+  book.journey.pendingReturn = 0;
+  assert.equal(fieldGoal(s, book), summit.name);
+  assert.equal(fieldGoal({ ...s, walkRemaining: 150, walkName: "Étang" }, book), "Étang");
+  assert.equal(fieldGoal({ ...s, walkRemaining: 12, walkName: "À vue" }, book), summit.name);
+  assert.equal(fieldGoal({ journal: { goal: hut } }), hut.name);
+  book.ambition = { ...summit, done: true };
+  book.journey.nextBadges = { distance: { title: "1 km", limit: 1000 } };
+  assert.equal(fieldGoal({ journal: { lifetime: [900, 0] } }, book), "1 km · encore 100 m");
+  book.journey.achievements = ["Premier refuge", "1 km"];
+  assert.equal(fieldGoal({ journal: {} }, book), "Idée · Observer un isard");
+  assert.equal(fieldGoal({ journal: {}, walkRemaining: 150, walkName: "Lac" }, book), "Lac");
+});
+
+test("la suggestion d’eau distingue les réserves faibles, le traitement et l’absence de contenant", () => {
+  const s = { adventure: true, journal: {}, capacity: 1, water: 0.15 };
+  assert.equal(fieldAdvice(s).actions[0][0], "map");
+  assert.equal(fieldAdvice({ ...s, water: 0.16 }), null);
+  assert.equal(fieldAdvice({ ...s, capacity: 0, water: 0 }), null);
+  s.quick = { fill: { allowed: true, raw: true } };
+  const html = adviceCard({}, s);
+  assert.match(html, /nausées/);
+  assert.match(html, /data-av="field-action" data-id="water"/);
+  assert.doesNotMatch(html, /data-av="fill"/);
+  s.quick.fill.raw = false;
+  assert.doesNotMatch(adviceCard({}, s), /nausées/);
+});
+
+test("l’arrivée de nuit propose la frontale si elle est disponible ou les abris connus", () => {
+  const s = { adventure: true, journal: {}, daylightS: 1000, adventureEtaS: 1200, walkRemaining: 400 };
+  assert.equal(fieldAdvice(s).actions[0][0], "map");
+  assert.equal(fieldAdvice({ ...s, walkPaused: true }), null);
+  s.daylightS = 0;
+  s.journal.lampPct = 70;
+  assert.equal(fieldAdvice(s).actions[0][0], "light");
+  s.journal.lamp = true;
+  assert.equal(fieldAdvice(s), null);
+  s.journal.lampPct = 10;
+  assert.equal(fieldAdvice(s).actions[0][0], "light");
+});
+
+test("l’orage prime sur le prochain sommet et ne lance pas un retour automatique", () => {
+  const s = { adventure: true, journal: {}, weather: { label: "Orage" } };
+  const book = { journey: { pendingReturn: 25 }, ambition: { ...summit, done: true } };
+  const html = adviceCard(book, s);
+  assert.match(html, /Examiner le repli/);
+  assert.match(html, /data-id="passages"/);
+  assert.doesNotMatch(html, /data-av="gps"|Rejoindre|Prochain sommet/);
+  assert.equal(fieldAdvice({ ...s, journal: { incident: {} } }, book), null);
+  delete s.weather;
+  assert.match(adviceCard(book, s), /Prévoir le retour/);
+  assert.match(adviceCard(book, s), /Prochain sommet/);
+  book.journey.pendingReturn = 0;
+  assert.equal(fieldAdvice(s, book).actions[0][0], "summit");
+  assert.equal(fieldAdvice({ ...s, journal: { quest: "lake" } }, book), null);
+});
+
 const gate = { weatherState: "cached", reference: "2026-12-15", minimum: 1 };
 const route = (seconds, access = {}) => ({ seconds, metres: 450, up: 22, access: { ...gate, ...access } });
 const fresh = () => ({

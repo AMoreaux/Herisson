@@ -4,7 +4,7 @@ from ci_jobs import ALL, VIEWER, select
 
 
 TESTS = {"tests", "browsers"}
-SITE = TESTS | {"terrain", "camps", "adventure", "workers", "viewer", "site"}
+SITE = TESTS | {"terrain", "camps", "adventure", "workers", "viewer", "gameplay", "site"}
 FULL = SITE | {"competition", "benchmarks"}
 
 

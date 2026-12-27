@@ -155,6 +155,7 @@ pub struct Gpu {
     pub(crate) queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
     surface_retries: u8,
+    pub presented_frame: bool,
     config: wgpu::SurfaceConfiguration,
     view_format: wgpu::TextureFormat,
     depth: wgpu::TextureView,
@@ -368,12 +369,17 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             sampled_map(3),
             sampled_map(4),
             sampled_map(5),
-            sampled_map(7),
+            // Stars and beacon vertices also look up the elevation of
+            // cloud banks. Their pipelines only bind the frame group.
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ..sampled_map(7)
+            },
             sampled_map(8),
             sampled_map(11),
             wgpu::BindGroupLayoutEntry {
                 binding: 12,
-                visibility: wgpu::ShaderStages::FRAGMENT,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
@@ -720,6 +726,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         queue,
         surface,
         surface_retries: 0,
+        presented_frame: false,
         config,
         view_format,
         depth,
@@ -1416,6 +1423,18 @@ impl Gpu {
         self.runner.write(&self.queue, uniform);
     }
 
+    /// Apply the first-person mask to the upload only. A recorded take
+    /// must keep the entire head for the next external angle and its shadow.
+    pub fn write_walker(&self, uniform: &RunnerUniform, mounted: bool) {
+        if mounted {
+            let mut view = *uniform;
+            view.tee[3] = f32::from(view.tee[3] as u8 | 64);
+            self.write_runner(&view);
+        } else {
+            self.write_runner(uniform);
+        }
+    }
+
     /// Another player's pose in mesh slot `slot` (US-24).
     pub fn write_other_runner(&self, slot: usize, uniform: &RunnerUniform) {
         self.runner.write_other(&self.queue, slot, uniform);
@@ -1846,6 +1865,7 @@ impl Gpu {
         }
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);
+        self.presented_frame = true;
         true
     }
 }

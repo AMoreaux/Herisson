@@ -22,7 +22,7 @@ const huts = {
 const vertex = `#version 300 es
 layout(location=0) in vec3 mm;
 layout(location=1) in vec4 paint;
-uniform vec3 eye;
+uniform vec3 eye, lid;
 uniform float door;
 uniform bool dynamicMesh;
 uniform mat3 camera;
@@ -38,6 +38,9 @@ void main(){
     vec2 hinge = vec2(.685, -3.84);
     p.xy = hinge + mat2(cos(door),-sin(door),sin(door),cos(door)) * (p.xy - hinge);
   }
+  // Lid and knob from hut_furniture.py. The pan rim stays put at 1312 mm.
+  if (!dynamicMesh && abs(mm.x+4489.) <= 207. && abs(mm.y-2390.) <= 207.
+    && mm.z >= 1305. && mm.z <= 1400. && mm.z != 1312.) p += lid;
   tint = paint.rgb / 255.;
   surface = int(paint.a);
   vec3 q = (p - eye) * camera;
@@ -108,7 +111,7 @@ vec3 windowView(vec2 pane) {
 }
 
 void main(){
-  if (!dynamicMesh && door > 0. && abs(p.x) < .68 && p.y < -3.84 && p.z < 2.26) discard;
+  if (!dynamicMesh && (door > 0. || eye.y < -3.84) && abs(p.x) < .68 && p.y < -3.849 && p.z < 2.26) discard;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   vec3 axis = abs(n);
   vec2 uv = axis.z > .7 ? p.xy : vec2(axis.x > axis.y ? p.y : p.x, p.z);
@@ -219,7 +222,7 @@ export function roomGeometry(common, room) {
     return { vertices: new Int16Array(data, 2, count*5), indices: new Uint16Array(data, 2+count*10) };
   });
   const [furniture, shell] = meshes;
-  meshes.push(...occupants.meshes);
+  meshes.push(...occupants.meshes,...occupants.scenery);
   function pick([x,y,z], [dx,dy,dz]) {
     const ox = 1000*x, oy = 1000*y, oz = 1000*z;
     let nearest = Infinity, hit;
@@ -375,7 +378,7 @@ export async function interior(canvas, journal, signal) {
       gl.drawElements(gl.TRIANGLES, last.length, gl.UNSIGNED_SHORT, 0);
     };
   }
-  function draw({ eye, camera, width, height, focal, door=0, faces, bodies, cinematic }, light, storm, time, moving) {
+  function draw({ eye, camera, width, height, focal, door=0, lid, faces, bodies, cinematic }, light, storm, time, moving) {
     const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt((moving ? 340000 : 1500000)/(width*height)));
     const w = Math.round(width*ratio), h = Math.round(height*ratio);
     if (canvas.width !== w || canvas.height !== h) {
@@ -391,12 +394,28 @@ export async function interior(canvas, journal, signal) {
     gl.uniform1f(uniform("storm"), Math.abs(storm));
     gl.uniform1i(uniform("snow"), storm < 0);
     gl.uniform1f(uniform("time"), time);
+    if (cinematic) occupants.beds(cinematic,time);
+    else {
+      occupants.update(time);
+      door = occupants.door;
+      lid = occupants.lid;
+    }
     gl.uniform1f(uniform("door"), door);
+    gl.uniform3fv(uniform("lid"), lid ?? [0,0,0]);
     gl.uniform1i(uniform("dynamicMesh"), 0);
-    if (!cinematic) occupants.update(time);
     for (const batch of draws) {
       const { mesh, vao, buffer } = batch;
-      if (!mesh.indices.length || (mesh.key && cinematic)) continue;
+      if (!mesh.indices.length) {
+        batch.revision = mesh.revision;
+        continue;
+      }
+      // Keep the host, seated companion and real visitors in the room
+      // through the threshold shot. Dining supplies its own close-up actors.
+      if (mesh.key && cinematic) {
+        const crossing = cinematic === "arrival" || cinematic === "departure";
+        if (!["bench","dorm","people"].includes(mesh.key) &&
+            !(crossing && occupants.meshes.includes(mesh))) continue;
+      }
       gl.bindVertexArray(vao);
       if (mesh.key) {
         gl.uniform1i(uniform("dynamicMesh"), 1);
@@ -417,11 +436,14 @@ export async function interior(canvas, journal, signal) {
     bodies?.forEach((body, i) => (slots[i] ??= bodySlot())(body));
   }
   function gestures(time, inView) {
-    const host = inView([-3.1,3.04,1.56]), friend = inView([3.108,-1.355,1.22]);
-    if (!host && !friend) return false;
+    const host = inView([-3.1,3.04,1.56]) || inView([-4.48,2.4,1.34]);
+    const guests = inView([3.108,-1.355,1.22]) || inView([3.89,.025,1.22]) ||
+      inView([0,-3.69,1.62]) || inView([.44,.88,1.22]) || inView([2,.88,1.22]);
+    if (!host && !guests) return false;
     occupants.update(time);
     return draws.some(({ mesh, revision }) => mesh.revision !== revision &&
-      ((host && mesh.key === "advice") || (friend && mesh.key === "seat")));
+      ((host && mesh.key === "advice") || (guests && mesh.key === "seat")));
   }
-  return { draw, pick, refugeActors, guests: occupants.guests, gestures };
+  return { draw, pick, refugeActors, guests: occupants.guests, gestures,
+    conditions:occupants.conditions, dialogue:() => occupants.dialogue };
 }

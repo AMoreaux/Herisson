@@ -45,10 +45,12 @@ peut réunir plusieurs arbres ou correspondre à une branche. Les cartes foresti
 décrivent la composition des peuplements. L’affectation d’une essence à une
 cime précise et la forme de sa couronne restent des estimations.
 
-Le masque [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access)
-retient la classe 10 (arbres), soit 32,25 % du carré. Sa résolution d’environ
-10 m peut masquer les arbres isolés et les petites trouées. On reprojette
-ensuite les hauteurs sur la grille du jeu avec le voisin le plus proche.
+La première passe utilise le masque [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access)
+et retient la classe 10 (arbres), soit 32,25 % du carré. Sa résolution d’environ
+10 m peut masquer les arbres isolés et les petites trouées. La
+[seconde passe](#arbres-hors-du-masque-forestier) recherche les cimes omises.
+Les deux passes utilisent les mêmes hauteurs reprojetées sur la grille du jeu
+par la méthode du plus proche voisin.
 En cas de recouvrement, la première source valide du tableau l’emporte.
 Une hauteur mesurée de zéro préserve une clairière, même si le satellite y
 prédit de la végétation.
@@ -70,10 +72,11 @@ En se limitant au rectangle jouable de `tiles/index.json` (0,50° à 0,73° E,
 Les cellules de 1 m dont le centre tombe dans ce rectangle couvrent
 377,08 km². Le LiDAR en couvre 99,79 %.
 
-Les surfaces incluent l’eau, les rochers et les prairies. Les statistiques de
-détection, de peuplement et de diamètre précèdent le contrôle photo et les
-exclusions du jeu. Le modèle français de hauteur
-inclut aussi des objets non végétaux. L’ICGC fournit les hauteurs de végétation
+Les surfaces incluent l’eau, les rochers et les prairies. Les statistiques
+de détection, de peuplement et de diamètre portent sur les 995 048 cimes de
+la première passe, avant le contrôle photo et les exclusions du jeu.
+
+Le modèle français de hauteur inclut aussi des objets non végétaux. L’ICGC fournit les hauteurs de végétation
 et la couverture du sol. En Aragon, on soustrait au retour de végétation
 le plus haut (classes 3 à 5) la moyenne locale pondérée des points de sol
 (classe 2, rayon de 5 m). La pente, la rareté des points de sol sous les
@@ -153,8 +156,18 @@ flèche courbe et des rameaux ascendants, les sapins des branches étagées
 et retombantes. Les pins sylvestres portent des bouquets aplatis en haut
 du tronc. Les feuillus gardent leurs fourches quand les feuilles tombent.
 Le modèle proche ajoute les rameaux secondaires. Le modèle intermédiaire
-garde les axes principaux du houppier. En Réaliste, les conifères du mode
-détaillé conservent leurs plans d’aiguilles et reprennent le port du taxon.
+garde les axes principaux du houppier.
+
+En Réaliste, les conifères des niveaux Ultra et Cinématique partagent 36
+branches principales entre les deux premiers niveaux de détail. Neuf étages
+irréguliers reprennent le port de l’essence. Le sapin porte ses branches
+basses près du sol, le pin sylvestre les porte plus haut et le pin à
+crochets redresse les extrémités. De près, le moteur ajoute 23 branches
+et 116 rameaux qui partent à différentes distances du tronc. Deux plans
+croisés par bouquet portent des groupes d’aiguilles de longueur variable.
+Ils se fondent progressivement dans la silhouette quand le groupe devient
+trop petit à l’écran. Les bouquets suivent le mouvement de leur branche.
+Les petits jours entre rameaux restent une approximation visuelle.
 
 En Réaliste avec le détail Cinématique, les feuillus portent des groupes
 de feuilles orientés dans plusieurs directions autour de chaque fourche.
@@ -215,6 +228,48 @@ les mêmes services à des échelles différentes. Les ombres, l’âge des pris
 de vue, la perspective et les décalages de terrain limitent la détection.
 Ces seuils privilégient les sols dégagés et ne mesurent pas un taux d’erreur.
 
+### Arbres hors du masque forestier
+
+Une rangée entre deux prés ou un petit bosquet peut être entièrement classé
+en prairie. La [recherche hors forêt](../tools/massif/canopy_open.py) reprend
+les hauteurs LiDAR sur le carré de 20 km de côté, y compris les secteurs
+sans arbres dans le premier index. Elle recherche les maxima avant de
+consulter WorldCover. Une hauteur satellite seule ne déclenche aucun ajout.
+
+1. Garder les sommets de 7 à 45 m sur arbustes, herbe ou cultures (classes
+   20, 30, 40), à 12 m au moins de toutes les cimes de la première passe,
+   y compris les 58 cimes retirées. La hauteur moyenne doit atteindre 4 m
+   dans le meilleur carré de 3 × 3 m contenant le pic et 2,2 m dans les
+   7 × 7 m centrés sur lui. Pour le modèle de surface français, qui inclut
+   les bâtiments, ces seuils passent à 5,5 et 3 m. Dans les 15 × 15 m, la
+   moyenne doit rester sous 80 % du pic. Seul le même relevé contribue.
+2. Écarter les altitudes au-dessus de 2 450 m, les pentes de 40° ou plus
+   et les bords sans contexte de mesure. Les [exclusions statiques](../tools/massif/canopy_exclusions.py)
+   protègent les sentiers (6 m), routes (9 m), refuges (40 m), eaux (10 m),
+   glaciers, pâturages du jeu, rochers et éboulis cartographiés. Un rayon
+   de 6 m préserve aussi 19 sites où la relecture des photos a montré un
+   doute ou un faux positif probable. Réexaminer ces réserves avec les
+   prochaines prises de vue.
+3. Sur les orthophotos à 68 cm par pixel, vérifier une dominante verte sur
+   9 × 9 pixels et des ombres avec contraste sur 23 × 23 pixels. Le centre
+   et au moins 12 des 25 cellules d’un carré de 5 × 5 m doivent satisfaire
+   le test. Huit doivent aussi passer des seuils renforcés. Une fenêtre
+   avec plus de 5 % de pixels presque noirs ou blancs ne compte pas.
+4. Traiter les candidats par hauteur décroissante et écarter les suivants
+   à 4 m ou moins d’un ajout déjà retenu. Mesurer les nouveaux diamètres
+   sur le LiDAR sans masque. Les diamètres et les peuplements de référence
+   de la première passe restent inchangés.
+
+Sur 20 352 candidats LiDAR, 11 679 passent le contrôle photo et 11 468
+restent après espacement. Les ajouts se répartissent entre IGN France
+(388), ICGC (999) et IGEAR (10 081). Leur hauteur médiane vaut 10 m.
+Le rectangle jouable en contient 10 256. Ces nombres comptent des sommets
+de couronnes, sans garantir une correspondance exacte avec les troncs.
+Les ombres, les décalages entre relevés et les exclusions prudentes des
+terrains rocheux peuvent encore masquer des arbres ou produire des
+faux positifs. Les 994 990 cimes de l’index précédent conservent leurs
+coordonnées, hauteurs, sources, essences et diamètres.
+
 ### Index embarqué
 
 Le [lecteur Rust](../crates/pyren3d-terrain/src/vegetation/canopy.rs) lit
@@ -231,7 +286,8 @@ Chaque couronne occupe cinq octets.
 | 4 | Origine sur deux bits hauts (0 extrapolation, 1 groupe, 2 mélange, 3 une essence) et indice de palette sur six bits |
 | 5 | Repli statistique sur le bit haut et diamètre en quarts de mètre sur sept bits |
 
-Le jeu charge les 994 990 cimes (5 000 671 octets) avec le moteur, sans requête supplémentaire.
+Le moteur embarque 1 006 458 cimes (5 058 011 octets), dont 941 091 dans le
+rectangle jouable. Leur chargement ne nécessite aucune requête supplémentaire.
 Le rendu traite jusqu’à 32 couronnes par étape. Les chemins, les routes, les
 refuges, l’eau, les glaciers et les pâturages gardent leurs exclusions.
 Les photos chargées en cours de jeu nuancent les couleurs. Elles ne changent
@@ -242,9 +298,11 @@ utilisent le même index indépendamment des préférences d’affichage.
 ### Régénérer les couronnes
 
 Le fichier binaire est versionné. Sa régénération est indépendante de la
-compilation du jeu. Depuis la racine, avec Python 3 dans un environnement
-virtuel et le GLO-30 dans `data/cache/` (voir [préparation du terrain](../README.md#generate-the-maladeta-tiles)),
-prévoir environ 9 Go de téléchargements et plusieurs Go de mémoire.
+compilation du jeu. Conserver le [GLO-30](../README.md#generate-the-maladeta-tiles)
+dans `data/cache/` et générer les [tuiles MDT05](../README.md#fine-terrain-mdt05-us-15)
+dans `data/tiles/maladeta/`. La pente des ajouts utilise les niveaux 4 et 6.
+Prévoir environ 9 Go de téléchargements et plusieurs Go de mémoire.
+Depuis la racine, avec Python 3 dans un environnement virtuel, exécuter les commandes suivantes.
 
 ```sh
 python -m pip install -r tools/massif/requirements.txt
@@ -256,11 +314,13 @@ python -B tools/massif/stands_es.py
 python -B -m unittest discover -s tools/massif -p 'test_*.py'
 python -B tools/massif/canopy.py
 cargo test -p pyren3d-terrain --lib -- vegetation:: trees_and_blocks_prevent_setup
+cargo test -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
 ```
 
-Le contrôle télécharge et conserve les JPEG dans `data/hd/ortho/` (91 vues
-larges et 88 détails pour cet index). Les fichiers locaux permettent de rejouer
-le contrôle hors ligne. Une requête en échec ou une taille incorrecte interrompt
+Le contrôle conserve dans `data/hd/ortho/` les 95 vues larges utilisées par
+les deux passes et les 88 détails de la première passe. Seuls les secteurs
+avec des candidats nécessitent une photo. Ces JPEG permettent de rejouer le
+contrôle hors ligne. Une requête en échec ou une taille incorrecte interrompt
 la génération avant l’écriture de l’index. Pour actualiser les photos, utiliser
 un dossier de cache neuf et comparer les retraits avant de publier.
 
@@ -450,15 +510,18 @@ tiles, nearest first, the old elements staying until replaced.
 ### Cinematic foreground in Réaliste
 
 Near the ground, `src/cinema.rs` in the viewer adapts the shapes and proportions
-from `tools/massif/alpine.mjs` and `world.mjs`. The pine model uses 175 branches up close
-and 36 at middle distance, with two intersecting planes per branch. The fragment shader cuts the needle silhouette
-in branch coordinates. The game retains its original tree positions and sunlight.
+from `tools/massif/alpine.mjs` and `world.mjs`. The conifers retain their
+original tree positions and sunlight. The [branch geometry](#diamètre-horizontal-et-rendu)
+shares its main axes across detail levels.
 Grass and gravel use a 50 cm lattice in Ultra and a 25 cm lattice in Cinematic.
 Grass has shorter blades near the path. Small gravel
 uses the low polygon count of the clast mesh. Fractured granite uses face normals.
 A local 32 m contact map stores stone occlusion in red and an approximate canopy
-footprint in green. Sampling the latter along the sun direction produces soft
-shadows on the ground, grass and rocks. This is separate from the terrain shadow map.
+footprint in green. A pattern of gaps sampled on a 75 cm grid relative to
+each trunk lets light through without shifting when the map recentres. The
+core stays dense and the footprint uses the measured crown diameter where
+available. Sampling along the sun direction produces soft shadows on the
+ground, grass and rocks. This is separate from the terrain shadow map.
 
 En Ultra sur ordinateur près du sol, les vues Sol et Trail utilisent les
 seuils de 90 m et 275 m aux deux premiers paliers du régulateur. L’herbe

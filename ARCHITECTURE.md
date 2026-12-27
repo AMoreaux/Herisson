@@ -17,6 +17,10 @@ Dans [la boucle de rendu](crates/pyren3d-viewer/src/app_trail.rs), la pose déte
 
 Le [vestiaire](crates/pyren3d-viewer/src/outfit/adventure/preview.rs) habille une copie du personnage. Le [refuge](crates/pyren3d-viewer/refuge-actors.js) place les objets, les mains et les chevilles dans la salle. Le [moteur du personnage](crates/pyren3d-viewer/src/outfit/adventure/room.rs) résout ces contacts et fournit à WebGL un maillage indexé en millimètres. La salle conserve la géométrie des objets déposés et un modèle de secours indépendant du chargement WebGPU.
 
+Les [gestes de repos](crates/pyren3d-terrain/src/trail_mode/skeleton/habit.rs) et les manipulations du sac utilisent les mêmes cibles de main et la même flexion avec les chaussures ancrées. Les [appuis](crates/pyren3d-viewer/src/adventure_ground.rs) viennent des instances dessinées. Le relief de navigation et le calcul des parcours restent indépendants de la qualité graphique. Le sac et le planificateur utilisent la [même recherche de bivouac](crates/pyren3d-terrain/src/sortie/sim/aventure/pack/planning.rs).
+
+Les matériaux du personnage et des abris lisent le vent et l’horloge du terrain. Les bruits de manipulation et les pas partagent la perspective du marcheur. Les [caméras](crates/pyren3d-viewer/src/adventure_camera/studio/lens.rs) lisent les matrices du squelette. Les prises de groupe et le montage appartiennent à la session Aventure locale et sont effacés au changement de cordée.
+
 ## Du profil au bilan
 
 | Pour modifier… | Commencer ici | Vérifier aussi |

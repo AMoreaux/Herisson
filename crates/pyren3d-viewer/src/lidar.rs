@@ -179,6 +179,29 @@ impl Patch {
         let row = |i| self.residual(i) * (1. - v.x) + self.residual(i + 1) * v.x;
         row(i) * (1. - v.y) + row(i + self.side) * v.y
     }
+
+    /// Two oblique joint sets cut through the rock. Use world coordinates so
+    /// that a change of window or of the camera's grid cannot move the cuts.
+    /// Only the refined drawing mesh sees this weathering, not the survey.
+    pub fn bedrock(&self, p: Vec2, height: f32, up: f32, relief: f32) -> f32 {
+        // Ease in between 38 and 58 degrees. Restrict to measured bare
+        // rock/scree, excluding water, ice, woods and unclassified ground.
+        if up >= 0.79 || !matches!(self.at(p), (1..=5, 2)) {
+            return relief;
+        }
+        let t = ((0.79 - up) / 0.26).clamp(0., 1.);
+        let steep = t * t * (3. - 2. * t);
+        let gap = |v: f32| (v - v.round()).abs();
+        let bed = 0.123 * p.x - 0.182 * p.y + 0.302 * height;
+        let split = -0.224 * p.x - 0.136 * p.y + 0.043 * height;
+        let ledge = gap(bed + 0.45 * gap(split * 0.36));
+        let seam = gap(split + 0.32 * gap(bed * 0.21));
+        // Broad crowns and narrow grooves. Taper extra cuts where a strong
+        // LiDAR residual already supplies relief and keep the original bounds.
+        let face = (ledge * 5.).min(seam * 7.).min(1.);
+        let offset = steep * (0.17 * face - 0.115) * (1. - 2.5 * relief.abs());
+        (relief + offset).clamp(-0.26, 0.35)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -295,7 +318,7 @@ pub fn refine(
     segments: u32,
     center: Vec2,
     budget: Budget,
-    displacement: impl Fn(Vec2, f32) -> f32,
+    displacement: impl Fn(Vec2, f32, f32) -> f32,
 ) -> Option<Surface> {
     let [x, _, z] = mesh.vertices[0].position;
     let origin = Vec2::new(x, z);
@@ -384,15 +407,16 @@ pub fn refine(
                     }
                 }
                 let y = triangle(base, cell.nw, u, v).0;
-                let offset = fade * displacement(p, y);
+                let normal = std::array::from_fn(|axis| {
+                    triangle(corners.map(|c| c.normal[axis]), cell.nw, u, v).0
+                });
+                let offset = fade * displacement(p, y, normal[1]);
                 offsets[index((cx, cy), i, j)] = offset;
                 let h = y + offset;
                 heights.push(h);
                 mesh.vertices.push(TerrainVertex {
                     position: [p.x, h, p.y],
-                    normal: std::array::from_fn(|axis| {
-                        triangle(corners.map(|c| c.normal[axis]), cell.nw, u, v).0
-                    }),
+                    normal,
                 });
             }
         }
@@ -581,6 +605,33 @@ mod tests {
         assert_eq!(p.detail(Vec2::ZERO), 0.);
     }
     #[test]
+    fn joints_only_cut_steep_surveyed_rock_within_the_residual_budget() {
+        let mut tile = patch();
+        let point = Vec2::ZERO;
+        let sample = tile.mask_start + COUNT / 2;
+        for class in [0, 1, 3, 4] {
+            tile.bytes[sample] = 2 | (class << 3);
+            assert_eq!(tile.bedrock(point, 2950., 0.1, 0.15), 0.15);
+        }
+        tile.bytes[sample] = 2 << 3;
+        assert_eq!(tile.bedrock(point, 2950., 0.1, 0.15), 0.15);
+        tile.bytes[sample] |= 1;
+        assert_eq!(tile.bedrock(point, 2950., 0.85, 0.15), 0.15);
+        let mut cuts = false;
+        let mut ledges = false;
+        for i in 0..100 {
+            let h = 2950. + i as f32 * 0.13;
+            let value = tile.bedrock(point, h, 0.4, 0.);
+            cuts |= value < -0.07;
+            ledges |= value > 0.04;
+            for raw in [-0.26, 0.35] {
+                assert!((-0.26..=0.35).contains(&tile.bedrock(point, h, 0.4, raw)));
+            }
+        }
+        assert!(cuts && ledges);
+    }
+
+    #[test]
     fn refined_triangles_preserve_skirts_edges_and_the_drawn_contact() {
         let p = patch();
         assert_eq!(p.key, (0, 0));
@@ -600,7 +651,7 @@ mod tests {
                 1,
                 Vec2::ZERO,
                 Detail::Ultra.budget(false, false),
-                |point, _| p.detail(point),
+                |point, _, _| p.detail(point),
             )
             .unwrap();
             assert_eq!(mesh.surface_count, 8 * 8 * 6);
@@ -643,7 +694,7 @@ mod tests {
                 1,
                 Vec2::ZERO,
                 Detail::Ultra.budget(false, false),
-                |_, _| 0.2,
+                |_, _, _| 0.2,
             )
             .unwrap();
             for v in &mesh.vertices[4..] {
@@ -682,7 +733,7 @@ mod tests {
             2,
             Vec2::ZERO,
             Detail::Ultra.budget(false, false),
-            |p, _| 0.02 * p.length_squared() + 0.04 * p.x - 0.03 * p.y,
+            |p, _, _| 0.02 * p.length_squared() + 0.04 * p.x - 0.03 * p.y,
         )
         .unwrap();
         let mut checked = 0;

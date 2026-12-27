@@ -156,12 +156,14 @@
     <link data-trunk rel="copy-file" href="hud-hands.js" />
     <link data-trunk rel="copy-file" href="adventure-hud.js" />
     <link data-trunk rel="copy-file" href="adventure-studio.js" />
+    <link data-trunk rel="copy-file" href="studio-video.js" />
     <link data-trunk rel="copy-file" href="adventure-feed.js" />
     <link data-trunk rel="copy-file" href="adventure.js" />
     <link data-trunk rel="copy-file" href="adventure-guide.js" />
     <link data-trunk rel="copy-file" href="adventure-tutorial.js" />
     <link data-trunk rel="css" href="adventure-tutorial.css" />
     <link data-trunk rel="copy-file" href="adventure-measures.js" />
+    <link data-trunk rel="copy-file" href="render-measures.js" />
     <link data-trunk rel="copy-file" href="adventure-navigation.js" />
     <link data-trunk rel="copy-file" href="adventure-fallback.js" />
     <link data-trunk rel="copy-file" href="adventure-exploration.js" />
@@ -270,6 +272,7 @@
     <link data-trunk rel="copy-file" href="race-results.js" />
     <link data-trunk rel="copy-file" href="race-live.js" />
     <link data-trunk rel="copy-file" href="solo-live.js" />
+    <link data-trunk rel="copy-file" href="solo-recovery.js" />
     <link data-trunk rel="css" href="solo-live.css" />
     <link data-trunk rel="copy-file" href="race-decisions.js" />
     <link data-trunk rel="copy-file" href="broadcast.js" />
@@ -679,8 +682,9 @@
     <div id="render-notice" role="status" hidden>3D indisponible · Carte 2D activée</div>
     <section id="map-alternative" hidden aria-labelledby="map-title">
       <div>
-        <h2 id="map-title">La 3D est indisponible</h2>
-        <p>Cette vue a besoin de WebGPU. Choisis une course sur la carte 2D ou ouvre Aventure depuis l’accueil.</p>
+        <h2 id="map-title" tabindex="-1">Cette vue nécessite la 3D</h2>
+        <p>Parenthèses et l’exploration libre utilisent WebGPU. Sur la carte 2D, tu peux marcher en Aventure ou simuler une sortie de trail.</p>
+        <a href="#aventure">Ouvrir Aventure</a>
         <a href="#courses">Choisir une course</a>
         <a href="#accueil">Accueil</a>
       </div>

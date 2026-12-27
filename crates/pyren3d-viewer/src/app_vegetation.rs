@@ -216,7 +216,8 @@ struct BinView {
 
 pub(super) struct VegetationState {
     pub(super) trail_stones: Vec<crate::adventure_ground::Stone>,
-    pub(super) river_stones: Vec<(glam::Vec2, f32)>,
+    pub(super) river_stones: Vec<crate::adventure_ground::Stone>,
+    pub(super) logs: Vec<crate::adventure_ground::Log>,
     camp: Option<CampClearance>,
     records: HashMap<RecKey, Record>,
     job: Option<ActiveJob>,
@@ -305,6 +306,7 @@ impl VegetationState {
         Self {
             trail_stones: Vec::new(),
             river_stones: Vec::new(),
+            logs: Vec::new(),
             camp: None,
             records: HashMap::new(),
             job: None,
@@ -1456,7 +1458,19 @@ impl App {
         // Reuse the three rock meshes and their LOD and instance budget.
         if vis[1] > 0. && total < MAX_INSTANCES {
             let stride = self.relief.stride();
-            for (p, size, seed) in self.waterways.rocks(glam::Vec2::new(cam.x, cam.z)) {
+            let steps = if self.trail.adventure.is_some() && !fit_rocks {
+                let [x, _, z] = self.trail.feet;
+                self.waterways
+                    .stepping_stones(glam::vec2(x as f32, z as f32))
+            } else {
+                Vec::new()
+            };
+            let banks = self.waterways.rocks(glam::Vec2::new(cam.x, cam.z));
+            for (step, (p, size, seed)) in steps
+                .into_iter()
+                .map(|r| (true, r))
+                .chain(banks.into_iter().map(|r| (false, r)))
+            {
                 if total >= MAX_INSTANCES {
                     break;
                 }
@@ -1468,11 +1482,10 @@ impl App {
                 {
                     continue;
                 }
-                if self
-                    .trail
-                    .snap_index
-                    .as_ref()
-                    .is_some_and(|(_, idx)| idx.nearest([x, z], 1. + 0.5 * size as f64).is_some())
+                if !step
+                    && self.trail.snap_index.as_ref().is_some_and(|(_, idx)| {
+                        idx.nearest([x, z], 1. + 0.5 * size as f64).is_some()
+                    })
                 {
                     continue;
                 }
@@ -1487,14 +1500,27 @@ impl App {
                     continue;
                 };
                 // Keep the mesh and the foot placement on the same small cobbles.
-                let size =
-                    if self.trail.adventure.is_some() && self.waterways.obstructs_ford(p, size) {
-                        0.14 + 0.10 * seed
-                    } else {
-                        size
-                    };
-                state.river_stones.push((p, size));
+                let size = if !step
+                    && self.trail.adventure.is_some()
+                    && self.waterways.obstructs_ford(p, size)
+                {
+                    0.14 + 0.10 * seed
+                } else {
+                    size
+                };
                 let variant = (seed * 3.) as usize % 3;
+                let [fx, _, fz] = self.trail.feet;
+                if p.distance_squared(glam::vec2(fx as f32, fz as f32)) < 36. {
+                    state
+                        .river_stones
+                        .push(crate::adventure_ground::Stone::block(
+                            glam::vec3(p.x, y, p.y),
+                            size,
+                            variant,
+                            seed,
+                            detailed_landscape(),
+                        ));
+                }
                 lists[27 + variant].push(VegInstance {
                     pos: [p.x, y, p.y],
                     a: [size, seed * 25., seed, 0.],
@@ -1554,16 +1580,28 @@ impl App {
         }
         let state = &mut self.vegetation;
         state.trail_stones.clear();
+        state.logs.clear();
         if self.trail.adventure.is_some() && vis[1] > 0. && !fit_rocks {
             let [x, _, z] = self.trail.feet;
             let at = glam::Vec2::new(x as f32, z as f32);
             let detailed = detailed_landscape();
             let distance = |p: glam::Vec3| at.distance_squared(glam::Vec2::new(p.x, p.z));
+            for item in &lists[LOG] {
+                let base = glam::Vec3::from(item.pos);
+                if distance(base) < 36. {
+                    state.logs.push(crate::adventure_ground::Log {
+                        base,
+                        length: item.a[0],
+                        yaw: item.a[1],
+                        slope: glam::vec2(item.b[0], item.b[1]),
+                    });
+                }
+            }
             for slot in [27, 28, 29, PEBBLE_SLOT, BOULDER, SLAB] {
                 for item in &lists[slot] {
                     let size = item.a[0];
                     let base = glam::Vec3::from(item.pos);
-                    if !((0.045..=0.38).contains(&size) || (1.3..=3.1).contains(&size))
+                    if !((0.045..=0.38).contains(&size) || (0.65..=3.1).contains(&size))
                         || distance(base) > 36.
                         || item.b[3] < 0.
                     {
@@ -1664,6 +1702,7 @@ impl App {
                             [tree.pos[0] - center[0], tree.pos[2] - center[1]],
                             tree.a[0],
                             tree.b[0],
+                            tree.a[1],
                         );
                         active = true;
                     }

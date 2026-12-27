@@ -36,12 +36,13 @@ html[data-render-mode="2d"] :is(#labels, #leaders, #refuge-markers, #water-marke
 #map-alternative {
   display: none;
 }
-html[data-render-mode="2d"] body:not([data-trail-live], .race-tv, .course-mode, .home-mode) #map-alternative:not([hidden]) {
+body:not([data-trail-live], .race-tv, .course-mode, .home-mode) #map-alternative:not([hidden]) {
   position: fixed;
   inset: 0;
   z-index: 990;
   display: grid;
   place-items: center;
+  overflow: auto;
   background: #193934 url("/assets/atlas.webp") center / cover;
 }
 #map-alternative > div {
@@ -252,6 +253,39 @@ main > .hm-loading {
   gap: 8px var(--gap);
 }
 .hm-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hm-modes-head {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 14px;
+  color: var(--mist);
+}
+.hm-modes-head h2 { flex: 1; }
+.hm-modes-head label, .hm-render-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hm-modes-head select {
+  min-height: 44px;
+  padding: 0 8px;
+  color: white;
+  background: #152b42;
+  border: 1px solid #ffffff50;
+  border-radius: 10px;
+  font: 600 16px Inter, sans-serif;
+}
+.hm-render-state { flex-wrap: wrap; flex-basis: 100%; }
+#home .hm-render-state button {
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--orange);
+  border-radius: 10px;
+  color: var(--orange);
+  font-weight: 600;
+}
 .hm-actions h2 { grid-column: 1 / -1; margin: 0 2px; }
 .hm-actions h2::after {
   content: "";

@@ -1,12 +1,16 @@
 //! Public rendering data only. Remote samples are never authoritative
 //! for inventory, belay constraints, shared summits or records.
 use super::*;
-use crate::adventure_motion::{Motion, Pose, Wing};
+use crate::adventure_motion::{
+    cue::{Cue, RemoteCue},
+    Motion, Pose, Wing,
+};
 use crate::{
     outfit::{Handling, Outfit, RemoteHandling},
     project::project_css,
 };
 use glam::{Mat4, Vec3};
+use pyren3d_terrain::trail_mode::skeleton::{Pose as Skeleton, Rig};
 use std::fmt::Write;
 
 /// Freeze movement before restoring a GPS route. The JS party module takes
@@ -30,8 +34,20 @@ pub(in crate::app) struct People {
     peers: Vec<Peer>,
     line: Vec<String>,
     leader: String,
+    handoff: Option<(bool, f64)>,
 }
 impl People {
+    fn handoff(&self, now: f64) -> Option<Cue> {
+        let (receiving, start) = self.handoff?;
+        Cue::handoff(receiving, now - start)
+    }
+
+    pub(in crate::app) fn handoff_pose(&self, rig: &Rig, pose: &mut Skeleton, now: f64) {
+        if let Some(cue) = self.handoff(now) {
+            cue.pose(rig, pose, false);
+        }
+    }
+
     pub(in crate::app) fn map_pins(&self) -> impl Iterator<Item = (String, [f64; 2])> + '_ {
         self.peers
             .iter()
@@ -50,6 +66,7 @@ struct Peer {
     id: String,
     motion: Motion,
     handling: Option<RemoteHandling>,
+    cue: Option<RemoteCue>,
     look: Outfit,
     partner: bool,
 }
@@ -62,6 +79,7 @@ pub(in crate::app) struct Body {
     pub wing: Option<Wing>,
     pub look: Option<Outfit>,
     pub handling: Option<Handling>,
+    pub cue: Option<Cue>,
     pub partner: bool,
     pub alpha: f64,
 }
@@ -82,6 +100,7 @@ impl Adventure {
                     wing: pose.wing,
                     look: Some(peer.look),
                     handling: peer.handling.and_then(|clip| clip.sample(now)),
+                    cue: peer.cue.and_then(|clip| clip.sample(now)),
                     partner: peer.partner,
                     alpha: 1.,
                 }
@@ -96,6 +115,7 @@ impl Adventure {
                 wing: None,
                 look: None,
                 handling: None,
+                cue: None,
                 partner: false,
                 alpha: 0.38,
             });
@@ -275,6 +295,14 @@ impl App {
                 self.trail.adventure.as_mut().unwrap().follow = Some(follow);
                 Ok(json!({}))
             }
+            Some("handoff") => {
+                // Visual feedback only. No public packet can enter this branch
+                // or touch either pack. The private save already changed.
+                if let Some(receiving) = v["receiving"].as_bool() {
+                    a.people.handoff = Some((receiving, now));
+                }
+                Ok(json!({}))
+            }
             Some("self") => {
                 let x = &a.avatar;
                 let look = a.walker_outfit(false);
@@ -294,6 +322,11 @@ impl App {
                 } else if let Some(hut) = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded())
                 {
                     sample["room"] = json!(hut.id);
+                } else if let Some(Evening::Pitch(pitch)) = a.evening {
+                    sample["cue"] = Cue::packet("pitch", pitch.progress(), a.playback.paused());
+                } else if let Some(fold) = a.departure {
+                    let phase = (fold.elapsed / crate::bivouac::Departure::DURATION) as f32;
+                    sample["cue"] = Cue::packet("fold", phase, a.playback.paused());
                 } else if !a.book.indoors
                     && !self.trail.free.swimming
                     && self.trail.swim.blend <= 0.1
@@ -315,6 +348,14 @@ impl App {
                             .public_handling(&a.pack, &a.physio.run, look, paused)
                     {
                         sample["handling"] = packet;
+                    } else if let Some((name, phase)) = a.habits.public_gesture() {
+                        sample["cue"] = Cue::packet(name, phase, paused);
+                    } else if let Some(pass) = a
+                        .people
+                        .handoff(now)
+                        .filter(|_| a.habits.active().is_none())
+                    {
+                        sample["cue"] = pass.pass_packet();
                     }
                 } else {
                     // Cancel an unsent short clip on entering water, a climb,
@@ -400,7 +441,19 @@ impl App {
                         wing,
                     };
                     let prev = a.people.peers.iter().find(|peer| peer.id == id);
-                    let handling = if wing.is_none() && record["room"].is_null() {
+                    let on_foot = wing.is_none() && record["room"].is_null();
+                    let cue = if on_foot && record["handling"].is_null() {
+                        RemoteCue::update(
+                            prev.and_then(|p| p.cue),
+                            &record["cue"],
+                            look.break_kit(),
+                            record["handlingSeq"].as_u64().unwrap_or_default(),
+                            now,
+                        )
+                    } else {
+                        None
+                    };
+                    let handling = if on_foot && cue.is_none() {
                         RemoteHandling::update(
                             prev.and_then(|p| p.handling),
                             &record["handling"],
@@ -415,6 +468,7 @@ impl App {
                         id: id.to_owned(),
                         motion: Motion::update(prev.map(|p| &p.motion), to, now, partner),
                         handling,
+                        cue,
                         look,
                         partner,
                     });
@@ -437,6 +491,7 @@ impl App {
                     }
                 }
                 a.people = People {
+                    handoff: a.people.handoff,
                     peers,
                     line,
                     leader: v["leader"].as_str().unwrap_or("").into(),

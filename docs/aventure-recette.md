@@ -216,6 +216,10 @@ Pour la non-régression de Course, comparer le rapport de `score.py` à celui de
 
 ### Vérifier l’installation du bivouac
 
+Avec un abri dans le sac, utiliser **Chercher un terrain plat** sur terrain libre et dans un secteur encombré. Contrôler que la recherche ne déplace pas le joueur, que la distance conseillée reste dans les 72 m et que **Monter** revérifie l’emplacement. Essayer aussi avant le chargement du relief.
+
+Observer le déroulement du matelas puis du duvet, le repli dans l’ordre inverse et une installation sans couchage. Par vent et pluie, contrôler le mouvement entre les arceaux, les gouttes sur les deux types de toit et l’immobilité du sol et du matelas.
+
 Sur ordinateur et téléphone, monter une tente depuis le carnet puis un tarp depuis **Aperçu 3D**. Contrôler que la scène attend la validation du site. Suivre la dépose du sac, la toile et les haubans jusqu’au crépuscule. Comparer position, distance, masse du sac et minuterie avant et après **Pause**. Le montage doit avancer uniquement pendant le jeu actif. Vérifier que le feu prend progressivement à zéro par temps calme, puis refaire le test sous la pluie. Après le dernier plan, contrôler le retour à l’éclairage du massif.
 
 Essayer **Vue libre** et **Échap** pendant le montage. Vérifier que le décompte continue en jeu actif et que l’annulation depuis le compteur reste possible. Recharger en cours de montage puis essayer avec les animations réduites. Le montage doit rester accessible sans relancer la scène.
@@ -264,6 +268,10 @@ Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux ins
 
 ### Mains, semelles et traces
 
+À l’arrêt après une montée, vérifier le retour du souffle mains sur les genoux. Interrompre les moufles après le premier poignet, puis achever le geste et changer de haut. Vérifier la fermeture de la veste et le placement du casque. Contrôler que la prise d’une boisson interrompt le geste et que les manches ne changent ni le stock ni les jauges.
+
+Passer au-dessus d’un tronc en décor détaillé, puis traverser un petit ruisseau de face et longer sa rive. Comparer les contacts sur une pierre et dans l’eau, les traces humides sur la roche et la boue hors pierrier. Comparer un remplissage à l’arrêt et une prise de nourriture accessible avec et sans rocher bas derrière les hanches.
+
 - Sur ordinateur et téléphone, démarrer en **Drone**, régler le zoom et ouvrir **Gestes**. Essayer aussi **Mon sac → Gestes à l’arrêt** avec et sans montre, casquette, veste, chaussures, bâtons et crampons. Contrôler que la liste suit la tenue. Interrompre un geste en repartant. Répéter avec les animations réduites.
 - Observer les doigts au niveau du zip sur un sac de 5 L et un sac de 20 L. Boire à la gourde puis à la flasque. Suivre les deux bouchées de la barre et son emballage. Comparer les stocks et les durées avec la même action sans animations.
 - Sur une pente rocheuse, observer séparément le pied d’appui et le pied en l’air à l’approche d’une petite marche. Passer au ras d’un bloc avec les mains libres puis avec les bâtons. Vérifier la libération de la main au changement de direction.
@@ -281,6 +289,12 @@ Entrer à l’Hospice avec chaussures, sac et bâtons, puis essayer **À table**
 2. En solo, ouvrir **Photo et rejeu** depuis le sentier puis avec P, changer la pose et le cadrage, enregistrer une photo puis ouvrir le PNG. Les doigts et le visage restent attachés, les pieds sont au sol. Avec un objet en main ou un geste en cours, seule la pose courante est disponible.
 3. Revenir sur un geste dans le rejeu, reprendre la lecture, puis fermer. Vérifier la position, les ressources et l’état initial de pause. Une nouvelle aventure ne doit jamais reprendre un film précédent.
 4. En carte 2D de secours, vérifier que les raccourcis 3D disparaissent et que les actions du sac restent utilisables. Depuis la Carte 3D ou la vue Immersive, un geste explicite annonce puis lance la Poursuite.
+5. Depuis **Caméra**, tester Poitrine et Subjective avec une flasque, puis **Garder en marche**. Vérifier le passage des mains dans le champ et la stabilité de l’horizon. Avec casquette puis casque, aucun bord de visière ou fragment de tête ne doit flotter devant la caméra. Revoir la même prise en caméra extérieure et vérifier le retour de la coiffure et des accessoires. En **Bord du sentier**, vérifier que le décor reste fixe entre deux changements de poste. En **Drone cinéma**, vérifier la montée et le retour. Revenir à **Libre / suivi**, puis **Reprendre la vue normale**. Le cap, le GPS et les commandes de marche restent inchangés.
+6. Avec deux comptes en cordée confirmée à quelques mètres, ouvrir le studio sur un seul écran. Le cadrage libre inclut les partenaires proches et le PNG est local. Le deuxième compte continue de marcher pendant la pause vidéo. Le curseur doit restituer ensemble les poses enregistrées. Quitter la cordée et vérifier que les anciennes images disparaissent. Un visiteur de passage reste exclu.
+7. Marcher plus de trente secondes, faire un geste puis prendre du dénivelé. Comparer **Moments forts** au **Rejeu**, déplacer le curseur avant et après une coupe, vérifier les durées indépendantes et enregistrer un PNG. Répéter en réduction des animations. Le montage s’ouvre à l’arrêt.
+8. Mettre le rejeu en pause près d’une crête. Passer de **Drone automatique** à **Travelling de crête**, puis à **Contre-plongée**. Le curseur et la pose restent en place, la caméra s’ajuste à la pente. Comparer les plans en lecture normale et avec la réduction des animations.
+9. Cocher **Du lever au coucher**. Aller du début à la fin puis revenir au milieu. Contrôler l’heure du plan, le ciel et les ombres sur une journée claire. Décocher la case puis fermer le studio. L’heure de jeu ne doit pas sauter au coucher du soleil.
+10. Sur navigateur compatible, exporter une vidéo. Vérifier depuis le fichier téléchargé que la capture couvre tout le rejeu, sans menus ni son. Relancer puis annuler, masquer l’onglet ou fermer le studio en cours de capture. Aucun film incomplet ne doit être téléchargé.
 
 ### Vérifier les frontales de nuit
 
@@ -715,6 +729,20 @@ node scripts/bench-adventure-mobile.cjs
 ```
 
 Sous Linux, ajouter `--with-deps` à la commande d’installation des navigateurs si les bibliothèques système manquent. Les durées médianes sont indicatives. La CI exige notamment zéro modification du DOM pour les 500 états identiques et zéro miniature redessinée au retour. Elle vérifie aussi que la commande Explorer apparaît sur la carte, conserve sa visibilité sans réécriture et disparaît au retour en poursuite.
+
+Le job `gameplay` teste sous Chromium la version compilée par le job `viewer`, avec le terrain de la Maladeta. Il contrôle les disciplines, le rechargement d’une sortie en pause, les aides en Aventure, l’escalade et le passage de WebGPU à la carte. Pour reproduire ces parcours en local depuis la racine, avec les tuiles et les navigateurs installés, exécuter les commandes suivantes. Chaque script accepte aussi le chemin du répertoire de distribution en argument.
+
+```sh
+(cd crates/pyren3d-viewer && trunk build --release)
+node scripts/test-sports.mjs
+node scripts/test-solo-recovery.mjs
+node scripts/test-escalade-aventure.mjs
+node scripts/test-webgpu.mjs
+```
+
+Le parcours Aventure sur un écran de 320 × 568 px démarre avec un compte fictif hors connexion. Vérifier que la pause sauvegarde la dernière durée enregistrée. Simuler un stockage plein au moment de quitter, vérifier que la copie précédente et la partie restent disponibles, puis rétablir les écritures. Revenir depuis l’accueil, comparer la position et la trace, annuler puis confirmer la fin de la sortie. Sur ordinateur, tester aussi **Espace**, les raccourcis du sac pendant la pause et la reprise au clavier.
+
+Pour compléter la recette, gagner le premier refuge et ouvrir **Objectifs** sans mission active. Choisir un défi, vérifier qu’il garde la priorité et qu’il reste actif après une reprise. Comparer un changement d’équipement avant la nuit. Après un appel volontaire aux secours, vérifier le motif et ouvrir la préparation du prochain itinéraire depuis le bilan.
 
 Le test parcourt douze fois la première fiche, alterne neuf fois sac et boutique, puis envoie 500 changements de distance et 500 états identiques sans montre GPS. Il contrôle la réutilisation des miniatures, la suppression des canevas à la fermeture, les repères visités, le filtre du magasin, la confirmation des succès et le passage entre les deux largeurs d’écran. Le radar actif doit continuer de suivre les équipiers même à l’arrêt.
 

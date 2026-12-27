@@ -549,6 +549,37 @@ mod tests {
     }
 
     #[test]
+    fn bedroll_opens_in_order_and_retracts_before_fold() {
+        let kit = CampView {
+            pad: Some("matelas-mousse"),
+            duvet: Some("duvet-ete"),
+            ..gear("tente-trek", 1.)
+        };
+        let camp = Shelter::place(kit, false, Vec2::ZERO, 0., |_| Some(1600.)).unwrap();
+        let sample = |unroll| {
+            let mut parts = Vec::new();
+            camp.draw_bedding(&mut parts, false, 0., unroll);
+            parts
+        };
+        let empty = sample(0.);
+        let pad = sample(0.39);
+        let full = sample(1.);
+        assert!(empty.len() < pad.len() && pad.len() < full.len());
+        let depth = |parts: &[Part]| {
+            Vec3::from_slice(&parts.iter().find(|p| p.origin[3] == 6.).unwrap().z).length()
+        };
+        assert!(depth(&pad) < depth(&full));
+        let mut exit = Departure::new(camp).unwrap();
+        let mut parts = Vec::new();
+        exit.draw(&mut parts);
+        assert_eq!(parts.len(), full.len());
+        exit.advance(1.6);
+        parts.clear();
+        exit.draw(&mut parts);
+        assert_eq!(parts.len(), empty.len());
+    }
+
+    #[test]
     fn preview_preserves_the_pitched_geometry_without_light_or_bedding() {
         for (id, tag) in [
             ("tente-trek", 11.),
@@ -1078,7 +1109,7 @@ mod tests {
             assert!(bare.len() < made.len() && made.len() < occupied.len());
             sizes.push(
                 bare.iter()
-                    .find(|p| p.origin[3] == 4.25 || p.origin[3] == 6.)
+                    .find(|p| p.origin[3] == 4.25 || p.origin[3] == 6.25)
                     .unwrap()
                     .x,
             );

@@ -139,6 +139,7 @@ for (const file of [
   "run-analysis.js",
   "race-live.js",
   "solo-live.js",
+  "solo-recovery.js",
   "race-decisions.js",
   "broadcast.js",
   "foley.js",

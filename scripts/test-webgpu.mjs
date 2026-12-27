@@ -1,36 +1,7 @@
 // Run against a local Trunk release, with a test identity and no outbound traffic.
 import assert from "node:assert/strict";
-import { stat } from "node:fs/promises";
-import { resolve, sep } from "node:path";
 import { chromium } from "playwright";
-
-const dist = resolve(process.argv[2] || "crates/pyren3d-viewer/dist");
-await stat(resolve(dist, "terrain-v2.bin"));
-const origin = "https://game.test";
-const auth = `export function createClient() {
-  const id = "e08e1e9d-ef44-4db4-b632-ac3181596225";
-  const user = { id, identities: [{ id, user_id: id, provider: "custom:strava" }], user_metadata: {}, app_metadata: {}, email: "" };
-  return {
-    auth: {
-      getSession: async () => ({data: {session: {user, access_token: "test"}}}),
-      getUser: async () => ({data: {user}}),
-      onAuthStateChange: () => ({data: {subscription: {unsubscribe() {}}}})
-    },
-    rpc: async () => ({data: null})
-  };
-}`;
-async function routes(route) {
-  const url = new URL(route.request().url());
-  if (url.hostname === "esm.sh" && url.pathname.startsWith("/@supabase/")) {
-    return route.fulfill({ contentType: "text/javascript", body: auth, headers: { "Access-Control-Allow-Origin": "*" } });
-  }
-  if (url.origin !== origin) return route.abort();
-  const file = resolve(dist, url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1)));
-  if (!file.startsWith(dist + sep) || !(await stat(file).catch(() => null))?.isFile()) {
-    return route.fulfill({ status: 404, body: "" });
-  }
-  return route.fulfill({ path: file });
-}
+import { origin, routes } from "./game-fixture.mjs";
 
 const softwareGpu = [
   "--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader",
@@ -87,6 +58,8 @@ for (const loss of [false, true]) {
     await page.waitForFunction(t => JSON.parse(window.pyren3dCourse('{"action":"hud-now"}')).time > t + 2, before.time);
     await button("Pause").click();
     await button("Reprendre").click();
+    assert.equal(await page.evaluate(async () => !!(await (await import("./solo-recovery.js")).savedSolo())), false,
+      "a fictitious profile must leave no checkpoint");
     assert.equal((await page.evaluate(hud)).runId, before.runId);
     assert.equal(await page.locator("#fatal").isVisible(), false);
     assert.equal(await page.locator("#map-alternative").isVisible(), false);

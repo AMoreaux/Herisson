@@ -312,6 +312,31 @@ jobs:
           overwrite: true
           retention-days: 3
 
+  gameplay:
+    needs: [changes, viewer]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'gameplay')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: viewer
+      - name: Prepare the release and browser
+        run: |
+          tar -xf viewer.tar.zst
+          npx --no-install playwright install --with-deps chromium
+      - name: Sports and touch controls
+        run: node scripts/test-sports.mjs
+      - name: Resume a saved solo outing
+        run: node scripts/test-solo-recovery.mjs
+      - name: Adventure and climbing
+        run: node scripts/test-escalade-aventure.mjs
+      - name: Start without WebGPU and recover from device loss
+        run: node scripts/test-webgpu.mjs
+
   site:
     needs: [changes, terrain, workers, viewer]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
@@ -355,7 +380,7 @@ jobs:
           key: ${{ needs.terrain.outputs.cache-key }}
 
   check:
-    needs: [changes, tests, browsers, benchmarks, competition, terrain, camps, adventure, workers, viewer, site]
+    needs: [changes, tests, browsers, benchmarks, competition, terrain, camps, adventure, workers, viewer, gameplay, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

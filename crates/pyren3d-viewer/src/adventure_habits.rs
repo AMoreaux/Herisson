@@ -1,10 +1,13 @@
 //! Real-time idle animation and marks left on the current outfit.
-//! Never written to the passport, race log, inventory or presence packet.
+//! Only a manual gesture and its phase may be visible to passing walkers.
 use pyren3d_terrain::trail_mode::skeleton::habit::{Action, Habit};
 use Habit::*;
 
 #[derive(Default, Clone, Copy)]
 pub struct Kit {
+    pub straps: bool,
+    pub poles: bool,
+    pub helmet: bool,
     pub cap: bool,
     pub watch: bool,
     pub sleeves: bool,
@@ -14,7 +17,7 @@ pub struct Kit {
     pub spikes: bool,
 }
 
-const CHOICES: [(Habit, &str, f32); 7] = [
+const CHOICES: [(Habit, &str, f32); 15] = [
     (Watch, "watch", 2.9),
     (Cap, "cap", 2.4),
     (View, "view", 3.9),
@@ -22,16 +25,27 @@ const CHOICES: [(Habit, &str, f32); 7] = [
     (Laces, "laces", 4.5),
     (Scratch, "scratch", 2.5),
     (Brush, "brush", 3.7),
+    (Stretch, "stretch", 4.2),
+    (Yawn, "yawn", 3.1),
+    (Recover, "recover", 5.2),
+    (Warm, "warm", 3.6),
+    (Straps, "straps", 2.5),
+    (Poles, "poles", 3.0),
+    (Helmet, "helmet", 2.9),
+    (Gloves, "gloves", 3.5),
 ];
 
 impl Kit {
     fn allows(self, k: Habit) -> bool {
         if self.occupied {
-            return k == View;
+            return k == View || (k == Poles && self.poles);
         }
         match k {
             Watch => self.watch,
-            Sleeve => self.sleeves,
+            Sleeve | Gloves => self.sleeves,
+            Straps => self.straps,
+            Helmet => self.helmet,
+            Poles => self.poles,
             Cap => self.cap,
             Laces | Brush => !self.shoes.is_empty() && !self.spikes,
             _ => true,
@@ -52,9 +66,39 @@ pub struct Habits {
     index: usize,
     seconds: f32,
     duration: f32,
+    ascent: f32,
+    cold: bool,
+    tired: bool,
+    cuffs: bool,
+    shirt: &'static str,
 }
 
 impl Habits {
+    // A hard climb must last several seconds. A single steep triangle
+    // should never trigger a whole recovery animation.
+    pub fn observe(&mut self, dt: f32, moving: bool, climbing: bool, tired: bool, cold: bool) {
+        if dt <= 0. {
+            return;
+        }
+        self.cold = cold;
+        self.tired = tired;
+        if moving {
+            let rate = if climbing { 1. } else { -2. };
+            self.ascent = (self.ascent + rate * dt.min(0.15)).clamp(0., 6.);
+        }
+    }
+
+    /// The cuffs are part of the current long sleeves. Only commit the
+    /// reversible visual toggle once both hands finish.
+    pub fn cuffs(&self) -> u8 {
+        let mask = if self.cuffs { 3 } else { 0 };
+        match self.action {
+            Some(Action { kind: Gloves, t }) if t > 0.67 => mask ^ 3,
+            Some(Action { kind: Gloves, t }) if t > 0.33 => mask ^ 1,
+            _ => mask,
+        }
+    }
+
     pub fn active(&self) -> Option<Action> {
         self.action
     }
@@ -85,6 +129,10 @@ impl Habits {
     }
 
     pub fn advance(&mut self, dt: f32, kit: Kit, available: bool, slope: f64, dirty: bool) {
+        if self.shirt != kit.shirt || !kit.sleeves {
+            self.shirt = kit.shirt;
+            self.cuffs = false;
+        }
         if !available || self.action.is_some_and(|p| !kit.allows(p.kind)) {
             self.action = None;
             self.seconds = 0.;
@@ -96,10 +144,19 @@ impl Habits {
         let dt = dt.min(0.15);
         if let Some(action) = &mut self.action {
             action.t = (action.t + dt / self.duration).min(1.);
+            self.ascent = 0.;
             if action.t >= 1. {
+                if action.kind == Gloves {
+                    self.cuffs = !self.cuffs;
+                }
                 self.action = None;
                 self.seconds = 0.;
             }
+            return;
+        }
+        let recovery = std::mem::take(&mut self.ascent) >= 3.;
+        if recovery && kit.allows(Recover) && slope.abs() <= 20. {
+            self.start(Recover, 5.2, false);
             return;
         }
         self.seconds += dt;
@@ -110,7 +167,10 @@ impl Habits {
         for _ in 0..CHOICES.len() {
             let (kind, _, duration) = CHOICES[self.index];
             self.index = (self.index + 1) % CHOICES.len();
-            if kit.allows(kind)
+            if !matches!(kind, Gloves | Helmet | Poles | Straps | Recover)
+                && (kind != Warm || self.cold)
+                && (kind != Yawn || self.tired)
+                && kit.allows(kind)
                 && !(matches!(kind, Laces | Brush) && side_slope)
                 && (kind != Brush || dirty)
             {
@@ -191,6 +251,27 @@ impl Wear {
     }
 }
 
+impl Habits {
+    pub(crate) fn public_gesture(&self) -> Option<(&'static str, f32)> {
+        let action = self.active().filter(|_| self.manual())?;
+        let (_, name, _) = CHOICES
+            .into_iter()
+            .find(|&(kind, ..)| kind == action.kind)?;
+        Some((name, action.t))
+    }
+}
+
+impl Kit {
+    pub(crate) fn public_action(self, name: &str) -> Option<(Habit, f32)> {
+        let (kind, _, duration) = CHOICES.into_iter().find(|&(_, id, _)| id == name)?;
+        // The small watch and helmet are not part of legacy public looks.
+        // Show the wrist / head gesture without inventing a model or exposing
+        // another equipment identifier.
+        (self.allows(kind) || (!self.occupied && matches!(kind, Watch | Helmet)))
+            .then_some((kind, duration))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +315,35 @@ mod tests {
                 0.
             )
             .is_err());
+    }
+    #[test]
+    fn recovery_needs_a_real_climb_and_gloves_require_both_cuffs() {
+        let mut h = Habits::default();
+        let k = Kit {
+            shirt: "shell",
+            sleeves: true,
+            ..Default::default()
+        };
+        for _ in 0..35 {
+            h.observe(0.1, true, true, false, false);
+            h.advance(0.1, k, false, 15., false);
+        }
+        h.advance(0.1, k, true, 12., false);
+        assert_eq!(h.active().unwrap().kind, Recover);
+        h.request(k, "gloves", 0.).unwrap();
+        for _ in 0..16 {
+            h.advance(0.1, k, true, 0., false);
+        }
+        assert_eq!(h.cuffs(), 1);
+        h.advance(0.1, k, false, 0., false);
+        assert_eq!(h.cuffs(), 0);
+        h.request(k, "gloves", 0.).unwrap();
+        for _ in 0..36 {
+            h.advance(0.1, k, true, 0., false);
+        }
+        assert_eq!(h.cuffs(), 3);
+        h.advance(0.1, Kit::default(), true, 0., false);
+        assert_eq!(h.cuffs(), 0);
     }
     #[test]
     fn footprints_load_only_the_worn_shoes_and_brushing_cleans_them() {

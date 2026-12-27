@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import canopy_open
 import canopy_photo
 import forest_stands
 import numpy as np
@@ -138,8 +139,8 @@ def mosaic():
         compress="deflate",
     ) as dst:
         dst.write(source, 1)
-    height[~forest | (height > 45) | ((source == SATELLITE) & (height < 5))] = 0
-    return height, source
+    height[(height > 45) | ((source == SATELLITE) & (height < 5))] = 0
+    return height, source, land
 
 
 def peaks(height):
@@ -229,15 +230,15 @@ def elevations(points):
     return ground
 
 
-def enrich(points, ground, widths):
+def enrich(points, ground, widths, forest_count):
     x, y, h, provider = points.T
     # Prefer the MFE25 inventory in the small overlaps at the border.
     paths = [HD / "stands-fr.geojson", HD / "stands-es.geojson"]
     mixes, direct = forest_stands.stands_at(
         paths, GRID, (SIDE, SIDE), HALF - 1 - y, HALF + x
     )
-    taxa, used = forest_stands.classify(points, ground, mixes, direct)
-    diameter = width_codes(widths, h)
+    taxa, used = forest_stands.classify(points, ground, mixes, direct, forest_count)
+    diameter = width_codes(widths, h, forest_count)
     for code, label in enumerate(LABELS):
         count = np.count_nonzero(provider == code)
         print(f"{label}: {count} crowns")
@@ -249,18 +250,46 @@ def enrich(points, ground, widths):
     )
     print("Estimated / group / mixed / single:", np.bincount(taxa >> 6, minlength=4))
     print("Of the estimates, altitude only:", np.count_nonzero(used == 0))
-    keep = canopy_photo.keep_crowns(points, HD / "ortho", IGN)
+    # Open-country crowns already passed the stricter positive photo test.
+    keep = np.ones(len(points), bool)
+    keep[:forest_count] = canopy_photo.keep_crowns(
+        points[:forest_count], HD / "ortho", IGN
+    )
+    print(
+        f"Final index: {keep.sum()} crowns, {len(points) - forest_count} outside forests"
+    )
     return pack(points[keep], taxa[keep], diameter[keep])
 
 
 def build():
-    height, source = mosaic()
-    points = crowns(height, source)
-    z = elevations(points)
-    keep = z <= 2450
-    points = points[keep]
-    widths = measure(height, source, HALF - 1 - points[:, 1], HALF + points[:, 0])
-    return enrich(points, z[keep], widths)
+    raw, source, land = mosaic()
+    # Freeze all measurements of the original forest pass. Applying the mask
+    # only after peak extraction would move trees at woodland boundaries.
+    forest = np.where(land == 10, raw, 0)
+    points = crowns(forest, source)
+    points = points[elevations(points) <= 2450]
+    widths = measure(forest, source, HALF - 1 - points[:, 1], HALF + points[:, 0])
+    del forest
+
+    # Compare against every forest peak before exclusions, so removals and
+    # runtime clearings can never become apparent holes to refill.
+    raw[source == SATELLITE] = 0
+    outside = canopy_open.candidates(
+        crowns(raw, source),
+        points,
+        raw,
+        source,
+        land,
+        (IGN, ICGC, ARAGON),
+        IGN,
+        ROOT / "data/tiles/maladeta",
+    )
+    outside = outside[elevations(outside) <= 2450]
+    confirmed = canopy_photo.confirmed_additions(outside, HD / "ortho", IGN)
+    extra = canopy_open.spaced(confirmed)
+    spans = measure(raw, source, HALF - 1 - extra[:, 1], HALF + extra[:, 0])
+    combined = np.concatenate((points, extra))
+    return enrich(combined, elevations(combined), np.r_[widths, spans], len(points))
 
 
 if __name__ == "__main__":

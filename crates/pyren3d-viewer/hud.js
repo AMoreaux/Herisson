@@ -1,5 +1,5 @@
 import { mountStudio } from "./adventure-studio.js";
-import { hungerAdvice } from "./adventure-guide.js";
+import { effortPreview, hungerAdvice } from "./adventure-guide.js";
 import { coursePip } from "./course-pip.js";
 import { actionEffect, pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
@@ -7,6 +7,7 @@ import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
+import { soloRecorder } from "./solo-recovery.js";
 import { packEditor } from "./pack-editor.js";
 import { adventureViews, initialMobileCamera, mobileView, setMobileViews } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
@@ -495,7 +496,7 @@ const markup = () => `
   </div>
   <div id="rh-field" hidden><div id="rh-destination"></div></div>
   <section class="rh-effort rh-glass">
-  <div class="rh-between"><label id="rh-target-label" for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
+  <div class="rh-between"><label id="rh-target-label" for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><small id="rh-power-preview" role="status" hidden></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité")}
   <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
@@ -1335,15 +1336,42 @@ function init() {
       if (was) list.querySelector(`[data-h="${was}"]`)?.focus({ preventScroll: true });
     }
   }
+  let effortDraft = null;
+  const power = by("rh-power");
   function drawIntensity(value) {
     set("rh-target", value + " %");
-    updateSlider(by("rh-power"), value);
+    updateSlider(power, value);
+  }
+  function clearDraft() {
+    if (effortDraft === null) return;
+    effortDraft = null;
+    set("rh-target-label", "Consigne");
+    by("rh-current-pace").hidden = false;
+    by("rh-power-preview").hidden = true;
+    power.removeAttribute("aria-describedby");
+    drawIntensity(live.intensity);
   }
   function changeIntensity(value, commit = true) {
+    clearDraft();
     if (!call("intensity", value, { commit }).error) drawIntensity(value);
   }
-  by("rh-power").oninput = (e) => changeIntensity(e.target.valueAsNumber, false);
-  by("rh-power").onchange = (e) => changeIntensity(e.target.valueAsNumber);
+  // In Adventure even an uncommitted command changes the simulated effort.
+  // Keep the draft in the HUD until the native range change is confirmed.
+  power.oninput = () => {
+    const value = power.valueAsNumber;
+    if (!live?.adventure) return changeIntensity(value, false);
+    const hint = effortPreview(live, value);
+    if (!hint) return clearDraft();
+    effortDraft = value;
+    set("rh-target-label", "Aperçu");
+    by("rh-current-pace").hidden = true;
+    by("rh-power-preview").hidden = false;
+    set("rh-power-preview", hint);
+    power.setAttribute("aria-describedby", "rh-power-preview");
+    drawIntensity(value);
+  };
+  power.onchange = () => changeIntensity(power.valueAsNumber);
+  power.onpointercancel = power.onblur = clearDraft;
   by("rh-trial").oninput = (e) => project(e.target.valueAsNumber);
   document.addEventListener("input", (e) => {
     const el = e.target;
@@ -1644,7 +1672,7 @@ function init() {
     (e) => {
       if (studio.key(e)) return;
       if (layout.open) return;
-      if (e.target.closest?.("#av-wing")) return;
+      if (e.target.closest?.("#av-wing, #av-idle")) return;
       if (dream.key(e)) return;
       if (seat.open) {
         e.stopImmediatePropagation();
@@ -1822,7 +1850,7 @@ function init() {
     }
   }
   function paintEffortGauge(s) {
-    drawIntensity(s.intensity);
+    drawIntensity(effortDraft ?? s.intensity);
     const load = Math.round(s.effort * 100);
     set("rh-load", load + " %");
     set("rh-band", pulseBand(s));
@@ -2111,6 +2139,7 @@ function init() {
     }
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
+      clearDraft();
       if (kit.open) kit.close();
       bindings.clear();
       hands.reset();
@@ -2231,9 +2260,15 @@ function init() {
     if (menu && raceMenuBlocked(live.free)) panel();
     if (dialog.open && !live.free) closeStrategy(false, true);
     if (!dialog.open) paint(live);
+    soloRecorder.tick(live);
     panorama(live, !by("rh-options").hidden || (menu && !defaultReadings) || (live.adventure && resourceWarning(live)));
   }
   new MutationObserver(tick).observe(body, { attributes: true, attributeFilter: ["data-trail-live"] });
+  window.addEventListener("solo-ended", e => soloRecorder.end(e.detail));
+  window.addEventListener("pagehide", soloRecorder.flush);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) soloRecorder.flush();
+  });
   setInterval(tick, 160);
 }
 if (typeof document !== "undefined") init();

@@ -248,6 +248,16 @@ fn vs_veg(in: VegIn) -> VegOut {
     if measured {
         habit = unpack4x8snorm(u32(in.inst_b.y)).xy*1.27;
     }
+    if material == 1 || (kind == 5 && !beech && frame.photo_gain.w != 0.) {
+        // The same tree keeps its habit as the silhouette takes over.
+        // Deep skirts on firs, a raised crown on Scots pines, shorter
+        // ascending boughs near the tree line. Keep foot and leader fixed.
+        let rise = select(select(0.01,-0.032,model>=3.),0.055,model>=9.);
+        let lift = select(select(0.029,-0.018,model>=3.),0.012,model>=9.);
+        habit += vec2<f32>(rise,lift) + vec2<f32>(in.inst_a.z-0.5,in.inst_b.z-0.5)*0.058;
+        // Keep the warp strictly increasing, including on the rim.
+        habit.y = clamp(habit.x+habit.y,-0.22,0.22)-habit.x;
+    }
     out.tree = vec4<f32>(habit, in.inst_a.y, model);
     if (kind == 5) {
         // Impostor: a quad turned toward the camera around the vertical.
@@ -275,7 +285,7 @@ fn vs_veg(in: VegIn) -> VegOut {
         // A negative part marks either a procedural limb or a colour-packed
         // root of the photo pine. Only the former follows the crown.
         let root = material == 1 && in.part < 0.;
-        if measured && !root {
+        if (measured || material == 1) && !root {
             // Warp vertically. Foot, leader and horizontal span stay fixed.
             // Distance is measured in crown radii before the LiDAR scaling.
             let r = p.xz*(2.*veg.params.w);
@@ -447,9 +457,10 @@ fn vs_veg(in: VegIn) -> VegOut {
     if material == 1 && in.part>0.5 {
         let corner = floor(in.part)-1.;
         let end = floor(corner*0.5);
-        out.local.x = corner-2.*end;
-        out.local.y = end;
         let shade = 2.*fract(in.part);
+        // Save height for the lighting ramp, and one constant key for all
+        // four corners. Lateral shoots must stay fixed when the tree sways.
+        out.local = vec4<f32>(corner-2.*end,end,in.position.y,1.+shade);
         out.color = needle_tint(end)*shade;
     }
     if beech && kind == 0 && in.part >= 2. {
@@ -550,25 +561,33 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         n = normalize(n+vec3<f32>(uv.x*0.32,lobes+0.18,uv.y*0.32));
     }
     if material == 1 && crown {
-        // Branch space: split the frond into tapering side shoots and
-        // smaller needles. Apply the same cutout to both sides of each plane.
+        // Stagger the shoots in branch coordinates. The broad lobes merge
+        // into one envelope before a group becomes smaller than a pixel.
         let u = (in.local.x-0.5)*2.;
         let v = in.local.y;
         let x = abs(u);
-        let arc = x*x*(0.053+0.026*sin(v*15.));
-        let row = (v-x*0.21-arc)*18.+select(0.,0.46,u>0.);
-        let fan = fract(row)-0.5;
-        let variation = fract(0.618*floor(row)+model*0.73);
-        let span = max(0.05,1.-0.86*v*v)*(0.57+0.48*variation);
-        let fine = select(1.,1.-smoothstep(0.012,0.085,footprint.x),photo_trees);
-        let rows = select(1.,1.-smoothstep(0.035,0.19,footprint.y+0.24*footprint.x),photo_trees);
-        let needle = fine*sin((118.+variation*42.)*x+fan*5.+variation*18.);
-        let barb = fine*sin(213.*x-abs(fan)*9.+variation*33.);
-        let feather = mix(0.5,0.39-0.245*x+0.165*needle+0.09*barb+veg.info.y*0.18,rows);
-        let breadth = mix((0.57+veg.info.y*0.19)*(1.-0.86*v*v),span,rows);
-        if x>0.026 && (x>breadth+0.075*needle || abs(fan)>feather || row<0. || row>18.) {discard;}
-        color *= 1.01+rows*0.44*(variation-0.5)+0.19*needle;
-        if x<0.012*(1.-v) { color = vec3<f32>(0.12,0.075,0.04); }
+        let key = in.local.w * 19.7 + in.tree.z;
+        let arc = v - x*(0.13+0.08*x);
+        let pixel = footprint.y + 0.56*footprint.x;
+        let lobes = 1.-smoothstep(0.025,0.105,pixel);
+        let fine = 1.-smoothstep(0.009,0.033,pixel);
+        var cluster = 0.;
+        if lobes > 0. {
+            cluster = lobes*ridge_noise(vec2<f32>(arc*13.4+key,1.8*u-key));
+        }
+        var needles = 0.;
+        if fine > 0. {
+            // Long, narrow groups follow the side shoots. Open a few
+            // gaps nearly to the stem instead of painting a solid fan.
+            needles = fine*ridge_noise(vec2<f32>(arc*36.+key+0.53*cluster,3.8*u-key));
+        }
+        let taper = (1.-0.92*v*v)*smoothstep(-0.09,0.14,arc);
+        let width = (0.66 + 0.16*veg.info.y + 0.56*cluster + 0.58*needles)*taper;
+        if x>max(0.025*(1.-v),width) { discard; }
+        // The exposed tips transmit more light than the woody centre.
+        color *= 1.04+0.28*cluster+0.32*needles+0.25*x;
+        n = normalize(n+vec3<f32>(0.32*u,0.26*cluster,0.32*needles));
+        color = mix(color,vec3<f32>(0.12,0.075,0.04),fine*(1.-smoothstep(0.,0.028,x+v*0.026)));
     }
     if (kind == 5) {
         // Silhouette of the species, lit with a rounded fake normal.
@@ -590,14 +609,15 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let h = clamp((y-0.115)/0.885,0.,1.);
             let axis = 0.067*y*cos(phase);
             let side = select(-1.,1.,x>axis);
-            let row = h*12.7 + phase*0.62 + side*0.32 + abs(x)*2.1;
-            let tier = 1.-abs(2.*fract(row)-1.);
             let detail = 1.-smoothstep(0.026,0.105,footprint.y);
-            let edge = mix(0.76,0.54+0.46*tier,detail);
-            let radius = 0.535*pow(1.-h,0.65)*edge*(0.96+0.09*sin(phase+side*h*26.));
+            var tier = 0.;
+            if detail > 0. {
+                tier = detail*ridge_noise(vec2<f32>(h*15.2+phase+abs(x)*2.1,phase+side));
+            }
+            let radius = 0.535*pow(1.-h,0.65)*(0.79+0.23*tier);
             inside = h>0. && abs(x-axis)<radius;
             nx = (x-axis)/max(radius,0.02);
-            color *= (0.57+0.27*h+detail*0.35*(tier-0.5));
+            color *= (0.57+0.27*h+0.18*tier);
         } else if (species < 1.5) {
             let start = in.local.w;
             let h = clamp((y-start)/(1.-start),0.,1.);
@@ -656,7 +676,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         }
         if (kind == 0 && in.local.w > 0.5) {
             // Inner crown darker toward the bottom.
-            let height = select(in.local.y,in.local.z,sprays);
+            let height = select(in.local.y,in.local.z,sprays || material == 1);
             color = color * mix(0.6, 1.0, clamp(height * 1.25, 0.0, 1.0));
         }
     }

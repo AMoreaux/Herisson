@@ -78,9 +78,26 @@ impl Motion {
         }
     }
 
+    /// Only one hand action can own the clothing channel at a time.
+    /// The zipper travels from the waist to the collar after both sleeves.
+    pub fn jacket_zip(self) -> Option<f32> {
+        (self.action.gesture == Act::Move
+            && self.action.target == "worn"
+            && article(self.action.id).kind == "jacket")
+            .then(|| ease(0.49, 0.65, self.progress()))
+    }
+
     pub fn prepare(self, look: &mut Outfit) {
         let act = self.action;
         look.handling = Some(self.details(look));
+        if self.jacket_zip().is_some() && self.progress() >= 0.39 {
+            if let Some(a) = look.adventure.as_mut() {
+                if a.shirt != act.id {
+                    a.shirt = act.id;
+                    look.top = Some(TypeCouche::Veste);
+                }
+            }
+        }
         if let Some(a) = look.adventure.as_mut() {
             if self.lift() > 0. {
                 for attached in [
@@ -242,6 +259,33 @@ impl Motion {
         back.transform_point3(v(-self.side() * 0.072, 1.16 + shake, 0.34))
     }
 
+    pub fn rest_on_ground(
+        self,
+        rig: &Rig,
+        pose: &mut Pose,
+        seat: impl FnOnce() -> Option<(f32, f32)>,
+    ) {
+        match self.action.gesture {
+            Act::Fill => {
+                // Storage already bends over an open expedition pack.
+                let (drop, lean) = if self.quick() {
+                    (0.49, 53.)
+                } else {
+                    (0.17, 17.)
+                };
+                rig.fold(pose, self.lift(), drop, 0.12, lean);
+            }
+            Act::Eat if self.quick() => {
+                if let Some((height, back)) = seat() {
+                    let t = self.progress();
+                    let sit = ease(0., 0.29, t) - ease(0.72, 1., t);
+                    rig.fold(pose, sit, 0.93 - height, back, 11.);
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn contact(self, rig: &Rig, pose: &mut Pose, look: Outfit) {
         let act = self.action;
         let s = self.side();
@@ -338,11 +382,27 @@ impl Motion {
                 1.083,
                 0.364 + (t * 22.).sin() * 0.055,
             ),
-            Act::Fill => chest(s * 0.22, 0.932, 0.336),
+            Act::Fill => {
+                let hip = skin("pelvis").transform_point3(v(0., 1., 0.));
+                let low = 1. - ease(0.55, 0.93, hip.y);
+                chest(s * 0.22, 0.932, 0.336).lerp(v(s * 0.255, 0.104, 0.51), low)
+            }
             Act::Move if act.source == "hand" && act.target == "hand" => {
                 chest(s * 0.042, 1.22, 0.327)
             }
             Act::Move => match article(act.id).kind {
+                "helmet" => head(
+                    s * 0.109,
+                    1.744 + 0.125 * (1. - lift),
+                    0.043 + 0.12 * (1. - lift),
+                ),
+                "jacket" if act.target == "worn" => {
+                    let sleeve = chest(s * 0.313, 1.435, 0.21);
+                    sleeve.lerp(
+                        chest(s * 0.03, 1.13 + 0.31 * ease(0.49, 0.65, t), 0.16),
+                        ease(0.36, 0.51, t),
+                    )
+                }
                 "lamp" => head(s * 0.052, 1.698, 0.13),
                 "jacket" | "top" | "middle" | "bag" => chest(s * 0.138, 1.414, 0.138),
                 "shoes" | "crampons" => skin("pelvis").transform_point3(v(s * 0.135, 0.697, 0.33)),
@@ -431,6 +491,15 @@ impl Motion {
                 Some(chest(s * 0.036, 1.186, 0.293))
             }
             Act::Blanket => Some(chest(-s * 0.302, 1.381, 0.135)),
+            Act::Move if act.target == "worn" && article(act.id).kind == "helmet" => Some(head(
+                -s * 0.11,
+                1.744 + 0.125 * (1. - lift),
+                0.043 + 0.12 * (1. - lift),
+            )),
+            Act::Move if act.target == "worn" && article(act.id).kind == "jacket" => Some(
+                chest(-s * 0.31, 1.398, 0.103)
+                    .lerp(chest(-s * 0.05, 1.13, 0.168), ease(0.4, 0.52, t)),
+            ),
             Act::Move if act.source == "hand" && act.target == "hand" => {
                 Some(chest(-s * 0.04, 1.22, 0.327))
             }
@@ -612,6 +681,20 @@ impl Motion {
             }
             if act.source == "hand" && act.target == "hand" {
                 pos = pos.lerp(other, ease(0.45, 0.62, t));
+            }
+        }
+        if act.gesture == Act::Move && act.target == "worn" {
+            if details.item.kind == "helmet" {
+                // Both hands guide the shell onto the same head anchor as
+                // the final worn mesh, even while the pack is being put away.
+                let worn = ease(0.38, 0.61, t);
+                let centre = head.transform_point3(look.on_head(v(0., 1.675, 0.)));
+                pos = pos.lerp(centre, worn)
+                    + Vec3::Y * (0.092 * (worn * std::f32::consts::PI).sin());
+                rot = rot.slerp(Quat::from_mat4(&head).normalize(), worn);
+                show = show.max(worn);
+            } else if details.item.kind == "jacket" {
+                show *= 1. - ease(0.33, 0.45, t);
             }
         }
         show *= 1. - self.snack_release(look);

@@ -12,6 +12,48 @@ export const advice = {
   incident: ["Un imprévu", "Compare les conséquences avant de choisir, certaines décisions mettent fin à ta sortie."],
 };
 
+// Use the simulator's recorded cause, never a diagnosis inferred from the
+// final readings. A resolved incident can precede a completely unrelated SOS.
+export function returnAdvice(report) {
+  const interrupted = report.assisted || report.died;
+  const incident = report.incidents?.at(-1);
+  if (!interrupted && !incident) return null;
+  const reason = interrupted ? report.cause : incident.title;
+  switch (reason) {
+    case "déficit hydrique persistant":
+      return ["Remplis tes flasques avant le départ et repère une source sur le trajet.", "pack", "Vérifier mes flasques"];
+    case "réserves et apports insuffisants":
+      return ["Emporte de quoi manger et prends un encas avant la fringale. La digestion prend du temps.", "pack", "Vérifier mes provisions"];
+    case "Troubles digestifs":
+    case "troubles digestifs persistants":
+      return ["Baisse la consigne d’intensité et attends le retour du confort digestif avant la prochaine portion.", "athlete", "Voir mes fatigues"];
+    case "Froid":
+    case "hypothermie sévère":
+      return ["Vérifie l’isolation de ta tenue et prévois un coupe-vent pour les passages exposés.", "pack", "Vérifier ma tenue"];
+    case "Coup de chaleur":
+      return ["Allège ta tenue avant la montée et vérifie ta réserve d’eau.", "pack", "Vérifier ma tenue"];
+    case "Ampoule":
+      return ["Vérifie tes chaussures et emporte un pansement pour le prochain imprévu.", "pack", "Vérifier mon équipement"];
+    case "Crampe":
+    case "épuisement prolongé":
+      return ["Choisis une étape avec moins de dénivelé et baisse la consigne en montée.", "autonomy", "Préparer une étape plus courte"];
+    case "chute":
+    case "Dévissage":
+    case "Glissade sur glace":
+    case "Cordée interrompue · repli impossible":
+      return ["Compare les passages et vérifie le matériel et la taille de cordée requis avant de repartir.", "passages", "Comparer les voies"];
+    default:
+      return ["Repère un refuge plus proche et compare la durée du trajet à tes réserves.", "autonomy", "Préparer mon itinéraire"];
+  }
+}
+
+export function effortPreview(s, value) {
+  if (!s?.adventure || value === s.intensity) return "";
+  // ZoneControl.demand keeps a walking effort at the bottom of the slider.
+  if (value < 30 && !s.swimming) return "Marche douce";
+  return value > s.intensity ? "Risque de fatigue" : "Ménage tes réserves";
+}
+
 export function hungerAdvice(s) {
   const h = s.vitals?.hunger;
   if (h?.rest) return "Profite du repos imposé pour retrouver de l’énergie.";
@@ -59,8 +101,56 @@ export function cues(s, nearby = false) {
   ].filter(Boolean);
 }
 
+// These suggestions open existing controls. The map only shows places
+// disclosed by the simulation and never guarantees a route or a refuge.
+export function fieldAdvice(s, book) {
+  const j = s?.journal;
+  if (!s?.adventure || !j || j.incident || j.distress || j.camp || j.rest || j.busy || j.sight ||
+      j.waiting || j.campPreview || j.rock?.pitch || j.sacs?.active || s.fall) return null;
+  const completed = book?.ambition?.done;
+  if (!j.room) {
+    if (/orage/i.test(s.weather?.label) || s.weather?.wind >= 50) return {
+      title: /orage/i.test(s.weather?.label) ? "Orage" : "Vent fort",
+      detail: "Compare les voies et repère les abris sur la carte avant de décider du repli.",
+      actions: [["map", "Examiner le repli"], ["passages", "État des voies"]],
+    };
+    const fill = s.quick?.fill;
+    if (fill?.allowed) return {
+      title: fill.raw ? "Eau non traitée" : "Point d’eau",
+      detail: fill.raw ? "Boire sans traitement risque de provoquer des nausées." : tipText("spring", s),
+      actions: [["water", fill.raw || fill.tablet ? "Vérifier le traitement" : "Préparer le plein"]],
+    };
+    if (s.capacity > 0 && s.water <= 0.15 * s.capacity) return {
+      title: s.water > 0 ? "Eau rare" : "Plus d’eau",
+      detail: "Cherche un point d’eau connu ou un refuge gardé. Vérifie le traitement avant de boire.",
+      actions: [["map", "Chercher de l’eau"], ["pack", "Voir mes réserves"]],
+    };
+    const dark = Number.isFinite(s.daylightS) && s.daylightS <= 0;
+    const late = !s.walkPaused && s.walkRemaining > 0 && Number.isFinite(s.adventureEtaS) && s.adventureEtaS > s.daylightS;
+    if (Number.isFinite(s.daylightS) && (late || s.daylightS <= 300) && (!j.lamp || j.lampPct <= 20)) {
+      const lamp = j.lampPct != null || s.quick?.equipment?.items?.some(i => i.kind === "lamp");
+      return {
+        title: dark ? "Nuit" : late ? "Arrivée de nuit" : "Le jour baisse",
+        detail: j.lampPct === 0 ? "La frontale est vide. Vérifie si tu as une batterie de rechange." : tipText("night", s),
+        actions: lamp ? [["light", "Vérifier la frontale"], ["map", "Repérer un abri"]] :
+          [["map", "Repérer un abri"], ["pack", "Vérifier le sac"]],
+      };
+    }
+    if (book?.journey?.pendingReturn || s.ridge === "sommet") return {
+      title: "Sommet atteint",
+      detail: "Vérifie tes réserves et les conditions du retour. Tu peux aussi choisir un autre sommet.",
+      actions: [["map", "Prévoir le retour"], ["summit", "Prochain sommet"]],
+    };
+  }
+  if (completed && !j.quest && !j.traverse) return {
+    title: "Sommet atteint", detail: "Choisis ton prochain sommet et consulte les étapes conseillées.",
+    actions: [["summit", "Prochain sommet"]],
+  };
+  return null;
+}
+
 const topics = [
-  ["Prendre les commandes", "chaussures", "En Drone ou Poursuite, glisse pour tourner et pince ou utilise la molette pour zoomer. Change de vue avec le sélecteur ou C. Avance au joystick, avec les flèches ou ZQSD. Pause fige la simulation."],
+  ["Prendre les commandes", "chaussures", "En Drone ou Poursuite, glisse pour tourner et pince ou utilise la molette pour zoomer. Change de vue avec le sélecteur ou C. Avance au joystick, avec les flèches ou ZQSD. Pour revenir plus tard, choisis Pause puis Sauvegarder et quitter. Ton expédition et ta sortie restent en cours."],
   ["Carte et guidage", "col", "Ouvre la carte avec la boussole. Le triangle blanc donne la direction du regard, la flèche orange ton cap. Touche le sol pour avancer à vue. Une direction manuelle interrompt le guidage. La montre affiche la mini-carte, le GPS de randonnée calcule des trajets.", "map", "Voir la carte"],
   ["Jauges et intensité", "batons", "La consigne règle l’effort que tu demandes. Le pouls et les jauges montrent comment ton corps réagit. Sélectionne une jauge pour suivre son évolution. Sur téléphone, balaie les jauges vers le haut pour toutes les voir.", "athlete", "Compétences", ["slope"]],
   ["Sac, mains et poches", "sac", "Sélectionne un objet ou déplace-le sur ton personnage. Garde tes provisions en poche pour y accéder en marchant. Plus ton sac est lourd, plus tu dépenses d’énergie. Au refuge, dépose le surplus au coffre.", "pack", "Mon équipement"],

@@ -88,6 +88,31 @@ end $$;
 rollback;
 \endif
 
+-- Exercise the guard shared by ordinary and verified inventories. Never
+-- accept a tablet left on a filled bottle or transfer untreated water.
+do $$
+declare
+    bottle text := 'salomon-soft-flask-500-42';
+    inventory jsonb;
+    receiving boolean;
+begin
+    assert not has_function_privilege('authenticated',
+        'public.adventure_transfer_pack(jsonb,text,text,boolean)','execute');
+    assert not has_function_privilege('authenticated',
+        'public.adventure_transfer_pack_stock(jsonb,text,text,boolean)','execute');
+    foreach receiving in array array[false,true] loop
+        inventory := jsonb_build_object('busy',0,'stock',jsonb_build_object(bottle,
+            jsonb_build_object('carried',1,'water_ml',case when receiving then 0 else 300 end,
+                'untreated',not receiving,'pending_tablet',receiving)));
+        begin
+            perform public.adventure_transfer_pack(inventory,'water',bottle,receiving);
+            raise exception 'invalid bottle accepted';
+        exception when raise_exception then
+            assert sqlerrm like 'Vérifie le traitement%';
+        end;
+    end loop;
+end $$;
+
 create function public.avatar(i integer) returns uuid language sql immutable as $$
  select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
 $$;
@@ -113,7 +138,7 @@ end $$;
 \endif
 SQL
 if [[ "${1:-}" == "--relay" ]]; then
-  (cd multiplayer && node build-terrain.mjs --check && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs journal.test.mjs)
+  (cd multiplayer && node build-terrain.mjs --check && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs journal.test.mjs supplies.test.mjs)
   exit
 fi
 psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'

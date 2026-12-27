@@ -162,6 +162,10 @@ impl Shelter {
     }
 
     pub(super) fn draw_with_loft(self, parts: &mut Vec<Part>, coffee: bool, loft: f32) {
+        self.draw_bedding(parts, coffee, loft, 1.);
+    }
+
+    pub(super) fn draw_bedding(self, parts: &mut Vec<Part>, coffee: bool, loft: f32, unroll: f32) {
         let start = parts.len();
         let mut mesh = Mesh(parts);
         let size = self.size;
@@ -214,7 +218,7 @@ impl Shelter {
                 mesh.rod(tip, tip + v(0.31 * sign, 0., 0.32), 0.042, 0xffffff);
             }
         } else if progress >= 1. {
-            self.bedding(&mut mesh, loft);
+            self.bedding(&mut mesh, loft, unroll);
             if let Some((at, scale)) = self.lantern() {
                 let y = Vec3::Y * scale;
                 mesh.ball(at - y * 0.145, v(0.13, 0.012, 0.13) * scale, 0, 2.);
@@ -242,7 +246,7 @@ impl Shelter {
                 // Preview materials in fauna.wgsl: dome, tarp and frame.
                 p.origin[3] = if p.origin[3] == 4.25 {
                     11.
-                } else if p.origin[3] == 6. {
+                } else if p.origin[3] == 6.25 {
                     9.
                 } else {
                     10.
@@ -328,14 +332,17 @@ impl Shelter {
                     (top + edge) * 0.5,
                     Mat3::from_cols(across * 0.5, normal * 0.018, Vec3::Z * z),
                     self.color,
-                    6.,
+                    6.25,
                 );
                 mesh.rod(edge - Vec3::Z * z, edge + Vec3::Z * z, 0.02, 0x263644);
             }
         }
     }
 
-    fn bedding(self, mesh: &mut Mesh, fullness: f32) {
+    fn bedding(self, mesh: &mut Mesh, fullness: f32, unroll: f32) {
+        if unroll <= 0. {
+            return;
+        }
         let mut y = 0.045;
         if let Some(pad) = self.kit.pad {
             let (thickness, tint) = if pad == "matelas-isolant" {
@@ -343,9 +350,19 @@ impl Shelter {
             } else {
                 (0.04, 0x53bbaa)
             };
+            let reach = smoothstep(0., 0.54, unroll);
+            if reach < 1. {
+                let r = 0.11 * (1. - reach).sqrt();
+                mesh.ball(
+                    v(0., y + thickness + r, 1.08 - 2.16 * reach),
+                    v(0.38, r, r),
+                    tint,
+                    0.,
+                );
+            }
             mesh.shape(
-                v(0., y + thickness * 0.5, 0.),
-                Mat3::from_diagonal(v(0.38, thickness * 0.5, 1.08)),
+                v(0., y + thickness * 0.5, 1.08 * (1. - reach)),
+                Mat3::from_diagonal(v(0.38, thickness * 0.5, 1.08 * reach.max(0.001))),
                 tint,
                 6.,
             );
@@ -357,9 +374,26 @@ impl Shelter {
             } else {
                 0xe57743
             };
+            let start = if self.kit.pad.is_some() { 0.48 } else { 0. };
+            if unroll <= start {
+                return;
+            }
+            let reach = smoothstep(start, 1., unroll);
             let loft = 0.09 + 0.10 * fullness;
+            if reach < 1. {
+                let r = 0.16 * (1. - reach).sqrt();
+                mesh.ball(
+                    v(0., y + r + loft, 0.82 - reach * 1.52),
+                    v(0.34, r, r),
+                    tint,
+                    0.,
+                );
+            }
             for i in 0..8 {
                 let t = i as f32 / 7.;
+                if t > reach {
+                    break;
+                }
                 mesh.ball(
                     v(0., y + loft, 0.81 - t * 1.52),
                     v(0.23 + t * 0.12, loft, 0.21),

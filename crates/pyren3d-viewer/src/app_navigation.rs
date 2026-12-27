@@ -310,6 +310,7 @@ impl App {
         if self.mode != CameraMode::Trail || !self.trail.sub.keyboard() {
             return;
         }
+        self.interrupt_shot();
         let adventure = self.trail.adventure.is_some();
         if kind == "trail" {
             if !self.nav.overview() {
