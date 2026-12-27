@@ -5,6 +5,7 @@ use glam::{vec2, vec3, Vec2, Vec3, Vec3Swizzles};
 
 pub mod aid;
 mod cave;
+pub mod crossings;
 pub mod fireflies;
 #[cfg(target_arch = "wasm32")]
 pub mod gpu;

@@ -325,7 +325,8 @@ impl App {
                         run: &mut pyren3d_terrain::sortie::sim::Sortie,
                         budget: &mut aventure::Itinerary| {
                 self.nav_profile_along(path, run, |xy, water, trial, forecast| {
-                    let source = adventure_source(&coords, &points, xy, water);
+                    let blocked = water || !self.can_collect_water(xy);
+                    let source = adventure_source(&coords, &points, xy, blocked);
                     budget.sample(trial, forecast, source);
                 })
             };

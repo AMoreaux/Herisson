@@ -103,10 +103,14 @@ impl Terrain for World<'_> {
         self.bounds.contains(x, y)
     }
     fn in_water(&self, x: f64, y: f64) -> bool {
-        self.areas.is_some_and(|a| a.in_water(x, y))
+        self.areas.is_some_and(|a| a.swimming_at(x, y))
+    }
+    fn on_deck(&self, x: f64, y: f64) -> bool {
+        self.areas.is_some_and(|a| a.crossings.contains(x, y))
     }
     fn in_glacier(&self, x: f64, y: f64) -> bool {
-        self.areas.is_some_and(|a| a.in_glacier(x, y))
+        self.areas
+            .is_some_and(|a| a.in_glacier(x, y) && !a.crossings.contains(x, y))
     }
 }
 
@@ -448,6 +452,13 @@ impl App {
             .map_or(f64::from(self.elevation_min), f64::from)
     }
 
+    pub(super) fn deck_height(&self, x: f64, y: f64) -> Option<f32> {
+        self.gpu
+            .as_ref()?
+            .buildings
+            .deck_height(glam::vec2(x as f32, y as f32))
+    }
+
     pub(super) fn trail_surface(&self, x: f64, y: f64) -> Option<f32> {
         drawn_ground(
             &self.layout,
@@ -480,8 +491,11 @@ impl App {
 
     // Keep the visual datum out of trail.feet, which also feeds navigation,
     // snow cover, the weather and the recorded elevation.
-    fn adventure_support(&self) -> Option<f32> {
-        let a = self.trail.adventure.as_ref()?;
+    fn visual_support(&self) -> Option<f32> {
+        let [x, _, z] = self.trail.feet;
+        let Some(a) = self.trail.adventure.as_ref() else {
+            return self.deck_height(x, z);
+        };
         if self.dawn.is_some()
             || self.seat.is_some()
             || self.trail.free.swimming
@@ -494,7 +508,9 @@ impl App {
         {
             return None;
         }
-        let [x, _, z] = self.trail.feet;
+        if let Some(h) = self.deck_height(x, z) {
+            return Some(h);
+        }
         let h = self.relief.contact_height(glam::vec2(x as f32, z as f32))?;
         Some(self.refuge_state.surface(
             super::app_refuges::sites(self.gpu.as_ref()),
@@ -518,8 +534,16 @@ impl App {
         // Camera clearance uses the actual surface even as the focus eases.
         let detail = self.trail.adventure.is_some() || !crate::ortho::illustrated();
         let sample = |x, z| {
+            let p = glam::vec2(x as f32, z as f32);
+            if let Some(h) = self
+                .gpu
+                .as_ref()
+                .and_then(|gpu| gpu.buildings.deck_height(p))
+            {
+                return Some(h);
+            }
             detail
-                .then(|| self.relief.refined_sample(glam::vec2(x as f32, z as f32)))
+                .then(|| self.relief.refined_sample(p))
                 .flatten()
                 .map(|s| s.0)
                 .or_else(|| {
@@ -2335,14 +2359,17 @@ impl App {
             let surface = if paragliding {
                 None
             } else {
-                self.adventure_support()
+                self.visual_support()
             };
             let focus_y = self
                 .trail
                 .adventure
                 .as_mut()
                 .filter(|_| !paragliding)
-                .map_or(feet[1], |a| a.ground_follow.advance(feet, surface, dt));
+                .map_or_else(
+                    || surface.map_or(feet[1], f64::from),
+                    |a| a.ground_follow.advance(feet, surface, dt),
+                );
             let (eye, heading, pitch) = self.trail_camera_pose(
                 [
                     feet[0],
@@ -3026,7 +3053,7 @@ impl App {
         let exit = self.tent_exit();
         let flight = self.paraglider_pose();
         let airborne = flight.is_some_and(|f| f.phase == WingPhase::Flying);
-        let support_height = self.adventure_support();
+        let support_height = self.visual_support();
         let rock = self.trail.adventure.as_ref().and_then(|a| {
             let [x, _, z] = self.trail.feet;
             (self.trail.speed > 0.
@@ -3037,7 +3064,7 @@ impl App {
                         .trail_state
                         .areas
                         .as_ref()
-                        .is_some_and(|areas| areas.flags_at(x, z).bare_rock)))
+                        .is_some_and(|areas| areas.footing(x, z).bare_rock)))
             .then(|| {
                 pyren3d_terrain::aventure::terrain_at(
                     self,
@@ -3238,10 +3265,15 @@ impl App {
             .areas
             .as_ref()
             .filter(|_| standing)
-            .map(|areas| areas.flags_at(st.feet[0], st.feet[2]))
+            .map(|areas| areas.footing(st.feet[0], st.feet[2]))
             .unwrap_or_default();
         let cover = self.weather.snowpack.cover(st.feet[1] as f32);
-        let crossing = if standing && !surface.water && !surface.glacier {
+        let on_deck = self
+            .trail_state
+            .areas
+            .as_ref()
+            .is_some_and(|a| a.crossings.contains(st.feet[0], st.feet[2]));
+        let crossing = if standing && !on_deck && !surface.water && !surface.glacier {
             self.waterways.crossing(
                 glam::Vec2::new(st.feet[0] as f32, st.feet[2] as f32),
                 st.heading as f32,
@@ -3412,6 +3444,7 @@ impl App {
             } else if on_foot {
                 let here = glam::Vec2::new(st.feet[0] as f32, st.feet[2] as f32);
                 let side = if moving
+                    && !on_deck
                     && surface.bare_rock
                     && !surface.water
                     && !surface.glacier
@@ -3672,9 +3705,12 @@ impl App {
             && flight.is_none()
             && self.seat.is_none()
         {
-            self.relief
-                .refined_sample(glam::vec2(feet.x, feet.z))
-                .map(|s| s.0)
+            // Outside Adventure, visual_support returns only the deck.
+            support_height.or_else(|| {
+                self.relief
+                    .refined_sample(glam::vec2(feet.x, feet.z))
+                    .map(|s| s.0)
+            })
         } else {
             support_height.filter(|_| standing && !staging && !surface.water)
         };
@@ -3695,7 +3731,7 @@ impl App {
         };
         feet.y = paved(feet.x, feet.z, feet.y);
         // Lower only the visual rig. IK, shadows and navigation keep the terrain datum.
-        let sink = if standing && !surface.water {
+        let sink = if standing && !on_deck && !surface.water {
             0.115 * crate::footprints::loose(cover)
         } else {
             0.
@@ -3719,6 +3755,13 @@ impl App {
         let drawn = &st.drawn;
         let stride = self.relief.stride();
         let height = |x: f32, z: f32| {
+            if let Some(h) = self
+                .gpu
+                .as_ref()
+                .and_then(|gpu| gpu.buildings.deck_height(glam::vec2(x, z)))
+            {
+                return h;
+            }
             let terrain = detail
                 .and_then(|_| self.relief.contact_height(glam::vec2(x, z)))
                 .or_else(|| {
@@ -3739,6 +3782,7 @@ impl App {
         };
         let ground = |x, z| relative(x, z).clamp(-0.5, 0.5);
         let stones = if on_foot
+            && !on_deck
             && !crossing.inside
             && !surface.water
             && !staging
@@ -4014,14 +4058,15 @@ impl App {
                         .trail_state
                         .areas
                         .as_ref()
-                        .map(|areas| areas.flags_at(tip.x.into(), tip.z.into()))
+                        .map(|areas| areas.footing(tip.x.into(), tip.z.into()))
                         .unwrap_or_default();
                     let altitude = height(tip.x, tip.z);
                     let depth = self.weather.snowpack.cover(altitude);
-                    let in_stream = self
-                        .waterways
-                        .crossing(glam::Vec2::new(tip.x, tip.z), heading)
-                        .inside;
+                    let in_stream = !on_deck
+                        && self
+                            .waterways
+                            .crossing(glam::Vec2::new(tip.x, tip.z), heading)
+                            .inside;
                     let land = !flags.water && !flags.glacier;
                     let rocky = land
                         && (flags.scree || flags.bare_rock)
@@ -4113,10 +4158,11 @@ impl App {
                 .trail_state
                 .areas
                 .as_ref()
-                .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
+                .map(|areas| areas.footing(sole.x.into(), sole.z.into()))
                 .unwrap_or_default();
             let point = glam::Vec2::new(sole.x, sole.z);
-            a.wet_step = (!surface.water
+            a.wet_step = (!on_deck
+                && !surface.water
                 && self.waterways.crossing(point, heading).inside
                 && sole.y <= height(sole.x, sole.z) + 0.045)
                 .then_some(foot);

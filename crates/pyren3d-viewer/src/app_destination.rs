@@ -169,7 +169,7 @@ impl View<'_> {
             .trail_state
             .areas
             .as_deref()
-            .map(|a| a.flags_at(x, y))
+            .map(|a| a.footing(x, y))
             .unwrap_or_default()
     }
 }

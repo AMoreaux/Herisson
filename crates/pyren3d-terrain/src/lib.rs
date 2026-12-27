@@ -8,6 +8,7 @@ mod account_ui;
 pub mod aventure_atlas;
 mod card;
 pub mod catalogue;
+pub mod crossings;
 pub mod destination;
 pub mod discover;
 mod encoding;
