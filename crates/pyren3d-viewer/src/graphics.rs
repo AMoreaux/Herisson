@@ -297,9 +297,49 @@ impl StoryFrames {
     }
 }
 
+/// Only skip scene work. Preserve elapsed time for visual animations.
+#[derive(Default)]
+pub struct IdleRender {
+    still_ms: f64,
+    pending_ms: f64,
+}
+
+impl IdleRender {
+    pub fn advance(&mut self, ms: f64, stationary: bool) -> Option<f64> {
+        if stationary && (0.0..=100.0).contains(&ms) {
+            self.still_ms += ms;
+        } else {
+            self.still_ms = 0.;
+        }
+        self.pending_ms += ms;
+        if self.still_ms >= 1000. && self.pending_ms < 98. {
+            return None;
+        }
+        Some(std::mem::take(&mut self.pending_ms))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_render_keeps_animation_time_and_wakes_immediately() {
+        let mut clock = IdleRender::default();
+        let tick = 1000. / 30.;
+        for _ in 0..29 {
+            assert_eq!(clock.advance(tick, true), Some(tick));
+        }
+        for _ in 0..10 {
+            assert_eq!(clock.advance(tick, true), None);
+            assert_eq!(clock.advance(tick, true), None);
+            assert_eq!(clock.advance(tick, true), Some(100.));
+        }
+        assert_eq!(clock.advance(tick, true), None);
+        assert_eq!(clock.advance(tick, false), Some(2. * tick));
+        assert_eq!(clock.advance(tick, true), Some(tick));
+        assert_eq!(clock.advance(500., true), Some(500.));
+    }
 
     #[test]
     fn story_resolution_keeps_detail_and_recovers_without_oscillating() {

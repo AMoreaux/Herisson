@@ -1,3 +1,4 @@
+import { bindBatterySaver } from "./mobile.js";
 import { characterNav, characterProgress } from "./adventure-character.js";
 import { skillAction } from "./adventure-skills.js";
 import { mountParaglider } from "./adventure-paraglider.js";
@@ -505,6 +506,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
     <h2 id="av-idle-title">Aventure en pause</h2>
     <p id="av-idle-reason"></p>
+    <label><input type="checkbox" data-battery-choice>
+      <span>Économie de batterie<small>30 images/s maximum, 10 à l’arrêt.</small></span>
+    </label>
     <button type="button" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg>Reprendre</button>
     <button type="button" data-pause="save">Sauvegarder et quitter</button>
     <small role="status"></small>
@@ -512,6 +516,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     <button type="button" data-pause="finish" hidden>Terminer la sortie</button>
     <button type="button" data-pause="reduce">Voir le terrain en pause</button>`;
   document.body.append(idleDialog);
+  bindBatterySaver(idleDialog);
   const pauseError = idleDialog.querySelector("[role=alert]");
   const finish = idleDialog.querySelector("[data-pause=finish]");
   const pauseStatus = idleDialog.querySelector("[role=status]");

@@ -67,6 +67,31 @@ export function mobileClock() {
 
 export const mobileFrameDue = mobileClock();
 
+const batteryKey = "herisson.batterySaver";
+let batterySaver;
+export function bindBatterySaver(root) {
+  const input = root.querySelector("[data-battery-choice]");
+  if (!input) return;
+  if (batterySaver === undefined) {
+    try { batterySaver = localStorage.getItem(batteryKey) === "1"; }
+    catch { batterySaver = false; }
+  }
+  function apply() {
+    window.pyren3dMobileFrameDue = mobileFrameDue;
+    document.getElementById("viewport")?.toggleAttribute("data-battery-saver", batterySaver);
+    for (const choice of document.querySelectorAll("[data-battery-choice]")) {
+      choice.checked = batterySaver;
+    }
+  }
+  input.onchange = () => {
+    batterySaver = input.checked;
+    apply();
+    try { localStorage.setItem(batteryKey, batterySaver ? "1" : "0"); }
+    catch { /* Keep this session's choice when storage is disabled. */ }
+  };
+  apply();
+}
+
 export function installMobile() {
   window.pyren3dMobileFrameDue = mobileFrameDue;
   document.getElementById("sac-dialog")?.remove();
