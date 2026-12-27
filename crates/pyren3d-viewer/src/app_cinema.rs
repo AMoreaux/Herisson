@@ -705,6 +705,7 @@ impl App {
         });
         let casts = session.light.map(|(_, sun)| sun.casts_shadows);
         let feet = frame.feet();
+        let mounted = shot.lens.mounted();
         self.camera = self.shot_camera(shot, &frame);
         if let (Some(gpu), Some(wardrobe)) = (&mut self.gpu, &mut self.trail.wardrobe) {
             // Rebuild only when the recorded outfit changes. Keep the saved
@@ -713,7 +714,7 @@ impl App {
             if let Some(mesh) = wardrobe.update(frame.look, &mut scratch, |_, _| 0.) {
                 gpu.dress_runner(&mesh);
             }
-            gpu.write_runner(&frame.uniform);
+            gpu.write_walker(&frame.uniform, mounted);
             gpu.runner.visible = gpu.runner.loaded();
             gpu.runner.shadow_on =
                 frame.uniform.params[1] > 0.01 && casts.unwrap_or(gpu.lighting.casts_shadows);

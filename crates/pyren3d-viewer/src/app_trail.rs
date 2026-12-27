@@ -2945,17 +2945,18 @@ impl App {
             }
             return;
         }
+        let mounted = self.body_camera();
         let Some(rig) = self.trail.rig.take() else {
             if let Some(gpu) = &mut self.gpu {
                 gpu.runner.visible = false;
             }
             return;
         };
-        self.trail_pose(&rig, dt);
+        self.trail_pose(&rig, dt, mounted);
         self.trail.rig = Some(rig);
     }
 
-    fn trail_pose(&mut self, rig: &Rig, dt: f64) {
+    fn trail_pose(&mut self, rig: &Rig, dt: f64, mounted: bool) {
         // US-32: the autoplay takes the Rejeu's rules (IK off from ×4,
         // cadence ×2 at most).
         let auto = self.trail_time_multiplier();
@@ -4317,7 +4318,7 @@ impl App {
             patina,
             joints,
         };
-        gpu.write_runner(&uniform);
+        gpu.write_walker(&uniform, mounted);
         gpu.runner.visible = gpu.runner.loaded();
         gpu.runner.shadow_on = !airborne && shadow > 0.01 && light.casts_shadows;
         if let (Some(a), Some(look)) = (&mut st.adventure, filmed) {

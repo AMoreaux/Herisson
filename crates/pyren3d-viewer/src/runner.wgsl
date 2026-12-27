@@ -259,6 +259,11 @@ fn trail_details(p: vec3<f32>, base: vec3<f32>, aa: f32) -> vec3<f32> {
 @fragment
 fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     if frame.photo_gain.w<0. {return vec4<f32>(0.);}
+    // Hide the local head and headwear in bind space for body cameras.
+    // Arms raised to the mouth, hand-held props and the cast shadow remain.
+    if (u32(runner.tee.w) & 64u)!=0u && in.powder.y>1.525 && abs(in.powder.x)<0.26 {
+        discard;
+    }
     if (runner_bayer(in.clip.xy) >= runner.params.x) {
         discard;
     }
