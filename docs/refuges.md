@@ -48,7 +48,21 @@ La géométrie des six volumes est une restitution simplifiée des relevés © I
 
 Le parking et sa voie d’accès suivent [l’orthophoto IGN](https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg&STYLES=&CRS=EPSG:2154&BBOX=507540,6182940,507780,6183180&WIDTH=1080&HEIGHT=1080). Le sol suit le relief simplifié du jeu. Les ouvertures et les volets sont modélisés d’après les [photos de la façade](https://onvqf.over-blog.com/2015/12/balade-hospice-de-france-a-la-cabane-du-pesson-a.html). Les véhicules sont fictifs. Le fourgon orange et crème avec une galerie en bois sert de repère au départ de l’aventure. Le jeu ne charge ni photos ni nuage de points.
 
+### Refuge du Maupas
+
+Depuis le sentier, l’escalier en pierre débouche sur la terrasse sous les volets rouges. Le dallage tourne à l’angle du bâtiment et rejoint la porte. Côté amont, un escalier plus court et évasé dessert directement la façade de la porte rouge.
+
+Les garde-corps en bois bordent les deux escaliers et la terrasse. Ils bloquent le passage en marche libre et guident le GPS vers les marches. Même si vous choisissez **Vers la porte** avant la bifurcation, le personnage contourne le mur de soutènement et monte les marches une à une. Le trajet inverse emprunte aussi les escaliers. La cible du GPS et le point d’entrée restent inchangés.
+
+Les dimensions des marches du [modèle extérieur](../crates/pyren3d-viewer/src/buildings/sites.rs) sont estimées pour la pente du jeu. Le sol masque les marches basses selon le niveau de détail du relief. La caméra de suivi tient compte du débord du toit quand elle longe la façade. Si elle passe dans le refuge pendant la descente, les murs s’effacent mais les marches, la terrasse et les garde-corps restent visibles sous les pieds du personnage.
+
 ### Ensemble des refuges
+
+Les six refuges gardés proposent **Vers la porte**, puis **Entrer au refuge**. À la Renclusa, les garde-corps du parvis guident la marche vers l’escalier central. Au Portillon, deux volées longent la façade et rejoignent le palier de la porte. L’escalier métallique à étages sur le pignon reste un élément de décor.
+
+Les cabanes et le gîte se visitent de l’extérieur. À Molières, on monte sur le balcon par ses deux extrémités. À Pomero, les marches commencent au bord du palier de la porte rouge. À Cap de la Vall, le modèle ne comporte pas de porte identifiée.
+
+La pente varie selon la précision du terrain. Les marches basses se prolongent dans le sol et les marches des perrons font le tour des angles pour permettre une arrivée de biais. Quand le relief recouvre le bas d’une rampe, le personnage peut passer au-dessus de la partie enterrée. Le jeu utilise le même relief pour l’affichage et les appuis du personnage. La disposition des escaliers et les hauteurs de marche sont adaptées au jeu.
 
 Les 16 bâtiments reprennent les points de [refuges.geojson](../crates/pyren3d-viewer/assets/refuges.geojson). Les emprises simplifiées et orientées viennent des contours [OpenStreetMap](https://www.openstreetmap.org/copyright) (© les contributeurs OpenStreetMap, ODbL). Chaque point de type `way` porte l’identifiant du contour. Pour le Maupas, le point `node/11190742937` reste la référence du jeu et le [bâtiment voisin](https://www.openstreetmap.org/way/267028254) donne les dimensions. Les orthophotos [PNOA](pnoa.md) et [IGN](ign-france.md) ont servi à vérifier l’orientation des toits.
 
