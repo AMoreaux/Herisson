@@ -13,6 +13,14 @@ export const nightCamp = Object.freeze({
 const panes = {
   hospice: [[5.88,.97],[-8.25,-3.9],[-11.45,-3.9],[-14.65,-3.9]],
   renclusa: [[5.88,.97],[-7.6,-3.9],[-10.45,-3.9]],
+  llauset: [[5.88,1.22],[-7.55,-3.9],[-10.45,-3.9],[-11.9,-1.9],[-11.9,.76]],
+  portillon: [[5.88,-.17],[5.88,1.98],[-7.92,-3.9],[-11.34,-3.9]],
+  maupas: [[-5.8,-1.61],[-5.8,.38],[2.79,-3.87],[5.01,-3.87],[8.65,3.84],[11.58,3.84]],
+  venasque: [[-5.86,-1.74],[-5.86,.76],[1.66,-3.9],[3.04,-3.9],[4.58,-3.9],[11.87,-1.56],[11.87,1.56]],
+};
+const upperPanes = {
+  llauset: [[8.1,1.42],[11.9,2.86],[13.95,2.86]],
+  portillon: [[6.2,1.64],[12.8,.14]],
   landing: [[7,3.8],[12.8,.14]],
 };
 
@@ -27,7 +35,7 @@ export function landscapeMix({ indoor, listener, altitude, forest, rock, shore, 
     const side = (dx, dy) => (dx * Math.cos(yaw) - dy * Math.sin(yaw)) / Math.hypot(dx, dy, 1);
     const dx = -3.95 - x, dy = -2.87 - y;
     const { house, z = 0 } = listener ?? {};
-    const windows = z > 1.45 ? panes.landing : panes[house];
+    const windows = z > 1.45 ? upperPanes[house] ?? upperPanes.landing : panes[house];
     let pane = (x < 0 ? -5.88 : 5.88) - x, row = (y < -.315 ? -1.6 : .97) - y;
     if (windows) {
       let nearest = Infinity;
@@ -305,11 +313,11 @@ function hutSounds(ctx, output, noise, levels) {
     // At guided walking speed the camera can already be past the mat.
     const [x, y] = position.map((end, i) => end + (from[i] - end) * clamp(distance / moved));
     const upstairs = x >= 6;
-    const runner = upstairs && y > -.90 && y < 2.26 &&
+    const runner = (hut === "refuge:way/63820853" || hut === "refuge:way/220270171") && upstairs && y > -.90 && y < 2.26 &&
       (Math.abs(x-7) < .72 || Math.abs(x-10.51) < 1.86);
     const mat = runner || Math.abs(x) < .96 && y < -2.61;
-    const wood = hut === "refuge:way/1190012180" ||
-      hut === "refuge:way/220270171" && (upstairs || x >= 1.6 && y < -1.6);
+    const wood = (hut === "refuge:way/220270171" || hut === "refuge:way/326817179") &&
+      (upstairs || x >= 1.6 && y < -1.6);
     const pan = ctx.createStereoPanner();
     pan.pan.value = (foot *= -1) * .095;
     pan.connect(output);
