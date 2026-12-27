@@ -101,6 +101,20 @@
   & button:disabled { opacity: .48; cursor: default; }
   & .party-link { background: transparent; color: #bbccdc; }
 }
+#party-actions .party-meeting {
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #89caf50e;
+  & > b { color: #a4e1f9; }
+  & .party-times {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+    gap: 5px;
+    & button { padding: 6px 2px; font-weight: 650; }
+    & small { font-size: 11px; font-weight: 500; }
+  }
+}
 #party-actions .party-member {
   & b { flex: 1; }
   & button { flex: none; }

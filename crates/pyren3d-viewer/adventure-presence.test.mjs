@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Massif, translate, guests, scheduledDeparture, departuresFor, departureLabel } from "./adventure-presence.js";
+import { Massif, translate, guests, scheduledDeparture, departuresFor, departureLabel, meetingFields } from "./adventure-presence.js";
+import { DepartureMeeting, departureAllowed } from "./adventure-party.js";
 
 function sample(i, x = 0) {
   return {
@@ -277,6 +278,88 @@ test("localization, muted players, unknown IDs, replay and reconnect are handled
   assert.equal(a.peers.size, 1);
 });
 
+test("deux clients au refuge refusent puis conviennent d’une heure qui expire sans les faire partir", t => {
+  const [a, b, outsider] = group(3);
+  const room = "refuge:way/123";
+  let now = Date.parse("2026-07-14T21:59:30Z");
+  t.mock.method(Date, "now", () => now);
+  const first = Date.parse("2026-07-14T22:01:00Z");
+  const next = Date.parse("2026-07-14T22:04:00Z");
+  const players = [a, b, outsider];
+  for (const [i, client] of players.entries()) {
+    const point = client.move({ ...sample(i), room }, i * 200);
+    for (const peer of players) if (client !== peer) peer.receive(point, i * 200);
+  }
+  const expedition = { id: "private-trip", phase: "preparing", goal: "private-goal", origin: room,
+    states: { [a.id]: "ready", [b.id]: "packing" } };
+  const team = { party: "private-team", leader: a.id, members: [{ id: a.id }, { id: b.id }], expedition };
+  const leader = new DepartureMeeting(), partner = new DepartureMeeting();
+  const sync = (client, meeting) => meeting.sync({ ...team, self: client.id }, room, {
+    online: true, self: client.id, room,
+    peers: guests(client, room).map(p => ({ id: p.id, nearby: true })),
+  });
+  sync(a, leader);
+  sync(b, partner);
+  let time = 0;
+  const relay = (from, to, target) => (ids, fields) => {
+    time += 2000;
+    assert.deepEqual(ids, [to.id]);
+    const packet = from.packet("gesture", { to: ids, ...fields });
+    assert.doesNotMatch(JSON.stringify(packet), /private|ready|refuge|packing/);
+    assert.equal(outsider.receive(packet, time), undefined);
+    const message = to.receive(packet, time);
+    assert.equal(message.kind, "meet");
+    assert.equal(to.receive(packet, time + 1800), undefined);
+    return target.apply(message);
+  };
+  const propose = relay(a, b, partner), answer = relay(b, a, leader);
+  assert.ok(leader.send("propose", first, propose));
+  assert.deepEqual(leader.proposal, partner.proposal);
+  assert.ok(partner.send("decline", first, answer));
+  assert.deepEqual(leader.proposal.declined, [b.id]);
+  assert.equal(partner.send("accept", first, answer), false);
+  const old = leader.proposal;
+  assert.ok(leader.send("propose", next, propose));
+  assert.notEqual(leader.proposal.nonce, old.nonce);
+  assert.deepEqual(partner.proposal.declined, []);
+  assert.ok(partner.send("accept", next, answer));
+  assert.deepEqual(leader.proposal, partner.proposal);
+  assert.deepEqual(leader.proposal.accepted, [a.id, b.id]);
+  assert.equal(team.expedition.states[b.id], "packing");
+  now = next;
+  sync(a, leader);
+  sync(b, partner);
+  assert.equal(leader.proposal, null);
+  assert.equal(partner.proposal, null);
+  assert.equal(team.expedition.phase, "preparing");
+  assert.equal(departureAllowed({ ...team, self: a.id }, { room }), false);
+});
+
+test("aucune heure hors refuge, sans minute valide, mal ciblée ou périmée", t => {
+  const [a, b] = group(2);
+  const room = "refuge:node/123";
+  const now = Date.parse("2026-07-14T21:59:30Z");
+  t.mock.method(Date, "now", () => now);
+  const at = Date.parse("2026-07-14T22:09:00Z");
+  const proposal = { nonce: crypto.randomUUID(), at, reply: "propose" };
+  const fields = meetingFields({ ...proposal, trip: "secret", goal: "secret" });
+  assert.deepEqual(fields, { ...proposal, gesture: "departure" });
+  assert.equal(translate(fields.gesture, "fr"), null);
+  const send = (values = {}) => b.receive(a.packet("gesture", { ...fields, to: [b.id], ...values }), 3000);
+  b.move(sample(1), 0);
+  b.receive(a.move(sample(0), 0), 0);
+  assert.equal(send(), undefined);
+  b.move({ ...sample(1), room }, 2000);
+  b.receive(a.move({ ...sample(0), room: "refuge:node/456" }, 2000), 2000);
+  assert.equal(send(), undefined);
+  b.receive(a.move({ ...sample(0), room }, 4000), 4000);
+  for (const bad of [{ to: [a.id] }, { at: at - 600000 }, { at: at + 600000 }, { at: at + 1 },
+    { at: at - 60000 }, { nonce: "secret" }, { reply: "launch" }, { epoch: "old" }])
+    assert.equal(send(bad), undefined);
+  assert.deepEqual(send({ goal: "secret" }), { ...fields, kind: "meet", id: a.id });
+  assert.equal(meetingFields({ ...proposal, reply: "accept" }, at), undefined);
+});
+
 test("subscribers count duplicate listeners and the traffic allowance adapts", () => {
   const [a] = group(10);
   const duplicate = state(10);
@@ -357,7 +440,7 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   });
   t.after(() => hooks.deregister());
   const { api } = await import(url);
-  const { connectPeople, openPeople, people } = await import(source);
+  const { connectPeople, openPeople, people, sendMeeting } = await import(source);
   const lifetime = new AbortController();
   const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem() {} } });
@@ -473,6 +556,37 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   assert.equal(sent.length, 1, "invisible pilots stop sending positions");
   assert.equal(probes, 1, "une base sans migration conserve les réservations historiques");
   assert.match(message(), /invisible/);
+
+  // Reconnect at the refuge. The presence socket may come up before the
+  // private party response, and must not transmit agreements in that gap.
+  const room = "refuge:way/123";
+  local = { ...sample(0), room };
+  click("Me rendre visible");
+  dialog().onclose();
+  tick();
+  await new Promise(setImmediate);
+  hooksByType.presence();
+  tick();
+  const guest = { ...sample(1), room };
+  hooksByType.broadcast({ payload: { ...motion(1, 1), point: guest } });
+  assert.equal(people().room, room);
+  const proposal = { reply: "propose", nonce: crypto.randomUUID(), at: 120000, goal: "never" };
+  assert.equal(sendMeeting([guest.id], proposal), false);
+  const members = [local, guest];
+  window.dispatchEvent(new CustomEvent("adventure-party", { detail: { members, ids: members.map(p => p.id) } }));
+  assert.equal(sendMeeting(["elsewhere"], proposal), false);
+  assert.ok(sendMeeting([guest.id], proposal));
+  assert.equal(sendMeeting([guest.id], proposal), false, "le délai entre gestes reste actif");
+  const request = sent.at(-1);
+  assert.equal(request.kind, "gesture");
+  assert.deepEqual(request.to, [guest.id]);
+  assert.doesNotMatch(JSON.stringify(request), /never|goal|refuge|party/);
+  const answers = [];
+  window.addEventListener("adventure-meet", e => answers.push(e.detail));
+  hooksByType.broadcast({ payload: { ...request, from: guest.id, epoch: "socket-1",
+    seq: 2, to: [local.id], reply: "accept" } });
+  assert.deepEqual(answers, [{ kind: "meet", id: guest.id, gesture: "departure",
+    nonce: proposal.nonce, at: proposal.at, reply: "accept" }]);
 });
 
 test("status sharing follows profile opt-in and only accepts known titles", () => {

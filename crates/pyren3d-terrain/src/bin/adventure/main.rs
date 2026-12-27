@@ -291,12 +291,16 @@ fn simulate_with(
                 }
                 let totals = (run.rt.session.distance_m, run.rt.session.ascent_m);
                 let sleep = s.journey.rest_info()["kind"] == "sleep";
+                let hut_night = sleep && s.journey.camp_sleep().is_none();
                 let completed = s.journey.rest_frame(&mut run, rest);
                 s.book.records.rest(s.journey.rest_ticks());
                 for _ in 0..s.journey.rest_ticks() {
                     s.pack.tick(&mut run);
                 }
                 if completed && sleep {
+                    if hut_night {
+                        s.pack.dry_after_hut_night();
+                    }
                     s.book.close(
                         false,
                         now as u64,

@@ -79,6 +79,10 @@ impl Rest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Report {
+    // Only the immediate wake screen can confirm a meal was served. Keep the
+    // checkpoint and historical reports independent of this notification.
+    #[serde(skip)]
+    hut_wake: Option<HutWake>,
     #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
     xp: disciplines::Disciplines,
     at: f64,
@@ -109,6 +113,13 @@ pub(super) struct Report {
     camp: Option<Summary>,
 }
 
+#[derive(Clone, Copy, Debug, Serialize)]
+struct HutWake {
+    hours: u8,
+    breakfast: bool,
+    dry: bool,
+}
+
 impl Report {
     // Derive the marker for old saves too, without changing replay payloads.
     // Stationary training can earn XP, and camps have their own rules.
@@ -127,6 +138,9 @@ impl Report {
         let mut row = json!(self);
         if self.rest_only() {
             row["restOnly"] = json!(true);
+        }
+        if let Some(wake) = self.hut_wake {
+            row["hutWake"] = json!(wake);
         }
         row
     }
@@ -257,6 +271,16 @@ impl Journey {
     pub(super) fn completed_outings(&self) -> u32 {
         let rests = self.history.iter().filter(|r| r.rest_only()).count();
         self.completed.saturating_sub(rests as u32)
+    }
+
+    /// Keep a recovery-only night on the wake screen and in the journal,
+    /// without hiding the previous outing from the keeper.
+    pub fn last_stage(&self) -> Option<Value> {
+        self.history
+            .iter()
+            .rev()
+            .find(|r| !r.rest_only())
+            .map(Report::view)
     }
 
     /// Full bivouac nights only. The viewer can sample the current stage
@@ -558,6 +582,16 @@ impl Journey {
                 if breakfast {
                     Pack::serve_menu(run, "petit-dejeuner");
                 }
+                if let Some(report) = self.history.last_mut().filter(|_| recovery.is_none()) {
+                    report.hut_wake =
+                        Some(HutWake {
+                            hours,
+                            breakfast,
+                            dry: run.rt.thermal.as_ref().is_some_and(|t| {
+                                t.layers.iter().all(|l| !l.worn || l.wetness < 0.005)
+                            }),
+                        });
+                }
             }
             Kind::Recovery => self.new_outing(run, pos, Departure::Recovery),
         }
@@ -656,6 +690,7 @@ impl Journey {
             }
         });
         self.history.push(Report {
+            hut_wake: None,
             xp: self.outing.xp.clone(),
             progress,
             return_paid: self.outing.return_paid,
@@ -733,6 +768,76 @@ impl Journey {
         }
     }
 
+    /// Simulate the five length choices in one pass per available service.
+    /// Only the physiology is copied, never the walker's track or history.
+    /// The sky follows real time even when sleep compresses the recovery.
+    pub fn hut_nights(
+        &self,
+        run: &Sortie,
+        hot: bool,
+        now_s: f64,
+        daylight_s: impl Fn(f64) -> Option<f64>,
+    ) -> Value {
+        use crate::aventure::climate;
+        use crate::sortie::vitals::Readings;
+        use crate::weather::{conditions_at, MeteoParams};
+
+        if self.resting() || self.waiting() || run.phase != Phase::Running {
+            return json!([]);
+        }
+        let pos = position(run);
+        let profile = run.rt.profile.as_ref().expect("Aventure profile");
+        let mut sleeper =
+            start_with_profile(pos, run.scene_unix_s(), run.setup.weather.clone(), profile);
+        sleeper.rt.clone_from(&run.rt);
+        sleeper.lamp_kg = run.lamp_kg;
+        // The abbreviated step bypasses Sortie::step, which normally
+        // overrides the outdoor weather with the air inside the hut.
+        if let Some(t) = &mut sleeper.rt.thermal {
+            t.weather = Some(HUT_AIR);
+        }
+        let mut board = hot.then(|| {
+            let mut guest = sleeper.clone();
+            Pack::serve_menu(&mut guest, "menu-montagnard");
+            guest
+        });
+        let mut morning_profile = profile.clone();
+        self.experience.apply(&mut morning_profile, self.active_s);
+        let mut elapsed = 0;
+        let mut rows = Vec::with_capacity(5);
+        for hours in 4..=8 {
+            let seconds = HutNight::duration(hours);
+            let ticks = (self.rest_fraction + seconds * SPEED + 1e-9) as u32;
+            let wake = |guest: &mut Sortie, breakfast| {
+                Self::project_sleep_ticks(guest, pos, false, 0., Some(HUT_AIR), ticks - elapsed);
+                let mut next = guest.clone();
+                Self::depart(&mut next, pos, Departure::Sleep(hours), &morning_profile);
+                if breakfast {
+                    Pack::serve_menu(&mut next, "petit-dejeuner");
+                }
+                let mut vitals = Readings::default().snapshot(&next);
+                json!({
+                    "current": vitals["current"].take(),
+                    "balanceMl": vitals["balanceMl"],
+                    "digestingG": vitals["digestingG"],
+                    "absorbingMl": vitals["absorbingMl"],
+                })
+            };
+            let scene = climate::game_time(now_s + seconds);
+            let wx = climate::weather(scene);
+            let local = conditions_at(MeteoParams::v1(), &wx.values, wx.source, pos[2]);
+            rows.push(json!({
+                "hours": hours, "seconds": seconds, "scene": scene,
+                "daylightS": daylight_s(scene * 1000.),
+                "weather": {"label": local.label(), "temp": local.t_c, "wind": local.wind_kmh()},
+                "sleep": wake(&mut sleeper, false),
+                "halfBoard": board.as_mut().map(|guest| wake(guest, true)),
+            }));
+            elapsed = ticks;
+        }
+        Value::Array(rows)
+    }
+
     // A forecast has no world clock, journal, progress awards or race events.
     // Use the ordinary rest metabolism and departure rules on its private runner.
     pub(in crate::sortie::sim::aventure) fn project_sleep(
@@ -741,7 +846,6 @@ impl Journey {
         night: ProjectedNight,
         progress: &mut ProjectedProgress,
     ) -> f64 {
-        let input = Self::stationary(pos);
         let camp = matches!(night, ProjectedNight::Camp(..));
         let board = matches!(
             night,
@@ -770,8 +874,31 @@ impl Journey {
                 )
             }
         };
+        Self::project_sleep_ticks(run, pos, camp, cold, weather, (duration * SPEED) as u32);
+        let mut profile = run.rt.profile.clone().expect("Aventure profile");
+        progress.apply(&mut profile);
+        let (unlit, cap) = (run.unlit, run.light_cap_mps);
+        Self::depart(run, pos, departure, &profile);
+        progress.wake(run);
+        run.unlit = unlit;
+        run.light_cap_mps = cap;
+        if board {
+            Pack::serve_menu(run, "petit-dejeuner");
+        }
+        duration
+    }
+
+    fn project_sleep_ticks(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        camp: bool,
+        cold: f64,
+        weather: Option<crate::physio::thermique::ThermalWeather>,
+        ticks: u32,
+    ) {
+        let input = Self::stationary(pos);
         run.rt.drift_rest = crate::physio::model::DriftRest::Sleep;
-        for _ in 0..(duration * SPEED) as u32 {
+        for _ in 0..ticks {
             let loads = &mut run.rt.thermal_loads;
             loads.sheltered = true;
             loads.shelter_cold = cold;
@@ -785,17 +912,6 @@ impl Journey {
         }
         run.rt.thermal_loads.shelter_cold = 0.;
         run.rt.thermal_loads.shelter_weather = None;
-        let mut profile = run.rt.profile.clone().expect("Aventure profile");
-        progress.apply(&mut profile);
-        let (unlit, cap) = (run.unlit, run.light_cap_mps);
-        Self::depart(run, pos, departure, &profile);
-        progress.wake(run);
-        run.unlit = unlit;
-        run.light_cap_mps = cap;
-        if board {
-            Pack::serve_menu(run, "petit-dejeuner");
-        }
-        duration
     }
 
     fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {

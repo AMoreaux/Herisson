@@ -1148,19 +1148,31 @@ export function kitConfirmation(items, plan) {
   </form>`;
 }
 
+function kitPortions([slot, qty, extra = []]) {
+  const primary = qty - extra.reduce((sum, [,n]) => sum + n, 0);
+  return [[slot, primary], ...extra].map(([slot, qty]) => ({ slot, qty }));
+}
+
+// Changing bags can reorder the most accessible portions without moving them.
+function matchesPlacement(item, placement) {
+  if (!placement || item.qty !== placement[1]) return false;
+  const planned = kitPortions(placement);
+  const current = item.portions?.length ? item.portions : [item];
+  return planned.length === current.length && planned.every(({ slot, qty }) =>
+    current.some(p => p.slot === slot && p.qty === qty));
+}
+
 function kitPanel(s, plan) {
   const { items, plans = [] } = s.pack;
   const guarded = s.here?.guarded;
   const current = items.filter(i => i.qty);
-  const same = Object.keys(plan.items).length === current.length &&
-    current.every(i => plan.items[i.id]?.[0] === i.slot && plan.items[i.id][1] === i.qty &&
-      JSON.stringify(plan.items[i.id][2] ?? []) === JSON.stringify(i.portions?.slice(1).map(p => [p.slot,p.qty]) ?? []));
   const layout = Object.entries(plan.items);
-  const rows = layout.map(([id, [slot, qty, extra = []]]) => {
+  const same = layout.length === current.length && current.every(i => matchesPlacement(i, plan.items[i.id]));
+  const rows = layout.map(([id, placement]) => {
     const item = items.find(i => i.id === id);
     if (!item) return "";
-    const primary = qty - extra.reduce((sum, [,n]) => sum + n, 0);
-    const location = portionLocations({slot, portions:[[slot, primary], ...extra].map(([slot,qty]) => ({slot,qty}))});
+    const [slot, qty] = placement;
+    const location = portionLocations({slot, portions: kitPortions(placement)});
     return `<div>${art(item)}<span>${qty > 1 ? qty + " × " : ""}${esc(item.name)}</span><small>${location}</small></div>`;
   }).join("");
   const picker = plans.length ? `<div class="av-kit-picker">
@@ -1198,12 +1210,14 @@ function contentsLabel(i) {
 function fieldTools(s, kitsOpen) {
   const cold = s.status?.cold;
   const tools = [];
-  if (s.here?.guarded)
+  if (s.here?.guarded) {
     tools.push(`<button data-av="kits" aria-pressed="${kitsOpen}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
         <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
       </svg>Mes kits</button>`);
+    tools.push(button("wardrobe", "Vestiaire"));
+  }
   const tablets = s.pack.tablets || 0;
   let warning = "";
   if (s.here?.guarded && s.pack.items.some(canRefill)) tools.push(button("fill", "Remplir d’eau"));

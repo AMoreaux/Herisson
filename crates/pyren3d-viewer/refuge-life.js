@@ -11,13 +11,12 @@ const captions = {
 };
 
 export function refugeLife(room, signal, reduced, readLook, actors, draw, resume) {
-  const seat = room.querySelector("[data-seat]");
   const panel = room.querySelector(".hut-life");
   const caption = panel.querySelector("span");
   const skip = panel.querySelector("[data-skip]");
   const topics = panel.querySelector("[data-topics]");
   let view, kind, frame, start, previous, done, resting, paused, pauseStart;
-  let signature, revision, busy;
+  let signature, revision, busy, drinking;
   function refresh() {
     try {
       const look = readLook?.();
@@ -28,7 +27,6 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
       view?.dispose?.();
       view = next;
       signature = key;
-      seat.hidden = false;
       return true;
     } catch (error) {
       console.warn("Portrait du refuge indisponible",error);
@@ -36,11 +34,11 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
     }
   }
   refresh();
-  seat.hidden = !view;
   function stop(finish = false, redraw = true) {
     if (!kind) return false;
     const callback = done;
     done = kind = null;
+    drinking = false;
     cancelAnimationFrame(frame);
     delete room.dataset.shot;
     if (!signal.aborted) {
@@ -60,7 +58,7 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
     const interval = kind === "nap" || (kind === "sleep" && time > 2.2) ? 180 : 33;
     if (now-previous >= interval) {
       previous = now;
-      draw(view,kind,time);
+      draw(view,drinking && time < duration.cup ? "cup" : kind,time);
     }
     if (!reduced.matches) frame = requestAnimationFrame(tick);
   }
@@ -86,19 +84,8 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
     stop();
     view?.dispose?.();
     view = null;
-    seat.hidden = true;
   },{once:true});
-  on(seat,"click",() => {
-    if (play("table")) topics.querySelector("button").focus({preventScroll:true});
-  });
-  on(skip,"click",() => stop(true));
-  on(topics,"click",event => {
-    const topic = event.target.closest("button")?.dataset.topic;
-    if (!topic) return;
-    caption.textContent = topic === "path"
-      ? "Maïa · Avant de partir, je demande toujours au gardien comment passent les cols."
-      : "Maïa · Mes affaires de pluie restent en haut du sac. Et toi ?";
-  });
+  on(skip,"click",() => { if (kind !== "table") stop(true); });
   on(reduced,"change",() => {
     if (!kind) return;
     cancelAnimationFrame(frame);
@@ -112,6 +99,11 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
   });
   return {
     play,stop,
+    sip() {
+      if (kind !== "table" || reduced.matches || paused) return;
+      drinking = true;
+      start = performance.now();
+    },
     get equipment() { return view?.equipment; },
     resize() {
       if (kind && (paused || reduced.matches)) draw(view,kind,reduced.matches ? 3 : (pauseStart-start)/1000);
@@ -128,7 +120,6 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
         });
       }
       busy = j.busy;
-      seat.disabled = !!j.rest || !!j.incident;
       if (paused !== !!s.paused) {
         paused = !!s.paused;
         if (paused) pauseStart = performance.now();

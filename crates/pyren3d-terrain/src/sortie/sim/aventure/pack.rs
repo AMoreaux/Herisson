@@ -15,6 +15,7 @@ pub use climbing::{KitCheck, Technique};
 mod consumables;
 pub use consumables::{CampBudget, CampLight, CampMeals, CampOptions, CampUsage, Meal};
 mod cooking;
+mod drying;
 mod lantern;
 pub(super) mod night;
 mod planning;
@@ -141,6 +142,9 @@ type Layout = BTreeMap<String, Placement>;
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Pack {
     stock: BTreeMap<String, Holding>,
+    // Only wet shoes, rain shells and clothing on the refuge drying rack.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    damp: BTreeMap<String, u32>,
     configs: BTreeMap<String, Layout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     grip: Option<[String; 2]>,
@@ -428,6 +432,9 @@ impl Pack {
     }
 
     fn check_inventory(&self, run: &Sortie, restoring: bool) -> Result<()> {
+        if restoring && !self.valid_dampness() {
+            return Err(INVALID);
+        }
         if let Some(loan) = self.loan {
             let rope = self.stock.get("corde-30").ok_or(INVALID)?;
             if matches!(loan, Loan::Lent) != (rope.carried == 0) {
@@ -1107,7 +1114,7 @@ impl Pack {
             next.busy = wait;
             next.target = Some(target);
         }
-        next.install(run);
+        next.change_layers(self, run);
         *self = next;
         *drops = balance;
         Ok(())
@@ -1178,6 +1185,7 @@ impl Pack {
 
     /// Once per simulated second, including stationary play, never on pause.
     pub fn tick(&mut self, run: &mut Sortie) {
+        self.dry_gear(run);
         self.tick_camp();
         self.tick_lantern();
         self.tick_cooking(run);

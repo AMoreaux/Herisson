@@ -1,8 +1,9 @@
 import { departureOutfit } from "./adventure-inventory.js";
 import { adventureIcon } from "./adventure-icons.js";
+import { maiaReply } from "./adventure-maia.js";
 import { mountRest } from "./refuge-rest.js";
 import { adventureClock } from "./adventure-hud.js";
-import { clock, drop } from "./adventure-ui.js";
+import { clock, drop, num } from "./adventure-ui.js";
 import { walk } from "./refuge-walk.js";
 import { stations } from "./refuge-layout.js";
 
@@ -24,7 +25,7 @@ const icons = {
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 
-export function refugeRoom(action, party, readLook, readItems) {
+export function refugeRoom(action, party, readLook, readItems, command, readPlan) {
   const rest = mountRest(() => document.getElementById("rh-pause").click(), () => walker?.life.stop());
   const room = document.createElement("dialog");
   room.id = "av-room";
@@ -53,12 +54,19 @@ export function refugeRoom(action, party, readLook, readItems) {
         <span class="hut-loading" role="status">Entrée au refuge…</span>
       </div>
       <button data-dining hidden>${icon("kitchen")}<span></span></button>
-      <button data-seat hidden>À table</button>
+      <button data-seat aria-label="À table avec Maïa">À table<span> · Maïa</span></button>
       <div class="hut-life">
         <span role="status"></span>
         <div data-topics hidden>
-          <button data-topic="path">Le chemin</button>
-          <button data-topic="pack">Ton sac</button>
+          <div data-maia-actions></div>
+          <div class="hut-topics" role="group" aria-label="Parler à Maïa">
+            <button data-topic="local">Ici</button>
+            <button data-topic="self">Ma forme</button>
+            <button data-topic="pack">Mon sac</button>
+            <button data-topic="path">Le chemin</button>
+            <button data-topic="mission">Défi local</button>
+          </div>
+          <button data-cup hidden>Boire</button>
         </div>
         <button data-skip>Passer</button>
       </div>
@@ -85,13 +93,68 @@ export function refugeRoom(action, party, readLook, readItems) {
   const canvas = el(".hut-stage canvas");
   const signs = el("[data-signs]");
   const nav = el("nav");
+  const seat = el("[data-seat]");
+  const topics = el("[data-topics]");
+  const cup = el("[data-cup]");
+  const caption = el(".hut-life span");
+  const links = el("[data-maia-actions]");
+  const skip = el("[data-skip]");
   signs.onclick = () => {
     const hidden = room.toggleAttribute("data-quiet");
     signs.setAttribute("aria-pressed", String(!hidden));
     signs.title = hidden ? "Afficher les repères" : "Masquer les repères";
   };
-  let session, walker, latest, leaving, hour;
+  let session, walker, latest, leaving, hour, sipMl;
+  // The conversation also works from Services, without a renderer or a 3D portrait.
+  function talk(topic) {
+    let state;
+    try { state = command?.("info", { view: "advice" }); }
+    catch { /* The other room services remain available. */ }
+    const reply = maiaReply(topic, latest, state, command, readPlan?.());
+    caption.textContent = "Maïa · " + reply.text;
+    links.innerHTML = reply.actions.join("");
+    for (const button of topics.querySelectorAll("[data-topic]"))
+      button.setAttribute("aria-pressed", String(button.dataset.topic === topic));
+    sipMl = state?.pack?.sipMl;
+    cup.hidden = !sipMl;
+    if (sipMl) cup.textContent = "Boire · " + num(sipMl) + " ml";
+  }
+  function stand(focus = true) {
+    if (room.dataset.shot !== "table") return false;
+    walker?.life.stop();
+    delete room.dataset.shot;
+    topics.hidden = true;
+    if (focus) (seat.offsetWidth ? seat : canvas).focus({ preventScroll: true });
+    return true;
+  }
+  seat.onclick = () => {
+    if (seat.disabled || room.dataset.shot) return;
+    walker?.reset();
+    walker?.life.play("table");
+    room.dataset.shot = "table";
+    topics.hidden = false;
+    skip.textContent = "Se lever";
+    talk("local");
+    el("[data-topic=local]").focus({ preventScroll: true });
+    el(".hut-life").scrollTop = 0;
+  };
+  topics.addEventListener("click", event => {
+    const topic = event.target.closest("[data-topic]")?.dataset.topic;
+    if (topic) talk(topic);
+  });
+  cup.onclick = () => {
+    if (!command || !sipMl || cup.disabled || room.dataset.shot !== "table") return;
+    try {
+      command("cup");
+      caption.textContent = "Eau du refuge · " + num(sipMl) + " ml bus. Tes flasques restent intactes.";
+      walker?.life.sip();
+    } catch (error) {
+      caption.textContent = error.message;
+    }
+  };
+  skip.onclick = () => stand();
   function layout(grid) {
+    stand(false);
     walker?.life.stop();
     walker?.reset();
     room.toggleAttribute("data-list", grid);
@@ -136,7 +199,7 @@ export function refugeRoom(action, party, readLook, readItems) {
       room.classList.remove("hut-loading");
       walker.update(latest,hour);
       const j = latest.journal;
-      if (!j.incident && !j.rest && !latest.paused) walker.life.play("arrival");
+      if (!j.incident && !j.rest && !latest.paused && !room.dataset.shot) walker.life.play("arrival");
     } catch (error) {
       if (!signal.aborted) {
         console.warn("Intérieur 3D indisponible", error);
@@ -148,7 +211,20 @@ export function refugeRoom(action, party, readLook, readItems) {
   const visitors = el(".hut-visitors");
   const exit = el('[data-av="exit"]');
   const label = el(".hut-state span");
-  let modules, lastRoom, lastGuests, outfitRevision;
+  let modules, lastRoom, lastGuests, outfitRevision, outfitBusy;
+  function refreshOutfit() {
+    if (!room.open || !readItems) return;
+    const { missing, ready } = departureOutfit(readItems());
+    const first = room.hasAttribute("data-starter");
+    const banner = el(".hut-gift");
+    banner.hidden = !first && !missing.length;
+    banner.toggleAttribute("data-missing", !!missing.length);
+    show(el(".hut-gift b"), missing.length ? "Tenue incomplète" : ready ? "Kit de départ équipé" : "Tenue équipée");
+    show(el(".hut-gift small"), missing.length ? "À enfiler · " + missing.join(", ")
+      : ready ? "Tenue, sac, flasque et encas" : "Vérifie ton sac et tes provisions");
+    show(el('.hut-gift [data-av="pack"]'), missing.length ? "Voir ma tenue" : "Voir mon kit");
+    el('[data-av="first-loop"]').hidden = !first;
+  }
   function show(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
@@ -159,6 +235,7 @@ export function refugeRoom(action, party, readLook, readItems) {
   room.addEventListener("click", event => {
     const trigger = event.target.closest("[data-av]");
     if (trigger && !trigger.disabled) {
+      stand(false);
       if (!leaving && walker?.approach(trigger)) return;
       walker?.reset();
       walker?.life.stop();
@@ -169,9 +246,13 @@ export function refugeRoom(action, party, readLook, readItems) {
     }
     action(event);
   });
-  room.addEventListener("keydown", event => event.stopPropagation());
+  room.addEventListener("keydown", event => {
+    event.stopPropagation();
+    if (event.key === "Escape" && stand()) event.preventDefault();
+  });
   room.addEventListener("cancel", event => {
     event.preventDefault();
+    if (stand()) return;
     if (walker?.cancel()) return;
     if (room.hasAttribute("data-list") && !room.classList.contains("hut-offline")) return layout(false);
     leave();
@@ -209,6 +290,7 @@ export function refugeRoom(action, party, readLook, readItems) {
     if (!j?.room) {
       rest(null);
       if (room.open) {
+        stand(false);
         room.close();
         window.pyrenHutSound?.(null);
         session?.abort();
@@ -218,6 +300,9 @@ export function refugeRoom(action, party, readLook, readItems) {
       return;
     }
     const entering = lastRoom !== j.room;
+    seat.disabled = !!j.rest || !!j.incident;
+    cup.disabled = seat.disabled || !!j.busy || !!s.paused;
+    if (entering || seat.disabled) stand(false);
     if (entering) {
       lastRoom = j.room;
       show(el("h2"), j.at);
@@ -228,19 +313,11 @@ export function refugeRoom(action, party, readLook, readItems) {
         station.toggleAttribute("data-new", starter && ["advice", "board", "pack"].includes(station.dataset.av));
       enter(s);
     }
-    if (readItems && (entering || outfitRevision !== j.rev)) {
+    if (entering || outfitRevision !== j.rev || (outfitBusy && !j.busy)) {
       outfitRevision = j.rev;
-      const { missing, ready } = departureOutfit(readItems());
-      const first = room.hasAttribute("data-starter");
-      const banner = el(".hut-gift");
-      banner.hidden = !first && !missing.length;
-      banner.toggleAttribute("data-missing", !!missing.length);
-      show(el(".hut-gift b"), missing.length ? "Tenue incomplète" : ready ? "Kit de départ équipé" : "Tenue équipée");
-      show(el(".hut-gift small"), missing.length ? "À enfiler · " + missing.join(", ")
-        : ready ? "Tenue, sac, flasque et encas" : "Vérifie ton sac et tes provisions");
-      show(el('.hut-gift [data-av="pack"]'), missing.length ? "Voir ma tenue" : "Voir mon kit");
-      el('[data-av="first-loop"]').hidden = !first;
+      refreshOutfit();
     }
+    outfitBusy = !!j.busy;
     show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
     show(el("strong span"), j.guide ? "∞" : String(j.drops));
     const local = Number.isFinite(s.scene) ? adventureClock(s.scene,s.daylightS).hour : "";
@@ -264,6 +341,7 @@ export function refugeRoom(action, party, readLook, readItems) {
     rest(s, !!room.dataset.shot && room.dataset.shot === j.rest?.kind);
     if (modules) paint(s);
   }
+  update.refreshOutfit = refreshOutfit;
   update.play = (kind, label, onEnd) => walker?.life.play(kind, label, onEnd);
   return update;
 }

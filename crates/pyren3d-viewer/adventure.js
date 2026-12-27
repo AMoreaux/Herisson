@@ -16,6 +16,8 @@ import { adventureProgress, analyticsEnabled } from "./analytics.js";
 import { adventureRoute, loadSport } from "./home.js";
 import { adventurePauseLocked, adventureStatus, saveAndLeaveAdventure } from "./adventure-sync.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
+import { condition, previewNext, refreshForecast, stayPlan } from "./adventure-night.js";
+import { refreshWardrobe } from "./adventure-wardrobe.js";
 import { navigation } from "./adventure-navigation.js";
 import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
@@ -651,6 +653,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   const warning = () => partyUI?.abandonWarning() || "";
   const updateActivity = mountActivity(load, command, notice, warning, id => partyUI?.sharedObjective(id) || "");
   let sleepingSkills, sleepForm;
+  let nightPlan, morning;
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
@@ -802,9 +805,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     } else if (view === originPage) originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
-    const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop" };
+    const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop", wardrobe: "pack" };
     const previousTarget = page === "rescue" && view === "report" ? trackedExpedition(state) : "";
     state = command("info", { view: chest ? "reserve" : source[view] || view, id });
+    if (state.status.room && (!nightPlan || nightPlan.avatar !== state.avatar?.id || nightPlan.room !== state.status.room))
+      nightPlan = stayPlan(state.avatar?.id, state.status.room);
     if (previousTarget && !state.journey.pin) state.interruptedObjective = previousTarget;
     state.dailyRoute = adventureRoute;
     if (view === "passport") state.discovery = id;
@@ -821,7 +826,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       sections = {};
       const completed = firstKm || ((view === "rewards" || (page === "rewards" && view === "feats")) && gear.completed);
       if (firstKm) section = "first-km";
-      const sleepHours = dialog.open && serviceView(view) && serviceView(page) ? gear.sleepHours : undefined;
+      const sleepHours = (dialog.open && serviceView(view) && serviceView(page) ? gear.sleepHours : undefined)
+        ?? nightPlan?.hours;
+      if (view === "advice" && !quest && state.status.room) quest = nightPlan?.id || "";
       gear = { section, quest, completed, sleepHours };
       if (view === "athlete" && selection) gear.discipline = selection;
       if (view === "pack" && selection === "bag")
@@ -831,6 +838,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     page = view;
     remote = id;
     if (serviceView(page)) gear.minute = Math.floor((live?.scene || 0) / 60);
+    if (state.status.room && ["dorm", "kitchen", "report"].includes(page)) {
+      gear.vitals = live?.vitals;
+      gear.morning = morning;
+      gear.nextTrip = previewNext(nightPlan?.id || state.journey.pin, command);
+    }
     if (questPage()) {
       state.canPropose = partyUI?.canPropose();
       state.preparingGoal = partyUI?.preparingGoal();
@@ -956,6 +968,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       at(".av-workbench, .av-storage")?.before(strip);
     }
     if (serviceView(page)) refreshReadings(content, live?.vitals, page);
+    if (page === "wardrobe") refreshWardrobe(content, live?.vitals, state.pack.items, state.status.effect);
     const card = at(".av-detail[data-item]");
     if (card) {
       const item = (card.hasAttribute("data-offer") ? state.pack.shop : state.pack.items).find(i => i.id === card.dataset.item);
@@ -985,6 +998,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const backLabel = page === "rewards" ? "Retour aux exploits" : !parent && originPage ? "Retour · " + (chapters[originPage] || names[originPage]) : parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
       : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
+      : parent === "wardrobe" ? "Retour au vestiaire" : parent === "report" ? "Retour au bilan"
       : parent === "refuge" || backToRoom() ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
       : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : gear.storage ? "Retour à la tenue" : backLabel);
@@ -996,10 +1010,16 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const restore = field ? at('[data-field="' + field + '"]') : active?.id === "av-config" ? at("#av-config") : null;
     const questButton = keep && questPage() && ["pin", "identify"].includes(active?.dataset.av)
       ? at('[data-av="' + active.dataset.av + '"]') : null;
-    const serviceFocus = keep && serviceView(page) && active?.closest(".av-service")
-      ? active.id === "sleep-hours" ? at("#sleep-hours")
-        : active.name === "meal" ? at('input[name="meal"]:checked') : at('[data-av="' + active.dataset.av + '"]')
-      : null;
+    let serviceFocus;
+    if (keep && serviceView(page) && active?.closest(".av-service")) {
+      if (active.id === "sleep-hours") serviceFocus = at("#sleep-hours");
+      else if (active.name === "meal") serviceFocus = at('input[name="meal"]:checked');
+      else if (page === "wardrobe" && active.dataset.id) {
+        const item = '[data-id="' + CSS.escape(active.dataset.id) + '"]';
+        serviceFocus = at(item + '[data-av="' + active.dataset.av + '"]:enabled') ||
+          at(item + '[data-av="manage"]');
+      } else if (active.dataset.av) serviceFocus = at('[data-av="' + active.dataset.av + '"]');
+    }
     const target = restore || questButton || serviceFocus || (focus && at(focus));
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
     if (restore && caret != null) restore.setSelectionRange(caret, caret);
@@ -1093,7 +1113,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       origin?.focus();
       return;
     }
-    if (backToRoom()) return dialog.close();
+    if (backToRoom()) {
+      room.refreshOutfit();
+      return dialog.close();
+    }
     if (page === "rewards") return load("feats", "");
     load(originPage || "book", "");
   }
@@ -1379,6 +1402,20 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "maia-trip") return load("board", "", false, "board", id);
+      if (av === "plan-night" && page === "advice" && nightPlan && state.status.room &&
+          gear.trips.some(t => t.site.id === id && t.route)) {
+        nightPlan.id = id;
+        nightPlan.save();
+        if (trail.at(-1)?.page === "dorm") trail.pop();
+        else trail.push({ page, action: av, quest: id });
+        return load("dorm", "");
+      }
+      if (av === "morning-trip") {
+        if (trail.at(-1)?.page === "advice") return goBack();
+        trail.push({ page, action: av });
+        return load("advice", "", false, "advice", id);
+      }
       if (av === "roster" || av === "discipline") {
         const view = av === "discipline" ? "athlete" : id;
         if (page === "character") originPage = page;
@@ -1492,7 +1529,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (await checkDeparture()) command("exit");
         return;
       }
-      if (av === "close") return dialog.close();
+      if (av === "close") {
+        // The inventory can have changed since the last HUD frame.
+        if (state.status.room) room.refreshOutfit();
+        return dialog.close();
+      }
       if (av === "back-trip") {
         gear.selected = gear.kit = null;
         return goBack();
@@ -1659,6 +1700,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         select.dispatchEvent(new Event("input", { bubbles: true }));
         return;
       }
+      if (page === "wardrobe" && (av === "browse" || av === "manage"))
+        trail.push({ page, action: av });
       if (av === "browse") return switchSection("reserve", { category: id });
       if (av === "manage") return switchSection(el.dataset.stock, { selected: id });
       if (av === "clear") {
@@ -1955,7 +1998,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         }
         const target = el.hasAttribute("data-plan-list") ? "" : at(".av-quest-detail")?.dataset.target;
         if (dialog.open && (serviceView(page) || page === "autonomy") && trail.at(-1)?.page === av) return goBack();
-        if (dialog.open && (questPage() || serviceView(page) ||
+        if (dialog.open && (questPage() || serviceView(page) || (page === "report" && serviceView(av)) ||
+          (page === "pack" && av === "wardrobe") ||
           page === "refuge" && (serviceView(av) || ["board", "advice"].includes(av)))) {
           trail.push({ page, action: av, quest: gear.quest, target });
         }
@@ -1968,7 +2012,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
   }
   let starter = false;
-  const room = refugeRoom(action, party, () => command("presence", { event: "self" }).look, roomItems);
+  const room = refugeRoom(action, party, () => command("presence", { event: "self" }).look, roomItems,
+    command, () => nightPlan?.id);
   const tutorial = mountTutorial(dialog, (view, km) => {
     if (view === "isard") return load("board", "", false, "board", "isard");
     if (view === "loop" || view === "meadow")
@@ -2300,6 +2345,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     if (e.target.id === "sleep-hours") {
       gear.sleepHours = e.target.valueAsNumber;
+      if (nightPlan) {
+        nightPlan.hours = gear.sleepHours;
+        nightPlan.save();
+      }
+      refreshForecast(content, state, gear);
       const label = sleepLabel(e.target.valueAsNumber);
       at(".av-sleep output").value = label;
       e.target.setAttribute("aria-valuetext", label);
@@ -2376,6 +2426,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       setText(pauseStatus, pauseError.textContent ? "" : s.journal?.saveError || adventureStatus());
     }
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
+    if (!s?.journal?.room || nightPlan?.room !== s.journal.room) {
+      if (s?.journal) nightPlan?.clear();
+      nightPlan = morning = null;
+      if (s?.journal?.room) nightPlan = stayPlan(command("verification").avatar, s.journal.room);
+    }
     room(s, starter);
     if (s?.adventure) s.map2d = document.documentElement.dataset.renderMode === "2d";
     tutorial.tick(s, page);
@@ -2523,6 +2578,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       return;
     }
     if (lastReport === "sleep" && !j.rest && !j.incident) {
+      morning = j.room ? { before: sleepForm, after: condition(s.vitals), scene: s.scene,
+        daylightS: s.daylightS, weather: s.weather } : null;
       load("report", "");
       for (const skill of state.journey.skills) {
         const previous = sleepingSkills?.find(old => old.name === skill.name);
@@ -2588,6 +2645,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
       at("#av-balance").textContent = j.guide ? "∞" : j.drops;
       if (serviceView(page)) refreshReadings(content, s.vitals, page);
+      if (page === "wardrobe" && gear.updated !== Math.floor(s.scene / 12)) {
+        gear.updated = Math.floor(s.scene / 12);
+        refreshWardrobe(content, s.vitals, roomItems(), j.effect);
+      }
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
       const busy = at("[data-gear-time]");
       if (busy) busy.textContent = gearTime(j.busyLabel, j.busy);
@@ -2613,9 +2674,14 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       const minute = Math.floor((s.scene || 0) / 60);
       let menuChanged = page === "kitchen" && gear.minute !== minute;
       // Ne pas recréer le curseur en pleine manipulation à chaque minute de jeu.
-      if ((page === "dorm" || page === "bench") && gear.minute !== minute && state.here?.guarded) {
+      if ((page === "dorm" || page === "bench") && gear.minute !== minute && state.here) {
         gear.minute = minute;
-        menuChanged = state.here.meal !== command("info", { view: page }).here?.meal;
+        const fresh = command("info", { view: page });
+        menuChanged = state.here.meal !== fresh.here?.meal;
+        if (!menuChanged && page === "dorm") {
+          state.nights = fresh.nights;
+          refreshForecast(content, state, gear, true);
+        }
       }
       const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||

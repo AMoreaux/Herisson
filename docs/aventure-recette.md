@@ -696,6 +696,16 @@ Le [banc réseau](aventure-reseau.md) complète ces mesures avec les services lo
 
 Pour contrôler dix suivis actifs, lancer `node scripts/test-adventure-online.mjs --ten`. Après le démarrage de dix personnages indépendants, le test envoie cinq vagues espacées de 3,5 secondes. Chaque lot contient onze pas simulés. Le test vérifie l’horloge, l’avancée et la révision de chaque personnage. Le délai inclut HTTP, les contrôles d’identité, la simulation native et la sauvegarde. Sur la machine du banc réseau, les 50 envois ont abouti avec 115 ms au 95e percentile et un maximum de 116 ms. La météo distante est coupée. Cet essai ne mesure pas le rendu des dix personnages ni le coût de l’hébergement.
 
+## Préparer une nuit et le départ du refuge
+
+1. Depuis **Services**, ouvrir la table avec Maïa, consulter les cinq sujets, boire et rejoindre le vestiaire depuis **Mon sac**. Refaire le trajet avec la 3D désactivée. Échap doit permettre de se lever en restant dans le refuge.
+2. Après une marche sous la pluie, déposer les chaussures et la veste. Vérifier la baisse de l’humidité puis reprendre les pièces avant la fin du séchage. Contrôler les pieds sans chaussures, les conseils sur les pansements et les états de la frontale pleine, déchargée et sans pile. Une recharge consomme un seul rechange compatible.
+3. Chez le gardien, choisir une boucle puis **Préparer le lendemain**. Passer de 8 à 4 h, comparer les cinq lignes, puis revenir du banc. Le trajet et la durée doivent persister sans changer le GPS ni dépenser de gouttes. Contrôler la suggestion de la cuisine avec peu de réserves, pendant la digestion et sans argent.
+4. Dormir puis prendre une demi-pension au même refuge. Vérifier au réveil la tenue sèche, les repas, les mesures réelles et le retour vers le trajet choisi. La deuxième nuit laisse le dénivelé de la première étape chez le gardien et ne crée pas une sortie de plus.
+5. Avec deux membres visibles au refuge de départ, préparer une expédition et proposer un créneau. Refuser, reproposer, accepter, laisser expirer. Recommencer puis se déconnecter. Le départ doit rester manuel et soumis à la préparation de chacun.
+
+Les scripts `node scripts/test-refuge-services.mjs` et `node scripts/test-escalade-aventure.mjs` vérifient le mode dégradé et les deux nuits sur la version compilée. Les tests de présence et de cordée simulent le transport des propositions entre clients.
+
 ## Contrôles de non-régression
 
 La [CI](../.github/workflows/ci.yml) vérifie le catalogue dans le job `tests`. Avec les mêmes tuiles que le visualiseur, `camps` rejoue les bivouacs et vérifie les cordées pendant que `adventure` contrôle les expéditions vérifiées et le sac. Ces contrôles sont obligatoires pour les PR qui construisent le site et sur `main`.

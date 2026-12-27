@@ -846,7 +846,23 @@ pub struct RunLayer {
     pub windproof: bool,
     textile: Option<std::borrow::Cow<'static, str>>,
     worn_at_start: bool,
-    wetness: f64,
+    pub(crate) wetness: f64,
+}
+
+impl RunLayer {
+    pub(crate) fn drying_tau_s(&self, protected: bool) -> f64 {
+        let drying_s = if !self.worn || protected {
+            5400.
+        } else {
+            1800.
+        };
+        drying_s
+            * if self.textile.as_deref() == Some("merinos") {
+                1.3
+            } else {
+                1.
+            }
+    }
 }
 
 /// A layer put on or taken off (US-32's timestamped events).
@@ -1243,8 +1259,7 @@ impl Thermal {
                 if rain && l.worn {
                     l.wetness += (1. - l.wetness) * (-(-dt / soak_s).exp_m1());
                 } else {
-                    let drying_s = if !l.worn || protected { 5400. } else { 1800. };
-                    l.wetness *= (-dt / (drying_s * if wool { 1.3 } else { 1. })).exp();
+                    l.wetness *= (-dt / l.drying_tau_s(protected)).exp();
                 }
             }
             if l.worn {

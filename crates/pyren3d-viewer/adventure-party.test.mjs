@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { helpRequests, confirmedPass, waterChoices, belayNeighbors, exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { DepartureMeeting, helpRequests, confirmedPass, waterChoices, belayNeighbors, exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -56,7 +56,8 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
     encodeURIComponent(`
     export const state = {online:true, self:"alice", session:"test", peers:[]};
     export const people = () => state, partyRelay = () => state.relay;
-    export const api = {}, gestures = {}, sendInvite = () => {};
+    export const api = {}, gestures = {}, sendInvite = () => {}, sendMeeting = () => false;
+    export { meetingDelays, meetingFields } from ${JSON.stringify(new URL("./adventure-presence.js", import.meta.url).href)};
     export const currentClient = () => api;
   `);
   const hooks = registerHooks({
@@ -280,6 +281,56 @@ test("group departure requires personal consent and the original refuge on recei
   assert.equal(tripSummary(party), "Expédition réussie");
   expedition.phase = "interrupted";
   assert.equal(tripSummary(party), "Poursuite en solo");
+});
+
+test("l’heure de départ dépend du groupe privé, du chef et du refuge, indépendamment du sac", () => {
+  const room = "refuge:way/123";
+  const members = ["a", "b", "c"].map(id => ({ id }));
+  const states = { a: "ready", b: "packing", c: "packing" };
+  const expedition = { id: "trip", origin: room, phase: "preparing", states };
+  const party = { party: "team", self: "b", leader: "a", members, expedition };
+  const world = { online: true, self: "b", room, peers: ["a", "c", "d"].map(id => ({ id, nearby: true })) };
+  const now = Date.parse("2026-01-03T11:00:30Z");
+  const at = Date.parse("2026-01-03T11:05:00Z");
+  const proposal = { id: "a", reply: "propose", nonce: crypto.randomUUID(), at };
+  const meeting = new DepartureMeeting();
+  meeting.sync(party, room, world, now);
+  assert.equal(meeting.send("propose", at, () => assert.fail("pas le chef"), now), false);
+  for (const id of ["b", "c", "d"]) assert.equal(meeting.apply({ ...proposal, id }, now), false);
+  assert.ok(meeting.apply(proposal, now));
+  assert.equal(meeting.send("accept", at, () => false, now), false);
+  assert.deepEqual(meeting.proposal.accepted, ["a"], "un échec réseau ne vaut pas accord");
+  const vote = { ...proposal, id: "c", reply: "accept" };
+  for (const invalid of [{ id: "a" }, { id: "b" }, { id: "d" }, { nonce: crypto.randomUUID() }, { at: at + 60000 }])
+    assert.equal(meeting.apply({ ...vote, ...invalid }, now), false);
+  assert.ok(meeting.apply(vote, now));
+  assert.equal(meeting.apply({ ...vote, reply: "decline" }, now), false);
+  meeting.sync({ ...party, expedition: { ...expedition, states: { ...states, b: "ready" } } }, room, world, now);
+  assert.deepEqual(meeting.proposal.accepted, ["a", "c"]);
+  for (const [group, place, presence] of [
+    [{ ...party, paused: true }, room, world],
+    [party, null, world],
+    [party, room, { ...world, room: undefined }],
+    [party, room, { ...world, online: false }],
+    [party, room, { ...world, peers: [{ id: "a", nearby: true }, { id: "c", nearby: false }] }],
+    [{ ...party, members: [{ id: "a", absent: true }, ...members.slice(1)] }, room, world],
+    [{ ...party, expedition: { ...expedition, states: { ...states, c: "away" } } }, room, world],
+    [{ ...party, expedition: { ...expedition, phase: "live" } }, room, world],
+  ]) {
+    meeting.sync(group, place, presence, now);
+    assert.equal(meeting.proposal, null);
+    assert.equal(meeting.apply({ ...proposal, nonce: crypto.randomUUID() }, now), false);
+    meeting.sync(party, room, world, now);
+    assert.equal(meeting.apply(proposal, now), false, "une ancienne proposition ne ressuscite pas");
+    assert.ok(meeting.apply({ ...proposal, nonce: crypto.randomUUID() }, now));
+  }
+  for (const change of [{ leader: "c" }, { party: "new" }, { expedition: { ...expedition, id: "new" } },
+    { members: members.slice(0, 2) }]) {
+    meeting.sync({ ...party, ...change }, room, world, now);
+    assert.equal(meeting.proposal, null);
+    meeting.sync(party, room, world, now);
+    assert.ok(meeting.apply({ ...proposal, nonce: crypto.randomUUID() }, now));
+  }
 });
 
 test("la fiche compte uniquement les participants de mon objectif commun en cours", () => {

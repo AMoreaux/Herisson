@@ -13,6 +13,7 @@ use crate::{
 use serde_json::json;
 
 mod climbing;
+mod drying;
 mod itinerary;
 mod multi_day;
 
