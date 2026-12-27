@@ -8,6 +8,7 @@ pub const PROTOCOL: u16 = 1;
 // Keep the original terrain and catalogue pins when resuming an existing walk.
 const BEFORE_CROSSINGS: u32 = 2_428_989_977;
 const WITH_CROSSINGS: u32 = 2_189_853_266;
+const WITH_LAKE_SHORES: u32 = 1_260_681_139;
 const PRE_CAMP_CRC: u32 = 81_188_179;
 const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;
@@ -78,14 +79,16 @@ impl Simulation {
         pin == &previous
     }
 
-    // Older walks keep their original terrain pin. Only this pair of
-    // reference terrains differs by the bridge data and corrected banks.
+    // Saves keep their original terrain pin across the two map corrections.
+    // Other terrain builds and changes to rules still require an exact match.
     fn accepts_previous_terrain(&self, pin: &Self) -> bool {
-        if self.terrain_crc != WITH_CROSSINGS || pin.terrain_crc != BEFORE_CROSSINGS {
+        if self.terrain_crc != WITH_LAKE_SHORES
+            || !matches!(pin.terrain_crc, BEFORE_CROSSINGS | WITH_CROSSINGS)
+        {
             return false;
         }
         let mut previous = self.clone();
-        previous.terrain_crc = BEFORE_CROSSINGS;
+        previous.terrain_crc = pin.terrain_crc;
         pin == &previous || previous.accepts_previous_catalogue(pin)
     }
 
@@ -202,18 +205,20 @@ mod tests {
     }
 
     #[test]
-    fn crossings_preserve_existing_walks_but_no_other_terrain_changes() {
-        let current = Simulation::current(WITH_CROSSINGS);
-        let mut saved = Simulation::current(BEFORE_CROSSINGS);
-        assert!(current.check(Some(&saved)).is_ok());
-        assert!(saved.check(Some(&current)).is_err());
-        saved.catalogue_crc = ALPINE_CRC;
-        assert!(current.check(Some(&saved)).is_ok());
-        saved.terrain_crc += 1;
-        assert!(current.check(Some(&saved)).is_err());
-        saved.terrain_crc = BEFORE_CROSSINGS;
-        saved.rules += 1;
-        assert!(current.check(Some(&saved)).is_err());
+    fn corrected_shores_preserve_both_previous_terrain_pins_only() {
+        let current = Simulation::current(WITH_LAKE_SHORES);
+        for crc in [BEFORE_CROSSINGS, WITH_CROSSINGS] {
+            let mut saved = Simulation::current(crc);
+            assert!(current.check(Some(&saved)).is_ok());
+            assert!(saved.check(Some(&current)).is_err());
+            saved.catalogue_crc = ALPINE_CRC;
+            assert!(current.check(Some(&saved)).is_ok());
+            saved.terrain_crc += 1;
+            assert!(current.check(Some(&saved)).is_err());
+            saved.terrain_crc = crc;
+            saved.rules += 1;
+            assert!(current.check(Some(&saved)).is_err());
+        }
     }
 
     #[test]

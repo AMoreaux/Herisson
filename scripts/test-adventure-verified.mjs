@@ -77,7 +77,7 @@ assert.equal(simulation.engine, 1);
 assert.equal(simulation.terrain, "maladeta-4");
 assert.equal(simulation.rules, 1);
 assert.equal(simulation.catalogue, "2026-12-17");
-assert.equal(simulation.terrainCrc, 2_189_853_266);
+assert.equal(simulation.terrainCrc, 1_260_681_139);
 assert.equal(typeof simulation.catalogueCrc, "number");
 assert(!("simulation" in fresh || "simulation" in fresh.display));
 const p = fresh.display.position;
@@ -97,11 +97,13 @@ for (const key of Object.keys(simulation)) {
 }
 replaceState({ ...legacy, simulation: null });
 await assert.rejects(send("walk", { inputs: [walk(p)] }));
-// A walk started before 3D crossings keeps the exact previous terrain pin.
-const beforeCrossings = { ...simulation, terrainCrc: 2_428_989_977 };
-replaceState({ ...legacy, simulation: beforeCrossings });
-await send("walk", { inputs: [walk(p)] });
-assert.deepEqual(savedState().simulation, beforeCrossings);
+// A walk started before either map correction keeps its original terrain pin.
+for (const terrainCrc of [2_428_989_977, 2_189_853_266]) {
+  const prior = { ...simulation, terrainCrc };
+  replaceState({ ...legacy, simulation: prior });
+  await send("walk", { inputs: [walk(p)] });
+  assert.deepEqual(savedState().simulation, prior);
+}
 // A save made before climbing, alpine gear or paragliding keeps its original pin.
 for (const catalogueCrc of [2_339_274_905, 2_842_208_545, 477_099_144]) {
   const prior = { ...simulation, catalogueCrc };

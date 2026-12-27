@@ -665,6 +665,14 @@ with straight segments, clips to the bbox plus 0.004°, simplifies with
 Douglas-Peucker in metres (lakes 1.5 m, glaciers 3 m, others 4–5 m, roads
 1.5 m), drops slivers, and rounds to 5 decimals.
 
+After rounding, `SHORE_EDITS` adjusts the outer rings of [four lakes](massif.md#sentiers-en-bord-de-lac)
+where the mapped trail crossed the water. Each entry uses the OSM type,
+ID and original coordinates. If an anchor changes, check the new shoreline
+against the trail before updating or removing the entry. Keep the inner
+rings and the other outer rings of the Montagnette relation intact.
+Run `cargo test -p pyren3d-terrain --lib lakeside_paths_stay_on_dry_ground`
+to check the trail segments and swimming in the adjacent water.
+
 ## Licence
 
 OpenStreetMap data © les contributeurs OpenStreetMap, ODbL 1.0
