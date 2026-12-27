@@ -10,7 +10,7 @@ use pyren3d_terrain::aventure_atlas::{
     cartography::{visible, Viewpoint},
     distance,
     records::HOSPICE_POS,
-    Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
+    route_join, Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
 };
 use pyren3d_terrain::ravitaillement::saisons::Etat;
 use serde_json::{json, Value};
@@ -612,15 +612,16 @@ impl App {
             .as_ref()
             .and_then(|a| a.suspended.clone())
             .ok_or("Aucun itinéraire en attente.")?;
-        let join = remaining[0];
-        let mut path = if distance(here, join) <= 1. {
+        let (join, gap, rest) =
+            route_join(here, &remaining).ok_or("Aucun itinéraire en attente.")?;
+        let mut path = if gap <= 1. {
             vec![here]
-        } else if distance(here, join) <= 80. {
-            self.refuge_state.walls.route(vec![here, join])
+        } else if gap <= 80. {
+            vec![here, join]
         } else {
             self.discovery_path_from(here, join)?.0
         };
-        path.extend(remaining.into_iter().skip(1));
+        path.extend_from_slice(rest);
         self.start_walk(self.refuge_state.walls.route(path), name)?;
         let a = self.trail.adventure.as_mut().unwrap();
         if a.playback.paused() {
