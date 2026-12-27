@@ -119,6 +119,25 @@ mod tests {
     }
 
     #[test]
+    fn aerial_review_covers_open_meadows_but_skips_rock_and_gravel() {
+        // December 2026 review, in local metre cells. Allow small differences
+        // in the summit chosen by each survey without accepting nearby woods.
+        fn nearby(x: i32, y: i32) -> bool {
+            ((x - 6).div_euclid(256)..=(x + 6).div_euclid(256)).any(|col| {
+                ((y - 6).div_euclid(256)..=(y + 6).div_euclid(256)).any(|row| {
+                    tile(col, row)
+                        .any(|p| (p.x - i64::from(x)).pow(2) + (p.y - i64::from(y)).pow(2) <= 36)
+                })
+            })
+        }
+        assert!(nearby(-4767, 8640)); // IGN, grove at the edge of a meadow
+        assert!(nearby(7081, 4776)); // ICGC, trees in a pasture
+        assert!(nearby(-7415, -5667)); // IGEAR, row between two fields
+        assert!(!nearby(8565, 8229)); // gravel bank
+        assert!(!nearby(-4452, 3322)); // cliff
+    }
+
+    #[test]
     fn index_covers_the_massif_once_in_south_to_north_order() {
         assert_eq!(&MAP[..4], b"CHM2");
         assert!((1..=64).contains(&MAP[4]));
