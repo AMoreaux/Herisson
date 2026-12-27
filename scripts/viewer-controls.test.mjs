@@ -197,7 +197,7 @@ for (const engine of [chromium, webkit]) {
       await page.setViewportSize({ width: 1280, height: 720 });
     });
 
-    await t.test("Adventure HUD offers gestures and replay in Drone, with a usable 2D fallback", async t => {
+    await t.test("Adventure HUD offers gestures, replay and reachable inventory on desktop and mobile", async t => {
       const html = await readFile(new URL("index.html", viewer), "utf8");
       for (const mobile of [false, true]) {
         const page = await browser.newPage({ hasTouch: mobile });
@@ -227,7 +227,7 @@ for (const engine of [chromium, webkit]) {
             if (action.action === "hud-now") return JSON.stringify(window.live);
             window.actions.push(action);
             if (action.op === "info") return JSON.stringify({
-              habits: ["watch", "laces"], details: true, journey: { drops: 300 }, status: {}, pack: { items: [] },
+              habits: ["watch", "laces"], details: true, journey: { drops: 300 }, status: {}, pack: window.pack ?? { items: [] },
             });
             if (action.op === "cinema" && action.id === "details") return JSON.stringify({ details: action.enabled });
             if (action.op === "cinema") return JSON.stringify({ active: true, cursor: null, duration: 12, free: true });
@@ -273,6 +273,95 @@ for (const engine of [chromium, webkit]) {
         await gestures.waitFor({ state: "hidden" });
         assert.ok(await photo.isHidden());
         assert.ok(await page.locator("#rh-access").isHidden());
+
+        // A hover label used to shift the last item away from a tap after scrolling.
+        if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => {
+          window.live.journal.packAccess = false;
+          const items = Array.from({ length: 10 }, (_, n) => ({
+            id: "snack-" + n, name: "Purée énergétique aux fruits " + n, kind: "food",
+            slot: "bag", qty: 1, quick: true, slots: ["bag", "hand"],
+          }));
+          window.live.quick.equipment = { items, hands: [null, null] };
+          document.body.dataset.trailLive = "pockets";
+        });
+        if (mobile) await press(button("Actions et équipement"));
+        const strip = page.locator("#rh-slots");
+        const last = strip.locator("button").nth(9);
+        await last.waitFor();
+        assert.equal(await last.getAttribute("aria-keyshortcuts"), null);
+        assert.equal(await strip.evaluate(el => el.scrollWidth > el.clientWidth), mobile);
+        await press(last);
+        await page.waitForFunction(() => window.actions.some(a => a.op === "eat" && a.id === "snack-9"));
+
+        // Take another portion from the belt without swapping or eating the held one.
+        await page.evaluate(() => {
+          window.actions.length = 0;
+          const gear = window.live.quick.equipment;
+          const snack = gear.items.at(-1);
+          gear.hands[0] = snack.id;
+          Object.assign(snack, { qty: 3, slot: "hand", side: "left", portions: [
+            { slot: "hand", qty: 1, moves: [{ slot: "bag" }] },
+            { slot: "bag", quick: true, qty: 2, moves: [{ slot: "hand" }] },
+          ] });
+          window.pack = { items: [snack], storage: [{ zones: [{ slot: "bag", label: "Ceinture", quick: true }] }] };
+          document.body.dataset.trailLive = "held";
+        });
+        const left = page.locator('#rh-hands [data-cell="left"][data-active]');
+        const right = page.locator('#rh-hands [data-cell="right"]');
+        await left.waitFor();
+        const session = mobile && engine === chromium ? await page.context().newCDPSession(page) : null;
+        const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+        const center = async locator => {
+          const box = await locator.boundingBox();
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
+        };
+        const start = await center(last);
+        // A cancelled press can still receive a click on the captured button.
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+        await page.mouse.up();
+        async function drag(source, target, cancel = false) {
+          const start = await center(source), dest = await center(target);
+          if (session) {
+            await touch("touchStart", start);
+            await touch("touchMove", { id: 1, x: (start.x + dest.x) / 2, y: (start.y + dest.y) / 2 });
+            await touch("touchMove", dest);
+          } else {
+            await page.mouse.move(start.x, start.y);
+            await page.mouse.down();
+            await page.mouse.move(dest.x, dest.y, { steps: 4 });
+          }
+          assert.equal(await target.getAttribute("data-drop"), target === left ? "denied" : "over");
+          if (session) await touch(cancel ? "touchCancel" : "touchEnd");
+          else {
+            if (cancel) await page.keyboard.press("Escape");
+            await page.mouse.up();
+          }
+          assert.equal(await page.locator(".av-drag-tag, #rh-hands [data-drop], #rh-slots[data-drop], [data-lifted]").count(), 0);
+        }
+        await drag(last, left);
+        await drag(last, right, true);
+        await drag(last, right);
+        await drag(left, strip, true);
+        await drag(left, strip);
+        assert.deepEqual(await center(last), start);
+        // The last reachable item leaves a target even when the bar is empty.
+        await page.evaluate(() => {
+          const flask = { id:"flask", kind:"bottle", name:"Flasque", waterMl:300, qty:1,
+            slot:"hand", side:"left", slots:["bag", "hand"], moves:[{slot:"bag"}] };
+          window.live.quick.equipment = { items:[flask], hands:[flask.id, null] };
+          window.pack.items = [flask];
+          document.body.dataset.trailLive = "flask";
+        });
+        await strip.locator("button").first().waitFor({ state: "detached" });
+        await drag(left, strip);
+        assert.deepEqual(await page.evaluate(() => window.actions.filter(a => ["eat", "drink", "move"].includes(a.op))), [
+          { action: "adventure", op: "move", id: "snack-9", fromSlot: "bag", slot: "hand", side: "right" },
+          { action: "adventure", op: "move", id: "snack-9", fromSlot: "hand", slot: "bag", side: "left" },
+          { action: "adventure", op: "move", id: "flask", slot: "bag" },
+        ]);
       }
     });
 

@@ -11,6 +11,10 @@ pub(super) struct Zone {
 }
 
 impl Product {
+    pub(super) fn can_split(&self) -> bool {
+        self.kind == "food" && !self.powder()
+    }
+
     pub(super) fn handling(&self) -> u32 {
         match self.id {
             "salomon-adv-skin-5" => 4,
@@ -137,25 +141,28 @@ impl Slot {
 }
 
 impl Holding {
-    pub(super) fn portions(&self) -> impl Iterator<Item = (Slot, u32)> + '_ {
-        let primary = self
-            .extra
+    pub(super) fn primary_qty(&self) -> u32 {
+        self.extra
             .iter()
-            .fold(self.carried, |n, (_, qty)| n.saturating_sub(*qty));
-        std::iter::once((self.slot, primary)).chain(self.extra.iter().copied())
+            .fold(self.carried, |n, (_, qty)| n.saturating_sub(*qty))
+    }
+
+    pub(super) fn portions(&self) -> impl Iterator<Item = (Slot, u32)> + '_ {
+        std::iter::once((self.slot, self.primary_qty())).chain(self.extra.iter().copied())
     }
 
     pub(super) fn validate_portions(&self, p: &Product) -> Result<()> {
         if self.extra.is_empty() {
             return Ok(());
         }
-        if p.kind != "food" || p.powder() {
+        if !p.can_split() {
             return Err(INVALID);
         }
         let mut seen = Vec::new();
         for (slot, qty) in self.portions() {
+            let held = slot == Slot::Hand && self.slot == Slot::Hand;
             if qty == 0
-                || slot.owner().is_none()
+                || (!held && slot.owner().is_none())
                 || !p.slots().contains(&slot)
                 || seen.contains(&slot)
             {
@@ -167,7 +174,7 @@ impl Holding {
     }
 
     pub(super) fn take_portion(&mut self) -> Result<()> {
-        if !self.extra.is_empty() && self.portions().next().unwrap().1 == 1 {
+        if !self.extra.is_empty() && self.primary_qty() == 1 {
             self.slot = self.extra.remove(0).0;
         }
         self.carried = self.carried.checked_sub(1).ok_or(NOT_CARRIED)?;
@@ -187,22 +194,42 @@ impl Holding {
         } else {
             parts.push((to, qty));
         }
-        // Keep immediately accessible portions first for the existing eat action.
-        parts.sort_by_key(|(slot, _)| bag.iter().any(|z| z.slot == *slot && !z.quick));
+        self.set_portions(parts, bag);
+        Ok(())
+    }
+
+    fn set_portions(&mut self, mut parts: Vec<(Slot, u32)>, bag: &[Zone]) {
+        // The primary slot determines both the grip and which portion is eaten first.
+        parts.sort_by_key(|(slot, _)| {
+            (
+                *slot != Slot::Hand,
+                bag.iter().any(|z| z.slot == *slot && !z.quick),
+            )
+        });
         self.slot = parts.remove(0).0;
         self.extra = parts;
-        Ok(())
     }
 }
 
 impl Pack {
+    // A belt and a backpack share the "bag" slot but have different access times.
+    // Reorder only validated stacks, without moving anything between pockets.
+    pub(super) fn prioritize_portions(&mut self) {
+        if self.stock.values().all(|h| h.extra.is_empty()) {
+            return;
+        }
+        let bag = self.worn("bag").map(Product::zones).unwrap_or_default();
+        for h in self.stock.values_mut().filter(|h| !h.extra.is_empty()) {
+            h.set_portions(h.portions().collect(), &bag);
+        }
+    }
+
     pub(super) fn move_portion(&mut self, p: &Product, from: Slot, to: Slot) -> Result<()> {
-        if p.kind != "food"
-            || p.powder()
+        if !p.can_split()
             || from == to
-            || from.owner().is_none()
+            || (from != Slot::Hand && from.owner().is_none())
             || !p.slots().contains(&to)
-            || self.zone(to).is_none()
+            || (to != Slot::Hand && self.zone(to).is_none())
         {
             return Err(INVALID);
         }
@@ -312,8 +339,13 @@ impl Pack {
             0
         }
     }
-    pub(super) fn quick_slot(&self, h: &Holding) -> bool {
-        h.slot != Slot::Bag && self.zone(h.slot).is_some_and(|z| z.quick)
+    pub(super) fn quick_slots(&self) -> Vec<Slot> {
+        self.carried()
+            .filter(|(_, h)| h.slot == Slot::Worn)
+            .flat_map(|(p, _)| p.zones())
+            .filter(|z| z.quick)
+            .map(|z| z.slot)
+            .collect()
     }
 }
 
@@ -485,6 +517,13 @@ impl Pack {
             action.hand = requested
                 .or(grip.filter(|&side| hands[side].is_none()))
                 .or(Some(free));
+        } else if from == Slot::Hand && p.can_split() && self.hands() == [Some(p.id); 2] {
+            // During a timed transfer grip identifies the serving that stays.
+            let remaining = self
+                .grip
+                .as_ref()
+                .and_then(|g| g.iter().position(|id| id == p.id));
+            action.hand = requested.or(remaining.map(|i| 1 - i)).or(action.hand);
         }
         action
     }

@@ -39,7 +39,9 @@ impl Pack {
             }
         }
         self.select_drink(run);
-        self.attach(run)
+        self.attach(run)?;
+        self.prioritize_portions();
+        Ok(())
     }
 
     fn select_drink(&mut self, run: &Sortie) {

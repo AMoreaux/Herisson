@@ -689,7 +689,10 @@ body[data-mobile][data-adventure] #rh-limit {
 }
 #race-hud #rh-river svg { width: 20px; stroke: currentColor; }
 #race-hud #rh-river small { display: block; color: #ffcd91; font-weight: 500; }
-#rh-quick button[aria-label]:is(:hover, :focus-visible)::after {
+/* Inside the scrolling inventory a hover bubble can shift the last item
+   between touchend and click. Those buttons use their native title. */
+#rh-quick > button[aria-label]:is(:hover, :focus-visible)::after,
+body:not([data-adventure]) #rh-slots button[aria-label]:is(:hover, :focus-visible)::after {
   content: attr(aria-label);
   position: absolute;
   bottom: calc(100% + 6px);
@@ -2422,9 +2425,20 @@ body[data-mobile][data-adventure]:has(#race-hud[data-map]) #trail-pill {
     font-size: 11px;
     line-height: 1.1;
     &[data-active] { border-color: #69ddb68c; background: linear-gradient(160deg, #235046, #102531); }
+    &:is([data-cell=left], [data-cell=right])[data-active]:not([data-terrain]) {
+      cursor:grab;
+      touch-action:none;
+      user-select:none;
+      -webkit-touch-callout:none;
+    }
+    &[data-lifted] { cursor:grabbing; opacity:.5; }
     &[data-active] b { color: #94efca; }
     &:hover, &[data-drop], &:focus-visible { border-color: #ff9a59; }
     &[data-drop] { background: #5d3925; }
+    &[data-drop=ready] { border-color: #68efc5; background: #10373a; }
+    &[data-drop=blocked] { border: 1px dashed #96a4b7; background: #111c2c; }
+    &[data-drop=denied] { border-color: #ff8e83; background: #52202a; }
+    &:is([data-drop=over], [data-drop=denied]) { border-width: 2px; }
     & b, & span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     & b { color: white; }
     & :is(canvas,svg) { grid-row: 1 / 3; align-self: center; width: 32px; height: 32px; pointer-events: none; }
@@ -2933,7 +2947,7 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile #rh-quick :is([data-kind=
 }
 
 /* Accessibles en marche : seuls les objets défilent. */
-body[data-adventure] #race-hud #rh-quick #rh-slots:not(:empty) {
+body[data-adventure] #race-hud #rh-quick #rh-slots:is(:not(:empty), [data-stow]) {
   display:flex;
   flex:1 1 96px;
   min-width:0;
@@ -2943,6 +2957,25 @@ body[data-adventure] #race-hud #rh-quick #rh-slots:not(:empty) {
   scrollbar-width:thin;
   gap:5px;
   touch-action:pan-x pan-y;
+  &:empty {
+    align-items:center;
+    justify-content:center;
+    min-height:58px;
+    color:#b7cfe2;
+    font-weight:650;
+    font-size:12px;
+    border:1px dashed #67839a;
+    border-radius:10px;
+  }
+  &:empty::before { content:"Ranger ici"; }
+  &[data-drop] {
+    outline:2px solid #68efc5;
+    outline-offset:1px;
+    border-radius:10px;
+  }
+  &[data-drop=over] { outline-color:#ffb354; background:#572e13; }
+  &[data-drop=blocked] { outline:1px dashed #96a4b7; }
+  &[data-drop=denied] { outline-color:#ff8e83; background:#52202a; }
 }
 body[data-adventure] #race-hud #rh-quick #rh-slots button {
   flex:1 0 66px;
@@ -2953,6 +2986,8 @@ body[data-adventure] #race-hud #rh-quick #rh-slots button {
   touch-action:pan-x pan-y;
   user-select:none;
   -webkit-touch-callout:none;
+  &[data-portable] { cursor:grab; touch-action:pan-x; }
+  &[data-lifted] { cursor:grabbing; opacity:.5; }
 }
 body[data-adventure] #race-hud #rh-quick #rh-slots [data-risk] { flex-basis:108px; color:#ffd396; }
 body[data-adventure] #race-hud #rh-quick #rh-slots [data-kind=eat] { --accent:#ffca64; }
@@ -2963,16 +2998,26 @@ body[data-adventure] #race-hud #rh-quick #rh-slots [data-kind=eat] { --accent:#f
   height:34px;
   pointer-events:none;
 }
-body[data-adventure] #race-hud #rh-quick:has(#rh-slots:not(:empty)) #rh-gear { flex:0 0 58px; }
+body[data-adventure] #race-hud #rh-quick:has(#rh-slots:is(:not(:empty), [data-stow])) #rh-gear { flex:0 0 58px; }
 body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:has(#rh-dots) #rh-sheet-body {
   & #rh-hands { order:-1; }
   & #rh-quick #rh-slots { touch-action:pan-x pan-y; }
-  & #rh-quick #rh-slots button { flex:1 0 64px; min-height:58px; height:auto; touch-action:pan-x pan-y; }
+  & #rh-quick #rh-slots button {
+    flex:1 0 64px; min-height:58px; height:auto;
+    touch-action:pan-x pan-y;
+    &[data-portable] { touch-action:pan-x; }
+  }
   & #rh-quick #rh-slots [data-risk] { flex-basis:108px; }
-  & #rh-quick:has(#rh-slots:not(:empty)) #rh-gear { flex:0 0 58px; height:auto; min-height:58px; }
+  & #rh-quick:has(#rh-slots:is(:not(:empty), [data-stow])) #rh-gear { flex:0 0 58px; height:auto; min-height:58px; }
 }
 body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-hotbar #rh-quick #rh-slots {
+  flex-wrap:wrap;
+  max-height:min(34dvh, 205px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-snap-type:y proximity;
   & button { flex:1 0 46px; min-width:46px; }
+  &:where(:has(> :nth-child(7))) button { flex-basis:60px; }
   & [data-kind=drink] { flex-basis:56px; }
   & [data-risk] { flex-basis:108px; }
 }

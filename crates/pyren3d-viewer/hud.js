@@ -1,7 +1,7 @@
 import { mountStudio } from "./adventure-studio.js";
 import { effortPreview, hungerAdvice } from "./adventure-guide.js";
 import { coursePip } from "./course-pip.js";
-import { actionEffect, pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
+import { actionEffect, pocketItems, pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
@@ -289,22 +289,16 @@ export function quickActions(s, buttons) {
   }
   if (s.adventure) {
     const { fill, cup, equipment } = s.quick;
-    const items = equipment?.items || [];
-    const pockets = ["jacket", "hose", "pocket", "flaskright", "waist", "coatleft", "coatright", "shortleft", "shortright", "shortback", "sideleft", "sideright"];
-    const carried = items.filter(i => i.qty !== 0 && i.quick !== false &&
-      (i.hose || (pockets.includes(i.slot) && (i.quick || ["jacket", "pocket", "flaskright"].includes(i.slot)))));
-    const order = i => pockets.indexOf(i.hose ? "hose" : i.slot);
-    carried.sort((a,b) => order(a) - order(b));
     let flask = 0, index = 0;
-    for (const item of carried) {
+    for (const { item, slot, qty } of pocketItems(equipment?.items || [])) {
       const bottle = item.kind === "bottle";
-      const kind = bottle ? "drink" : item.kind === "food" ? "eat" : item.kind === "battery" ? "battery"
+      const kind = bottle ? "drink" : item.kind === "food" && !item.powder ? "eat" : item.kind === "battery" ? "battery"
         : item.id === "couverture" ? "blanket" : "inspect";
-      const verb = { drink: "Boire", eat: "Manger", battery: "Changer la batterie", blanket: "Déplier", inspect: "Examiner" }[kind];
+      const verb = { drink: "Boire", eat: item.slot === "hand" ? "Manger d’abord la portion en main" : "Manger",
+        battery: "Changer la batterie", blanket: "Déplier", inspect: "Examiner" }[kind];
       const risk = bottle && item.waterMl && item.untreated ? " · Risque de nausée" : "";
-      const amount = bottle ? item.waterMl ? num(item.waterMl) + " ml" : "Vide" : "×" + item.qty;
-      const base = item.hose ? "hose" : item.slot === "pocket" ? "flask-" + (++flask)
-        : item.slot === "flaskright" ? "flask-2" : item.slot;
+      const amount = bottle ? item.waterMl ? num(item.waterMl) + " ml" : "Vide" : "×" + qty;
+      const base = slot === "pocket" ? "flask-" + (++flask) : slot === "flaskright" ? "flask-2" : slot;
       const id = actions[base] ? base + "-" + index : base;
       const empty = bottle && !item.waterMl;
       add(id, item, {
@@ -1234,14 +1228,17 @@ function init() {
     for (const [id, slot] of slots) {
       const button = by("rh-quick-" + id);
       if (button.getAttribute("aria-label") !== slot.label) button.setAttribute("aria-label", slot.label);
-      if (slot.itemId && button.title !== slot.label) button.title = slot.label;
+      if (s.adventure && button.title !== slot.label) button.title = slot.label;
       button.toggleAttribute("data-risk", !!(slot.item?.untreated && slot.item.waterMl));
       const current = s.vitals?.current;
       button.toggleAttribute("data-need", !!s.adventure && slot.enabled &&
         ((slot.kind === "eat" && current?.carbs <= 250) ||
          (slot.kind === "drink" && current?.water <= -1000 && !s.vitals.dilution)));
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
-      button.toggleAttribute("disabled", !slot.enabled && !slot.handBlocked);
+      // Even an empty flask can be picked up. runQuick still guards drinking.
+      const portable = slot.item?.slots?.includes("hand") && !s.quick.busy && !s.paused && !s.quick.equipment.handActivity;
+      button.toggleAttribute("data-portable", !!portable);
+      button.toggleAttribute("disabled", !slot.enabled && !slot.handBlocked && !portable);
       button.toggleAttribute("data-hand-lock", !!slot.handBlocked);
       if (!s.adventure && slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
         button.ariaPressed = String(slot.worn);
