@@ -1188,16 +1188,14 @@ impl App {
                 let mut out = json!({"before":a.pack.comparison_stats(&a.physio.run),
                     "after":pack.comparison_stats(&trial),"wait":wait});
                 if let Some(target) = v["target"].as_str().filter(|s| !s.is_empty()) {
-                    let dest = a
-                        .atlas
+                    a.atlas
                         .get(target)
                         .filter(|_| {
                             a.visible(target)
                                 || (here.is_some() && a.table(p).iter().any(|o| o["id"] == target))
                         })
-                        .ok_or(UNKNOWN)?
-                        .target(p);
-                    let (line, _) = self.discovery_path(dest)?;
+                        .ok_or(UNKNOWN)?;
+                    let line = self.adventure_site_path(target)?;
                     let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
                     let mut journey = a.journey.clone();
                     journey.prepare_with_pack(&mut trial, &pack, a.party.size());
@@ -1470,10 +1468,9 @@ impl App {
                         .get(id)
                         .filter(|_| a.visible(id) || offered)
                         .ok_or(UNKNOWN)?;
-                    let dest = target.target(p);
                     let name = target.name.clone();
                     let kind = target.family;
-                    let (line, _) = self.discovery_path(dest)?;
+                    let line = self.adventure_site_path(id)?;
                     (line, name, kind)
                 };
                 // The board forecasts the whole outing. GPS still stops at the destination.

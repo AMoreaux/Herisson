@@ -108,6 +108,7 @@ pub(super) struct DestState {
     wired: bool,
     pub guide: Guide,
     graph: Option<Graph>,
+    party_graph: Option<Graph>,
     graph_ms: f64,
     costs: Option<Costs>,
     needs: Vec<Option<Need>>,
@@ -481,6 +482,66 @@ impl App {
     }
 
     /// The same indexed OSM ways as the planner, independent of athlete and kit.
+    pub(super) fn adventure_site_path(&mut self, id: &str) -> Result<Vec<[f64; 2]>, &'static str> {
+        let a = self
+            .trail
+            .adventure
+            .as_ref()
+            .ok_or("Aventure indisponible")?;
+        let site = a.atlas.get(id).ok_or("Destination inconnue")?;
+        let from = [self.trail.free.x, self.trail.free.y];
+        let goal = site.target(from);
+        if a.party.size() <= 1 || a.nearby_door(from).and_then(|s| s.door()) == Some(goal) {
+            return self.discovery_path_from(from, goal).map(|(line, _)| line);
+        }
+        if !self.bounds.contains(goal[0], goal[1]) || self.sampler()(goal[0], goal[1]).is_none() {
+            return Err("Limite de la carte");
+        }
+        if self.dest.party_graph.is_none() {
+            if !self.trail_state.loaded
+                || self.trail_state.trails.is_empty()
+                || self.trail_state.areas.is_none()
+                || !self.refuge_state.loaded
+            {
+                return Err("Sentiers en cours de chargement. Réessaie dans un instant.");
+            }
+            // Streamed detail depends on the camera and device. It must not
+            // change the slope costs that decide between competing trails.
+            let mut layout = self.layout.clone();
+            layout.max_level = self.relief.base_max();
+            let view = View {
+                app: self,
+                wx: None,
+            };
+            self.dest.party_graph = Some(Graph::from_trails(
+                &self.trail_state.trails,
+                &layout.projection,
+                |x, y| ground_height(&layout, &self.heights, x, y).map(f64::from),
+                |x, y| view.surface(x, y),
+                p(),
+            ));
+        }
+        let graph = self.dest.party_graph.as_ref().unwrap();
+        let plan = &a.book.plan;
+        let departure = plan
+            .traverse
+            .as_ref()
+            .filter(|_| plan.next_id() == Some(id))
+            .and_then(|trek| {
+                let previous = plan
+                    .completed()
+                    .checked_sub(1)
+                    .and_then(|i| plan.ids().get(i))
+                    .unwrap_or(&trek.from);
+                a.atlas.get(previous)
+            });
+        let line = a
+            .atlas
+            .party_line(graph, &self.bounds, from, site, departure)
+            .ok_or("Aucun sentier commun pour la cordée.")?;
+        Ok(self.refuge_state.walls.route(line))
+    }
+
     pub(super) fn discovery_path(
         &mut self,
         goal: [f64; 2],

@@ -66,6 +66,8 @@ pub fn doorstep(osm: &str, [x, y]: Point) -> Option<Point> {
     Some([x + dx, y + dy])
 }
 
+const DOOR_RADIUS: f64 = 1.65;
+
 impl Site {
     pub fn door(&self) -> Option<Point> {
         if !self.guarded() {
@@ -74,7 +76,7 @@ impl Site {
         doorstep(self.id.strip_prefix("refuge:")?, self.xy)
     }
     pub fn at_door(&self, p: Point) -> bool {
-        self.door().is_some_and(|q| distance(p, q) <= 1.65)
+        self.door().is_some_and(|q| distance(p, q) <= DOOR_RADIUS)
     }
 
     pub fn guarded(&self) -> bool {
@@ -141,6 +143,50 @@ pub struct Atlas {
 }
 
 impl Atlas {
+    /// Start the shared section at a fixed threshold, never at the nearest
+    /// projection of each individual onto a possibly different branch.
+    pub fn party_line(
+        &self,
+        graph: &crate::discover::Graph,
+        bounds: &AreaBounds,
+        from: Point,
+        target: &Site,
+        departure: Option<&Site>,
+    ) -> Option<Vec<Point>> {
+        let start = departure
+            .or_else(|| self.sites.iter().find(|s| s.guarded() && s.at_door(from)))
+            .and_then(Site::door)
+            .unwrap_or(from);
+        let goal = target.target(start);
+        if distance(start, goal) < 1e-6 {
+            return Some(vec![from, goal]);
+        }
+        let mut line = graph
+            .discovery_line(start, goal, bounds)
+            .unwrap_or_else(|| vec![start, goal]);
+        hospice::smooth_venasque(&mut line);
+        if distance(from, start) > DOOR_RADIUS {
+            // Resume on the same stage, even when another trail runs alongside.
+            let (i, (join, gap)) = line
+                .windows(2)
+                .map(|w| crate::trail_mode::snap::nearest_on_segment(from, w[0], w[1]))
+                .enumerate()
+                .min_by(|a, b| a.1 .1.total_cmp(&b.1 .1))?;
+            let mut approach = if gap <= DOOR_RADIUS {
+                vec![from, join]
+            } else {
+                graph.discovery_line(from, join, bounds)?
+            };
+            approach.extend_from_slice(&line[i + 1..]);
+            approach.dedup_by(|a, b| distance(*a, *b) < 1e-6);
+            return Some(approach);
+        }
+        if distance(from, start) > 1e-6 {
+            line.insert(0, from);
+        }
+        Some(line)
+    }
+
     pub fn build(
         proj: &LocalProjection,
         bounds: &AreaBounds,
