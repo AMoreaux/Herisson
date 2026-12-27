@@ -252,6 +252,25 @@ for (const engine of [chromium, webkit]) {
           document.body.dataset.trailLive = "night";
         });
         await page.locator("#rh-daylight", { hasText: "Lever à 06:36" }).waitFor();
+
+        const send = data => page.evaluate(detail => {
+          window.dispatchEvent(new CustomEvent("adventure-feed", { detail }));
+        }, JSON.stringify(data));
+        const result = page.locator("#av-expedition-result");
+        await send({ kind: "visit", name: "Refuge", amount: 0 });
+        assert.ok(await result.isHidden());
+        await send({ kind: "expedition", category: "site", name: "Hospice de France", reward: 0, premium: 0 });
+        assert.ok(await result.isVisible());
+        assert.match(await result.innerText(), /Hospice de France/);
+        assert.equal(await result.locator("dd").last().innerText(), "0 gouttes");
+        assert.ok(await result.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await press(button("Continuer l’aventure"));
+        assert.ok(await result.isHidden());
+        await send({ kind: "expedition", category: "animal", name: "Isard", reward: 50 });
+        assert.equal(await result.locator("dd").last().innerText(), "+50 gouttes");
+        await page.keyboard.press("Escape");
+        await result.waitFor({ state: "hidden" });
+
         assert.equal(await button("Gestes à l’arrêt").count(), 0);
         await page.keyboard.press("b");
         const pack = page.locator("#av-dialog");
