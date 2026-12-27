@@ -298,6 +298,31 @@ async function exercise(samples) {
   return metrics;
 }
 
+async function checkPlayerTabs(page) {
+  const viewport = page.viewportSize();
+  const tabs = page.locator(".av-roster button");
+  await page.addStyleTag({ url: "/fiche.css" });
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[320, 480], [568, 320], [768, 1024], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    let first;
+    for (const id of ["character", "athlete", "pack", "feats"]) {
+      await page.locator(`.av-roster [data-id="${id}"]`).tap();
+      assert.equal(await page.locator(".av-roster [aria-current]").getAttribute("data-id"), id);
+      const positions = await tabs.evaluateAll(buttons => buttons.map(button => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        if (button.scrollWidth > button.clientWidth + 1 || x < 0 || x + width > innerWidth)
+          throw Error("Clipped tab: " + button.innerText);
+        return [x, y, width, height];
+      }));
+      first ??= positions;
+      assert.deepEqual(positions, first, "Opening " + id + " moved the player tabs");
+    }
+  }
+  await page.setViewportSize(viewport);
+  await page.locator('.av-roster [data-id="character"]').tap();
+}
+
 async function exerciseProgress(page) {
   await page.evaluate(async () => {
     const { adventureDesk } = await import("/adventure.js");
@@ -335,6 +360,7 @@ async function exerciseProgress(page) {
       tick(live);
     };
   });
+  await checkPlayerTabs(page);
   const canvas = await page.locator(".av-character canvas[data-model]").elementHandle();
   await page.locator('.av-character canvas[data-studio="ready"]').waitFor();
   const firstView = await canvas.evaluate(node => node.toDataURL());
@@ -725,7 +751,8 @@ async function run(engine, device) {
         '<link rel="stylesheet" href="adventure-character.css"><link rel="stylesheet" href="adventure-storage.css"><link rel="stylesheet" href="adventure-skills.css">' +
         '<body data-adventure><section id="course" hidden></section><div id="rh-stats-info"></div><dialog id="profil-dialog" hidden></dialog>' });
       if (/^supabase\/functions\/_shared\/coros\/[\w.-]+\.js$/.test(file)) return route.fulfill({ path: file });
-      if (file === "assets/adventure-studio.bin" || /^assets\/gear-(?:clothes|alpine|supplies|camp)\.bin$/.test(file))
+      if (/^assets\/fonts\/inter-[456]00\.woff2$/.test(file) ||
+          file === "assets/adventure-studio.bin" || /^assets\/gear-(?:clothes|alpine|supplies|camp)\.bin$/.test(file))
         return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
       if (/^(?:(?:donnees|assets|assets\/app|climbing|sports)\/)?[\w.-]+\.(?:js|css|json|svg|webp|png)$/.test(file))
         return route.fulfill({ path: join("crates/pyren3d-viewer", file) });

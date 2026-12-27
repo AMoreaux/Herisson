@@ -633,7 +633,6 @@ fn resting_contacts_only_use_a_reachable_seat_and_the_fill_reaches_down() {
             assert!(hand.y < 0.24, "{hand:?}");
         }
     }
-    assert_ne!(Expression::default().yawn(1.), Expression::default());
 }
 
 #[test]

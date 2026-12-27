@@ -1,10 +1,23 @@
 /* One header for the four player views. Keep the journal and the shop's
    remote catalogue separate, including their original accessibility labels. */
 #av-dialog[data-roster][open] {
-  --ember: #ff9a43;
+  /* Match the bundled Inter weights and keep text sizes stable between tabs. */
+  --av-title: clamp(24px, min(2.5vw, 4.7dvh), 40px);
+  --av-section: clamp(18px, 1.5vw, 24px);
+  --av-label: clamp(15px, 1.2vw, 18px);
+  --av-body: clamp(14px, 1.06vw, 16px);
+  --av-small: clamp(13px, .94vw, 14px);
+  --av-gold: #ff9a43;
+  --av-active: linear-gradient(transparent, #ff9a431a);
+  --av-action: linear-gradient(110deg, #ffad57, #ff8c39);
+  --av-selected: #412b20;
+  --av-tile: linear-gradient(145deg, #193346ed, #0b1c2bef);
+  font-size: var(--av-body);
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
   --night: #071b2b;
   --ice: #70dcff;
-  --line: #7bacce66;
+  --av-line: #87aec64d;
   width: 100%;
   max-width: none;
   height: 100dvh;
@@ -14,6 +27,18 @@
   background: var(--night);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
+.av-dialog[data-roster] :is(h3, b, strong, summary) { font-weight: 600; }
+.av-dialog[data-roster] h3 {
+  font-size: var(--av-section);
+  line-height: 1.2;
+  letter-spacing: -.02em;
+}
+.av-dialog[data-roster] :is(.av-identity, .atlas-level, .av-storage-title, .av-store-heading) h3 {
+  font-size: var(--av-title);
+  letter-spacing: -.03em;
+  line-height: 1.12;
+  margin: 0;
+}
 .av-dialog[data-roster] > .av-scroll {
   flex: 1;
   padding: 0;
@@ -21,11 +46,13 @@
   scrollbar-width: thin;
 }
 .av-dialog[data-roster] > header {
-  display: flex;
+  /* Reserve the back button's column even on the first page. */
+  display: grid;
+  grid-template-columns: 42px auto minmax(0, 1fr) auto 42px;
   padding: 0 clamp(8px, 1.8vw, 36px);
   height: 64px;
   gap: clamp(8px, 1.6vw, 30px);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--av-line);
   background: linear-gradient(100deg, #041320, #10293d 48%, #041420);
 }
 .av-dialog[data-roster] #av-heading {
@@ -38,52 +65,57 @@
 .av-brand, .av-dialog[data-roster] > header strong {
   display: flex;
   align-items: center;
-  font-size: clamp(16px, 1.5vw, 26px);
-  font-weight: 800;
+  font-size: var(--av-label);
+  font-weight: 600;
   gap: .45em;
 }
-.av-brand { text-transform: uppercase; }
+.av-brand { grid-column: 2; text-transform: uppercase; letter-spacing: .025em; }
 .av-brand img { height: 2em; }
 .av-dialog[data-roster] > header strong { color: var(--ice); }
-.av-dialog[data-roster] .av-roster {
-  display: flex;
-  flex: 1;
-  gap: clamp(4px,1vw,20px);
-  padding: 0;
+.av-dialog[data-roster] > header > button {
   border: none;
-  align-self: stretch;
-  justify-content: center;
+  background: transparent;
+  font-size: 26px;
+  padding: 0;
 }
-.av-dialog[data-roster] > header button {
+.av-tabs {
+  display: flex;
+  justify-content: center;
+  align-self: stretch;
+  gap: clamp(4px, 1vw, 16px);
+}
+.av-scroll > .av-tabs {
+  flex: none;
+  border-bottom: 1px solid var(--av-line);
+  background: #0c2132;
+  padding-inline: 8px;
+}
+.av-dialog .av-tabs button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-size: 30px;
-  padding: 0;
-}
-.av-dialog[data-roster] > header .av-roster button {
   flex: 1;
-  max-width: 260px;
-  gap: .5em;
-  font-size: clamp(14px, 1.38vw, 23px);
-  position: relative;
+  max-width: 180px;
+  min-width: 0;
+  min-height: 44px;
+  font-size: var(--av-body);
+  background: transparent;
+  color: var(--av-muted);
+  border: none;
   border-radius: 0;
+  padding: 4px;
 }
-.av-dialog[data-roster] > header .av-roster svg { width: 1.5em; height: 1.5em; }
-.av-dialog[data-roster] > header .av-roster button[aria-current] {
-  color: var(--ember);
-  background: linear-gradient(transparent 60%, #fd8f2817);
+.av-dialog .av-roster button {
+  max-width: 250px;
+  gap: .5em;
+  font-size: var(--av-label);
+  color: var(--av-fg);
 }
-.av-roster button[aria-current]::after {
-  content: "";
-  position: absolute;
-  inset: auto 3% 0;
-  height: 4px;
-  border-radius: 4px 4px 0 0;
-  background: currentColor;
+.av-dialog .av-roster svg { width: 1.35em; height: 1.35em; }
+.av-dialog .av-tabs button:is([aria-current], [aria-pressed=true]) {
+  color: var(--av-gold);
+  background: var(--av-active);
+  box-shadow: inset 0 -3px currentColor;
 }
 .av-dialog[data-roster] :focus-visible:not(.av-scroll) {
   outline: 3px solid #ffbf78;
@@ -141,12 +173,12 @@
   width: var(--slot);
   height: var(--slot);
   padding: 6%;
-  background: linear-gradient(140deg, #183040ed, #061520f5);
-  border: 1px solid #a6c5dc;
-  border-radius: 16%;
+  background: var(--av-tile);
+  border: 1px solid #82a2b9;
+  border-radius: 12px;
   box-shadow: 0 4px 10px #06182666;
 }
-.av-character .av-wear button[data-kind=bag] { border: 3px solid var(--ember); }
+.av-character .av-wear button[data-kind=bag] { border: 2px solid var(--av-gold); }
 .av-character .av-wear button .av-art { width: 100%; height: 100%; }
 .av-character .av-wear button span {
   position: absolute;
@@ -198,23 +230,19 @@
 }
 .av-identity > div { gap: clamp(10px, 1.6vw, 30px); flex-wrap: wrap; }
 .av-identity > div span {
-  font-size: clamp(16px, 1.8vw, 30px);
+  font-size: var(--av-label);
   padding-left: 1em;
   border-left: 1px solid #b5c9d8;
-  font-weight: 650;
+  font-weight: 600;
 }
 .av-identity svg {
   background: #153855;
   width: 2em;
   height: 1.35em;
-  border: 2px solid var(--ember);
+  border: 2px solid var(--av-gold);
   border-radius: 50% 50% 4px 4px;
 }
 .av-character .av-identity h3 {
-  margin: 0;
-  font-size: clamp(34px, min(4vw, 7.4dvh), 78px);
-  letter-spacing: -.03em;
-  font-weight: 800;
   overflow-wrap: anywhere;
 }
 .av-dialog .av-identity button, .av-dialog .av-levels button, .av-character .av-profile-links button {
@@ -228,14 +256,14 @@
 .av-dialog .av-identity button {
   margin-top: .5em;
   color: #ffe4a3;
-  font-size: clamp(16px, 1.6vw, 26px);
+  font-size: var(--av-label);
 }
-.av-character progress {
+:is(.av-character, .av-achievements, .atlas-layout) progress {
   display: block;
   width: 100%;
   height: clamp(8px, 1.25dvh, 14px);
   appearance: none;
-  border: 1px solid #88aac0;
+  border: 1px solid #62819a;
   border-radius: 30px;
   background: #183143;
   overflow: hidden;
@@ -243,18 +271,17 @@
   --fill: linear-gradient(90deg, #63c3eb, #87edff);
 }
 .av-identity progress { --fill: linear-gradient(90deg, #ffc969, #ffebac); margin-top: .6em; border-color: #efc780; }
-.av-character progress::-webkit-progress-bar { background: transparent; }
-.av-character progress::-webkit-progress-value { background: var(--fill); border-radius: 30px; }
-.av-character progress::-moz-progress-bar { background: var(--fill); border-radius: 30px; }
-.av-character .av-levels h3 { font-weight: 800; font-size: clamp(21px, 2vw, 36px); }
+:is(.av-character, .av-achievements, .atlas-layout) progress::-webkit-progress-bar { background: transparent; }
+:is(.av-character, .av-achievements, .atlas-layout) progress::-webkit-progress-value { background: var(--fill); border-radius: 30px; }
+:is(.av-character, .av-achievements, .atlas-layout) progress::-moz-progress-bar { background: var(--fill); border-radius: 30px; }
 .av-dialog .av-levels button {
   display: grid;
   grid-template-columns: 2em 5.2em 3.5em minmax(32px,1fr) 6.7em;
   gap: .6em;
   align-items: center;
-  font-size: clamp(15px, 1.38vw, 26px);
+  font-size: var(--av-label);
   min-height: clamp(48px, 7.9dvh, 88px);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--av-line);
 }
 .av-levels svg { width: 100%; }
 .av-levels strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; font-size: .88em; }
@@ -264,7 +291,7 @@
   background: #1c3b52;
   border: 1px solid #678fae;
   border-radius: 2em;
-  font-size: .75em;
+  font-size: .85em;
 }
 .av-character .av-profile-goal {
   display: grid;
@@ -277,52 +304,68 @@
   gap: .25em;
   text-align: left;
   text-shadow: 0 2px 6px #001427;
-  font-size: clamp(14px, 1.23vw, 23px);
+  font-size: var(--av-body);
+  font-weight: 500;
 }
-.av-profile-goal b { font-size: 1.45em; font-weight: 800; }
-.av-profile-goal strong {
-  border-radius: 2em;
-  background: linear-gradient(120deg, #ffac56, #ff8537);
+.av-profile-goal b { font-size: var(--av-section); }
+.av-dialog[data-roster] .av-profile-goal strong,
+.av-dialog[data-roster] button:where(.av-primary, [data-av=skill-pin], [data-transfer], .av-loot [data-av=manage]) {
+  min-height: 46px;
+  font-size: var(--av-label);
+  font-weight: 600;
   color: #091b26;
-  padding: .66em 1.25em;
+  background: var(--av-action);
+  border: 1px solid #ffbd7f;
+  border-radius: 11px;
+}
+.av-profile-goal strong {
+  padding: .65em 1em;
   text-shadow: none;
   margin-top: .5em;
 }
 .av-profile-goal svg { height: 1.3em; width: 1.3em; stroke-width: 2.4; }
 .av-profile-links { justify-content: space-between; flex-wrap: wrap; }
-.av-character .av-profile-links button { color: #c2dcec; width: auto; font-size: clamp(12px, 1vw, 18px); }
+.av-character .av-profile-links button { color: #c2dcec; width: auto; font-size: var(--av-small); }
 .av-profile-links svg { width: 1.5em; height: 1.5em; }
 .av-achievements { margin: 0 auto; max-width: 880px; padding: 20px; }
-.av-dialog .av-achievements .av-feat-switch { background: var(--night); }
-.av-dialog .av-achievements .av-feat-switch [aria-pressed=true] { color: #071b2b; background: var(--ember); }
-.av-dialog .av-achievements .av-loot button[data-av=loot] { padding: 6px; }
+.av-achievement-head b { font-size: var(--av-section); letter-spacing: -.02em; }
+.av-dialog .av-achievements > progress { margin-top: 12px; }
+.av-dialog .av-achievements .av-loot button[data-av=loot] {
+  padding: 6px;
+  background: var(--av-tile);
+}
+.av-dialog .av-achievements .av-loot button[aria-pressed=true] {
+  box-shadow: inset 0 0 0 1px var(--av-gold);
+}
 @media (hover: hover) {
   .av-dialog .av-character-info button:hover:not(:disabled),
-  .av-dialog[data-roster] > header button:hover:not(:disabled) { color: #ffba78; background-color: #5da3ce20; }
-  .av-dialog .av-profile-goal:hover:not(:disabled) { color: white; border-color: var(--ember); }
-  .av-character .av-wear button:hover:not(:disabled) { border-color: var(--ember); }
+  .av-dialog .av-tabs button:hover:not(:disabled),
+  .av-dialog[data-roster] > header > button:hover:not(:disabled) { color: #ffba78; background-color: #5da3ce20; }
+  .av-dialog .av-profile-goal:hover:not(:disabled) { color: white; border-color: var(--av-gold); }
+  .av-character .av-wear button:hover:not(:disabled) { border-color: var(--av-gold); }
 }
 @media (max-width: 1000px) {
+  .av-dialog .av-roster button { font-size: clamp(13px, 1.7vw, 15px); gap: .35em; padding-inline: 1px; }
   .av-brand { font-size: 0; gap: 0; }
   .av-brand img { height: 38px; }
   .av-character .av-wear { width: 92%; }
   .av-turn { width: 53%; }
 }
-@media (max-width: 760px) and (min-height: 511px) {
-  .av-dialog[data-roster] > header { height: 88px; flex-wrap: wrap; gap: 0 10px; }
-  .av-dialog[data-roster] .av-brand { flex: 1; font-size: 15px; gap: .5em; }
+@media (max-width: 760px) and (min-height: 511px), (max-width: 499px) {
+  .av-dialog[data-roster] > header { grid-template-columns: 42px 1fr auto 42px; gap: 0 6px; height: 94px; }
+  .av-dialog[data-roster] .av-brand { font-size: 14px; gap: .4em; }
   .av-brand img { height: 30px; }
-  .av-dialog[data-roster] .av-roster { order: 2; flex: 1 0 100%; height: 46px; }
-  .av-dialog[data-roster] > header .av-roster button { flex-direction: column; font-size: clamp(10px, 3vw, 14px); gap: 2px; }
-  .av-dialog[data-roster] > header .av-roster svg { width: 20px; height: 20px; }
+  .av-dialog[data-roster] .av-roster { grid-area: 2 / 1 / 3 / -1; height: 50px; }
+  .av-dialog .av-roster button { flex-direction: column; font-size: clamp(10px, 3.18vw, 14px); gap: 3px; padding: 0 0 3px; }
+  .av-dialog .av-roster svg { width: 20px; height: 20px; }
 }
-@media (max-height: 510px) {
-  .av-dialog[data-roster] > header { height: 48px; gap: 6px; padding: 0 6px; }
+@media (min-width: 500px) and (max-height: 510px) {
+  .av-dialog[data-roster] > header { grid-template-columns: 42px minmax(0, 1fr) auto 42px; height: 48px; gap: 6px; padding: 0 6px; }
   .av-dialog[data-roster] .av-brand { display: none; }
-  .av-dialog[data-roster] > header .av-roster button { font-size: 13px; }
+  .av-dialog .av-roster { grid-column: 2; }
+  .av-dialog .av-roster button { font-size: 13px; gap: .3em; padding-inline: 0; }
   .av-character { grid-template-columns: minmax(0,1fr) minmax(360px,1fr); }
   .av-character .av-walker { --slot: 54px; }
-  .av-character .av-identity h3 { font-size: 28px; }
   .av-character .av-levels button { min-height: 42px; font-size: 13px; }
   .av-character-info { padding-right: 12px; }
 }
@@ -339,15 +382,19 @@
   .av-turn { width: min(51%, 262px); }
   .av-character .av-turn button { width: 42px; height: 42px; }
   .av-character-info { overflow: visible; padding: 0 16px 16px; gap: 14px; }
-  .av-character .av-identity h3 { font-size: clamp(24px, 7.3vw, 36px); }
   .av-identity > div { justify-content: space-between; }
   .av-identity > div span { font-size: 15px; padding: 0; border: 0; }
   .av-dialog .av-identity button { margin: 2px 0 0; font-size: 14px; }
   .av-character .av-levels button { min-height: 46px; font-size: clamp(12px, 3.5vw, 16px); }
-  .av-character .av-levels h3 { font-size: 18px; margin-bottom: 0; }
+  .av-character .av-levels h3 { margin-bottom: 0; }
   .av-achievements { padding: 14px; }
+  .av-achievement-head b { font-size: 16px; }
 }
-@media (max-width: 620px) and (max-height: 510px) {
-  .av-dialog[data-roster] > header .av-roster button { font-size: 11px; flex-direction: column; gap: 2px; }
+@media (max-width: 760px), (max-height: 510px) {
+  .av-dialog .av-scroll > .av-tabs button { font-size: 13px; padding: 4px 2px; }
+  .av-dialog .av-storage-tabs button:first-child { flex: 1.9; }
+}
+@media (min-width: 500px) and (max-width: 650px) and (max-height: 510px) {
+  .av-dialog .av-roster button { font-size: 11px; flex-direction: column; gap: 2px; }
   .av-dialog[data-roster] > header strong { font-size: 13px; }
 }

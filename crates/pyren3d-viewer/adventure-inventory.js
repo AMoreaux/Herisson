@@ -1329,34 +1329,6 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
   </section>`;
 }
 
-const restLabels = {
-  stretch: "S’étirer", yawn: "Bâiller", recover: "Reprendre son souffle", warm: "Se réchauffer",
-  straps: "Resserrer les bretelles", poles: "Ajuster les bâtons", helmet: "Ajuster le casque",
-  gloves: "Enfiler ou retirer les moufles intégrées",
-  watch: "Consulter la montre", cap: "Ajuster la casquette",
-  sleeve: "Remonter la manche", view: "Admirer le paysage",
-  scratch: "Se gratter la tête", laces: "Refaire les lacets", brush: "Nettoyer les chaussures",
-};
-
-export function gestureHint(s) {
-  if (s.gestureBlock) return s.gestureBlock;
-  return s.camera === "eyes" || s.camera === "map"
-    ? "Choisir un geste passe en vue Poursuite."
-    : "Reprends la marche pour interrompre le geste.";
-}
-
-export function restActions(s, direct = false) {
-  const actions = (s.habits || []).filter(key => Object.hasOwn(restLabels, key));
-  if (s.map2d || s.status?.room || (!direct && (!actions.length || s.pack.busyS))) return "";
-  const choices = `<p data-gesture-hint role="status">${esc(gestureHint(s))}</p>
-    <div class="av-actions">${actions.map(key =>
-      `<button type="button" data-av="habit" data-id="${key}"${s.gestureBlock ? " disabled" : ""}>${restLabels[key]}</button>`
-    ).join("")}</div>`;
-  if (direct) return `${choices}
-    <label><input type="checkbox" data-gesture-details${s.details === false ? "" : " checked"}> Plans rapprochés</label>`;
-  return `<details class="av-sequence av-rest-actions"><summary>Gestes à l’arrêt</summary>${choices}</details>`;
-}
-
 function fieldPack(s, ui, wait) {
   const stock = inventoryRows(s, "pack");
   const cargo = storageItems({ items: stock }).filter(i => !["worn", "hand"].includes(i.slot));
@@ -1383,7 +1355,7 @@ function fieldPack(s, ui, wait) {
       <div class="av-list" tabindex="0" aria-label="Sac et équipement">
         <div class="av-cargo">
           ${!filtered || ui.steps?.length ? sequenceEditor(s, ui.steps) : ""}
-          ${!filtered ? restActions(s) + provisions(s) : ""}
+          ${!filtered ? provisions(s) : ""}
           ${contents || (filtered ? empty(s, options) : `<p class="av-empty">${stock.length ? "Sac vide" : "Aucun objet emporté."}</p>`)}
           ${!filtered && tools ? `<div class="av-field-tools">${tools}</div>` : ""}
         </div>
@@ -1418,7 +1390,7 @@ export function inventory(s, view, ui = {}) {
 
 
   const tabs = { pack: "Équipement", reserve: "Coffre", shop: "Boutique" };
-  const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
+  const nav = s.store ? "" : `<nav class="av-tabs" aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
     return button("section", key === "shop" && outside ? "Catalogue" : title, key, `aria-pressed="${key === section}"`);
   }).join("")}</nav>`;
   const plan = kitsOpen && s.pack.plans?.find(p => p.name === ui.kit.name);

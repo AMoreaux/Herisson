@@ -19,7 +19,6 @@ const paths = {
   shrinkScreen: "M4 9h5V4M20 9h-5V4M9 20v-5H4M15 20v-5h5",
   adjustments: "M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   camera: "M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
-  gesture: "M14 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0M3 8l6 3h6l6-3M12 11v4l-5 6m5-6 5 6",
   center: "M12 2v3m0 14v3M2 12h3m14 0h3 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   pip: "M2 4h20v16H2z M12 11h7v6h-7z",
   pause: "M8 5v14M16 5v14",
@@ -889,7 +888,6 @@ function init() {
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
       ${press("studio",icon("camera")+"<span>Photo<span> et rejeu</span></span>",'id="rh-photo" aria-label="Photo et rejeu" aria-haspopup="dialog" aria-controls="av-studio" aria-keyshortcuts="P" hidden')}
-      ${press("gestures",icon("gesture")+"Gestes",'id="rh-gestures" aria-label="Gestes à l’arrêt" aria-haspopup="dialog" aria-controls="av-dialog" hidden')}
       ${press("sit",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18v6H3zM2 15h20M6 11v9m12-9v9"/></svg>S’asseoir','id="rh-sit" class="rh-discovery"')}
       ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
@@ -1539,10 +1537,9 @@ function init() {
       panel();
       return by("feedback-open").click();
     }
-    if (action === "gear" || action === "camp-kit" || action === "gestures") {
+    if (action === "gear" || action === "camp-kit") {
       if (!live.adventure || document.querySelector("dialog[open]")) return;
-      const view = action === "gestures" ? "gestures" : "pack";
-      by("av-quick").querySelector(`[data-av="${view}"]`).click();
+      by("av-quick").querySelector('[data-av="pack"]').click();
       if (action === "camp-kit") by("av-dialog").querySelector(".av-camp-heading")?.focus();
       return;
     }
@@ -1904,7 +1901,6 @@ function init() {
     by("rh-studio").hidden = !s.adventure || !!s.map2d;
     const trail = s.adventure && !s.map2d && !aerial && !s.journal?.room;
     by("rh-photo").hidden = !trail || !s.studioReady;
-    by("rh-gestures").hidden = !trail;
     bag.hidden = discovery;
     bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
