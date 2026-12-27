@@ -7,6 +7,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 
+const studioFiles = [
+  "assets/adventure-studio.bin",
+  "assets/gear-clothes.bin",
+  "assets/gear-alpine.bin",
+  "assets/gear-supplies.bin",
+  "assets/gear-camp.bin",
+  "assets/adventure-character.webp",
+  "assets/adventure-gear.webp",
+  "assets/adventure-goal.webp",
+  "assets/adventure-skills.webp",
+  "assets/adventure-techniques.webp",
+];
+
 function build(t) {
   const dist = mkdtempSync(join(tmpdir(), "aventure-"));
   t.after(() => rmSync(dist, { force: true, recursive: true }));
@@ -31,6 +44,7 @@ function build(t) {
     "assets/refuge-services.svg",
     "assets/huts/common.bin",
     "assets/huts/aneto.webp",
+    ...studioFiles,
     "assets/refuge-quests.svg",
     "pyren3d-viewer-abc_bg.wasm",
     "tiles/index.json",
@@ -180,6 +194,8 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
   assert.equal(await (await sw.load("/assets/tampon.mp3", "cors")).text(), "static");
   for (const file of ["common.bin", "aneto.webp"])
     assert.equal(await (await sw.load("/assets/huts/" + file, "cors")).text(), "static");
+  for (const file of studioFiles)
+    assert.equal(await (await sw.load("/" + file, "cors")).text(), "static", file);
   assert.equal(sw.load("/api/aneto", "cors"), undefined);
   assert.equal(sw.load("/index.html?token=secret", "cors"), undefined);
   assert.equal(sw.load("/startup.js?code=secret", "cors"), undefined);
@@ -195,7 +211,8 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
 
 test("a manifest cannot download private, signed or third-party resources", async (t) => {
   const { data } = build(t)("terrain");
-  for (const path of ["/api/me", "/viewer.js?token=secret", "https://other.test/x.js"]) {
+  for (const path of ["/api/me", "/viewer.js?token=secret", "https://other.test/x.js",
+    "/assets/gear-private.bin", "/assets/adventure-private.webp"]) {
     const sw = worker();
     const seen = [];
     assert.equal(

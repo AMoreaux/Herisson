@@ -1,3 +1,4 @@
+import { adventureIcon } from "./adventure-icons.js";
 import { mountRest } from "./refuge-rest.js";
 import { adventureClock } from "./adventure-hud.js";
 import { clock, drop } from "./adventure-ui.js";
@@ -33,6 +34,7 @@ export function refugeRoom(action, party, readLook) {
       <strong>${drop}<span></span></strong>
       <button data-av="incident" hidden>Imprévu</button>
       <button data-av="resume" hidden>Reprendre</button>
+      <button data-av="character" aria-label="Personnage" title="Personnage">${adventureIcon("user")}<span>Personnage</span></button>
       <button data-av="book">Carnet</button>
     </header>
     <section class="hut-gift" hidden>

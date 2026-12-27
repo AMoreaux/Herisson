@@ -395,7 +395,9 @@ La scène se propose pendant 45 secondes dans un rayon de 40 m après la validat
 
 Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. Les poudres à diluer se préparent dans le sac.
 
-Pour t’équiper, fais glisser l’image d’un vêtement sur ton personnage ou un objet sur une main. Les emplacements possibles apparaissent aussi en bas du sac pendant le geste. Pour ranger un objet, déplace-le vers le sac, une poche ou une fixation compatible. Relâche en dehors des cibles ou appuie sur Échap pour annuler. Les boutons de la fiche restent accessibles sans glisser.
+Pour t’équiper, fais glisser l’image d’un vêtement sur ton personnage ou un objet sur une main. Tu peux aussi partir d’une vignette portée dans **Personnage**. Le plateau qui apparaît pendant le geste regroupe les destinations disponibles. Il indique le temps de jeu requis, en tenant compte du temps pour sortir l’objet de son rangement. Quand la durée est commune à toutes les destinations, elle figure en haut du plateau.
+
+Au refuge gardé, tu peux déposer un objet dans le **Coffre** et reprendre un exemplaire déjà stocké en le glissant sur une destination. Si tu transportes déjà le même produit, l’exemplaire rejoint sa pile. Les retraits de récompenses et les achats passent par la fiche.
 
 ## Suivre son état pendant la marche
 
@@ -435,9 +437,21 @@ Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pou
 
 ### Ranger son matériel en 3D
 
-Dans **Mon sac** ou dans **Équipement** au refuge, choisis **Sac**, **Veste** ou **Short** selon ce que tu portes. **Personnage** ramène à la tenue et à la liste habituelle. Glisse un objet directement sur une poche du modèle ou sur la ligne correspondante. Le repère le plus proche devient orange quand tu peux y déposer l’objet. Sur téléphone, pars de l’image pour glisser dans toutes les directions ou du texte pour faire défiler la liste verticalement. Tu peux aussi sélectionner l’objet puis activer une destination au clavier. Tourne le modèle avec le doigt, la souris, les flèches ou les boutons **Face** et **Dos**.
+Depuis **Personnage**, ouvre **Sac** pour examiner le rangement que tu portes. **Tenue et objets** ramène à la liste. Choisis **Sac**, **Veste** ou **Short** selon ton équipement. Tourne le modèle avec le doigt, la souris, les flèches ou les boutons **Face** et **Dos**.
 
-Les repères verts sont accessibles en marche. Les repères orange demandent un arrêt. La liste indique le volume restant et le temps de jeu. Choisir un objet éclaire les destinations compatibles. Les poches du sac comptent dans son volume total, sauf les porte-flasques extérieurs. Les deux bretelles du sac sont réservées aux flasques de 500 ml maximum, même si un aliment tient dans le volume indiqué. Une petite poche contient une seule pile. Deux marques ou deux goûts différents occupent deux emplacements.
+La ceinture, le gilet de trail et le sac de randonnée se présentent de trois quarts. Chaque flasque apparaît sur la bretelle où tu l’as rangée. Le tuyau apparaît lorsque tu branches la poche à eau. Les repères montrent aussi les emplacements vides. Sur le personnage, les accessoires qui demandent une prise en main ou un équipement spécialisé utilisent la pose du sentier. Les vues rapprochées et la marche gardent les mêmes règles de poids, de capacité et de durée des gestes.
+
+Pour retravailler les modèles, voir [le studio Blender](trail.md#blender-dressing-room).
+
+Glisse la vignette d’un objet vers une poche, son repère sur le modèle ou le plateau de destinations. Quand une poche contient un seul type d’objet, tu peux le saisir directement sur son repère. Sur téléphone, pars de l’image pour déplacer l’objet ou du texte et des bords des cases pour faire défiler la liste.
+
+Les repères disponibles s’éclairent en vert avec un signe **+**. Quand tu en vises un, son trait, le point sur le vêtement et le raccourci passent à l’orange. La coche confirme la destination. Un repère barré d’une croix indique une incompatibilité. Passe dessus pour en lire la raison. Maintiens l’objet sur **Face** ou **Dos** un court instant pour retourner le modèle sans lâcher l’objet. Tu peux aussi choisir directement une autre pièce de ta tenue dans le plateau, par exemple une poche du short depuis le sac.
+
+Relâche sur la cible pour déplacer l’objet. Relâche ailleurs ou appuie sur **Échap** pour annuler. Sans glisser, sélectionne un objet, choisis une destination dans la liste et valide avec **Déplacer**. Un clic sur un repère du modèle réalise directement le déplacement de la sélection. **Fiche** ouvre les autres actions de l’objet.
+
+Dans la liste, **En marche** en vert indique une poche accessible sans s’arrêter. **Arrêt** en orange indique le temps d’accès à la poche. Le bouton **Déplacer** tient aussi compte du rangement de départ. Par exemple, sortir une barre du compartiment principal du sac de 5 L pour la ranger dans la ceinture avant demande 12 secondes d’arrêt. Tu peux ensuite la manger en marchant.
+
+Les poches du sac comptent dans son volume total, sauf les porte-flasques extérieurs. Les deux bretelles du sac sont réservées aux flasques de 500 ml maximum, même si un aliment tient dans le volume indiqué. Une petite poche contient une seule pile. Deux marques ou deux goûts différents occupent deux emplacements.
 
 Sur le terrain, ouvrir le compartiment principal ou la poche arrière arrête la marche. Le personnage retire le sac, manipule son contenu pendant quatre secondes, puis le remet. L’arrêt complet dure 12 s avec le 5 L, 14 s avec le 12 L, 18 s avec le 20 L, 22 s avec le 35 L et 28 s avec le 50 L. Un changement de tenue ajoute sa durée habituelle. Les côtés sont accessibles en marchant sur les modèles 12 et 20 L. Les fixations le sont sur les deux sacs de trail. Les transferts sont immédiats au refuge gardé.
 
@@ -461,7 +475,7 @@ Une barre se présente par le bout, un gel par le haut du sachet. Pour une poudr
 
 #### Enchaîner plusieurs gestes à l’arrêt
 
-Sur le sentier, range par exemple une barre et une flasque remplie dans le compartiment principal. Dans **Mon sac → Personnage**, ouvre **Enchaîner des actions du sac**, ajoute **Manger** puis **Boire** et touche **Commencer**. Tu peux enlever une étape avec **×** avant le départ. La liste propose les gestes disponibles qui demandent un arrêt, y compris préparer une boisson, utiliser une pastille ou remplacer une pile.
+Sur le sentier, range par exemple une barre et une flasque remplie dans le compartiment principal. Dans **Sac > Tenue et objets**, ouvre **Enchaîner des actions du sac**, ajoute **Manger** puis **Boire** et touche **Commencer**. Tu peux enlever une étape avec **×** avant le départ. La liste propose les gestes disponibles qui demandent un arrêt, y compris préparer une boisson, utiliser une pastille ou remplacer une pile.
 
 Le traileur pose son sac une fois. S’il change de compartiment, il ferme le premier avant d’ouvrir le suivant. Chaque geste garde sa durée et son coût. Avec un sac de 5 L, deux accès de 12 secondes prennent 24 secondes de jeu au total. Seul le geste en cours est engagé. **Annuler la suite** le laisse se terminer. Une pause, une interruption ou le passage de l’onglet à l’arrière-plan annule les étapes en attente. À la reprise d’une sauvegarde, seul l’accès déjà engagé peut reprendre.
 
@@ -477,7 +491,7 @@ Le short de trail a deux poches latérales, le short doublé ajoute une poche ar
 
 La barre d’actions suit ton rangement. Seuls les objets des poches accessibles apparaissent, avec leur quantité. Les poches vides restent dans le sac. Les raccourcis 3 à 9 puis 0 suivent l’ordre des objets. Sur mobile, fais défiler les objets horizontalement. Un appui long ou un clic droit ouvre les options pour consulter la fiche, prendre en main ou ranger. Les poches latérales des grands sacs et la poche arrière restent accessibles depuis le sac avec le délai prévu.
 
-Touche un aliment pour manger une portion. Dans le sac, sélectionne un gel, une barre ou une compote et choisis **Mettre dans la poche de veste**. Les boutons de la fiche déplacent la pile entière. Pour la séparer, ouvre **Sac**, **Veste** ou **Short**. Chaque geste de rangement déplace une seule portion d’un aliment prêt à manger. Par exemple, glisse une purée sur la ceinture avant puis une autre sur le short. La troisième reste dans le sac. Dépose les portions au même endroit pour les regrouper. Le jeu consomme en priorité les portions accessibles en marche. La poche poitrine des vestes de pluie Kiprun 900 et de la Beta SL accueille deux portions identiques, celle des autres vestes une seule. Les poudres se préparent dans le sac. Si tu retires la veste, les portions passent dans le sac. Si la place manque, la veste reste sur toi.
+Dans **Tenue et objets**, touche un aliment pour manger une portion. Dans le sac, sélectionne un gel, une barre ou une compote et choisis **Mettre dans la poche de veste**. Les boutons de la fiche déplacent la pile entière. Pour la séparer, ouvre **Sac**, **Veste** ou **Short**. Chaque geste de rangement déplace une seule portion d’un aliment prêt à manger. Par exemple, glisse une purée sur la ceinture avant puis une autre sur le short. La troisième reste dans le sac. Dépose les portions au même endroit pour les regrouper. Le jeu consomme en priorité les portions accessibles en marche. La poche poitrine des vestes de pluie Kiprun 900 et de la Beta SL accueille deux portions identiques, celle des autres vestes une seule. Les poudres se préparent dans le sac. Si tu retires la veste, les portions passent dans le sac. Si la place manque, la veste reste sur toi.
 
 Glisse une poche à eau sur **Tuyau** pour la brancher. Dans le compartiment principal, elle reste débranchée. **Flasque 1** et **Flasque 2** utilisent chacune leur propre réserve. Choisis **Fixer au porte-flasque** dans le sac pour y placer une flasque de 500 ml maximum. Les quantités et le risque de nausée sont propres à chaque contenant. Quand les deux mains sont prises, tu peux toujours boire au tuyau ou utiliser une ration ou une gourde déjà en main. Les actions qui exigent une main libre sont grisées.
 
@@ -515,11 +529,15 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 
 ## Examiner le matériel en 3D
 
-Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement** ou **Coffre**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
+Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement** ou **Coffre**, sélectionne un article pour le voir en 3D. Tu peux aussi ouvrir **Fiche** depuis une poche du **Sac**. **Agrandir la vue 3D**, en bas à gauche, donne plus de place au modèle.
 
-La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les chaussures, les vestes et les sacs gardent leur teinte de base entre la fiche, le sentier et le refuge. Leur aspect varie avec la lumière et le niveau de détail. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+Fais glisser l’objet de côté pour le tourner et de haut en bas pour examiner le dessus ou la semelle. Au clavier, place le focus sur le visuel puis utilise les quatre flèches. La vue garde l’échelle de départ quand l’objet passe de profil. Elle recule si nécessaire pour le garder en entier. Après une rotation, **Vue initiale** rétablit l’angle de départ. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
 
-La [scène Blender](trail.md#blender-equipment) fournit les formes communes aux fiches et au terrain pour la montre, la flasque, les bâtons, le piolet, les crampons, la frontale, les jumelles, la lanterne et le réchaud. Les variantes reprennent les couleurs du catalogue. Au bivouac, la popote se pose sur le réchaud. Les ravitaillements disposent de fontaines et de gobelets, avec une cagette aux postes qui proposent des fruits.
+La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Sur les gilets, le marquage indique 5 ou 12 litres. La fiche des grands sacs montre d’abord la face extérieure. Dans **Sac**, utilise **Face** et **Dos** pour atteindre les différentes poches. Les chaussures, les vestes et les sacs gardent leur teinte de base entre la fiche, le sentier et le refuge. Leur aspect varie avec la lumière et le niveau de détail. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+
+Les 144 références du [catalogue](../crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json) disposent d’un modèle [Blender](trail.md#blender-dressing-room) pour leurs fiches et leurs vignettes. Les variantes partagent certaines pièces. La coupe, les accessoires, les couleurs ou les motifs les distinguent. Les tracés imprimés sur les cartes sont décoratifs. Les capacités et le contenu réel se lisent sur la fiche. Le modèle détaillé se charge par famille à l’ouverture. Une vue légère reste disponible pendant le chargement ou si un fichier manque.
+
+Sur le sentier et pour les prises en main, le [matériel animé](trail.md#blender-equipment) reste adapté aux gestes du personnage. Au bivouac, la popote se pose sur le réchaud. Les ravitaillements disposent de fontaines et de gobelets, avec une cagette aux postes qui proposent des fruits.
 
 ## Vérifier le matériel avant le départ
 
@@ -1070,9 +1088,15 @@ Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences 
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
-Depuis la carte, ouvre **Personnage** pour voir ton niveau, le prochain statut et tes trois meilleurs rangs actifs. Tourne ton personnage et touche un objet porté ou tenu pour ouvrir sa fiche dans le sac. **Mes aptitudes** montre les rangs en attente. **Exploits** donne accès aux succès et au matériel à débloquer. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+Sur le sentier ou dans le refuge, ouvre **Personnage** pour retrouver ton équipement, tes quatre disciplines et ton prochain objectif. Fais tourner ton personnage avec les flèches ou en faisant glisser l’image. Touche un objet porté ou tenu pour ouvrir sa fiche. Les onglets **Compétences**, **Sac** et **Exploits** restent accessibles en haut de l’écran.
 
-Le carnet assombrit le décor 3D sans le flouter pour limiter les clignotements pendant le défilement, notamment dans **Mes aptitudes**. Le décor reste visible et peut continuer à bouger.
+La jauge dorée indique le nombre de succès nécessaires au prochain statut. Les barres bleues suivent l’expérience dans le niveau en cours de chaque discipline. Ces compteurs se mettent à jour pendant la marche. À l’Hospice de France, la carte du personnage peut ouvrir la fiche de la prochaine boucle.
+
+Après le premier kilomètre, la carte peut aussi proposer le retrait du sac de 5 L. Si tu portes encore la ceinture de départ, **Retirer et équiper le sac de 5 L** range la ceinture au coffre. Décoche la case pour garder la ceinture sur toi et laisser le sac au coffre.
+
+**Exploits** regroupe les succès et le matériel à débloquer. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+
+Le carnet assombrit le décor 3D sans le flouter pour limiter les clignotements pendant le défilement. Le décor reste visible et peut continuer à bouger.
 
 À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 
@@ -1102,7 +1126,7 @@ Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/
 
 ### Condition physique
 
-Dans **Mes aptitudes**, trois jauges suivent la pratique récente. Une jauge pleine indique la meilleure forme. Chaque seconde de déplacement à pied ou en paroi entraîne l’endurance. Une pente d’au moins 10 % en valeur absolue ou une progression en paroi entraîne aussi la force. À partir de 2 300 m, le déplacement entraîne également l’acclimatation.
+Dans **Compétences > Statistiques et condition physique**, trois jauges suivent la pratique récente. Une jauge pleine indique la meilleure forme. Chaque seconde de déplacement à pied ou en paroi entraîne l’endurance. Une pente d’au moins 10 % en valeur absolue ou une progression en paroi entraîne aussi la force. À partir de 2 300 m, le déplacement entraîne également l’acclimatation.
 
 Chaque jauge retient au maximum 30 minutes par jour UTC du calendrier du jeu et 7 heures au total. Au-delà de 3 h 30, le bénéfice augmente progressivement. À pleine jauge, la cible de fatigue aiguë des jambes et des bras baisse de 5 % grâce à la force. Celle du cardio baisse de 3 % grâce à l’endurance et jusqu’à 2 % supplémentaires selon le manque d’oxygène et l’acclimatation. Ces valeurs sont des choix d’équilibrage du jeu.
 
@@ -1110,7 +1134,7 @@ Dès le quatrième changement de jour sans pratiquer la composante, sa jauge per
 
 ### Expérience par discipline
 
-**Personnage** résume tes quatre niveaux personnels. Dans **Mes aptitudes**, chaque barre mesure la progression dans le niveau courant. Son libellé indique le total acquis et les points manquants. **Journal** détaille les gains des sorties enregistrées et des bilans de nuit ou de secours. Les deux vues peuvent décrire les mêmes pas. Une pause de l’enregistrement suspend le décompte de la trace, tandis que le personnage continue à progresser s’il marche. Le panneau de suivi affiche séparément les points vérifiés.
+**Personnage** résume tes quatre niveaux personnels. Touche une discipline pour ouvrir sa carte dans **Compétences**. La barre indique les points acquis dans le niveau en cours et le seuil à atteindre. Le total de la discipline figure sous **Spécialisations**. **Journal** détaille les gains des sorties enregistrées et des bilans de nuit ou de secours. Les deux vues peuvent décrire les mêmes pas. Une pause de l’enregistrement suspend le décompte de la trace, tandis que le personnage continue à progresser s’il marche. Le panneau de suivi affiche séparément les points vérifiés.
 
 Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Les [gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines/practice.rs) suivent les déplacements effectivement simulés, y compris au GPS. Une pause, une baignade, une tentative bloquée ou la simple consultation d’un itinéraire ne rapporte rien. Accélérer le temps ne multiplie pas les gains par mètre.
 
@@ -1135,7 +1159,9 @@ Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le 
 
 À partir du niveau 10, la maîtrise réduit progressivement le coût de progression et la sollicitation musculaire dans la discipline pratiquée. Au niveau 50, la réduction du coût atteint 8 points en course et en marche, 5 sur neige ou glacier. La part du coût liée au portage baisse jusqu’à 15 % en trek et 8 % en alpinisme. La masse réelle du sac reste inchangée. Sur le terrain, la charge des jambes baisse au maximum de 10 % ou de 15 % en alpinisme. En paroi, la sollicitation des bras baisse jusqu’à 15 %, celle des jambes aussi sur glace raide. Ces coefficients de jeu ne représentent pas des mesures physiologiques réelles.
 
-Dans **Mes aptitudes**, déplie **Techniques** sous une discipline pour voir les réponses disponibles et les prochains déblocages. Douze techniques raccourcissent certains arrêts. Par exemple, au niveau 2 d’alpinisme, le contrôle des fixations immobilise le personnage 35 secondes au lieu de 55. La réponse apparaît seulement si l’incident survient. En suivi vérifié, les techniques proposées dépendent du niveau du serveur lors de l’incident.
+Dans **Compétences**, sélectionne un repère sur la carte pour voir la technique, le niveau nécessaire et le temps gagné pendant l’incident. Choisis **Suivre cet objectif** pour afficher les points manquants sur **Personnage** à la place de la prochaine boucle. Le suivi concerne une seule technique par personnage sur ce navigateur. Si le stockage local est bloqué, il dure le temps de la session. Il ne modifie ni l’expédition en cours ni les gains d’expérience.
+
+Douze techniques raccourcissent certains arrêts. Par exemple, au niveau 2 d’alpinisme, le contrôle des fixations immobilise le personnage 35 secondes au lieu de 55. La réponse apparaît seulement si l’incident survient. En suivi vérifié, les techniques proposées dépendent du niveau du serveur lors de l’incident.
 
 La maîtrise réduit certains risques de faux pas, sans supprimer les chutes de pierres, les obligations de matériel ni les limites de cordée. Les effets restent réservés au mode Aventure.
 
@@ -1149,7 +1175,7 @@ Au premier chargement, le [calcul de rattrapage](../crates/pyren3d-terrain/src/s
 - Le compteur de distance ne sépare pas les allures, la nage et la neige. On retranche les mètres de paroi et huit fois la pratique glaciaire pondérée, puis on applique la part restante au dénivelé. Chaque kilomètre équivalent donne 20 XP communs, répartis à parts égales entre trail et trek. Cette estimation peut sous-évaluer certaines sorties ou inclure d’anciennes traversées à la nage.
 - Les points déjà acquis réduisent le crédit, sans faire baisser un niveau. Le surplus d’alpinisme au-delà du calcul glaciaire réduit aussi le crédit commun pour tenir compte de la neige. Le temps en altitude seul ne rapporte aucun XP d’alpinisme.
 
-Dans **Personnage > Mes aptitudes**, chaque discipline détaille le crédit estimé et regroupe ses **Spécialisations**. Le trail rassemble descente, terrain accidenté, chaleur et récupération. Le trek regroupe montée, bâtons, endurance et digestion. L’escalade regroupe économie des bras, corde et exposition au vide. L’alpinisme réunit altitude et glace. Les effets suivent la situation réelle, y compris si plusieurs disciplines sollicitent la même compétence. Chaque rang s’applique une seule fois.
+Dans **Personnage > Compétences**, chaque discipline détaille le crédit estimé et regroupe ses **Spécialisations**. Le trail rassemble descente, terrain accidenté, chaleur et récupération. Le trek regroupe montée, bâtons, endurance et digestion. L’escalade regroupe économie des bras, corde et exposition au vide. L’alpinisme réunit altitude et glace. Les effets suivent la situation réelle, y compris si plusieurs disciplines sollicitent la même compétence. Chaque rang s’applique une seule fois.
 
 ## Explorer et se retrouver
 

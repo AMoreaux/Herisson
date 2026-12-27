@@ -2,6 +2,7 @@
 // articles and browsers where the trail skeleton has not loaded yet.
 import { addGear, geometry } from "./gear-models.js";
 import { renderMesh, viewAngles } from "./gear-render.js";
+import { loadStudio, studioMesh } from "./gear-studio.js";
 import { esc } from "./course.js";
 import { product } from "./race-catalog.js";
 const skin = ["#ffe0bc", "#e8b183", "#c9885a", "#a46240", "#74432f", "#44291e"];
@@ -131,17 +132,39 @@ export function previewMesh(avatar, items = []) {
   if (avatar) {
     const a = avatar,
       f = a.female,
-      skinTone = skin[a.skin],
-      hairTone = hair[a.hair],
-      fabric = shorts[a.shorts];
+      skinTone = skin[a.skin] ?? skin[1],
+      hairTone = hair[a.hair] ?? hair[0],
+      fabric = shorts[a.shorts] ?? shorts[0];
+    const worn = new Set(items.filter(item => !item.slot || item.slot === "worn").map(item => item.kind));
+    const shod = worn.has("shoes") || worn.has("climbingShoes");
     for (const side of both) {
-      body(side * 0.102, 0, 0.041, 0.053, 0.085, 0.118, skinTone);
-      body(side * 0.102, 0.036, 0, 0.064, 0.47, 0.074, skinTone, side * 0.008);
-      body(side * 0.11, 0.458, 0, 0.093, 0.425, 0.092, skinTone, -side * 0.018);
+      // Keep the ankle inside the shoe opening and contour the calf, knee and thigh together.
+      if (!shod) body(side * 0.102, 0, 0.041, 0.053, 0.085, 0.118, skinTone);
+      shape(side * 0.102, 0, 0, [
+        [0.038, 0.035, 0.042],
+        [0.13, 0.038, 0.046],
+        [0.265, 0.057, 0.068, 0.006 * side, -0.009],
+        [0.343, 0.061, 0.071, 0.008 * side, -0.006],
+        [0.43, 0.052, 0.06, 0, 0.012],
+        [0.48, 0.057, 0.067, 0, 0.019],
+        [0.533, 0.062, 0.069, 0, 0.012],
+        [0.675, 0.085, 0.09],
+        [0.803, 0.092, 0.097, -0.01 * side],
+        [0.87, 0.077, 0.089, -0.013 * side],
+      ], skinTone, 12);
       body(side * 0.098, 0.744, 0, 0.101, 0.19, 0.102, fabric);
-      body(side * 0.194, 1.116, 0, 0.06, 0.33, 0.06, skinTone, -0.011 * side);
-      body(side * 0.237, 0.871, 0.035, 0.045, 0.3, 0.05, skinTone, -0.046 * side, -0.04);
-      body(side * 0.24, 0.8, 0.045, 0.042, 0.14, 0.044, skinTone);
+      shape(side * 0.24, 0, 0, [
+        [0.862, 0.03, 0.032, 0, 0.042],
+        [0.93, 0.032, 0.035, 0, 0.031],
+        [1.052, 0.046, 0.047, side * 0.004],
+        [1.13, 0.04, 0.043, side * 0.003, -0.015],
+        [1.257, 0.051, 0.055, -side * 0.017],
+        [1.36, 0.055, 0.059, -side * 0.045],
+        [1.401, 0.035, 0.041, -side * 0.059],
+        [1.416, 0, 0, -side * 0.075],
+      ], skinTone, 12);
+      body(side * 0.24, 0.779, 0.053, 0.033, 0.117, 0.044, skinTone, 0, -0.012);
+      body(side * 0.218, 0.826, 0.083, 0.015, 0.047, 0.017, skinTone);
     }
     shape(
       0,
@@ -153,8 +176,8 @@ export function previewMesh(avatar, items = []) {
         [0.14, 0.171, 0.108],
         [0.254, f ? 0.123 : 0.144, 0.094],
         [0.44, 0.17, 0.118],
-        [0.555, f ? 0.195 : 0.218, 0.109],
-        [0.62, 0.135, 0.075],
+        [0.555, f ? 0.184 : 0.198, 0.109],
+        [0.603, 0.12, 0.075],
         [0.66, 0.05, 0.058],
       ],
       skinTone,
@@ -173,19 +196,45 @@ export function previewMesh(avatar, items = []) {
       ],
       [fabric, fabric, fabric, steel, steel],
     );
-    if (f) {
+    if (f && !layers.some(kind => worn.has(kind))) {
       body(0, 1.205, 0, 0.182, 0.161, 0.129, fabric);
       for (const side of both) body(0.109 * side, 1.331, 0.037, 0.026, 0.109, 0.065, fabric);
     }
-    body(0, 1.413, 0, 0.071, 0.124, 0.07, skinTone);
-    body(0, 1.491, 0, 0.103, 0.261, 0.115, skinTone);
+    body(0, 1.413, 0, 0.061, 0.14, 0.064, skinTone);
+    // The chin projects forwards, the skull curves back under the lamp band.
+    shape(0, 0, 0, [
+      [1.488, 0, 0, 0, 0.066],
+      [1.501, 0.048, 0.056, 0, 0.044],
+      [1.532, 0.082, 0.087, 0, 0.023],
+      [1.583, 0.105, 0.117],
+      [1.618, 0.106, 0.116, 0, -0.004],
+      [1.652, 0.11, 0.123],
+      [1.698, 0.103, 0.115],
+      [1.735, 0.076, 0.088],
+      [1.752, 0, 0],
+    ], skinTone);
     for (const side of both) {
-      body(0.101 * side, 1.566, 0.004, 0.015, 0.065, 0.022, skinTone);
-      body(0.044 * side, 1.607, 0.104, 0.01, 0.015, 0.009, ink);
+      body(0.103 * side, 1.565, -0.003, 0.016, 0.058, 0.023, skinTone);
+      body(0.043 * side, 1.596, 0.104, 0.011, 0.023, 0.01, ink);
+      mesh.rod([0.024 * side, 1.628, 0.116], [0.066 * side, 1.631, 0.094], 0.006, hairTone);
+      mesh.rod([0, 1.543, 0.113], [0.028 * side, 1.55, 0.109], 0.004, "#8a483b");
     }
-    body(0, 1.565, 0.107, 0.016, 0.044, 0.022, skinTone);
-    if (a.beard) body(0, 1.479, 0.026, 0.097, 0.097, 0.092, hairTone);
-    if (a.style) body(0, 1.665, -0.008, 0.111, 0.095, 0.123, hairTone);
+    shape(0, 1.566, 0.114, [[0, 0.014], [0.012, 0.017, 0.023], [0.055, 0.006]], skinTone, 8);
+    if (a.beard) shape(0, 0, 0, [
+      [1.47, 0, 0, 0, 0.065], [1.489, 0.056, 0.068, 0, 0.043],
+      [1.529, 0.089, 0.096, 0, 0.019], [1.574, 0.107, 0.089],
+    ], hairTone, 12);
+    if (a.style) {
+      const covered = a.cap || worn.has("helmet");
+      shape(0, 0, -0.004, [
+        [1.602, 0.097, 0.071, 0, -0.045],
+        [1.648, 0.114, 0.128],
+        [1.69, 0.119, 0.134],
+        [1.736, 0.104, 0.116, covered ? 0 : -0.01, covered ? 0 : 0.015],
+        [1.752, 0.069, 0.079, covered ? 0 : -0.023, covered ? 0 : 0.02],
+        [covered ? 1.76 : 1.77, 0, 0, -0.031, 0.034],
+      ], hairTone);
+    }
     if (a.style === 2) body(0, 1.371, -0.132, 0.058, 0.326, 0.047, hairTone, 0, 0.035);
     if (a.style === 3) for (const side of both) body(0.092 * side, 1.452, -0.044, 0.045, 0.275, 0.093, hairTone);
     if (a.cap) {
@@ -218,47 +267,158 @@ export function previewMesh(avatar, items = []) {
 }
 
 export function inspect(canvas, avatar, items, trial) {
-  const mesh = avatar
+  let mesh = avatar
     ? runnerMesh(avatar, null, trial) || previewMesh(avatar, dressed(items, trial))
     : previewMesh(null, items);
-  let [angle, pitch] = avatar ? [0.37, 0.14] : viewAngles(items[0]?.kind);
-  let px = null,
+  const bag = !avatar && items[0]?.kind === "bag";
+  let [angle, pitch] = avatar ? [.51, -.025] : bag ? [.49, .1] : viewAngles(items[0]?.kind);
+  const initialAngle = angle, initialPitch = pitch;
+  const stage = canvas.closest?.(".av-stage");
+  const reset = stage?.querySelector(".av-reset-item");
+  let px = null, py = null,
     frame;
   const draw = (quality = 1) => {
     if (canvas.onpointerdown === start) renderMesh(canvas, mesh, angle, pitch, quality);
   };
   function start(e) {
     px = e.clientX;
+    py = e.clientY;
     canvas.setPointerCapture(e.pointerId);
   }
   canvas.onpointerdown = start;
+  if (stage) {
+    delete canvas.dataset.studio;
+    reset.hidden = true;
+    reset.onclick = () => {
+      [angle, pitch] = mesh.angle || [initialAngle, initialPitch];
+      reset.hidden = true;
+      canvas.focus({ preventScroll:true });
+      draw(avatar ? 1 : 2);
+    };
+    const zoom = stage.querySelector(".av-zoom-item");
+    zoom.onclick = () => {
+      const open = stage.toggleAttribute("data-expanded");
+      zoom.setAttribute("aria-expanded", String(open));
+      zoom.setAttribute("aria-label", open ? "Réduire la vue 3D" : "Agrandir la vue 3D");
+      canvas.width = open ? 720 : 800;
+      canvas.height = open ? 720 : 480;
+      draw(avatar ? 1 : 2);
+    };
+  }
   draw(avatar ? 1 : 2);
+  if (canvas.isConnected) {
+    loadStudio(avatar ? undefined : items[0]?.kind).then(studio => {
+      if (!studio || !canvas.isConnected || canvas.onpointerdown !== start) return;
+      const shades = avatar && { skin: skin[avatar.skin], hair: hair[avatar.hair], shorts: shorts[avatar.shorts] };
+      const visibleItems = avatar ? dressed(items, trial) : items;
+      if (avatar && items.some(i => i.slot === "hose" && i.qty)) visibleItems.push({ slot:"hose" });
+      const closeUp = studioMesh(studio, avatar, visibleItems, shades);
+      if (!closeUp) return;
+      mesh = closeUp;
+      if (mesh.angle) {
+        angle += mesh.angle[0] - initialAngle;
+        pitch += mesh.angle[1] - initialPitch;
+      }
+      canvas.dataset.studio = "ready";
+      if (avatar && canvas.hasAttribute("data-model")) {
+        canvas.width = 760;
+        canvas.height = 1040;
+      }
+      draw(avatar ? 1 : 2);
+    });
+  }
+  function turn(direction) {
+    if (reset) reset.hidden = false;
+    angle += direction * Math.PI / 8;
+    draw(avatar ? 1 : 2);
+  }
   canvas.onkeydown = (e) => {
+    if (!avatar && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      if (reset) reset.hidden = false;
+      pitch += (e.key === "ArrowUp" ? 1 : -1) * Math.PI / 12;
+      draw(2);
+      return;
+    }
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    angle += e.key === "ArrowRight" ? Math.PI / 8 : -Math.PI / 8;
-    draw(avatar ? 1 : 2);
+    turn(e.key === "ArrowRight" ? 1 : -1);
   };
   canvas.onpointermove = (e) => {
     if (px == null) return;
+    if (reset) reset.hidden = false;
     angle += (e.clientX - px) * 0.021;
+    if (!avatar) pitch += (e.clientY - py) * .014;
     px = e.clientX;
+    py = e.clientY;
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = null;
         draw();
       });
   };
-  canvas.onlostpointercapture = canvas.onpointerup = () => {
+  canvas.onpointercancel = canvas.onlostpointercapture = canvas.onpointerup = () => {
     if (px == null) return;
     px = null;
     cancelAnimationFrame(frame);
     frame = null;
     draw(avatar ? 1 : 2);
   };
+  return turn;
+}
+
+// Share only the finished image between cards, the hotbar and the wardrobe.
+// Spread initial renders across frames when a whole shelf enters the viewport.
+const previews = new Map(), queue = new Map();
+function copyPreview(canvas, image) {
+  const ctx = canvas.getContext("2d");
+  ctx.save();
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  canvas.dataset.studio = "ready";
+}
+
+function drawPreviews() {
+  const deadline = performance.now() + 6;
+  for (const [canvas, { studio, item }] of queue) {
+    queue.delete(canvas);
+    if (!canvas.isConnected || canvas.dataset.preview !== item.id) continue;
+    let image = previews.get(item.id);
+    if (!image) {
+      const mesh = studioMesh(studio, null, [item]);
+      if (!mesh) {
+        canvas.dataset.studio = "fallback";
+        continue;
+      }
+      image = document.createElement("canvas");
+      image.width = image.height = 240;
+      renderMesh(image, mesh, ...mesh.angle);
+      if (previews.size >= 48) previews.delete(previews.keys().next().value);
+      previews.set(item.id, image);
+    }
+    copyPreview(canvas, image);
+    if (performance.now() >= deadline) break;
+  }
+  if (queue.size) requestAnimationFrame(drawPreviews);
 }
 
 export function thumbnail(canvas, item) {
+  if (canvas.isConnected) {
+    canvas.dataset.preview = item.id;
+    const cached = previews.get(item.id);
+    if (cached) return copyPreview(canvas, cached);
+    canvas.dataset.studio = "loading";
+    loadStudio(item.kind).then(studio => {
+      if (!canvas.isConnected || canvas.dataset.preview !== item.id) return;
+      if (!studio) {
+        canvas.dataset.studio = "fallback";
+        return;
+      }
+      if (!queue.size) requestAnimationFrame(drawPreviews);
+      queue.set(canvas, { studio, item });
+    });
+  }
   renderMesh(canvas, previewMesh(null, [item]), ...viewAngles(item.kind));
 }
 

@@ -1,0 +1,194 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { inventory } from "./adventure-inventory.js";
+import { mountStorage, storagePanel, storageChoices } from "./adventure-storage.js";
+import { dropChoices, nearbyPocket, storageItems } from "./adventure-drag.js";
+
+function fixture() {
+  const carrier = { id: "sac", name: "Sac de trail", slot: "worn", kind: "bag", qty: 1 };
+  const fruit = { id: "fruit", name: "Purée", slot: "waist", kind: "food", carbsG: 15, qty: 3, volumeMl: 120, portions: [
+    { slot: "waist", qty: 1, moves: [{slot:"bag", seconds:12}] },
+    { slot: "bag", qty: 2, moves: [{slot:"waist", error:"Poche pleine."}, {slot:"shortleft", seconds:12}] },
+  ] };
+  const flask = { id: "flasque", kind: "bottle", name: "Flasque", slot: "pocket", qty: 1, waterMl: 350, capacityMl: 500, moves: [{slot:"bag",seconds:12}] };
+  const bag = {id: carrier.id, kind: carrier.kind, zones: [
+    {slot:"bag", label:"Compartiment principal", ml:5000, seconds:12, quick:false},
+    {slot:"waist", label:"Ceinture avant", ml:160, quick:true},
+    {slot:"pocket", label:"Bretelle gauche", ml:500, quick:true},
+  ]};
+  const shorts = {id:"short", kind:"shorts", zones:[{slot:"shortleft", label:"Short gauche", ml:150, quick:true}]};
+  const pack = {items:[carrier,fruit,flask,{id:"short", name:"Short", slot:"worn", qty:1}], storage:[bag,shorts], capacityMl:5000, usedMl:360, massG:1783};
+  return { pack, bag, shorts };
+}
+
+test("les quantités, l’emplacement précis et la fiche suivent la sélection dans la grille", () => {
+  const { pack } = fixture();
+  const ui = {storage:"sac", stow:{id:"fruit", fromSlot:"bag"}};
+  const html = inventory({pack, avatar:{name:"Camille <A>"}}, "pack", ui);
+  assert.match(html, /Sac de Camille &lt;A&gt;/);
+  assert.match(html, /4,64 L/);
+  assert.equal(html.match(/data-av="stow"/g).length, 3);
+  assert.match(html, /<button[^>]*data-from="bag"[^>]*aria-pressed="true"/);
+  assert.match(html, /Purée ×2/);
+  assert.match(html, /15 g de glucides/);
+  assert.match(html, /Poche pleine/);
+  assert.match(html, /data-av="pick" data-id="fruit"/);
+  assert.match(html, /data-transfer disabled/);
+  const bottle = inventory({pack}, "pack", {storage:"sac", stow:{id:"flasque"}});
+  assert.match(bottle, /350 \/ 500 ml/);
+  assert.match(bottle, /data-av="pick" data-id="flasque"/);
+});
+
+test("une poche rapide peut demander un arrêt pour sortir une portion du fond du sac", () => {
+  const { pack, shorts } = fixture();
+  const ui = {storage:"short", stow:{id:"fruit", fromSlot:"bag"}};
+  const html = storagePanel(pack, shorts, () => "", "", ui);
+  assert.match(html, /En marche/);
+  assert.match(html, /Déplacer.*12 s/);
+  const source = {...pack.items[1], ...pack.items[1].portions[1], fromSlot:"bag"};
+  const [choice] = storageChoices(source, shorts);
+  assert.deepEqual(choice.action.data, {id:"fruit", fromSlot:"bag", slot:"shortleft"});
+  assert.equal(choice.seconds, 12);
+});
+
+test("le rangement ne déplace ni un objet incompatible, ni une pile entière par erreur", () => {
+  const { pack, bag } = fixture();
+  const source = {...pack.items[1], ...pack.items[1].portions[0], fromSlot:"waist"};
+  const before = structuredClone(pack);
+  const choices = storageChoices(source, bag);
+  assert.deepEqual(choices.filter(c => c.action).map(c => c.action.data), [{id:"fruit", fromSlot:"waist", slot:"bag"}]);
+  assert.match(choices.find(c => c.zone.slot === "pocket").reason, /flasques/);
+  assert.deepEqual(pack, before);
+});
+
+test("les raccourcis suivent la portion glissée et les délais du moteur sur chaque vêtement", () => {
+  const { pack } = fixture();
+  const fruit = pack.items[1];
+  fruit.slots = ["hand", "reserve", "bag", "shortleft", "waist"];
+  fruit.moves = [{slot:"hand"}, {slot:"reserve"}];
+  const before = structuredClone(pack);
+  const [, waist, bag] = storageItems(pack);
+  const targets = dropChoices(bag, pack);
+  assert.equal(targets.get("shortleft").seconds, 12);
+  assert.deepEqual(targets.get("shortleft").data, { id:"fruit", fromSlot:"bag", slot:"shortleft" });
+  assert.equal(targets.get("waist").error, "Poche pleine.");
+  assert.match(targets.get("pocket").error, /flasques/);
+  for (const key of ["left", "right", "bag", "reserve"]) assert.ok(!targets.has(key), key);
+  assert.equal(dropChoices(waist, pack).get("bag").data.fromSlot, "waist");
+  assert.deepEqual(pack, before);
+});
+
+test("les mains occupées bloquent une prise mais autorisent l’échange de deux objets tenus", () => {
+  const held = {id:"bar", qty:1, slot:"hand", side:"left", slots:["hand","bag"], moves:[{slot:"bag"}]};
+  const other = {id:"bottle", qty:1, slot:"hand", side:"right"};
+  const tool = {id:"poles", kind:"poles", qty:1, slot:"bag", moves:[{slot:"hand"}]};
+  const pack = {items:[held, other, tool]};
+  const choices = dropChoices(held, pack);
+  assert.equal(choices.has("left"), false);
+  assert.deepEqual(choices.get("right").data, {id:"bar", slot:"hand", side:"right"});
+  assert.equal(choices.get("right").label, "Échanger les mains");
+  pack.items = [held, tool];
+  assert.match(dropChoices(tool, pack).get("hand").error, /deux mains/);
+  assert.equal(dropChoices(tool, {items:[tool]}).get("hand").label, "Deux mains");
+  assert.deepEqual(dropChoices({...tool, kind:"axe"}, pack).get("right").data,
+    {id:"poles", slot:"hand", side:"right"});
+});
+
+test("une poudre peut être rangée ou versée et le mélange tient compte des mains et du temps d’accès", () => {
+  const powder = {id:"decathlon-iso-plus-orange", kind:"food", name:"ISO+", qty:1, slot:"bag",
+    retrieveS:12, moves:[{slot:"hand"}]};
+  const flask = {id:"flask", kind:"bottle", name:"Flasque", qty:1, capacityMl:500, retrieveS:12};
+  const pack = {items:[powder,flask]};
+  const choices = dropChoices(powder,pack);
+  assert.equal(choices.get("left").op, "move");
+  assert.equal(choices.get("mix:flask").seconds, 12);
+  assert.deepEqual(choices.get("mix:flask").data, {id:powder.id,bottle:flask.id});
+  pack.handErrors = {fill:"Libère une main."};
+  assert.equal(dropChoices(powder,pack).get("mix:flask").error, "Libère une main.");
+  assert.equal(dropChoices({id:"pastille-eau"},pack).get("mix:flask").error, "Libère une main.");
+});
+
+test("au coffre le dépôt et la reprise concernent une unité, sans déplacer la pile portée", () => {
+  const bar = {id:"bar", name:"Barre", slot:"bag", qty:1, reserve:2,
+    moves:[{slot:"bag"}, {slot:"hand"}, {slot:"reserve"}]};
+  const pack = {items:[bar]};
+  assert.equal(dropChoices(bar,pack).get("reserve").data.slot, "reserve");
+  const take = dropChoices(bar,pack,true);
+  assert.deepEqual([...take.keys()], ["bag"]);
+  assert.deepEqual(take.get("bag").data, {id:"bar", slot:"bag"});
+  assert.match(take.get("bag").message, /×1/);
+});
+
+test("occupé ou sans objet, le sac ne propose aucun déplacement actif", () => {
+  const { pack, bag } = fixture();
+  const html = storagePanel({...pack, busyS:2},bag,()=>"");
+  assert.match(html, /data-transfer disabled/);
+  const empty = storagePanel({...pack, items:[pack.items[0]]},bag,()=>"");
+  assert.match(empty, /Aucun objet à ranger/);
+  assert.doesNotMatch(empty, /data-transfer|NaN|undefined/);
+});
+
+test("au refuge, les onglets et la fiche de la barre du kit restent accessibles", () => {
+  const { pack } = fixture();
+  pack.items[1] = {
+    id:"clif-bar-chocolate-chip", name:"Clif Bar", qty:1, slot:"bag", kind:"food",
+    moves:[{slot:"waist"}], carbsG:null, volumeMl:100, massG:68,
+  };
+  const html = inventory({pack, here:{guarded:true}, avatar:{name:"Élise"}}, "pack", {storage:"sac"});
+  assert.match(html, /Sac d’Élise/);
+  assert.match(html, /Équipement.*Coffre.*Boutique.*Tenue et objets.*Sac.*Short/s);
+  assert.match(html, /38 g de glucides/);
+  assert.match(html, /data-av="pick" data-id="clif-bar-chocolate-chip"/);
+  assert.match(html, /data-angle="0">Face.*data-angle="1">Dos/);
+  const outfit = inventory({pack, here:{guarded:true}}, "pack", {});
+  assert.match(outfit, /data-model tabindex="0" aria-label="[^"]*flèches/);
+});
+
+test("le glisser vise la poche sur le modèle, même si sa légende est décalée", () => {
+  const left = {dataset:{x:".3",y:".8"}};
+  const right = {dataset:{x:".6",y:".15"}};
+  const view = {
+    clientWidth:400, clientHeight:300, querySelectorAll:() => [left,right],
+    getBoundingClientRect:() => ({left:70,top:50,width:400,height:300}),
+  };
+  assert.equal(nearbyPocket(view,190,290),left);
+  assert.equal(nearbyPocket(view,310,95),right);
+  assert.equal(nearbyPocket(view,76,57),undefined);
+});
+
+test("choisir une ligne prévisualise, le bouton et les repères déplacent une seule fois", async () => {
+  const { pack, bag } = fixture();
+  const moves = pack.items[2].moves;
+  moves.push({slot:"waist"});
+  const ui = {storage:bag.id, stow:{id:"flasque"}};
+  const requests = [], notices = [];
+  const button = (zone, row = false) => ({
+    dataset:{zone}, title:zone,
+    setAttribute(name, value) { this[name] = value; },
+    closest(selector) { return selector === "button" ? this : row; },
+    hasAttribute(name) { return !zone && name === "data-transfer"; },
+  });
+  const pins = bag.zones.map(z => button(z.slot));
+  const rows = bag.zones.map(z => button(z.slot, true));
+  const submit = button();
+  const detail = {querySelector:() => rows.find(b => b["aria-pressed"] === "true")};
+  // Skip the WebGL-independent drawing pass. All controls must be live before it runs.
+  const root = {
+    isConnected:false,
+    querySelector:selector => selector === ".av-store-detail" ? detail : submit,
+    querySelectorAll:selector => selector === "[data-zone]" ? [...pins,...rows] : pins,
+    addEventListener(name, fn) { this[name] = fn; },
+  };
+  await mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),msg => notices.push(msg));
+  root.click({target:rows[1]});
+  assert.equal(requests.length,0);
+  assert.equal(pins[1]["aria-pressed"],"true");
+  assert.doesNotMatch(submit.textContent,/12 s/);
+  root.click({target:submit});
+  assert.deepEqual(requests,[["move",{id:"flasque",slot:"waist"}]]);
+  root.click({target:pins[2]});
+  assert.deepEqual(notices,["Emplacement actuel"]);
+  root.click({target:pins[0]});
+  assert.deepEqual(requests[1],["move",{id:"flasque",slot:"bag"}]);
+  assert.equal(requests.length,2);
+});
