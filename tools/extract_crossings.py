@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build walkable Maladeta bridge decks and dam crests from OSM map XML.
+"""Build walkable Maladeta bridge decks and dam crests from OSM map XML and surveyed spans.
 
 Use the 20 tiles described in docs/vegetation.md and the matching local
 trails and road extracts. From the repository root, run
@@ -7,6 +7,9 @@ trails and road extracts. From the repository root, run
     python3 tools/extract_crossings.py osmmap/ > crates/pyren3d-viewer/assets/crossings.json
 
 © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright
+Additional spans adapted from IGN France BD TOPO (Licence Ouverte 2.0),
+ICGC Referencial Topogràfic Territorial (CC BY 4.0) and IGR-HY 2019
+(CC BY 4.0 scne.es), see docs/massif.md.
 Widths (metres) and materials are illustrative where unspecified. This is
 game geometry, not a record of real-world access or structural dimensions.
 """
@@ -118,6 +121,58 @@ def crest(key, refs, nodes, paths):
             for p, q in zip(samples(front, count), samples(back, count))]
 
 
+# The game has the approach ways but OSM lacks separate bridge ways here.
+# Reviewed anchors from BD TOPO construction_lineaire (CONSLINE suffix)
+# and ICGC RTT. The anchors follow the game paths, including their bends.
+# The lakeside boardwalk is independent of the trail 30 m away.
+# Reference, game way, width, material, start, end.
+IGN = [
+    (73081660, 398306623, 3, "concrete", [0.6541601, 42.7191342], [0.6540504, 42.719127]),
+    (73081656, 226128161, 2.2, "wood", [0.568473, 42.7203576], [0.5685583, 42.7203068]),
+    (73081579, 579194387, 5.5, "concrete", [0.5810413, 42.7486604], [0.5811922, 42.7486357]),
+    (353550480, 219435397, 4.5, "concrete", [0.6154683, 42.7403854], [0.6155593, 42.7403348]),
+    (353550481, 226128161, 2.2, "wood", [0.5694304, 42.7200523], [0.5695104, 42.7200385]),
+    (353979504, 237490426, 2.2, "wood", [0.6242611, 42.726718], [0.6242765, 42.7267908]),
+    (354039968, 398304448, 3.5, "concrete", [0.5544924, 42.7346866], [0.5544469, 42.7346494]),
+    (2245016018, 237490427, 2.2, "wood", [0.6254797, 42.7264131], [0.6254812, 42.7265149]),
+]
+ICGC = [
+    (299468, 710998553, 4.5, "concrete", [0.7128358, 42.7051816], [0.7128949, 42.7052434]),
+    (10414, None, 2.2, "wood", [0.68864889, 42.71368104], [0.68864244, 42.71351918]),
+]
+
+
+def path_position(line, anchor):
+    """Fractional index along the bundled game path. Fail if the path moved."""
+    def measure(i):
+        a, b = line[i:i + 2]
+        dx, dy = (b[0] - a[0]) * 82000, (b[1] - a[1]) * 111100
+        x, y = (anchor[0] - a[0]) * 82000, (anchor[1] - a[1]) * 111100
+        t = (x * dx + y * dy) / (dx * dx + dy * dy) if dx or dy else 0
+        t = max(0, min(1, t))
+        return math.hypot(x - t * dx, y - t * dy), i + t
+
+    distance, position = min(map(measure, range(len(line) - 1)))
+    if distance > 0.1:
+        raise ValueError(f"Review bridge anchor {anchor}, path moved")
+    return position
+
+
+def surveyed_bridges(paths):
+    # Reserve separate ID ranges for the same numeric keys in different sources.
+    for source, base, spans in (("IGN", 10_000_000_000, IGN), ("ICGC", 20_000_000_000, ICGC)):
+        for ref, way, width, material, a, b in spans:
+            points = [a, b]
+            if way is not None:
+                line = paths[way]
+                start, end = path_position(line, a), path_position(line, b)
+                if start >= end:
+                    raise ValueError(f"Review direction of path {way}")
+                points = [a, *line[math.floor(start) + 1:math.ceil(end)], b]
+            yield dict(id=base + ref, kind="bridge", points=points, width=width,
+                       material=material, source=source, ref=ref, path=way)
+
+
 def extract(folder):
     nodes, ways = {}, {}
     for tile in sorted(folder.glob("*.osm")):
@@ -167,5 +222,6 @@ def extract(folder):
 
 if __name__ == "__main__":
     items = extract(Path(sys.argv[1]))
+    items.extend(surveyed_bridges(game_paths()))
     print("[\n" + ",\n".join(json.dumps(item, ensure_ascii=False, separators=(",", ":"))
                              for item in items) + "\n]")

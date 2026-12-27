@@ -77,7 +77,7 @@ assert.equal(simulation.engine, 1);
 assert.equal(simulation.terrain, "maladeta-4");
 assert.equal(simulation.rules, 1);
 assert.equal(simulation.catalogue, "2026-12-17");
-assert.equal(simulation.terrainCrc, 609_987_561);
+assert.equal(simulation.terrainCrc, 2_189_853_266);
 assert.equal(typeof simulation.catalogueCrc, "number");
 assert(!("simulation" in fresh || "simulation" in fresh.display));
 const p = fresh.display.position;

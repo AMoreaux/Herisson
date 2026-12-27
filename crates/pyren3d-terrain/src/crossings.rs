@@ -1,4 +1,4 @@
-//! Walkable OSM centre lines, in the same local metres as trails. Keep the
+//! Walkable centre lines, in the same local metres as trails. Keep the
 //! footprint independent of streamed elevation, graphics settings and weather.
 use crate::LocalProjection;
 use glam::{Vec2, Vec3};
@@ -268,7 +268,7 @@ mod tests {
         let world = Gorge(surface().1);
         let ways = &world.0.crossings.items;
         assert_eq!(ways.iter().filter(|w| w.kind == Kind::Dam).count(), 10);
-        assert_eq!(ways.iter().filter(|w| w.kind == Kind::Bridge).count(), 148);
+        assert_eq!(ways.iter().filter(|w| w.kind == Kind::Bridge).count(), 158);
         assert!(check_step(&world, 0., 0., 1., 0., 90.).is_err());
         for way in ways {
             for p in &way.path {

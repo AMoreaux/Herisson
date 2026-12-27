@@ -1,4 +1,4 @@
-"""Offline regression checks for the Maladeta OSM crossing layer."""
+"""Offline regression checks for the Maladeta crossing layer."""
 import json
 import tempfile
 import unittest
@@ -53,7 +53,7 @@ class BundledCrossings(unittest.TestCase):
     def test_coverage_and_playable_widths(self):
         self.assertEqual(len(self.items), len(self.by_id))
         self.assertEqual(sum(it["kind"] == "dam" for it in self.items), 10)
-        self.assertEqual(sum(it["kind"] == "bridge" for it in self.items), 148)
+        self.assertEqual(sum(it["kind"] == "bridge" for it in self.items), 158)
         for item in self.items:
             with self.subTest(way=item["id"]):
                 self.assertGreaterEqual(item["width"], {"bridge": 2.2, "dam": 3}[item["kind"]])
@@ -61,11 +61,31 @@ class BundledCrossings(unittest.TestCase):
                 line = item["points"]
                 self.assertGreaterEqual(len(line), 2)
                 self.assertEqual(len(set(map(tuple, line))), len(line))
-                if item["kind"] == "bridge":
+                if item["kind"] == "bridge" and "source" not in item:
                     path = self.paths[item["id"]]
                     if item["id"] == 1583160945:
                         path = path + self.paths[1583160946][1:]
                     self.assertEqual(line, path)
+
+    def test_surveyed_spans_follow_the_bends_without_moving_the_lakeside_boardwalk(self):
+        extra = [item for item in self.items if "source" in item]
+        self.assertEqual(extra, list(osm.surveyed_bridges(self.paths)))
+        self.assertEqual([it["source"] for it in extra], ["IGN"] * 8 + ["ICGC"] * 2)
+        for item in extra:
+            if item["path"] is None:
+                self.assertEqual(item["ref"], 10414)
+                self.assertAlmostEqual(item["points"][0][0], 0.68864889)
+            else:
+                self.assertNotIn(item["path"], self.by_id)
+        vert = [it["points"] for it in extra if it["path"] == 226128161]
+        self.assertEqual(len(vert), 2)
+        self.assertEqual(vert[0][1], [0.56851, 42.72036])
+        self.assertEqual(vert[1][1:-1], [[0.56946, 42.72005], [0.5695, 42.72004]])
+
+    def test_shifted_approaches_require_review(self):
+        paths = {**self.paths, 226128161: [[0.56, 42.72], [0.57, 42.72]]}
+        with self.assertRaisesRegex(ValueError, "path moved"):
+            list(osm.surveyed_bridges(paths))
 
     def test_overlapping_decks_and_split_ways(self):
         honorine = self.by_id[177014050]["points"]

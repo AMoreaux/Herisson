@@ -7,7 +7,7 @@ pub const PROTOCOL: u16 = 1;
 
 // Keep the original terrain and catalogue pins when resuming an existing walk.
 const BEFORE_CROSSINGS: u32 = 2_428_989_977;
-const WITH_CROSSINGS: u32 = 609_987_561;
+const WITH_CROSSINGS: u32 = 2_189_853_266;
 const PRE_CAMP_CRC: u32 = 81_188_179;
 const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;

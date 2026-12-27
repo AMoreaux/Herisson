@@ -277,7 +277,7 @@ et les pierres ajoutées `lidarStones`. Vérifier le retour à zéro après pass
 ### Barrages et passerelles
 
 Le [relevé de la Maladeta](../crates/pyren3d-viewer/assets/crossings.json) compte
-10 barrages et 148 tabliers de ponts et passerelles. Il comprend les ponts
+10 barrages et 158 tabliers de ponts et passerelles. Il comprend les ponts
 routiers ouverts aux piétons. Les gués et les seuils de rivière restent dans
 l’eau. La carte ne garantit ni l’accès ni les dimensions sur le terrain réel.
 
@@ -303,8 +303,31 @@ python3 -B tools/test_extract_crossings.py
 Le [script](../tools/extract_crossings.py) reprend les axes des chemins et des
 routes du jeu. Pour les barrages décrits par un polygone, vérifier les points
 de la crête et les raccords aux chemins. Un nouveau polygone sans repères
-interrompt la génération. Les données proviennent des [contributeurs
-OpenStreetMap](https://www.openstreetmap.org/copyright) sous licence ODbL 1.0.
+interrompt la génération. Les 10 barrages et 148 tabliers issus des
+[contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright)
+sont sous licence ODbL 1.0.
+
+Dix ouvrages supplémentaires ont un champ `source` et une référence `ref`.
+Le script utilise deux repères par ouvrage et conserve les virages de la voie
+`path` entre les deux. Il interrompt la génération si un repère s’écarte de
+plus de 10 cm du tracé du jeu. Si OSM découpe ou déplace une voie, revoir les
+repères et retirer les doublons éventuels avant de publier une nouvelle carte.
+
+- Huit ouvrages en service, dont deux passerelles près du lac Vert et deux à
+  la Glère, proviennent de la [BD TOPO](https://geoservices.ign.fr/bdtopo)
+  © IGN France, Licence Ouverte 2.0, consultation du 27 décembre 2026.
+  La référence est le suffixe numérique de `CONSLINE` dans
+  `construction_lineaire`. Les axes sont adaptés aux voies du jeu.
+- En Catalogne, géométries adaptées du [Referencial Topogràfic Territorial](https://www.icgc.cat/es/Geoinformacion-y-mapas/Datos-y-productos/Geoinformacion-cartografica/Referencial-Topografico-Territorial)
+  de l’Institut Cartogràfic i Geològic de Catalunya (ICGC),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Le pont du
+  Barranc de Satronca suit la chaussée à Artiga de Lin (objet WMS 299468).
+  Repères adaptés à partir du [franchissement de l’IGN espagnol](https://api-features.idee.es/collections/crossing/items/ES091HYCRSL0000001452035?f=json).
+  Obra derivada de IGR-HY 2019 [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+  [scne.es](https://www.scne.es/).
+  La passerelle de l’Estanh de Cap deth Plan (objet vectoriel 10414)
+  longe la rive ouest. On conserve son axe propre, à environ 30 m du sentier.
+  Il n’y a pas de raccord GPS artificiel entre les deux.
 
 ### Mesurer le rendu sur son appareil
 
