@@ -41,8 +41,8 @@ def _dresser(box, cylinder, patch):
                      .953-.845*t+(.021*cos(j*.31)+.009*sin(j))*t)
                     for j in range(97)] for t in (0,.12,.87,1)]
             patch('Rideau plissé', (x,2.007,0),waves, RASPBERRY if i else '#b61954')
-    # Earthenware, tin cans and stacked bowls above the sink.
-    for z in (2.11,2.54,2.98):
+    # Frame the name board with bowls below and tins above.
+    for z in (2.11,2.98):
         box('Tablette',(-4.89,3.765,z),(1.78,.402,.043),'pine')
         box('Chant',(-4.89,3.552,z),(1.79,.029,.052),'red')
         for i in range(7):
@@ -125,10 +125,10 @@ def _dormitory(box,cylinder,patch):
 
 
 def maupas(box,cylinder,dining,patch):
-    box('Sol minéral',(4.5,0,-.07),(21,8,.14),'#625e60')
+    box('Sol minéral',(4.5,0,-.07),(21,8,.14),'slate')
     box('Plafond',(4.5,0,3.563),(21,8,.126),CLOTH)
     for y in (-4.06,4.06):
-        box('Mur enduit',(4.5,y,1.75),(21,.12,3.5),CLOTH)
+        box('Mur enduit',(4.5,y,1.75),(21,.12,3.5),'plaster')
         box('Peinture moutarde',(0,y*.981,.508),(12,.062,1.016),HONEY)
     for x in (-6.06,15.06):
         box('Pignon',(x,0,1.75),(.12,8,3.5),CLOTH)

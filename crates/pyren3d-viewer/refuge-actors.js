@@ -2,7 +2,7 @@ import { berthX, multiLevel as upstairs } from "./refuge-layout.js";
 // Coordinates in metres as in tools/huts.py. Body parts use the wardrobe's
 // local axes (side, up, forward), then move into the hut's Z-up space.
 import { addGear, geometry, gearColors } from "./gear-models.js";
-import { npcLook, previewMesh, roomLook, runnerHead } from "./adventure-avatar.js";
+import { npcLook, previewHead, roomLook, runnerHead } from "./adventure-avatar.js";
 import { product } from "./race-catalog.js";
 
 const { sin, cos, PI } = Math;
@@ -38,25 +38,13 @@ function joint(a, b, hint, length) {
   return mix(a,b,.5).map((v,i) => v + ratio*bend[i]);
 }
 
-function hiker(look, { player=false, host=false } = {}) {
+function hiker(look, { player=false } = {}) {
   const { avatar, tone, fabric, shirt, shoes:shoe, bag:pack, poles } = roomLook(look);
-  const { female, cap } = avatar;
-  function head(asleep) {
-    const rig = !host && runnerHead(look, asleep);
-    if (rig) return rig;
-    const mesh = previewMesh({ ...avatar, cap:cap && !asleep })
-      .filter(([a,b,c,col]) => !(asleep && col === "#192532") && [a,b,c].every(([x,y,z]) =>
-        y >= 1.47 || (y >= 1.37 && z < -.06 && Math.abs(x) < .14)));
-    const g = geometry(mesh);
-    for (const side of sides) {
-      const z = asleep ? 1.609 : 1.64;
-      g.rod([.029*side,z,.109],[.058*side,z+.002,.094],.005,ink,5);
-    }
-    g.rod([-.021,1.551,.108],[.021,1.551,.108],.005,"#8a483b",5);
-    return mesh;
-  }
+  const { female } = avatar;
   const cloth = look.shorts ? gearColors(look.shorts).color : fabric;
-  const jersey = shirt ? gearColors(shirt).color : tone;
+  const { color:jersey, trim:edging } = shirt ? gearColors(shirt) : {color:tone, trim:tone};
+  const jacket = shirt && ["veste","veste_isolante","polaire"].includes(
+    look.top ?? product(shirt)?.vetement?.type_iso9920);
   const torso = [], g = geometry(torso);
   g.body(0,.485,0,.068,.14,.069,tone);
   g.profile(0,0,0,[[-.03,.16,.1],[.12,.147,.102],[.38,.184,.122],[.47,female ? .185 : .207,.111],[.53,.1,.074],[.54,0,0]],jersey,12);
@@ -65,14 +53,21 @@ function hiker(look, { player=false, host=false } = {}) {
     if (!shirt) g.body(0,.31,0,.19,.162,.126,cloth);
     g.box(-.093,.393,.111,.028,.009,.006,linen);
   }
-  g.profile(0,.5,0,[[0,.133,.095],[.063,.092,.078],[.071,.07,.07]],shirt ? brass : jersey,10);
+  if (jacket) {
+    g.profile(0,.46,0,[[0,.152,.116],[.076,.125,.11],[.091,.122,.103],[.091,.071,.071]],
+      [jersey,edging,ink],14);
+    g.line([[0,.065,.105],[0,.37,.123],[0,.547,.114]],.006,edging);
+    g.box(0,.467,.132,.007,.024,.004,brass);
+    for (const s of sides) {
+      g.rod([s*.108,.483,-.068],[s*.177,.407,-.041],.022,edging,6,.01);
+    }
+    g.profile(0,.31,-.092,[[0,.07,.019],[.056,.138,.047],[.144,.137,.063],[.19,.079,.031]],jersey,10);
+  } else if (shirt) g.profile(0,.5,0,[[0,.12,.088],[.032,.073,.071]],edging,12);
   function bust(asleep) {
     const mesh = torso.slice();
-    append(mesh,head(asleep),([x,y,z]) => [x,y-.91,z]);
+    append(mesh,runnerHead(look,asleep) || previewHead(avatar,asleep),([x,y,z]) => [x,y-.91,z]);
     return mesh;
   }
-  // The host has a bespoke apron, hat and waving hand fixed to this bust.
-  if (host) return { torso:bust(false), tone, cloth, jersey };
   let awake, resting;
   const bag = [], b = geometry(bag);
   const belt = pack === "ceinture-trail-2" || product(pack)?.hydratation?.volume_ml === 2000;
@@ -95,7 +90,7 @@ function hiker(look, { player=false, host=false } = {}) {
     addGear(geometry(boot), { id:shoe, kind:"shoes", simpleLaces:true }, false);
     append(shoeMesh,boot,([x,y,z]) => [x*1.17,y*1.19-.091,z*1.13+.054]);
   }
-  // Only the cap changes between the two meshes. Keep at most one rigged
+  // The head is uncovered in bed. Keep at most one rigged
   // body per person. The door, bench and crockery supply the same contacts
   // to the live skeleton and to the lightweight fallback.
   let model, sleeping, indices;
@@ -112,7 +107,7 @@ function hiker(look, { player=false, host=false } = {}) {
     }
     return model;
   }
-  return { dress, dispose, tone, cloth, jersey, shoeMesh, bag, belt, poles:poles && gearColors(poles),
+  return { dress, dispose, tone, cloth, jersey, jacket, edging, shoeMesh, bag, belt, poles:poles && gearColors(poles),
     get indices() { return indices; },
     get torso() { return awake ??= bust(false); },
     get resting() { return resting ??= bust(true); },
@@ -122,7 +117,7 @@ function hiker(look, { player=false, host=false } = {}) {
 const bootSpot = side => [-1.813+side*.079,-2.783,.118];
 
 function drawHiker(faces, actor, { hip, yaw=0, lean=0, hands, feet, boots, lying=0, asleep=false,
-  sip=0, bite=0, handles=[0,0] }) {
+  sip=0, bite=0, handles=[0,0], waving=false }) {
   // The runner's +X (left) maps to the room's negative lateral axis.
   // Never send the inventory or physiologic state to the room renderer.
   const vertices = actor.dress?.(asleep)?.frame(new Float32Array([
@@ -137,27 +132,45 @@ function drawHiker(faces, actor, { hip, yaw=0, lean=0, hands, feet, boots, lying
     return;
   }
   const g = geometry(faces), root = frame(hip,yaw), body = frame(hip,yaw,lean);
-  append(faces,asleep ? actor.resting : actor.torso,body);
+  if (actor.poseBust) actor.poseBust(hip,yaw,lean);
+  else append(faces,asleep ? actor.resting : actor.torso,body);
   sides.forEach((s,i) => {
     const shoulder = body([s*.19,.444,0]);
     const distance = Math.hypot(...hands[i].map((v,i) => v-shoulder[i]));
     const hand = mix(shoulder,hands[i],Math.min(1,.652/distance));
     const elbow = joint(shoulder,hand,[.44*s*cos(yaw)-sin(yaw),-.44*s*sin(yaw)-cos(yaw),-.8],.305);
-    const cuff = mix(shoulder,elbow,.56);
+    const cuff = mix(shoulder,elbow,actor.poseBust ? .83 : .56);
     g.body(shoulder[0],shoulder[1]-.071,shoulder[2],.071,.142,.071,actor.jersey);
     g.rod(shoulder,cuff,.076,actor.jersey,9,.065);
-    g.rod(cuff,elbow,.061,actor.tone,8,.048);
-    g.rod(elbow,hand,.055,actor.tone,8,.036);
-    g.body(elbow[0],elbow[1]-.049,elbow[2],.049,.098,.049,actor.tone);
-    g.body(hand[0],hand[1]-.05,hand[2],.046,.10,.045,actor.tone);
-    if (s < 0) g.rod(mix(elbow,hand,.69),mix(elbow,hand,.78),.049,ink);
+    if (actor.poseBust) {
+      // The keeper rolls both sleeves to the elbow, clear of the soup.
+      g.rod(mix(shoulder,cuff,.79),cuff,.074,"#597e8a",10,.072);
+      g.rod(mix(shoulder,cuff,.92),cuff,.074,ink,10,.072);
+    }
+    const sleeve = actor.jacket ? actor.jersey : actor.tone;
+    const wrist = mix(elbow,hand,.84);
+    g.rod(cuff,elbow,.065,sleeve,9,.055);
+    g.rod(elbow,wrist,.059,sleeve,9,.04);
+    g.rod(wrist,hand,.039,actor.tone,8,.036);
+    g.body(elbow[0],elbow[1]-.055,elbow[2],.055,.11,.055,sleeve);
+    if (actor.jacket || s < 0) g.rod(mix(elbow,hand,.73),wrist,.047,actor.jacket ? actor.edging : ink);
+    if (!waving || s>0) {
+      g.profile(...hand,[[-.045,0],[-.025,.04,.032],[.021,.042,.034],[.043,0]],actor.tone,9);
+      const palm = frame(hand,yaw);
+      for (let j=0;j<4;j++) {
+        const finger = (j-1.5)*.018;
+        g.rod(palm([finger,-.023,.024]),palm([finger,.012,.044]),.01,actor.tone,5,.008);
+      }
+      g.rod(palm([-s*.027,.013,-.012]),palm([-s*.029,.022,.035]),.016,actor.tone,6,.011);
+    }
     const thigh = root([s*.098,0,0]);
     const knee = joint(thigh,feet[i],[sin(yaw)*(1-lying),cos(yaw)*(1-lying),lying],.435);
     const hem = mix(thigh,knee,.55);
     g.rod(thigh,hem,.098,actor.cloth,10,.091);
-    g.rod(hem,knee,.086,actor.tone,9,.063);
-    g.rod(knee,feet[i],.069,actor.tone,9,.041);
-    g.body(knee[0],knee[1]-.063,knee[2],.063,.126,.063,actor.tone);
+    const leg = actor.poseBust ? actor.cloth : actor.tone;
+    g.rod(hem,knee,.086,leg,9,.063);
+    g.rod(knee,feet[i],.069,leg,9,.041);
+    g.body(knee[0],knee[1]-.063,knee[2],.063,.126,.063,leg);
     const foot = frame(feet[i],yaw,-lying*PI/2);
     const sock = [];
     geometry(sock).body(0,-.069,.048,.052,.11,.112,linen);
@@ -344,7 +357,7 @@ function bunk(faces, actor, t, [x,level,house], upper = false) {
   return { eye:[x+1.02,-1.16,level+1.46], target:[x+.95,-3.32,level+1.38-.12*lying], wide:true };
 }
 
-export function refugeActors(look, house) {
+export function refugeActors(look, house, keeperMesh) {
   const seat = maiaSeat(house);
   const berth = firstBerth(house);
   const actor = hiker(look,{player:true});
@@ -362,7 +375,7 @@ export function refugeActors(look, house) {
       const t = leaving ? 4.4-time : time-2.88;
       view = t<0 ? entrance(faces,actor,leaving ? -t : time,leaving) : bench(faces,actor,t,false);
     } else if (kind === "service") {
-      cook ??= innkeeper();
+      cook ??= innkeeper(keeperMesh);
       const lid = kitchen(faces,cook,time);
       const handover = ease(time,2.4,4);
       view = { eye:[-3.68+.54*handover,1.34,1.83], target:[-4.39+.65*handover,2.55,1.32-.12*handover], lid };
@@ -375,7 +388,7 @@ export function refugeActors(look, house) {
     const yaw = Math.atan2(dx,dy), pitch = Math.atan2(dz,Math.hypot(dx,dy));
     const x = sin(yaw), y = cos(yaw), s = sin(pitch), c = cos(pitch);
     const camera = [y,-x,0, -x*s,-y*s,c, x*c,y*c,s];
-    const bodies = [actor.body, guest.body].filter(Boolean);
+    const bodies = (kind === "service" ? [cook.body] : [actor.body,guest.body]).filter(Boolean);
     const focal = view.wide ? Math.min(width*.427,height*.532)
       : Math.min(width*.82,height*1.013)*(view.zoom ?? 1);
     return { eye,camera,width,height,door,lid:view.lid,faces,bodies,focal };
@@ -383,23 +396,29 @@ export function refugeActors(look, house) {
   return { shot, equipment, dispose() { actor.dispose(); guest.dispose(); } };
 }
 
-function innkeeper() {
-  const keeper = hiker({ style:[0,2,0,0,1,0,0], models:["keeper"] }, { host:true });
-  const g = geometry(keeper.torso), apron = "#28615c", trim = "#d39a5a";
-  g.line([[-.032,.653,.109],[-.016,.641,.115],[.016,.641,.115],[.032,.653,.109]],.005,"#a4513c");
-  // Bib, leather shoulder straps and a folded cloth in the apron pocket.
-  g.box(0,.154,.121,.137,.24,.009,apron);
-  g.box(0,.144,.132,.093,.051,.003,"#1d4d4a");
-  g.box(-.034,.168,.137,.038,.057,.003,linen);
-  for (const s of sides) {
-    g.line([[s*.11,.379,.135],[s*.121,.466,.102],[s*.108,.526,.043],[s*.106,.526,-.061]],.015,trim);
-    g.rod([s*.11,.379,.14],[s*.11,.379,.151],.009,brass);
+// The keeper's Blender bust uses the same indexed XYZ + paint records as
+// the furniture, in local (side, up, forward) millimetres. Keep its baked
+// shading and topology across gestures. Only the positions change.
+function innkeeper(data) {
+  const keeper = { tone:"#d6895e", jersey:"#365868", cloth:"#243b4c" };
+  if (!data) {
+    const model = hiker({ style:[0,2,0,0,1,0,0], models:["keeper"] });
+    return { ...keeper, torso:model.torso };
   }
-  g.box(.045,.316,.134,.042,.016,.005,linen);
-  g.box(.045,.316,.14,.026,.004,.002,ink);
-  // Wool hat with a ribbed band.
-  g.profile(0,.752,-.01,[[0,.121,.13],[.044,.123,.131],[.049,.115,.126],[.107,.091,.092],[.142,0,0]],
-    ["#892f26",linen,"#b14629","#bb5032"],12);
+  const count = new DataView(data).getUint16(0,true);
+  const local = new Int16Array(data,2,count*5);
+  const world = local.slice();
+  keeper.body = { vertices:new Uint8Array(world.buffer), indices:new Uint16Array(data,2+count*10) };
+  keeper.poseBust = ([x,y,z],yaw,lean) => {
+    const c = cos(yaw), s = sin(yaw), u = cos(lean), v = sin(lean);
+    for (let i=0;i<local.length;i+=5) {
+      const side = local[i], up = local[i+1], front = local[i+2];
+      const d = front*u + up*v;
+      world[i] = Math.round(x*1000 + c*side + s*d);
+      world[i+1] = Math.round(y*1000 - s*side + c*d);
+      world[i+2] = Math.round(z*1000 + up*u - front*v);
+    }
+  };
   return keeper;
 }
 
@@ -439,16 +458,27 @@ function welcome(keeper,t,glance,task,reach) {
   const lean = .045+.19*glance+.08*(ease(t,.25,.58)-ease(t,.58,1.08));
   const pose = frame(hip,yaw);
   const palm = pose([-.256-lift*.122+turn*.18,.157+.53*lift,.487-.299*lift]);
-  drawHiker(faces,keeper,{ hip,yaw,lean, hands:[palm,serve(faces,pose,task,reach)],
+  drawHiker(faces,keeper,{ hip,yaw,lean,waving:true, hands:[palm,serve(faces,pose,task,reach)],
     feet:sides.map(s => pose([s*.118,-.869,.04*s])) });
   // The wrist turns as the hand rises from the counter.
-  const g = geometry(faces), hand = frame(palm,yaw,(1-lift)*PI/2);
-  const finger = (x,h) => hand([x*cos(turn)+h*sin(turn),h*cos(turn)-x*sin(turn),0]);
+  const hand = frame(palm,yaw,(1-lift)*PI/2);
+  const fingers = [], g = geometry(fingers);
+  g.profile(0,0,0,[[-.049,0],[-.033,.036,.025],[.004,.044,.021],[.033,.041,.016],[.045,0]],keeper.tone,10);
   for (let i=0; i<4; i++) {
-    const x = (i-1.5)*.021;
-    g.rod(finger(x,.022),finger(x*1.28,[.092,.106,.114,.104][i]),.011,keeper.tone,6,.008);
+    // Taper, splay and curl from the knuckle to a rounded fingertip.
+    const x = (i-1.5)*.02, length = [.059,.077,.085,.077][i];
+    const spread = x*(.14+.26*lift), curl = .007+.004*(3-i);
+    g.profile(x,.022,0,[
+      [0,.012,.014],[length*.48,.01,.011,spread*.56,.002],
+      [length*.87,.009,.009,spread,curl*.65],
+      [length-.003,.007,.007,spread,curl],[length,0,0,spread,curl],
+    ],keeper.tone,7);
   }
-  g.rod(finger(.03,0),finger(.07,.052),.016,keeper.tone,6,.011);
+  g.profile(.024,-.023,.008,[
+    [0,.015,.013],[.028,.018,.016,.014,.006],[.057,.012,.013,.036,.011],
+    [.071,.009,.01,.042,.015],[.075,0,0,.043,.017],
+  ],keeper.tone,8);
+  append(faces,fingers,([x,h,z]) => hand([x*cos(turn)+h*sin(turn),h*cos(turn)-x*sin(turn),z]));
   return faces;
 }
 
@@ -639,13 +669,13 @@ function laundry(wet) {
   return faces;
 }
 
-export function roomOccupants(house) {
+export function roomOccupants(house, keeperMesh) {
   const [seatX] = maiaSeat(house);
   const [bunkX,level] = firstBerth(house);
   const approach = upstairs(house) ? 11 : house === "venasque" ? 8.5 : 7;
   const host = batch("advice"), friend = batch("seat"), visitors = batch("people");
   const guestSeat = batch("seat"), dorm = batch("dorm"), line = batch("bench"), sill = batch("exit");
-  const keeper = innkeeper(), guest = maia(), sleepers = [];
+  const keeper = innkeeper(keeperMesh), guest = maia(), sleepers = [];
   let lastFrame, lastWave, lastGlance, lastLift, lastTalk, lastKitchen, lastBed, lastVisit;
   let task, lastTask, lastReach;
   let walker, door = 0, lid, wetSince, moisture, occupied = 0, atRest = 0, quiet = false, dialogue = "";
@@ -705,7 +735,7 @@ export function roomOccupants(house) {
       lastKitchen = cooking;
       const faces = [];
       lid = cooking == null ? null : kitchen(faces,keeper,cooking);
-      poseBatch(host,lid ? faces : welcome(keeper,wave,glance,task,reach));
+      poseBatch(host,lid ? faces : welcome(keeper,wave,glance,task,reach),keeper.body ? [keeper.body] : []);
     }
     const visitTime = t%43-6;
     const stay = quiet || visitTime<0 || visitTime>=2*approach+11 ? null : visitTime;
@@ -725,7 +755,7 @@ export function roomOccupants(house) {
         walker = null;
         door = 0;
       } else {
-        walker ??= hiker(npcLook([0,1,1,2,0,0,0],"kiprun-run-900-pluie-h"));
+        walker ??= hiker(npcLook([0,1,0,1,1,0,1],"kiprun-run-900-pluie-h"));
         door = visit(faces,walker,stay,replying ? gesture : 0,seatX+.782,approach,house);
       }
       poseBatch(guestSeat,faces,walker?.body ? [walker.body] : []);

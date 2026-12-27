@@ -1,3 +1,4 @@
+import { signs } from "./refuge-textures.js";
 import { multiLevel } from "./refuge-layout.js";
 import { maiaSeat, refugeActors, roomOccupants } from "./refuge-actors.js";
 import { visitorMesh } from "./adventure-avatar.js";
@@ -56,7 +57,7 @@ flat in int surface;
 uniform sampler2D wood, stone, tile, peaks, shade, print, directions;
 uniform vec3 eye, accent;
 uniform float daylight, storm, time, door, wing;
-uniform bool dynamicMesh, snow, hospice, large;
+uniform bool dynamicMesh, snow, hospice, large, venasque, diorama, realistic;
 out vec4 color;
 
 float light(vec3 normal, vec3 source) {
@@ -65,25 +66,27 @@ float light(vec3 normal, vec3 source) {
 }
 
 // Keep the projection in sync with bake_shade() in tools/huts.py.
-float ambient() {
+// Red and green store occlusion, blue stores sun visibility at ground level.
+vec2 illumination(bool desk, bool dining) {
   vec2 uv;
-  if (large) {
+  if (desk) uv = vec2(p.x+6.,p.y+18.1);
+  else if (dining) uv = p.y < -2. ? vec2(p.x+3.6,p.y+23.323) : vec2(p.x+17.,p.y+22.165);
+  else if (large) {
     if (abs(p.z)<.001) uv = vec2(p.x+17.,p.y+4.);
     else if (p.x>=6. && abs(p.z-2.9)<.001) uv = vec2(p.x-6.,p.y+16.);
     else if (p.x<6. && abs(p.y-4.)<.001) uv = vec2(p.x+17.,8.+p.z);
-    else if (p.x>=6. && abs(abs(p.y)-4.)<.001) uv = vec2(p.x-6.+wing,(p.y>0.?12.:16.)+p.z-2.9);
+    else if (p.x>=6. && abs(abs(p.y)-4.)<.026) uv = vec2(p.x-6.+wing,(p.y>0.?12.:16.)+p.z-2.9);
     else if (abs(p.x-6.)<.001 && p.z<3.35) uv = vec2(p.y+4.+2.*wing,12.+p.z);
     else if (abs(p.x-6.-wing)<.001) uv = vec2(p.y+4.+2.*wing,16.+p.z-2.9);
-    else return .81 + .19*smoothstep(0.,.31,p.z-(p.x>6.?2.9:0.));
-    return .27 + .73*texture(shade,uv*32./vec2(textureSize(shade,0))).r;
-  }
-  if (abs(p.z) < .001) uv = vec2(p.x+6.,p.y+4.);
+    else return vec2(.81 + .19*smoothstep(0.,.31,p.z-(p.x>6.?2.9:0.)),0.);
+  } else if (abs(p.z) < .001) uv = vec2(p.x+6.,p.y+4.);
   else if (p.z<4. && abs(abs(p.y)-4.) < .001) uv = vec2(p.x+6.,(p.y>0.?8.:12.)+p.z);
   else if (p.z<4. && abs(p.x+6.) < .001) uv = vec2(p.y+4.,16.+p.z);
   else if (p.z<4. && abs(p.x-6.-wing)<.001) uv = vec2(p.y+12.,16.+p.z);
   else if (p.z<4. && abs(p.x-6.) < .071) uv = vec2(p.y+20.,16.+p.z);
-  else return .82 + .18*smoothstep(0.,.28,p.z);
-  return .27 + .73 * texture(shade,uv/vec2(24,20)).r;
+  else return vec2(.82 + .18*smoothstep(0.,.28,p.z),0.);
+  vec2 hit = texture(shade,uv*32./vec2(textureSize(shade,0))).gb;
+  return vec2(.19+.81*hit.x,smoothstep(.04,.96,hit.y));
 }
 
 // Water stays on the pane as the camera moves. Flakes drift past it.
@@ -116,10 +119,30 @@ vec3 windowView(vec2 pane) {
     }
   }
   vec4 ridge = texture(peaks,view);
-  vec3 valley = mix(sky, ridge.rgb*1.1+.08, ridge.a);
+  vec3 landscape = ridge.rgb;
+  if (diorama) landscape = floor(landscape*14.+.5)/14.;
+  vec3 valley = mix(sky, landscape*vec3(1.09,1.15,1.14)+vec3(.11,.14,.18), ridge.a);
   valley = mix(valley,vec3(.68,.75,.81),storm*(.79-.4*ridge.a));
   vec3 dawn = mix(vec3(1.11,.66,.42),vec3(1.),smoothstep(.35,1.,daylight));
   return mix(valley*vec3(.12,.2,.39),valley*dawn,sqrt(daylight)) + glint*(.26+.54*daylight);
+}
+
+// Wool twill. Fade the stitches before they become subpixel, including
+// on the receding sides of bunks and on a moving, low-resolution camera.
+float weave(vec2 uv) {
+  vec2 t = uv * 128.;
+  vec2 fade = 1.-smoothstep(vec2(.12),vec2(.55),fwidth(t));
+  float bias = abs(fract(t.x*.125)*2.-1.);
+  vec2 thread = sin(6.28318 * vec2(t.x,t.y+2.*bias));
+  return 1.+dot(thread,fade)*(realistic ? .082 : .048);
+}
+
+// Windows in the entrance and dining room share the direction used for
+// the floor bake. Only furniture and people need the analytic projection.
+float casement(vec2 q, vec2 halfSize) {
+  vec2 d = abs(q);
+  vec2 edges = (1.-smoothstep(halfSize-.07,halfSize+.04,d))*smoothstep(.0,.075,d);
+  return edges.x*edges.y;
 }
 
 void main(){
@@ -128,14 +151,31 @@ void main(){
   vec3 axis = abs(n);
   vec2 uv = axis.z > .7 ? p.xy : vec2(axis.x > axis.y ? p.y : p.x, p.z);
   vec3 base = tint;
-  if (surface == 1) {
-    vec3 grain = texture(wood, uv/2.2).rgb;
-    base *= grain * vec3(1.33,1.42,1.53);
+  float detail = realistic ? 1. : diorama ? .31 : .61;
+  if (surface == 1 || surface == 23) {
+    vec2 board = surface == 23 ? uv.yx : uv;
+    vec3 grain = texture(wood,board/2.2,realistic ? -.32 : .62).rgb;
+    // Keep broad honey and umber variations even on the illustrated wood.
+    vec3 oak = grain * vec3(1.24,1.42,1.69);
+    base *= mix(vec3(.86,.78,.70),oak,detail);
   }
-  if (surface == 2) base *= texture(stone, uv/2.1).rgb;
-  if (surface == 3) {
-    vec3 clay = texture(tile, uv/2.95).rgb;
-    base *= mix(clay, vec3(clay.r), .83) * 1.19;
+  if (surface == 2) {
+    vec3 rock = texture(stone,uv/1.82).rgb;
+    base *= mix(vec3(.52,.49,.48),rock*vec3(1.,1.11,1.24),.4+.6*detail);
+  }
+  bool ground = !dynamicMesh && n.z>.98 && (abs(p.z)<.001 || (large && p.x>=6. && abs(p.z-2.9)<.001));
+  if (surface == 3 || surface == 22 || (ground && surface == 0)) {
+    float clay = texture(tile,uv/3.36).r;
+    float grit = texture(stone,uv/1.76).g;
+    base *= surface == 3 ? mix(.87,clay*1.22,.45+.55*detail) : 1.+(grit-.46)*.48*detail;
+  }
+  if (ground && p.z<.001 && !venasque) {
+    // A flush rug leaves every floor triangle walkable and tappable.
+    vec2 rug = (p.xy+vec2(.34,.48))/vec2(1.84,3.68);
+    float edge = max(abs(rug.x),abs(rug.y));
+    if (edge < .5) {
+      base = texture(print,clamp(rug,-.494,.494)*.5+vec2(.25,.75)).rgb*weave(p.xy);
+    } else base *= .75+.25*smoothstep(.5,.509,edge);
   }
   if (surface == 4) {
     color = vec4(windowView(uv),1);
@@ -143,26 +183,57 @@ void main(){
   }
   if (surface == 5) { color = vec4(tint,1); return; }
   if (surface == 6) {
-    float x = 26.*p.x + 3.*sin(7.*p.z+time);
-    float h = p.z + .052*sin(x+time*2.) + .085*cos(1.7*x-time*3.) + .035*sin(x*3.);
-    float flame = (1.-smoothstep(.55,.78,h))*(1.-smoothstep(.31,.41,abs(p.x+3.95)));
+    vec2 fire = vec2((p.x+3.95)*4.,(p.z-.37)*2.1);
+    float sway = .12*sin(7.*fire.y-3.*time+fire.x);
+    float x = fire.x+sway+.09*sin(fire.x*13.+time*3.1);
+    float crest = .5+.18*sin(7.*x+time*3.2)+.16*sin(x*17.-time*2.7)+.09*sin(22.*x+time*5.);
+    float glow = (crest-fire.y)*1.6+.32-.26*abs(x);
     float coal = randomCell(floor(uv*vec2(23.,42.))) * (1.-smoothstep(.37,.48,p.z));
-    vec3 heat = mix(vec3(.13,.043,.018),vec3(1.,.26,.025),smoothstep(.0,.55,flame));
-    heat += vec3(.2,.65,.31)*smoothstep(.64,1.,flame)*(1.-coal);
+    vec3 heat = mix(vec3(.092,.066,.059),vec3(.91,.18,.015),smoothstep(-.43,.34,glow));
+    heat += vec3(.24,.70,.34)*smoothstep(.26,1.,glow)*(1.-coal);
     color = vec4(heat,1);
     return;
   }
   if (surface == 7) {
-    vec2 blur = max(fwidth(uv)*68., vec2(.15));
-    vec2 checks = smoothstep(-blur,blur,sin(uv*109.));
-    base = mix(base,vec3(1.,.96,.89),.5*(checks.x+checks.y));
+    vec2 blur = max(fwidth(uv)*57., vec2(.1));
+    vec2 checks = smoothstep(-blur,blur,sin(uv*79.));
+    base = mix(base,vec3(1.,.945,.84),.5*(checks.x+checks.y));
   }
   if (surface == 8) base = mix(vec3(1.),base,smoothstep(.08,.14,length(fract(uv*17.)-.5)));
-  if (surface == 9 && p.z < 1.04+1.66*abs(fract(uv.x*.27)*2.-1.)) base = vec3(.51,.52,.52);
-  if (surface == 10) base = texture(print,vec2((p.x-1.595)/3.38,.25+(2.18-p.z)*.625)).rgb;
-  if (surface == 11) base = texture(print,vec2((p.x+5.585)/4.81,(2.848-p.z)*.665)).rgb;
-  if (surface == 12) base = texture(print,vec2(.5+(p.x+3.8)/2.72,.25+(2.134-p.z)*.677)).rgb;
-  if (surface == 13) base = accent;
+  if (surface == 9) {
+    // Broken ridgelines in the painted frieze of La Renclusa.
+    float x = uv.x;
+    float ridge = 1.65+.54*abs(fract(x*.27)*2.-1.)+.23*sin(2.9*x)+.095*cos(7.*x)+.057*sin(14.*x);
+    if (p.z < ridge) base = vec3(.53,.61,.62);
+    if (p.z < ridge-.21-.16*sin(8.*x)) base = vec3(.37,.46,.49);
+    if (p.z < 1.16+.19*sin(3.*x)+.088*cos(5.5*x)) base = vec3(.21,.33,.36);
+  }
+  if (surface == 10) base = texture(print,vec2((p.x-1.595)/3.38,.125+(2.18-p.z)*.3125)).rgb;
+  if (surface == 11) base = texture(print,vec2((p.x+5.585)/4.81,(2.848-p.z)*.3325)).rgb;
+  if (surface == 12) base = texture(print,vec2(.5+(p.x+3.8)/2.72,.125+(2.134-p.z)*.3385)).rgb;
+  if (surface == 13 || surface == 24) base = accent*(tint.g/.443);
+  if (surface == 17 || surface == 24 || surface == 7 || surface == 8) {
+    if (!dynamicMesh) base *= weave(uv);
+    if (surface == 17 && !dynamicMesh && p.x>6. && abs(p.y)>2.72) {
+      float band = abs(fract(uv.x*2.72)-.5);
+      base = mix(base,vec3(.99,.88,.69),.26*(1.-smoothstep(.013,.032,abs(band-.322))));
+    }
+  }
+  if (surface == 19 && n.z>.9) {
+    vec2 book = (p.xy-vec2(-3.347,2.363))/vec2(.428,-.293);
+    base *= texture(print,vec2(.75)+.5*book).rgb;
+  }
+  if (surface == 20) {
+    // Postcards are crops of this hut's actual panorama.
+    vec2 card = (p.xz-vec2(-.04,1.822))/vec2(.37,-.525);
+    vec2 crop = vec2(dot(floor(card+.5),vec2(.22,.38)),.38)+fract(card+.5)*vec2(.082,.181);
+    vec4 printView = texture(peaks,crop);
+    base = mix(vec3(.59,.79,.87),printView.rgb*1.23,printView.a);
+  }
+  if (surface == 21 || surface == 9) {
+    float chalk = texture(stone, uv/3.36,2.).g;
+    base *= 1.+(chalk-.45)*.26*detail;
+  }
   if (surface == 14) {
     float u = .5+(p.x-.31)/2.82;
     base = texture(directions,vec2(n.y>0.?1.-u:u, (n.y>0.?.375:.125)+(2.574-p.z)*.615)).rgb;
@@ -172,10 +243,30 @@ void main(){
   if (surface == 16) base = texture(directions,vec2(.5+(p.x+9.)/2.56,.75+(1.66-p.z)*.41)).rgb;
 
   float sun = daylight * (1.-.52*storm);
-  vec3 lit = mix(vec3(.43,.34,.31),vec3(.56,.55,.55),sun) + n.z*.094;
+  bool desk = !dynamicMesh && abs(p.z-1.05)<.001 && p.y>2. && p.y<2.8 && p.x<-.6 && p.x>-5.8;
+  bool dining = !dynamicMesh && (abs(p.z-.801)<.001 || abs(p.z-.811)<.001)
+              && (abs(p.y+.665)<.45 || (!large && p.x>2.5 && abs(p.y+2.823)<.45));
+  vec2 baked = illumination(desk,dining);
+  vec3 view = normalize(eye-p);
+  vec3 sky = diorama ? vec3(.31,.44,.61) : vec3(.34,.423,.534);
+  vec3 lit = mix(vec3(.19,.185,.24),sky,sun) + n.z*.079;
+  // Cool reflected skylight, warm lamps and a distinct directional key.
+  vec3 key = normalize(vec3(.37,-1.,.425));
+  float lambert = max(0.,dot(n,key));
+  float direct = baked.y;
+  if (!ground && !desk && !dining) {
+    vec2 pane = p.xz+(p.y+3.84)*vec2(.37,.425);
+    direct = casement(pane-vec2(-1.84,2.035),vec2(.805,.685))
+           + casement(pane-vec2(0.,1.62),vec2(.515,.455));
+  }
+  lit += vec3(.55,.79,1.)*sun*light(n,vec3(-1.84,-3.65,2.08))*1.36;
+  lit += vec3(.89,.94,1.)*sun*(.115*lambert+.04*max(0.,n.z));
   float spots = light(n,vec3(-3.2,2.,2.85)) + light(n,vec3(2.,2.,2.85))
               + light(n,vec3(sign(p.x)*3.95,-2.,2.88)) + light(n,vec3(0.,-2.,2.94));
-  lit += vec3(1.,.78,.53)*spots*(1.1-.31*sun)*(1.-.39*max(0.,-n.z));
+  vec3 amber = mix(vec3(1.,.62,.31),vec3(1.,.789,.52),sun);
+  lit += amber*spots*(1.22-.48*sun)*(1.-.5*max(0.,-n.z));
+  // Local pool under the shelf overhang, including the register and the face.
+  lit += amber*light(n,vec3(-3.63,1.85,2.51))*.39;
   if (hospice) {
     float bar = light(n,vec3(-5.05,2.31,2.26)) + light(n,vec3(-.56,2.31,2.26));
     lit += vec3(.38,.245,.11)*bar*(1.-smoothstep(2.2,2.46,p.z));
@@ -188,11 +279,10 @@ void main(){
     float lamps = light(n,vec3(x,-1.05,3.04)) + light(n,vec3(x,2.13,3.04));
     lit += vec3(1.,.82,.62)*lamps*1.13;
     lit += vec3(.78,.89,1.)*sun*light(n,vec3(x,-3.69,1.94))*1.44;
-    vec2 beam = p.xz + (p.y+3.83)*vec2(.26,.63);
+    vec2 beam = p.xz + (p.y+3.83)*vec2(.37,.425);
     float pane = abs(beam.x-x);
     float strip = (1.-smoothstep(.88,1.08,pane))*smoothstep(.01,.12,pane);
-    lit += vec3(.63,.5,.31)*sun*max(0.,n.z)*strip*(1.-smoothstep(2.49,2.72,beam.y))
-           *smoothstep(.62,1.,beam.y)*(1.-storm);
+    if (!ground && !dining) direct += strip*(1.-smoothstep(2.49,2.72,beam.y))*smoothstep(.62,1.,beam.y);
     if (!hospice) lit += vec3(.92,.78,.62)*light(n,vec3(-9.,4.4,2.51));
   } else if (!large && p.x>=6.) {
     // At Maupas the decks are lit from across the aisle, at Vénasque
@@ -224,35 +314,31 @@ void main(){
   float aisle = smoothstep(-2.61,-2.36,p.x);
   float table = smoothstep(.76,.81,p.z);
   if (!large) lit += vec3(.54,.42,.26) * max(0.,n.z) * max(aisle,table) * beam * sun * (1.-storm);
-  if (dynamicMesh) lit += vec3(.23,.215,.21) * (.6+.4*dot(n,normalize(eye-p)));
-  vec3 rgb = base * lit * ambient();
+  float sunshine = sun*(1.-storm)*direct;
+  lit += vec3(1.,.79,.46)*sunshine*(.57+lambert*.74);
+  lit += vec3(.87,.5,.19)*light(n,vec3(-4.91,-3.22,1.77))*(.9-.59*sun);
+  float grazing = 1.-max(0.,dot(view,n));
+  if (dynamicMesh) {
+    // A cool rim separates the figures from warm timber at table height.
+    // Soft compression on skin under the counter lights and in direct sun.
+    lit = lit/(1.+.39*lit) + vec3(.23,.18,.15)*(.18+.82*lambert);
+    lit += vec3(.19,.27,.39)*grazing*grazing*(.5+.5*sun);
+  }
+  if (diorama) lit = mix(lit,floor(7.*lit+.5)/7.,.34);
+  vec3 rgb = base * lit * baked.x;
+  if (surface == 18 || surface == 1 || surface == 23 || surface == 3) {
+    vec3 halfVector = normalize(key+view);
+    float gloss = pow(max(0.,dot(n,halfVector)),surface==18 ? 29. : 17.);
+    float specular = surface==18 ? .51 : .085;
+    rgb += (vec3(1.,.86,.68)*gloss + sky*grazing*grazing*.59)*specular*(.52+.48*sun);
+  }
+  // Blue-grey in deep shadow, honey on sunlit planes, like the outer walls.
+  rgb += vec3(.044,.059,.093)*(1.-smoothstep(.03,.61,max(rgb.r,max(rgb.g,rgb.b))));
+  if (diorama) rgb = mix(vec3(dot(rgb,vec3(.25,.64,.11))),rgb,1.15);
   // Roll off bright lamps on pale walls and skin.
   vec3 excess = max(vec3(0.),rgb-.78);
   color = vec4(min(vec3(.78),rgb) + excess/(1.+excess*4.4),1.);
 }`;
-
-// A single atlas for the hut name, paper map and chalkboard.
-function signs(name, atlas) {
-  const panel = document.createElement("canvas");
-  panel.width = 1024;
-  panel.height = 512;
-  const c = panel.getContext("2d");
-  c.fillStyle = "#183737";
-  c.fillRect(0, 0, 1024, 512);
-  c.textAlign = "center";
-  c.fillStyle = "#ffe6b7";
-  c.font = "bold 63px Georgia, serif";
-  c.fillText(name.toUpperCase(), 512, 87, 947);
-  c.drawImage(atlas, 0, 128, 512, 384);
-  c.fillStyle = "#192a29";
-  c.fillRect(512, 128, 512, 384);
-  c.font = "italic 54px Georgia, serif";
-  c.fillStyle = "#fff6da";
-  c.fillText("À la carte", 768, 218);
-  c.font = "italic 33px Georgia, serif";
-  ["Menu montagnard", "Demi-pension", "Petit-déjeuner"].forEach((label, i) => c.fillText(label, 768, 299 + 61*i));
-  return panel;
-}
 
 function wayfinding(house) {
   const panel = document.createElement("canvas");
@@ -292,9 +378,9 @@ async function resource(name, signal) {
 
 // Use the very same triangles for taps and rendering. Five shorts per vertex
 // cover XYZ in millimetres and the four bytes of paint without copying them.
-export function roomGeometry(common, room, house) {
+export function roomGeometry(common, room, house, keeper) {
   const large = multiLevel(house);
-  const occupants = roomOccupants(house);
+  const occupants = roomOccupants(house, keeper);
   const meshes = [common, room].map(data => {
     const count = new DataView(data).getUint16(0, true);
     return { vertices: new Int16Array(data, 2, count*5), indices: new Uint16Array(data, 2+count*10) };
@@ -367,6 +453,8 @@ export function roomGeometry(common, room, house) {
       if (X>2580 && X<5230 && Y>-1700 && Y<380 && Z<1320) return "seat";
     }
     if (hit !== furniture) return null;
+    // A view through the new casement is neither a nap nor a departure.
+    if (Y < -3600 && X < -850 && X > -2800 && Z > 1250) return null;
     if (Y < 0) return X < -1000 ? "bench" : Z < 22 ? "floor" : "exit";
     // Counter bays, chalkboard behind the keeper, notices and gear rack.
     if (X > -500) return X < 1460 ? "board" : X < 3460 ? "map" : "pack";
@@ -381,12 +469,15 @@ export function roomGeometry(common, room, house) {
 export async function interior(canvas, journal, signal) {
   const [name, accent] = huts[journal.room] || huts["refuge:way/63820853"];
   const large = multiLevel(name);
-  const [common, room, shade, wood, stone, tile, peaks, atlas] = await Promise.all([
+  const [common, room, shade, wood, stone, tile, peaks, atlas, keeper] = await Promise.all([
     "common.bin", name + ".bin", "shade-"+name+".webp", "oak_wood_planks.webp", "rustic_stone_wall.webp",
     "brown_floor_tiles.webp", "view-" + name + ".webp", "map.webp",
-  ].map(file => resource(file, signal)));
+  ].map(file => resource(file, signal)).concat(
+    // Keep the room and its services available with the simpler host.
+    resource("keeper.bin", signal).catch(() => null),
+  ));
   signal.throwIfAborted();
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
+  const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "low-power" });
   if (!gl || gl.isContextLost()) throw Error("WebGL 2");
   const program = gl.createProgram();
   signal.addEventListener("abort", () => { gl.useProgram(null); gl.deleteProgram(program); });
@@ -403,11 +494,17 @@ export async function interior(canvas, journal, signal) {
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
   const uniform = key => gl.getUniformLocation(program, key);
+  // Use the effective selection, including link overrides and the mobile
+  // fallback applied by relief.rs. The settings are outside this modal.
+  const style = document.querySelector('input[name="landscape"]:checked')?.value;
+  gl.uniform1i(uniform("diorama"), style === "diorama");
+  gl.uniform1i(uniform("realistic"), style === "realiste");
+  gl.uniform1i(uniform("venasque"), name === "venasque");
   gl.uniform3fv(uniform("accent"), accent);
   gl.uniform1i(uniform("hospice"), name === "hospice");
   gl.uniform1i(uniform("large"), large);
   gl.uniform1f(uniform("wing"), name === "llauset" || name === "maupas" ? 9 : name === "venasque" ? 6 : 7);
-  const images = { wood, stone, tile, peaks, shade, print: signs(journal.at, atlas) };
+  const images = { wood, stone, tile, peaks, shade, print: signs(journal.at, atlas, accent) };
   if (large) images.directions = wayfinding(name);
   Object.entries(images).forEach(([key, image], i) => {
     const texture = gl.createTexture();
@@ -415,12 +512,13 @@ export async function interior(canvas, journal, signal) {
     gl.activeTexture(gl.TEXTURE0 + i);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1i(uniform(key), i);
     image.close?.();
   });
   atlas.close();
-  const { meshes, pick, occupants } = roomGeometry(common, room, name);
+  const { meshes, pick, occupants } = roomGeometry(common, room, name, keeper);
   signal.addEventListener("abort",occupants.dispose,{once:true});
   // Static Blender meshes, skinned characters and loose objects all use
   // signed XYZ millimetres and four paint bytes. Keep one VAO per stream.
@@ -560,7 +658,7 @@ export async function interior(canvas, journal, signal) {
     return draws.some(({ mesh, revision }) => mesh.revision !== revision &&
       ((host && mesh.key === "advice") || (guests && mesh.key === "seat")));
   }
-  return { draw, pick, house:name, seat, refugeActors: look => refugeActors(look,name),
+  return { draw, pick, house:name, seat, refugeActors: look => refugeActors(look,name,keeper),
     guests: occupants.guests, gestures,
     conditions:occupants.conditions, dialogue:() => occupants.dialogue };
 }

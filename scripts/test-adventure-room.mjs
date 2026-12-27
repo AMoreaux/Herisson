@@ -29,8 +29,12 @@ try {
         html: "text/html", css: "text/css", js: "text/javascript", webp: "image/webp",
       })[file.split(".").pop()] || "application/octet-stream" });
     });
+    // A missing portrait still permits the full 3D visit.
+    if (width === 480) await page.route("**/huts/keeper.bin", route => route.abort());
     await page.goto("https://hut.test/");
-    await page.evaluate(async () => {
+    const landscape = !mobile ? "realiste" : width === 390 ? "diorama" : "illustre";
+    await page.evaluate(async style => {
+      document.getElementById(style).checked = true;
       document.documentElement.removeAttribute("data-launch");
       document.body.hidden = false;
       document.body.setAttribute("data-adventure", "");
@@ -57,7 +61,7 @@ try {
         const guide = mountTutorial(document.createElement("dialog"), () => {}, () => {}, () => {}, () => "b");
         guide.tick(state,"");
       }
-    });
+    }, landscape);
     const room = page.locator("#av-room");
     const control = css => room.locator(css);
     const press = css => mobile ? control(css).tap() : control(css).click();
@@ -71,6 +75,11 @@ try {
       await control("[data-skip]").evaluate(b => b.click());
     }
     await control(marker("advice")).waitFor();
+    assert.deepEqual(await control(".hut-stage canvas").evaluate(canvas => {
+      const gl = canvas.getContext("webgl2");
+      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      return ["diorama", "realistic"].map(key => gl.getUniform(program,gl.getUniformLocation(program,key)));
+    }), [landscape === "diorama", landscape === "realiste"]);
     assert.equal(await control("nav [data-feature]:visible").count(),1);
     assert.ok(await control("nav button:visible").evaluateAll(buttons =>
       buttons.every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44)));

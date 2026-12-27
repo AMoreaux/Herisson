@@ -1,10 +1,11 @@
-"""Model the guarded huts for Adventure. Run with Blender 4.3 (docs/refuges.md)."""
+"""Model the guarded huts for Adventure. Run with Blender 5.3 (docs/refuges.md)."""
 
 import math
 import struct
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Euler, Vector
@@ -13,6 +14,7 @@ from mathutils.bvhtree import BVHTree
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 from hut_furniture import furnish
+from hut_details import details
 from hut_dining import restaurant
 from hut_hall import hall
 from hut_upper import upstairs
@@ -25,15 +27,20 @@ OUT = Path(__file__).resolve().parents[1] / 'crates/pyren3d-viewer/assets/huts'
 HUTS = ('hospice', 'renclusa', 'llauset', 'venasque', 'portillon', 'maupas')
 # Surface numbers are shared with refuge-scene.js. Textures use world coordinates.
 MATERIALS = {
-    'wood': ('#f4cfac', 1), 'beam': ('#926049', 1), 'pine': ('#fff4db', 1),
-    'stone': ('#fff6ee', 2), 'tiles': ('#868d99', 3), 'taupe': ('#d4c3b4', 3),
+    'wood': ('#efcf9d', 1), 'beam': ('#946755', 1), 'pine': ('#fff7dd', 1),
+    'stone': ('#fff6ee', 2), 'tiles': ('#7f909e', 3), 'taupe': ('#c4b8a4', 3),
     'glass': ('#9acbd9', 4), 'lamp': ('#ffe5ae', 5), 'fire': ('#ff7b32', 6),
-    'gingham': ('#a32122', 7), 'dots': ('#c42a39', 8), 'mural': ('#f8f3ec', 9),
+    'gingham': ('#9d362c', 7), 'dots': ('#ad2832', 8), 'mural': ('#f8f3ec', 9),
     'map': ('#f6edd1', 10), 'sign': ('#273236', 11), 'menu': ('#293336', 12),
     'wayfinding': ('#245d51', 14), 'locker-sign': ('#293336', 15),
     'portillon-menu': ('#283737', 16),
-    'accent': ('#3d716d', 13), 'brass': ('#da9847', 0), 'iron': ('#283038', 0),
+    'accent': ('#3d716d', 13), 'brass': ('#da9847', 18), 'iron': ('#283038', 18),
     'cream': ('#fff2dc', 0), 'red': ('#b42e1e', 0),
+    'copper': ('#bf6c3e', 18), 'steel': ('#bec9c8', 18),
+    'register': ('#fff2dc', 19), 'postcard': ('#cee1d6', 20),
+    'plaster': ('#f8ebd4', 21), 'slate': ('#8797a0', 22),
+    'stripe': ('#ffcb83', 17),
+    'vertical': ('#dfbf92', 23), 'pack-cloth': ('#3d716d', 24),
 }
 PI = math.pi
 
@@ -44,6 +51,13 @@ def object_mesh(name, pos, vertices, faces, material, rot=(0, 0, 0)):
     obj = bpy.data.objects.new(name, mesh)
     obj.location = pos
     obj.rotation_euler = Euler(rot)
+    # Give the bedding a weave without changing each hut's dye palette.
+    if name in ('Couverture', 'Couverture pliée', 'Couette', 'Couette bleue', 'Couette roulée',
+                'Couette pliée', 'Pli', 'Pli de laine', 'Pli inférieur', 'Oreiller', 'Oreiller blanc',
+                'Ourlet', 'Matelas', 'Tapis', 'Rideau rouge', 'Serviette', 'Drapeau', 'Sac', 'Poche', 'Rabat'):
+        color, surface = MATERIALS.get(material, (material, 0))
+        material = 'cloth-' + material
+        MATERIALS[material] = (color, 24 if surface == 13 else 17)
     mat = bpy.data.materials.get(material)
     if not mat:
         mat = bpy.data.materials.new(material)
@@ -52,6 +66,7 @@ def object_mesh(name, pos, vertices, faces, material, rot=(0, 0, 0)):
         mat['surface'] = surface
     mesh.materials.append(mat)
     collection.objects.link(obj)
+    return mesh
 
 
 def box(name, pos, size, material, rot=(0, 0, 0)):
@@ -59,7 +74,23 @@ def box(name, pos, size, material, rot=(0, 0, 0)):
     vertices = [(x, y, z) for z in (-h, h) for x, y in ((-w, -d), (w, -d), (w, d), (-w, d))]
     faces = [(3, 2, 1, 0), (4, 5, 6, 7)]
     faces.extend((i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4))
-    object_mesh(name, pos, vertices, faces, material, rot)
+    mesh = object_mesh(name, pos, vertices, faces, material, rot)
+    # Only round edges close to the camera. One flat cut on the wood,
+    # two on the softer upholstery and leather, no run-time modifiers.
+    soft = name in ('Coussin', 'Dossier', 'Sac', 'Poche', 'Rabat', 'Fond', 'Chaussure',
+                    'Tige', 'Carrosserie', 'Oreiller', 'Matelas')
+    if soft or name in ('Table', 'Banc', 'Chaise', 'Plateau', 'Caissette', 'Montant',
+                         'Garde-corps', 'Échelon', 'Échelle', 'Lambris', 'Traverse', 'Manteau',
+                         'Corniche', 'Poutre', 'Tablette', 'Panneau trois plis', 'Tabouret',
+                         'Poêle', 'Porte en fonte', 'Marche', 'Provision', 'Sommier'):
+        radius = min(.065 if soft else .013, min(size) * (.32 if soft else .16))
+        if radius >= .003:
+            bm = bmesh.new()
+            bm.from_mesh(mesh)
+            bmesh.ops.bevel(bm, geom=list(bm.edges), affect='EDGES', profile=.5,
+                            offset=radius, segments=2 if soft else 1)
+            bm.to_mesh(mesh)
+            bm.free()
 
 
 def cylinder(name, pos, radius, height, material, rot=(0, 0, 0), sides=12, top=None):
@@ -85,6 +116,15 @@ def entrance():
         box('Bois', (0, -3.72, 1.62 + i * .47), (1.09, .074, .04), 'wood')
     box('Serrure', (-.52, -3.75, .99), (.08, .045, .18), 'iron')
     box('Poignée', (-.46, -3.68, 1.04), (.18, .05, .035), 'brass')
+    # Deep reveal and individual lights above the bench. Clear of the
+    # hinges, stove, seating position and the arrival camera.
+    box('Châssis du banc', (-1.84, -3.938, 2.035), (1.76, .152, 1.52), 'beam')
+    box('Vitre du banc', (-1.84, -3.853, 2.035), (1.61, .028, 1.37), 'glass')
+    for x in (-2.645, -1.84, -1.035):
+        box('Montant', (x, -3.814, 2.035), (.064, .093, 1.41), 'wood')
+    for z in (1.35, 2.035, 2.72):
+        box('Traverse', (-1.84, -3.814, z), (1.68, .097, .057), 'wood')
+    box('Appui', (-1.84, -3.807, 1.313), (1.846, .289, .076), 'wood')
     box('Tapis', (0, -3.16, .008), (1.91, 1.09, .016), '#513931')
     for i in range(6):
         box('Rayure', (0, -3.56 + i * .155, .018), (1.89, .026, .005), '#875539')
@@ -107,8 +147,14 @@ def stove():
             cylinder('Bûche', (x, -3.23, .2 + j * .135), .075, .57, 'beam', (PI/2, 0, 0))
             cylinder('Bois', (x, -2.94, .2 + j * .135), .059, .012, 'pine', (PI/2, 0, 0))
     box('Banc', (-2.23, -3.42, .235), (1.16, .78, .47), 'wood')
-    box('Coussin', (-2.23, -3.33, .54), (1.17, .7, .18), 'accent')
-    box('Dossier', (-2.23, -3.73, .8), (1.17, .16, .81), 'accent', (.14, 0, 0))
+    box('Coussin', (-2.23, -3.33, .54), (1.17, .7, .18), 'pack-cloth')
+    box('Dossier', (-2.23, -3.73, .8), (1.17, .16, .81), 'pack-cloth', (.14, 0, 0))
+    for x in (-2.67, -1.79):
+        for d in (-.039, .039):
+            box('Galon', (x+d, -3.33, .631), (.024, .572, .003), 'stripe')
+            box('Galon', (x+d, -3.660, .885), (.024, .004, .516), 'stripe', (.14, 0, 0))
+    for x in (-2.42, -2.04):
+        cylinder('Bouton capitonné', (x, -3.651, .86), .024, .031, 'brass', (PI/2, 0, 0), 8)
 
 
 def notices():
@@ -120,9 +166,12 @@ def notices():
         x, z = -.04 + i % 4 * .37, 1.81 - i // 4 * .525 + .052 * math.sin(i * 7)
         tilt = (0, .12 * math.sin(i * 2), 0)
         box('Fiche', (x, 3.797, z), (.32, .016, .424), ('cream', '#f3d09d', '#bdd2c5')[i % 3], tilt)
-        box('Entête', (x, 3.786, z + .08), (.21, .01, .108), ('accent', 'red', '#536c75')[i % 3], tilt)
-        for j in range(4):
-            box('Ligne', (x, 3.786, z - .023 - j * .036), (.218, .008, .01), '#847269', tilt)
+        if i in (0, 2, 5, 7):
+            box('Carte postale', (x, 3.785, z+.012), (.286, .009, .304), 'postcard', tilt)
+        else:
+            box('Entête', (x, 3.786, z+.097), (.232, .01, .054), ('accent', 'red', '#536c75')[i % 3], tilt)
+            for j in range(5):
+                box('Ligne', (x, 3.786, z+.02-j*.037), (.22+.037*math.sin(9*j+i), .008, .008), '#847269', tilt)
         cylinder('Punaise', (x, 3.775, z + .194), .018, .036, 'red', (PI/2, 0, 0), 8)
     box('Ardoise', (-3.12, 3.898, 1.58), (1.432, .091, 1.18), 'wood')
     box('Menu', (-3.12, 3.843, 1.58), (1.36, .03, 1.108), 'menu')
@@ -350,6 +399,13 @@ def upper_bunks(index):
 
 
 def architecture(style):
+    if style in (0, 1, 2, 4):
+        # The long blank side of the stairwell faces the common room.
+        box('Soubassement escalier', (3.81,-1.524,.46), (4.38,.04,.92), 'vertical')
+        box('Appui', (3.81,-1.499,.913), (4.39,.08,.07), 'beam')
+        panorama(3.84,-1.507,1.817,2.52,False)
+        for x in (1.67,5.91):
+            box('Montant', (x,-1.49,1.66), (.133,.12,3.32), 'beam')
     if style < 2:
         hall(style, box, cylinder)
         if style == 0:
@@ -389,7 +445,7 @@ def export(group, tree):
         mat = obj.active_material
         rgb = [round(255 * c ** (1/2.2)) for c in mat.diffuse_color[:3]]
         start = len(vertices)
-        detailed = max(obj.dimensions) < 5 and mat['surface'] in (0, 1, 2)
+        detailed = max(obj.dimensions) < 5 and mat['surface'] in (0, 1, 2, 7, 8, 13, 17, 18, 19, 22, 23, 24)
         for v in mesh.vertices:
             point = obj.matrix_world @ v.co
             xyz = [round(1000 * p) for p in point]
@@ -398,6 +454,9 @@ def export(group, tree):
             vertices.append(struct.pack('<hhh4B', *xyz, *color, mat['surface']))
         for face in mesh.loop_triangles:
             triangles.append(struct.pack('<HHH', *(start + i for i in face.vertices)))
+    if len(vertices) > 65535:
+        raise ValueError(f'{group.name} exceeds the u16 mesh budget')
+    print(f'{group.name}: {len(vertices)} vertices, {len(triangles)} triangles', flush=True)
     with (OUT / (group.name + '.bin')).open('wb') as file:
         file.write(struct.pack('<H', len(vertices)))
         file.writelines(vertices)
@@ -405,20 +464,27 @@ def export(group, tree):
 
 
 def scene_tree(groups):
-    vertices, faces = [], []
+    vertices, faces, glass = [], [], set()
     for group in groups:
         for obj in group.objects:
             start = len(vertices)
             vertices.extend(obj.matrix_world @ v.co for v in obj.data.vertices)
+            if obj.active_material['surface'] == 4:
+                glass.update(range(len(faces), len(faces) + len(obj.data.loop_triangles)))
             faces.extend([start + i for i in tri.vertices] for tri in obj.data.loop_triangles)
-    return BVHTree.FromPolygons(vertices, faces, all_triangles=True)
+    return BVHTree.FromPolygons(vertices, faces, all_triangles=True), glass
 
 
-def bake_shade(tree, name):
-    """Match the floor and wall UVs of ambient() in refuge-scene.js."""
+def bake_shade(tree, glass, name):
+    """Match the floor and wall UVs of illumination() in refuge-scene.js."""
     wing = 9 if name == 'llauset' else 7
-    width, height = max(24, 2*wing+8)*32, 640
+    width, height = max(24, 2*wing+8)*32, 704
     pixels = bytearray([255] * (width*height))
+    daylight = bytearray(width*height)
+    # First hit from the floor towards the windows. The glazing sits in
+    # front of solid walls, so the BVH also catches each mullion and chair.
+    sun = [Vector((.37+dx, -1, .425+dz)) for dx, dz in
+           ((-.008, 0), (.008, 0), (0, -.008), (0, .008))]
     # Offset from atlas top left, dimensions, origin, U, V, inward normal
     if name in ('venasque', 'maupas'):
         span = 18 if name == 'venasque' else 21
@@ -440,26 +506,51 @@ def bake_shade(tree, name):
             (wing*2,12,8,4, (6,-4,0), (0,1,0), (0,0,1), (-1,0,0)),
             (wing*2,16,8,4, (6+wing,-4,2.9), (0,1,0), (0,0,1), (-1,0,0)),
         )
+    # Extra strips for the reception desk and both rows of tables. Their
+    # crockery and the vases are too small for per-vertex shading alone.
+    table = .811 if name in ('hospice', 'maupas') else .801
+    plates += (
+        (0,20,6,1, (-6,1.9,1.05), (1,0,0), (0,1,0), (0,0,1)),
+        (0,21,23,1, (-17,-1.165,table), (1,0,0), (0,1,0), (0,0,1)),
+    )
+    if name == 'maupas':
+        plates += ((6,20,3,1, (2.4,-3.323,table), (1,0,0), (0,1,0), (0,0,1)),)
     for u, v, w, h, start, du, dv, n in plates:
         du, dv, n = Vector(du), Vector(dv), Vector(n)
-        origin = Vector(start) + n * .016
+        origin = Vector(start) + n * (.004 if v >= 20 else .016)
         rays = []
+        # Interleave four hemisphere patterns. The small spatial filter below
+        # reconstructs all 32 directions while retaining narrow contact shadows.
         for i in range(32):
             a = i * 2.399963
             r = math.sqrt((i+.5)/32)
             rays.append(n * math.sqrt(1-r*r) + r * (du * math.cos(a) + dv * math.sin(a)))
+        kernels = [rays[k::4] for k in range(4)]
         for j in range(h * 32):
             row = origin + dv * ((j+.5)/32)
             for i in range(w * 32):
                 p = row + du * ((i+.5)/32)
-                hits = (tree.ray_cast(p, ray, 1.65)[3] for ray in rays)
+                kernel = kernels[(j % 2)*2+i%2]
+                hits = (tree.ray_cast(p, ray, 1.65)[3] for ray in kernel)
                 occlusion = sum(1 - distance / 1.65 for distance in hits if distance is not None)
-                pixels[(v*32+j)*width+u*32+i] = round(255 - occlusion * 7.5)
+                index = (v*32+j)*width+u*32+i
+                pixels[index] = round(255 - occlusion * 30.)
+                if n.z > 0:
+                    count = sum(tree.ray_cast(p, ray, 11)[2] in glass for ray in sun)
+                    daylight[index] = round(255 * count / len(sun))
     key = 'shade-' + name
     image = bpy.data.images.new(key, width=width, height=height, alpha=False)
     image.colorspace_settings.name = 'Non-Color'
     rgba = np.ones((height, width, 4), dtype=np.float32)
-    rgba[:,:,:3] = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 1)[::-1] / 255.
+    ao = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width).astype(np.float32)
+    for u, v, w, h, *_ in plates:
+        plate = ao[v*32:(v+h)*32, u*32:(u+w)*32]
+        # Separable 1:2:1 filter clamped within each atlas rectangle.
+        for rows in (plate, plate.T):
+            pad = np.pad(rows, ((1,1),(0,0)), mode='edge')
+            rows[:] = (pad[:-2] + 2*rows + pad[2:]) * .25
+    rgba[:,:,:2] = ao[::-1,:,None] / 255.
+    rgba[:,:,2] = np.frombuffer(daylight, dtype=np.uint8).reshape(height, width)[::-1] / 255.
     image.pixels.foreach_set(rgba.ravel())
     image.file_format = 'WEBP'
     image.filepath_raw = str((OUT / (key+'.webp')).resolve())
@@ -511,13 +602,14 @@ def preview():
         obj = bpy.data.objects.new(light.name, light)
         scene.collection.objects.link(obj)
         obj.location = (x,y,z)
-    textures = {1:'oak_wood_planks', 2:'rustic_stone_wall', 3:'brown_floor_tiles',
+    textures = {1:'oak_wood_planks', 23:'oak_wood_planks', 2:'rustic_stone_wall', 3:'brown_floor_tiles',
                 4:'aneto', 10:'map'}
     for mat in bpy.data.materials:
         if 'surface' not in mat:
             continue
         surface = mat['surface']
-        mat.use_nodes = True
+        if bpy.app.version < (5, 0, 0):
+            mat.use_nodes = True
         nodes = mat.node_tree.nodes
         link = mat.node_tree.links.new
         bsdf = nodes.get("Principled BSDF")
@@ -569,15 +661,16 @@ furnish(box, cylinder)
 entrance()
 stove()
 notices()
+details(box, cylinder, object_mesh)
 for style, name in enumerate(HUTS):
     collection = new_group(name)
     architecture(style)
     bpy.context.view_layer.update()
-    tree = scene_tree([common, collection])
+    tree, glass = scene_tree([common, collection])
     export(collection, tree)
-    bake_shade(tree, name)
     if style == 4:
         export(common, tree)
+    bake_shade(tree, glass, name)
     collection.hide_viewport = collection.hide_render = style != 0
 if '--' in sys.argv:
     preview()
