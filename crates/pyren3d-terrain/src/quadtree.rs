@@ -110,21 +110,27 @@ impl QuadtreeLayout {
 
     /// South-west corner of `id` in local metres. Y increases north, X east.
     pub fn tile_origin(&self, id: TileId) -> (f64, f64) {
+        self.tile_point(id, 0., 0.)
+    }
+
+    // Apply the tile offset before scaling. Adding a tile width to an
+    // already rounded origin can put a shared post just outside its parent.
+    fn tile_point(&self, id: TileId, east: f64, north: f64) -> (f64, f64) {
         let size = self.tile_size(id.level);
         (
-            self.origin_x + id.x as f64 * size,
-            self.origin_y + id.y as f64 * size,
+            self.origin_x + (f64::from(id.x) + east) * size,
+            self.origin_y + (f64::from(id.y) + north) * size,
         )
     }
 
     /// World position of sample `(col, row)`. Row 0 is the northern edge.
     pub fn sample_world(&self, id: TileId, col: u32, row_from_north: u32) -> (f64, f64) {
-        let (ox, oy) = self.tile_origin(id);
-        let size = self.tile_size(id.level);
-        let step = size / self.segments as f64;
-        let x = ox + col as f64 * step;
-        let y = oy + size - row_from_north as f64 * step;
-        (x, y)
+        let seg = f64::from(self.segments);
+        self.tile_point(
+            id,
+            f64::from(col) / seg,
+            1. - f64::from(row_from_north) / seg,
+        )
     }
 
     pub fn contains_tile(&self, id: TileId) -> bool {
@@ -171,13 +177,14 @@ impl QuadtreeLayout {
             return None;
         }
         let (ox, oy) = self.tile_origin(id);
+        let (east, north) = self.tile_point(id, 1., 1.);
         let size = self.tile_size(id.level);
-        if size <= 0.0 || x < ox || y < oy || x > ox + size || y > oy + size {
+        if size <= 0.0 || x < ox || y < oy || x > east || y > north {
             return None;
         }
         let seg = self.segments as f64;
         let fx = ((x - ox) / size * seg).clamp(0.0, seg);
-        let row_f = ((oy + size - y) / size * seg).clamp(0.0, seg);
+        let row_f = ((north - y) / size * seg).clamp(0.0, seg);
         let x0 = (fx.floor() as u32).min(self.segments);
         let y0 = (row_f.floor() as u32).min(self.segments);
         let x1 = (x0 + 1).min(self.segments);
@@ -207,11 +214,13 @@ impl QuadtreeLayout {
         if !tiles.contains_key(&id) {
             return None;
         }
-        loop {
-            if id.level >= self.max_level {
-                break;
-            }
-            let child = self.child_containing(id, x, y)?;
+        while id.level < self.max_level {
+            let (mid_x, mid_y) = self.tile_point(id, 0.5, 0.5);
+            let child = TileId {
+                level: id.level + 1,
+                x: id.x * 2 + u32::from(x >= mid_x),
+                y: id.y * 2 + u32::from(y >= mid_y),
+            };
             if tiles.contains_key(&child) {
                 id = child;
             } else {
@@ -219,24 +228,6 @@ impl QuadtreeLayout {
             }
         }
         self.sample_tile(tiles.get(&id)?, id, x, y)
-    }
-
-    fn child_containing(&self, parent: TileId, x: f64, y: f64) -> Option<TileId> {
-        if parent.level >= self.max_level {
-            return None;
-        }
-        let (ox, oy) = self.tile_origin(parent);
-        let size = self.tile_size(parent.level);
-        if x < ox || y < oy || x > ox + size || y > oy + size {
-            return None;
-        }
-        let east = x >= ox + size * 0.5;
-        let north = y >= oy + size * 0.5;
-        Some(TileId {
-            level: parent.level + 1,
-            x: parent.x * 2 + u32::from(east),
-            y: parent.y * 2 + u32::from(north),
-        })
     }
 }
 
@@ -326,6 +317,39 @@ mod tests {
             let left = west[(row * n + layout.segments) as usize];
             let right = east[(row * n) as usize];
             assert_eq!(left, right, "row {row}");
+        }
+    }
+
+    #[test]
+    fn fine_tile_corners_always_find_their_base_height_in_the_luchonnais() {
+        // The extension north of MDT05 falls back to GLO-30, including on
+        // the shared edge of 6/23/51 and 6/24/51 at the Col de Pinata.
+        let bounds = Wgs84Bounds {
+            north: 42.75,
+            ..maladeta()
+        };
+        let mut layout = QuadtreeLayout::for_bounds(bounds, 64, Some(4), 30.).unwrap();
+        let base = layout
+            .all_tiles()
+            .into_iter()
+            .map(|id| (id, vec![meters_to_u16(2116.); 65 * 65]))
+            .collect();
+        layout.max_level = 6;
+        for level in [5, 6] {
+            let n = layout.tiles_per_side(level);
+            for x in 0..n {
+                for y in 0..n {
+                    let id = TileId { level, x, y };
+                    for (col, row) in [(0, 0), (64, 0), (0, 64), (64, 64)] {
+                        let (u, v) = layout.sample_world(id, col, row);
+                        assert_eq!(
+                            layout.sample_elevation(&base, u, v),
+                            Some(2116.),
+                            "{id} ({col}, {row})"
+                        );
+                    }
+                }
+            }
         }
     }
 

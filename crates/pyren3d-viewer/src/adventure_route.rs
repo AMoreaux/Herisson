@@ -249,6 +249,37 @@ mod tests {
 
     #[test]
     #[ignore = "requires generated Maladeta tiles"]
+    fn col_de_pinata_towards_maupas() {
+        let index: TileIndex =
+            serde_json::from_slice(&std::fs::read("../../data/tiles/maladeta/index.json").unwrap())
+                .unwrap();
+        let layout = index.layout();
+        let trails =
+            pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
+        let way = trails.iter().find(|t| t.osm_id == 121016642).unwrap();
+        // The bends just south of the pass repeatedly cross the same edge.
+        let trail: Vec<Point> = way.coords[3..=17]
+            .iter()
+            .map(|&(lon, lat)| layout.projection.to_local(lon, lat).into())
+            .collect();
+        let mut tiles = HashMap::new();
+        for (level, east, y) in [(4, 6, 12), (5, 12, 25), (6, 24, 51)] {
+            for x in [east - 1, east] {
+                let id = TileId { level, x, y };
+                let data = std::fs::read(format!("../../data/tiles/maladeta/{id}.u16")).unwrap();
+                let heights = decode_u16_le(&data, index.samples.pow(2) as usize).unwrap();
+                assert!(!heights.contains(&index.nodata), "missing posts in {id}");
+                tiles.insert(id, heights);
+            }
+            let world = Ground(|x, y| ground_height(&layout, &tiles, x, y));
+            for leg in trail.windows(2) {
+                assert!(clear(&world, leg[0], leg[1]), "level {level} at {leg:?}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires generated Maladeta tiles"]
     fn pic_penjat() {
         let index: TileIndex =
             serde_json::from_slice(&std::fs::read("../../data/tiles/maladeta/index.json").unwrap())

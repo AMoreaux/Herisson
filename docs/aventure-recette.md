@@ -77,6 +77,18 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 3. En groupe, suivre un partenaire au moment où le guidage est actif. Contrôler **Suivi du partenaire**, puis **Guidage en pause** si tu arrêtes de le suivre avant le sommet. Reprendre le guidage puis suivre de nouveau le partenaire. Attendre la validation collective à l’arrêt dans le périmètre du sommet. Vérifier que le bandeau de reprise disparaît, y compris après rechargement. Refaire le test avec un trajet suspendu vers un autre lieu et vérifier qu’il reste disponible.
 4. Dans les lacets, vérifier que le suivi continue sans retoucher **Suivre**. Si aucun passage ne respecte la limite de pente, contrôler que **Suivi interrompu · pente trop raide** reste lisible à côté de la boussole. Tester en portrait et en paysage, avec et sans montre. Le test `node scripts/bench-adventure-mobile.cjs` contrôle ce placement dans Chromium et WebKit.
 
+### Passer le col de Pinata vers le refuge de Maupas
+
+Sur ordinateur et téléphone, suivre le sentier au sud du col vers 2 116 m
+(0,58452° E, 42,71409° N). Traverser les lacets en qualité **Détaillé** puis
+**Haute**. Vérifier que le sol reste continu et que le guidage franchit la
+jonction sans s’interrompre. Le seuil de marche reste fixé à 50°.
+
+Après [régénération des tuiles fines](mdt05.md#rebuild), lancer
+`cargo test -p pyren3d-viewer --lib col_de_pinata -- --ignored`.
+Le test reprend les lacets du chemin OSM 121016642 sur les niveaux 4, 5 et 6
+et contrôle les altitudes et la pente dans le sens de marche.
+
 ### Préparer une sortie depuis l’Hospice
 
 1. Choisir l’Aneto dans le passeport, suivre un défi et recharger. Les deux objectifs restent distincts et le sommet reste masqué sur la carte tant qu’il est inconnu.
