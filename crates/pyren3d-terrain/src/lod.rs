@@ -53,6 +53,56 @@ pub struct Selection {
     pub visited: Vec<TileId>,
 }
 
+impl Selection {
+    /// Keep a continuous surface under the walker while neighbouring
+    /// quartets arrive independently. Never affect the fetch plan.
+    pub fn match_ground_levels(
+        &mut self,
+        layout: &QuadtreeLayout,
+        [x, y]: [f64; 2],
+        radius: f64,
+        base: u32,
+    ) {
+        let nearby = |id: TileId| {
+            let (ox, oy) = layout.tile_origin(id);
+            let size = layout.tile_size(id.level);
+            x + radius >= ox
+                && x - radius <= ox + size
+                && y + radius >= oy
+                && y - radius <= oy + size
+        };
+        let Some(level) = self
+            .leaves
+            .iter()
+            .filter(|&&id| nearby(id))
+            .map(|id| id.level)
+            .min()
+        else {
+            return;
+        };
+        let level = level.max(base);
+        // Every split covers the whole parent. Its south-west corner
+        // belongs to exactly one leaf, even when the siblings split again.
+        self.leaves.retain_mut(|id| {
+            if id.level <= level {
+                return true;
+            }
+            let shift = id.level - level;
+            let parent = TileId {
+                level,
+                x: id.x >> shift,
+                y: id.y >> shift,
+            };
+            if !nearby(parent) {
+                return true;
+            }
+            let first = id.x == parent.x << shift && id.y == parent.y << shift;
+            *id = parent;
+            first
+        });
+    }
+}
+
 /// Like [`select_tiles`], with a level cap and a gate. A tile splits only if
 /// the camera is close enough, the cap allows it, and `has_tile` is true for
 /// all four children. A child that is missing (not loaded yet, outside the
@@ -195,6 +245,55 @@ mod tests {
             30.0,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn neighbouring_quartets_switch_together_under_the_walker() {
+        let layout = layout();
+        let select = |loaded| {
+            select_gated(
+                &layout,
+                [0., 0., 0.],
+                0.,
+                SplitPolicy {
+                    max_level: 3,
+                    fine_min_level: 2,
+                    split_factor: 10.,
+                    fine_split_factor: 10.,
+                },
+                &|id| {
+                    loaded
+                        || id
+                            != (TileId {
+                                level: 2,
+                                x: 1,
+                                y: 1,
+                            })
+                },
+            )
+        };
+        let mut partial = select(false);
+        let wanted = partial.visited.clone();
+        let size = layout.tile_size(1);
+        partial.match_ground_levels(&layout, [1., -size / 2.], 30., 1);
+        assert_eq!(partial.visited, wanted);
+        for x in 0..2 {
+            assert!(partial.leaves.contains(&TileId { level: 1, x, y: 0 }));
+        }
+        // The two southern parents replace all their descendants. The
+        // other half of the map keeps all 32 fine leaves.
+        assert_eq!(partial.leaves.len(), 34);
+        assert_eq!(
+            partial
+                .leaves
+                .iter()
+                .filter(|id| id.level == 3 && id.y >= 4)
+                .count(),
+            32
+        );
+        let mut full = select(true);
+        full.match_ground_levels(&layout, [1., -size / 2.], 30., 1);
+        assert_eq!(full.leaves.len(), 64);
     }
 
     #[test]

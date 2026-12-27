@@ -409,7 +409,7 @@ En Aventure, le personnage passe au pas de course dès 5 km/h pour rendre le cha
 
 Le [calcul de la pente](../crates/pyren3d-terrain/src/trail_mode/grade.rs) suit les **10 derniers mètres parcourus à l’horizontale**, virages compris. Une montée de 1 m sur ces 10 m donne +10 %. Le moteur adoucit ensuite la transition sur une demi-seconde simulée. La vitesse, le coût de l’effort et le pourcentage affiché utilisent cette même pente. En haut d’une côte, la valeur redescend donc progressivement.
 
-Au départ ou après la nage, le jeu utilise la pente locale sur le premier mètre, puis la distance déjà parcourue jusqu’à 10 m. Un arrêt ne remplit pas la fenêtre. La sauvegarde conserve les mesures et les anciennes sauvegardes reconstituent cet historique en marchant. Les obstacles restent évalués sur le terrain local et le D+ cumulé garde son propre filtre.
+Au départ ou après la nage, le jeu utilise la pente locale sur le premier mètre, puis la distance déjà parcourue jusqu’à 10 m. Un arrêt ne remplit pas la fenêtre. La sauvegarde conserve les mesures et leur niveau de détail. Si le relief change de résolution, les nouvelles mesures remplacent cet historique pour éviter de compter un décalage entre les deux grilles comme une montée ou une descente. Les anciennes sauvegardes reconstituent cet historique en marchant. Les obstacles restent évalués sur le terrain local et le D+ cumulé garde son propre filtre.
 
 Même à très faible vitesse, le personnage continue de marcher. Dans les fortes montées, il lève davantage les pieds. L’animation passe progressivement de la marche à la course entre 7,9 et 9,4 km/h. Ce changement visuel ne modifie ni l’effort ni la vitesse simulée.
 

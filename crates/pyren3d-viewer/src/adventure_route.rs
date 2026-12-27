@@ -2,7 +2,7 @@
 //! leave final authority over every step to the movement and gear checks.
 use pyren3d_terrain::aventure_atlas::distance;
 use pyren3d_terrain::trail_mode::spec::MAX_SLOPE_DEG;
-use pyren3d_terrain::trail_mode::speed::{slope_along, FreeRunner, Terrain, WalkPath};
+use pyren3d_terrain::trail_mode::speed::{FreeRunner, Terrain, WalkPath};
 
 type Point = [f64; 2];
 
@@ -24,7 +24,9 @@ fn clear(world: &impl Terrain, a: Point, b: Point) -> bool {
             && world.height(x, y).is_some()
             && !world.in_water(x, y)
             && !world.in_glacier(x, y)
-            && slope_along(x, y, dir, &|x, y| world.height(x, y)).is_some_and(|s| s.abs() <= limit)
+            && world
+                .slope_along(x, y, dir)
+                .is_some_and(|s| s.abs() <= limit)
     })
 }
 
@@ -37,7 +39,6 @@ pub(crate) fn switchback(
     allowed: impl Fn(&[Point]) -> bool,
 ) -> Option<[Point; 2]> {
     let len = distance(a, b);
-    let sample = |x, y| world.height(x, y);
     let mut reach = len.min(12.);
     // Always try the original leg, even between closely spaced updates.
     // The 5 cm limit only bounds further subdivision.
@@ -51,8 +52,8 @@ pub(crate) fn switchback(
             between(a, b, reach / len)
         };
         let [x, y] = between(a, join, 0.5);
-        let gx = slope_along(x, y, 90., &sample)?;
-        let gy = slope_along(x, y, 0., &sample)?;
+        let gx = world.slope_along(x, y, 90.)?;
+        let gy = world.slope_along(x, y, 0.)?;
         let grade = gx.hypot(gy);
         if grade > 0. {
             for factor in [0.25, 0.5, 0.75, 1., 1.5, 2.] {
@@ -123,6 +124,11 @@ mod tests {
     }
 
     fn walk(world: &impl Terrain, a: Point, b: Point) {
+        assert!(traverse(world, a, b).0 > 0);
+    }
+
+    fn traverse(world: &impl Terrain, a: Point, b: Point) -> (usize, f64) {
+        let mut max_grade = 0.0_f64;
         let mut turns = 0;
         let mut runner = FreeRunner::new(a[0], a[1], 0.);
         let mut path = WalkPath::default();
@@ -147,6 +153,7 @@ mod tests {
                 world,
                 |_, _, _, _| (remaining / 0.1).min(1.),
             );
+            max_grade = max_grade.max(runner.slope.value().abs());
             path.commit_step(&mut runner, step);
             if let Some(block) = runner.blocked {
                 assert!(matches!(block, Blocked::Slope(_)));
@@ -160,8 +167,9 @@ mod tests {
         }
         assert_eq!(route.first(), Some(&a));
         assert_eq!(route.last(), Some(&b));
-        assert!(turns > 0 && turns < 100);
+        assert!(turns < 100);
         assert!(runner.target.is_none() && distance([runner.x, runner.y], b) < 1e-6);
+        (turns, max_grade)
     }
 
     #[test]
@@ -245,6 +253,90 @@ mod tests {
         assert!(follow_leg(&hill, bend, &[[0.03, 0.008], [0.03, 4.]]));
         assert!(switchback(&hill, bend, [0.03, 0.008], |_| false).is_none());
         assert!(switchback(&hill, bend, bend, |_| true).is_none());
+    }
+
+    #[test]
+    #[ignore = "requires generated Maladeta tiles"]
+    fn crabioules_and_delayed_aneto_tile() {
+        struct Tiles {
+            layout: pyren3d_terrain::QuadtreeLayout,
+            heights: HashMap<TileId, Vec<u16>>,
+        }
+        impl Terrain for Tiles {
+            fn height(&self, x: f64, y: f64) -> Option<f32> {
+                ground_height(&self.layout, &self.heights, x, y)
+            }
+            fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+                pyren3d_terrain::ground_height_and_level(&self.layout, &self.heights, x, y)
+            }
+            fn height_pair(&self, points: [Point; 2]) -> Option<[f32; 2]> {
+                pyren3d_terrain::common_ground_heights(&self.layout, &self.heights, points)
+                    .map(|(h, _)| h)
+            }
+            fn in_bounds(&self, _: f64, _: f64) -> bool {
+                true
+            }
+            fn in_water(&self, _: f64, _: f64) -> bool {
+                false
+            }
+            fn in_glacier(&self, _: f64, _: f64) -> bool {
+                false
+            }
+        }
+        let index: TileIndex =
+            serde_json::from_slice(&std::fs::read("../../data/tiles/maladeta/index.json").unwrap())
+                .unwrap();
+        let mut world = Tiles {
+            layout: index.layout(),
+            heights: HashMap::new(),
+        };
+        let projection = world.layout.projection;
+        let point = |lon, lat| Point::from(projection.to_local(lon, lat));
+        let load = |id: TileId| {
+            let bytes = std::fs::read(format!("../../data/tiles/maladeta/{id}.u16")).unwrap();
+            decode_u16_le(&bytes, index.samples.pow(2) as usize).unwrap()
+        };
+        // Tour de l'Aneto. With just one fine tile, independent point
+        // samples used to turn a gentle crossing into an 85 degree drop.
+        let a = point(0.70820, 42.68269);
+        let b = point(0.70800, 42.68245);
+        for y in [9, 10] {
+            let id = TileId { level: 4, x: 14, y };
+            world.heights.insert(id, load(id));
+        }
+        for y in [19, 20] {
+            let id = TileId { level: 5, x: 28, y };
+            world.heights.insert(id, load(id));
+            for (from, to) in [(a, b), (b, a)] {
+                let (turns, grade) = traverse(&world, from, to);
+                assert_eq!(turns, 0);
+                assert!(grade < 0.5, "phantom grade {grade} on the Tour de l'Aneto");
+            }
+            world.heights.remove(&id);
+        }
+        // Crabioules. Cover both sides of the damaged area and leave
+        // enough terrain for real switchbacks on the alpine path.
+        let path = [
+            point(0.53159, 42.70203),
+            point(0.53116, 42.70216),
+            point(0.53094, 42.70231),
+        ];
+        for level in 4..=6 {
+            for x in [9, 10] {
+                for y in [46, 47] {
+                    let id = TileId {
+                        level,
+                        x: x >> (6 - level),
+                        y: y >> (6 - level),
+                    };
+                    world.heights.entry(id).or_insert_with(|| load(id));
+                }
+            }
+            for leg in path.windows(2) {
+                traverse(&world, leg[0], leg[1]);
+                traverse(&world, leg[1], leg[0]);
+            }
+        }
     }
 
     #[test]

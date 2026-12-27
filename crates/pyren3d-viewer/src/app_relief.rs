@@ -400,7 +400,7 @@ impl App {
             f64::from(self.camera.position.y),
             f64::from(self.camera.position.z),
         ];
-        let drawn = {
+        let mut drawn = {
             let heights = &self.heights;
             select_by_elevation(
                 &self.layout,
@@ -411,6 +411,11 @@ impl App {
             )
         };
         if cap >= self.relief.fine_min && self.relief.detail.is_some() {
+            if self.walking_landscape() || self.trail_realiste_active() {
+                let [x, _, y] = self.trail_feet();
+                // Include the widest local switchback (24 m) and the slope probes.
+                drawn.match_ground_levels(&self.layout, [x, y], 30., self.relief.base_max);
+            }
             self.plan_fine_tiles(camera, policy);
         } else {
             self.relief.wanted = 0;
