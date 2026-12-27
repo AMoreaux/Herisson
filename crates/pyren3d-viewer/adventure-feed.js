@@ -273,6 +273,71 @@ export function feedProgress({ kind, id }) {
   }
 }
 
+export function expeditionSummary({ category, reward, premium = 0, party = 0, pending = 0 }) {
+  const title = category === "animal" ? "Observation" : category === "ascent" ? "Défi de dénivelé" : "Lieu atteint";
+  const rows = [[title, reward]];
+  if (category === "site") rows.push(["Prime d’expédition", premium]);
+  if (party) rows.push(["Prime de cordée", party]);
+  const note = pending ? "Encore " + drops(pending) + " à gagner en rejoignant un refuge sans secours."
+    : category === "site" && !reward && !premium ? "Tu as déjà reçu la récompense de ce lieu aujourd’hui. Ton objectif est validé." : "";
+  return { rows, total: reward + premium + party, note };
+}
+
+function expeditionDialog() {
+  const dialog = document.createElement("dialog");
+  dialog.id = "av-expedition-result";
+  dialog.setAttribute("aria-labelledby", "av-result-title av-result-name");
+  dialog.innerHTML = `
+    <svg aria-hidden="true" viewBox="0 0 96 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M3 44 26 19l10 11M22 44l29-32 28 32M68 31l9-10 16 23M41 23l8 3 6-5 7 4M51 13V2h17l-5 4 5 4H51"/>
+    </svg>
+    <h2 id="av-result-title">Expédition réussie</h2>
+    <h3 id="av-result-name"></h3>
+    <dl></dl>
+    <p></p>
+    <form method="dialog"><button autofocus>Continuer l’aventure</button></form>`;
+  document.body.append(dialog);
+  const queue = [];
+  function showNext() {
+    if (dialog.open || !queue.length) return;
+    const event = queue.shift();
+    const { rows, total, note } = expeditionSummary(event);
+    dialog.querySelector("h3").textContent = event.name;
+    const list = dialog.querySelector("dl");
+    list.replaceChildren();
+    for (const [label, value] of [...rows, ["Total reçu", total]]) {
+      const term = document.createElement("dt");
+      const amount = document.createElement("dd");
+      term.textContent = label;
+      amount.textContent = (value ? "+" : "") + drops(value);
+      list.append(term, amount);
+    }
+    const explanation = dialog.querySelector("p");
+    explanation.hidden = !note;
+    explanation.textContent = note;
+    dialog.showModal();
+  }
+  dialog.addEventListener("close", showNext);
+  dialog.addEventListener("keydown", event => {
+    if (!dialog.open) return;
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+    }
+  });
+  return {
+    push(event) {
+      queue.push(event);
+      showNext();
+    },
+    clear() {
+      queue.length = 0;
+      dialog.close();
+    },
+  };
+}
+
 export function mountFeed(controls, progress) {
   const box = document.createElement("div");
   box.id = "av-feed";
@@ -280,6 +345,7 @@ export function mountFeed(controls, progress) {
   box.setAttribute("aria-label", "Événements de l’aventure");
   controls.append(box);
   const awards = celebrations(controls);
+  const results = expeditionDialog();
   const rows = [];
   let timer;
   const moments = [];
@@ -309,6 +375,7 @@ export function mountFeed(controls, progress) {
   }
   window.addEventListener("adventure-feed", e => {
     const data = JSON.parse(e.detail);
+    if (data.kind === "expedition") return results.push(data);
     const milestone = progress && feedProgress(data);
     if (milestone) progress(milestone);
     if (Object.hasOwn(kinds, data.kind)) paint(data);
@@ -336,6 +403,7 @@ export function mountFeed(controls, progress) {
     },
     clear() {
       clearTimeout(timer);
+      results.clear();
       awards.clear();
       moments.length = 0;
       rows.length = 0;

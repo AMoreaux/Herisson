@@ -1697,6 +1697,7 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (e.target.closest?.("#av-expedition-result[open]")) return;
       if (studio.key(e)) return;
       if (layout.open) return;
       if (e.target.closest?.(".wing-panel, #av-idle")) return;

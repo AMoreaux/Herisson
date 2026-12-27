@@ -3461,3 +3461,49 @@ dialog.wing-panel[data-quiet] .wing-panorama { top: max(12px, env(safe-area-inse
   #massif-flight [data-do=launch] { padding-block: 9px; font-size: 16px; }
   .wing-date { padding-bottom: 2px; }
 }
+
+#av-expedition-result {
+  box-sizing: border-box;
+  width: min(410px, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: clamp(18px, 5vw, 30px);
+  border: 1px solid #ffffff29;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #193e48, #102333 55%);
+  color: #f3f8fc;
+  text-align: center;
+  font: 500 15px/1.45 Inter, system-ui, sans-serif;
+  box-shadow: 0 18px 60px #03121f66;
+}
+#av-expedition-result::backdrop { background: #051321aa; }
+#av-expedition-result svg { width: 96px; color: #ffce89; }
+#av-expedition-result h2 { margin: 8px 0; color: #ffce89; font-size: 16px; }
+#av-expedition-result h3 { margin: 0; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+#av-expedition-result dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  text-align: left;
+  margin: 22px 0;
+}
+#av-expedition-result dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#av-expedition-result dl > :nth-last-child(-n+2) {
+  padding-top: 12px;
+  border-top: 1px solid #ffffff30;
+  color: #8fe4ff;
+  font-weight: 750;
+}
+#av-expedition-result p { color: #bfd2df; text-wrap: balance; }
+#av-expedition-result button {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffad76;
+  color: #102333;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+#av-expedition-result button:focus-visible { outline: 2px solid white; outline-offset: 3px; }

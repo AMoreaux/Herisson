@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceFeed, feedLabel, feedProgress, highlight, journalMoment, nextGoals, trailEvents } from "./adventure-feed.js";
+import { advanceFeed, expeditionSummary, feedLabel, feedProgress, highlight, journalMoment, nextGoals, trailEvents } from "./adventure-feed.js";
 import { nearbyEncounter } from "./adventure-tutorial.js";
 
 const effort = { kind: "effort", name: "Effort", amount: 1 };
@@ -214,4 +214,14 @@ test("seul un nouveau tampon enrichit l’arrivée, sans créditer la prime cond
   for (const family of ["lac", "refuge", "col"]) {
     assert.equal(highlight({ kind: "place", family, name: "Lieu", amount: 30 })[2], "+30 gouttes");
   }
+});
+
+test("le bilan distingue les gains de l’arrivée et la prime de retour en attente", () => {
+  const summit = expeditionSummary({ category: "site", reward: 160, premium: 40, party: 30, pending: 40 });
+  assert.equal(summit.total, 230);
+  assert.match(summit.note, /40 gouttes/);
+  const short = expeditionSummary({ category: "site", reward: 20, premium: 0 });
+  assert.deepEqual(short.rows, [["Lieu atteint", 20], ["Prime d’expédition", 0]]);
+  assert.equal(short.note, "");
+  assert.equal(expeditionSummary({ category: "ascent", reward: 100 }).total, 100);
 });
