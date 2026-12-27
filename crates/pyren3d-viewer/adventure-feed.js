@@ -319,6 +319,7 @@ function expeditionDialog() {
   }
   dialog.addEventListener("close", showNext);
   dialog.addEventListener("keydown", event => {
+    if (!dialog.open) return;
     event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();
