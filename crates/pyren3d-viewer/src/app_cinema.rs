@@ -116,7 +116,7 @@ pub(in crate::app) struct Studio {
     walking: Lens,
     anchor: Option<(Vec3, f32)>,
     elapsed: f32,
-    pub(in crate::app) disable_details: bool,
+    disable_details: bool,
 }
 
 struct Session {
@@ -466,14 +466,8 @@ impl App {
             && a.departure.is_none()
             && a.ridge.is_none()
             && (self.nav_camera() == "drone" || self.trail.camera.yaw_offset.abs() < 1.);
-        let habit = a
-            .habits
-            .active()
-            .filter(|_| a.habits.manual())
-            .map(|action| action.kind);
         self.nav.details.shot(
             self.handling.filter(|_| enabled),
-            habit.filter(|_| enabled),
             Vec3::from_array(self.trail.feet.map(|p| p as f32)),
             self.trail.heading as f32,
             self.gpu_aspect(),
@@ -658,8 +652,6 @@ impl App {
                     a.playback = Playback::Paused;
                 }
             }
-            // The local framing preference is also accessible in a party,
-            // without opening a session, pausing anyone or recording a take.
             Some("details") => {
                 a.studio.disable_details = !v["enabled"].as_bool().ok_or("Réglage invalide.")?;
             }

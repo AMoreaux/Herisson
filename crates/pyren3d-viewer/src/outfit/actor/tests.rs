@@ -144,17 +144,13 @@ fn at_rest_both_pole_tips_follow_the_same_cross_slope_as_the_companion() {
 }
 
 #[test]
-fn camp_handoff_and_manual_gestures_share_the_walkers_rig_and_respect_reduced_motion() {
+fn camp_handoff_and_legacy_gestures_share_the_walkers_rig_and_respect_reduced_motion() {
     use crate::{
-        adventure_habits::{Habits, Kit},
+        adventure_habits::Kit,
         adventure_motion::cue::{Cue, RemoteCue},
     };
     let (rig, _) = model();
     let kit = Kit::default();
-    let mut habits = Habits::default();
-    assert!(habits.public_gesture().is_none());
-    habits.request(kit, "view", 0.).unwrap();
-    let (manual, _) = habits.public_gesture().unwrap();
     let render = |cue, reduced| {
         let mut step = step(0., 0.05);
         step.cue = cue;
@@ -163,7 +159,7 @@ fn camp_handoff_and_manual_gestures_share_the_walkers_rig_and_respect_reduced_mo
         skin(&rig, &pose)
     };
     let idle = render(None, false);
-    for name in ["give", "take", "pitch", "fold", manual] {
+    for name in ["give", "take", "pitch", "fold", "view"] {
         let packet = Cue::packet(name, 0.45, false);
         let remote = RemoteCue::update(None, &packet, kit, 1, 0.).unwrap();
         let cue = remote.sample(0.).unwrap();

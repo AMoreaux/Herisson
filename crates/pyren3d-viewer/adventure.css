@@ -115,18 +115,6 @@ body:not([data-adventure]) #av-quick,
   visibility: visible !important;
 }
 .av-dialog[data-emergency][open] { height: fit-content; }
-.av-dialog[data-gestures][open] {
-  width: min(420px, calc(100vw - 24px));
-  height: fit-content;
-  & footer { display: none; }
-  & .av-actions { display: grid; grid-template-columns: repeat(2, 1fr); margin-bottom: 0; }
-  & .av-actions button { padding: 8px; min-height: 46px; }
-  & [data-gesture-hint] { color: var(--av-muted); margin: 0; }
-  & label { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; cursor: pointer; }
-  & [data-gesture-details] {
-    appearance: auto; accent-color: var(--av-gold); margin: 0; flex: none; width: 18px; height: 18px; min-height: 0; padding: 0;
-  }
-}
 .av-dialog .av-emergency {
   display: flex;
   align-items: center;
@@ -593,27 +581,11 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 [data-gear] :is(header, footer) {
   padding-block: 6px;
 }
-[data-gear] nav, .av-load {
+.av-load {
   display: flex;
   flex: none;
   border-bottom: 1px solid var(--av-line);
   padding-inline: var(--pad);
-}
-[data-gear] nav button, [data-gear] nav button[aria-pressed="true"] {
-  flex: 1;
-  background: transparent;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
-  padding: 10px 4px;
-  color: var(--av-muted);
-}
-[data-gear] nav button[aria-pressed="true"] {
-  color: var(--av-gold);
-  border-color: currentColor;
-  background: #ff995710;
-}
-.av-load {
   gap: 12px;
   padding-block: 10px;
   color: var(--av-muted);
@@ -719,7 +691,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   gap: 7px;
   position: relative;
   padding: 10px;
-  background: linear-gradient(160deg, #1d384b, #102436 85%);
+  background: var(--av-tile, linear-gradient(160deg, #1d384b, #102436 85%));
   border-color: #365266;
   text-align: left;
   min-width: 0;
@@ -730,7 +702,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 .av-unlock { border-left: 3px solid var(--av-gold); padding: 6px 10px; }
 .av-grid .av-item[aria-pressed="true"] {
   color: var(--av-fg);
-  background: linear-gradient(160deg, #453631, #1d2831);
+  background: var(--av-selected, linear-gradient(160deg, #453631, #1d2831));
   border-color: var(--av-gold);
   box-shadow: inset 0 0 0 1px var(--av-gold);
 }
@@ -907,11 +879,10 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   .av-workbench:not([data-selected]) .av-detail,
   .av-doll, [data-gear] footer { display: none; }
   .av-workbench:not([data-selected]) .av-grid button[aria-pressed=true] {
-    background: linear-gradient(160deg, #1d384b, #102436 85%);
+    background: var(--av-tile, linear-gradient(160deg, #1d384b, #102436 85%));
     border-color: #365266;
     box-shadow: none;
   }
-  [data-gear] nav button { font-size: 13px; }
   .av-load {
     font-size: 12px;
     gap: 6px;
@@ -1936,7 +1907,6 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   border-radius: 16px;
   background: radial-gradient(ellipse at 50% 43%, #345c70, #132c40 56%, #102436);
 }
-.av-field-pack .av-list .av-walker h3 { color: #ffb078; }
 .av-wear {
   display: grid;
   grid-template-columns: 78px minmax(0, 1fr) 78px;
@@ -1995,8 +1965,6 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 .av-field-tools { margin-top: 20px; }
 .av-field-pack .av-list section h3 {
   margin: 0 0 9px;
-  font-size: 15px;
-  color: var(--av-muted);
 }
 .av-field-tools { border-top: 1px solid var(--av-line); padding-top: 12px; }
 .av-field-pack .av-meta :is([data-slot="bag"], [data-slot="worn"]) { display: none; }
@@ -2542,28 +2510,25 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
   font-size:13px;
   margin-top:4px;
 }
-:is(.av-gallery,.av-achievements) progress {
+.av-gallery progress {
   display:block;
   width:100%;
   height:8px;
   margin-top:10px;
   accent-color:#6adfbe;
 }
-.av-achievement-head, .av-feat-switch, .av-loot {
+.av-achievement-head, .av-loot {
   display:flex;
   align-items:center;
   gap:10px;
 }
 .av-achievement-head { justify-content:space-between; }
-.av-dialog .av-achievement-head button { font-size:13px; padding:8px; }
+.av-dialog .av-achievement-head button { font-size:var(--av-small); padding:8px; }
 .av-feat-switch {
   position:sticky;
-  top:-1px;
-  padding:12px 0;
-  background:#0b1a28;
+  top:0;
   z-index:1;
 }
-.av-feat-switch button { flex:1; padding-inline:4px; }
 .av-achievements article {
   display:grid;
   grid-template-columns:1fr auto;
@@ -2571,7 +2536,6 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
   border-bottom:1px solid var(--av-line);
 }
 .av-achievements article strong { color:#6adfbe; }
-.av-achievements h3 { color:var(--av-gold); }
 .av-loot { grid-column:1/-1; margin-top:8px; flex-wrap:wrap; gap:6px; }
 .av-dialog .av-loot button { padding:2px; background:#183548; border-radius:8px; }
 .av-dialog .av-loot [aria-pressed=true] { border-color:var(--av-gold); background:#3c3630; }
@@ -2579,7 +2543,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 .av-loot [data-locked=true] .av-art { filter:grayscale(1); opacity:.65; }
 .av-loot small { width:100%; overflow-wrap:anywhere; }
 [data-first-km] .av-loot :is(small, [data-av=manage]) { order:-1; }
-.av-dialog .av-loot [data-av=manage] { width:100%; background:#ff9a57; color:#112233; }
+.av-dialog .av-loot [data-av=manage] { width:100%; }
 .av-loot:has([data-av=loot]:first-of-type[aria-pressed=false]) [data-av=manage] { display:none; }
 @media (max-width:720px) {
   .av-gallery { gap:9px; }
@@ -2587,7 +2551,6 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
   .av-gallery svg { width:100%; height:clamp(86px,26vw,148px); }
   .av-gallery b { font-size:15px; }
   .av-gallery span { padding:10px; }
-  .av-dialog .av-feat-switch button { font-size:13px; padding-inline:3px; }
 }
 
 .av-dialog button[data-hand-error] { opacity: .58; cursor: help; }

@@ -12,7 +12,7 @@ const tabs = [
 
 export function characterNav() {
   return `<span class="av-brand" aria-hidden="true"><img src="assets/app/mark.png" alt="">Hérisson</span>
-    <nav class="av-roster" aria-label="Personnage et équipement">
+    <nav class="av-tabs av-roster" aria-label="Personnage et équipement">
     ${tabs.map(([id, glyph, name]) =>
       `<button type="button" data-av="roster" data-id="${id}">${icon(glyph)}${name}</button>`).join("")}</nav>`;
 }
