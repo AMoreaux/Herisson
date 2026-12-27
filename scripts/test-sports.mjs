@@ -407,6 +407,13 @@ async function fromHome(page, press, mobile) {
   await press(".hm-climb");
   await bigWall(page, press, mobile);
   await climb(page, press, mobile);
+  // Neither leaving the gear screen nor going straight to the school
+  // requires a current climber or a rope.
+  await press(".hm-climb");
+  await press("#prairie-climb [data-kit=back]");
+  await press(".hm-climb");
+  await press("#prairie-climb [data-kit=school]");
+  await press("#prairie-climb.prairie [data-op=leave]");
   await press(".hm-alpine");
   const alpine = key => press(`#alpine-school [data-alp="${key}"]`);
   await alpine("1");

@@ -108,7 +108,13 @@ function profile(c, route, z, w, h) {
   c.restore();
 }
 
-export function createScene(canvas, footer) {
+export function createScene(canvas, footer, map) {
+  // The school, cliff and map already handle pans and pinches through
+  // pointer events. A competing native fling can swallow the next tap
+  // on a toolbar button in Chromium, even after pointerup.
+  for (const surface of map ? [canvas, map] : [canvas]) {
+    surface.addEventListener("touchstart", e => e.preventDefault(), { passive: false });
+  }
   loadScenery();
   const c = canvas.getContext("2d", { alpha: false });
   const layer = canvas.ownerDocument.createElement("canvas");

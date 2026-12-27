@@ -102,7 +102,7 @@ export function mountWall(root, { owner, onExit }, school) {
   map.onanimationend = () => previousView.remove();
   const modal = find(".pc-overlay"), panel = modal.firstElementChild, tip = find(".pc-tip span");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const scene = createScene(canvas, find("footer"));
+  const scene = createScene(canvas, find("footer"), map);
   const cameras = find(".bw-camera");
   let stage, landing, beforeTrial;
   const meta = Array.from(dialog.querySelectorAll(".bw-meta span"));
@@ -604,6 +604,11 @@ export function mountWall(root, { owner, onExit }, school) {
     return { limb: key, balance: distribute(state, key, null, null, pressure) };
   }
   function action(op) {
+    // Both exits are available from the gear screen before any ascent.
+    if (op === "leave" || op === "school") {
+      destroy();
+      return op === "school" ? school() : onExit(state?.status ?? "playing");
+    }
     const cancelPoint = op === "anchor" && placing;
     if (!modal.hidden) closePanel();
     drag = null;
@@ -622,13 +627,7 @@ export function mountWall(root, { owner, onExit }, school) {
     if (dynamics(state)?.loose && ["anchor", "rope", "bag", "sleep", "descend", "lh", "rh"].includes(op)) {
       return message("Reprends appui avant cette action.");
     }
-    if (op === "leave") {
-      destroy();
-      onExit(state?.status ?? "playing");
-    } else if (op === "school") {
-      destroy();
-      school();
-    } else if (op === "routes") {
+    if (op === "routes") {
       if (beforeTrial) return show("Exercice de pendule", "<p>Termine l’exercice pour retrouver ta tentative et changer de falaise.</p>" + button("stop-trial", "Terminer l’exercice", true));
       save(); routes();
     }
@@ -821,12 +820,6 @@ export function mountWall(root, { owner, onExit }, school) {
     return pick;
   }
   const pointer = e => ({ x: e.offsetX, y: e.offsetY });
-  // Both surfaces use pointer events for taps, pans and pinches. Cancel
-  // the browser's competing swipe so a fast pan cannot swallow the next
-  // toolbar click (notably Recenter in Chromium on touch screens).
-  for (const surface of [canvas, map]) {
-    surface.addEventListener("touchstart", e => e.preventDefault(), { passive: false });
-  }
   function track(target, e) {
     target.setPointerCapture(e.pointerId);
     const p = pointer(e);
