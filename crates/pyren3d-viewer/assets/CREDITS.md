@@ -3,6 +3,9 @@
 | File | Source | Author | Licence |
 | --- | --- | --- | --- |
 | `renclusa/*.bin` | Resampled elevations and land cover, La Besurta to La Renclusa | Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es, MDT50cm © IGN/CNIG. Land cover © OpenStreetMap contributors | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for terrain, [ODbL](https://www.openstreetmap.org/copyright) for land cover |
+| `adventure-*.webp` | Mountain scenery, cabin and technique illustrations generated for the character, skills and inventory views with OpenAI ImageGen. | Hérisson | Project assets |
+| `adventure-studio.bin` | Original [Blender turntables](../../../tools/studio.py) for the dressing room, trail belt, hydration vests and alpine packs. | Hérisson | Project assets |
+| `gear-clothes.bin`, `gear-supplies.bin`, `gear-alpine.bin`, `gear-camp.bin` | Original [Blender models](../../../tools/studio_catalog.py) for inventory close-ups. Stylised packaging, equipment and decorative map graphics. | Hérisson | Project assets |
 | `app/` | The Hérisson mountain logo was adapted with OpenAI ImageGen from the supplied artwork. The compact mark and installed icons use the illustration above the wordmark. Run `sh tools/render-app.sh` from the repository root to regenerate the web assets, icons and launch screens from `tools/brand/herisson-logo.png` and `app/dawn.svg`. | Hérisson | Project assets |
 | `athlete-cretes.webp`, `athlete-sommet.webp` | Original illustrated portraits for the game menus, generated with OpenAI ImageGen. Route charts and maps use the terrain data separately. | Hérisson | Project assets |
 | `src/blender/*.mesh`, `gear-parts.js` | Original [refuge details and trail vest](../../../tools/renclusa.py) and [runner, camping and aid station equipment](../../../tools/trail.py) generated with Blender. [Refuge footprint and references](../../../docs/refuges.md) | Hérisson | Project assets |

@@ -401,6 +401,13 @@ fn seed(id: &str) -> u32 {
 }
 
 fn cloth(id: &str) -> Color {
+    // Keep the hero outfit in sync with gear-models.js and the Blender studio.
+    match id {
+        "salomon-adv-skin-5" => return rgb(0x234671),
+        "kiprun-run-100-vent-h" => return rgb(0xe84129),
+        "chaussures-sentier" => return rgb(0x19868f),
+        _ => {}
+    }
     let palette = [
         0x2aafc9, 0xf58036, 0x4779bb, 0xd2c344, 0xc25168, 0x52997e, 0xe74327, 0xe5eee7, 0x526389,
     ];

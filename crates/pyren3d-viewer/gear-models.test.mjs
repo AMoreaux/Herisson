@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 import { avatarFaces, fittingItem, inspect, npcLook, previewMesh, roomLook, thumbnail, visitorMesh } from "./adventure-avatar.js";
 import { renderBook } from "./adventure-carnet.js";
 import { gearColors, gripMesh } from "./gear-models.js";
 import { renderMesh } from "./gear-render.js";
+import { decodeStudio, studioAsset, studioMesh } from "./gear-studio.js";
 
 // Mirror Product::summary, including articles absent from this particular hut.
 const layers = { base: "top", intermediaire: "middle", isolante: "middle", externe: "jacket" };
@@ -47,10 +49,11 @@ function surface(width, height) {
 test("les équipements déposés gardent la teinte du traileur", () => {
   // Reference sRGB values from the trail wardrobe, before scene lighting.
   for (const [id, expected] of Object.entries({
-    "chaussures-sentier": "#e74327", "chaussures-roche": "#52997e",
+    "chaussures-sentier": "#19868f", "chaussures-roche": "#52997e",
+    "kiprun-run-100-vent-h": "#e84129",
     "salomon-s-lab-pulsar-4": "#c25168", "salomon-speedcross-6": "#4779bb",
     "kiprun-run-900-pluie-h": "#c25168", "kiprun-run-rain-900-f": "#526389",
-    "arcteryx-beta-sl-jacket-homme": "#e74327", "salomon-adv-skin-5": "#e5eee7",
+    "arcteryx-beta-sl-jacket-homme": "#e74327", "salomon-adv-skin-5": "#234671",
   })) {
     assert.equal(gearColors(id).color,expected,id);
   }
@@ -74,6 +77,58 @@ test("les vignettes du catalogue sont distinctes et chaque modèle possède une 
     renders.set(image, item.id);
   }
   assert.equal(renders.size, items.length);
+});
+
+test("chaque article possède une vue Blender distincte dans le bon fichier", async () => {
+  const renders = new Map(), studios = new Map();
+  const canvas = surface(144, 144);
+  for (const item of items) {
+    const file = studioAsset(item.kind);
+    if (!studios.has(file)) {
+      const bytes = new Uint8Array(await readFile(new URL(file, import.meta.url))).buffer;
+      assert.throws(() => decodeStudio(bytes.slice(0, -1)));
+      studios.set(file, decodeStudio(bytes));
+    }
+    const model = studioMesh(studios.get(file), null, [item]);
+    assert.ok(model?.indices.length, item.id);
+    assert.ok(model.indices.every(i => 3*i < model.positions.length), item.id);
+    for (const data of [model.positions, model.normals, model.paint, model.ao])
+      assert.ok(data.every(Number.isFinite), item.id);
+    renderMesh(canvas, model, ...model.angle);
+    const pixels = canvas.getContext("2d").pixels;
+    assert.ok(pixels.filter((a, i) => i % 4 === 3 && a).length > 100, item.id);
+    const image = Buffer.from(pixels).toString("base64");
+    assert.ok(!renders.has(image), item.id + " identique à " + renders.get(image));
+    renders.set(image, item.id);
+  }
+  for (const [file, studio] of studios) {
+    if (!studio.recipes) continue;
+    const ids = items.filter(i => studioAsset(i.kind) === file).map(i => i.id);
+    assert.deepEqual(Object.keys(studio.recipes).sort(), ids.sort(), file);
+    assert.equal(studioMesh(studio, null, [{ id:"absent" }]), null);
+  }
+});
+
+test("les reliefs, les reflets et le cadrage restent cohérents pendant la rotation", async () => {
+  const canvas = surface(340, 340);
+  for (const [id, finish] of [["chaussures-sentier",4], ["montre-gps",2], ["salomon-soft-flask-500-42",3]]) {
+    const item = items.find(row => row.id === id);
+    const bytes = await readFile(new URL(studioAsset(item.kind), import.meta.url));
+    const mesh = studioMesh(decodeStudio(new Uint8Array(bytes).buffer), null, [item]);
+    assert.ok(mesh.finish.includes(finish), id);
+    const first = renderMesh(canvas, mesh, ...mesh.angle);
+    const pixels = canvas.getContext("2d").pixels;
+    const span = (project) => Math.abs(project([.01,0,0])[0] - project([0,0,0])[0]);
+    const edge = renderMesh(canvas, mesh, 0, 0);
+    if (item.kind === "shoes") assert.ok(span(edge) <= span(first)/Math.cos(mesh.angle[0]) + 1e-6);
+    assert.ok(mesh.lit.every(Number.isFinite));
+    assert.notDeepEqual(canvas.getContext("2d").pixels, pixels);
+    renderMesh(canvas, mesh, ...mesh.angle);
+    assert.deepEqual(canvas.getContext("2d").pixels, pixels);
+    mesh.roll = Math.PI/2;
+    const rotated = renderMesh(canvas, mesh, 0, 0);
+    assert.ok(rotated([0,.01,0])[0] > rotated([0,0,0])[0]);
+  }
 });
 
 test("la boutique, ses variantes et le sac associent chaque vignette au bon identifiant", () => {

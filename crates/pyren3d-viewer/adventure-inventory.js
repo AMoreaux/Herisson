@@ -784,7 +784,7 @@ function tile(group, selected, section, sort, balance) {
   const short = i.price > balance;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" ${short ? "data-short" : ""} aria-label="${drops(i.price)}${short ? ", solde insuffisant" : ""}">${drop}${num(i.price)}</span>`;
-  return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
+  return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} ${section === "reserve" && i.reserve ? "data-stored" : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
     <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(location)}</span>`}
       <span>${unit}</span></span>
@@ -940,6 +940,17 @@ function describe(i, s, ui, group) {
   const canTry = !["meal", "camp"].includes(i.kind) && !i.consumable && i.slots?.some(slot => ["worn", "hand", "strap", "pocket"].includes(slot));
   const visual =
     `<canvas width="800" height="480" tabindex="0" aria-label="${esc(fullName(i))} en 3D. Glisse ou utilise les flèches pour tourner."></canvas>
+     <button type="button" class="av-zoom-item" aria-label="Agrandir la vue 3D" aria-expanded="false">
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+         <path d="M14 4h6v6M20 4l-6 6M10 20H4v-6m0 6 6-6"/>
+         <path d="M20 10h-6V4m0 6 6-6M4 14h6v6m0-6-6 6"/>
+       </svg>
+     </button>
+     <button type="button" class="av-reset-item" aria-label="Vue initiale" title="Vue initiale" hidden>
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+         <path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6"/>
+       </svg>
+     </button>
      ${canTry ? button("try", "Essayer", i.id) : ""}`;
   const choices = group.length < 2 ? "" :
     `<select data-variant aria-label="Choisir le goût">${group.map(a =>
@@ -1130,10 +1141,10 @@ function character(s) {
       alternatives ? 'data-av="browse" data-id="shoes"' : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
       s.here?.guarded ? 'data-av="browse" data-id="' + category + '"' : "disabled";
     const hint = pockets ? "Compartiments · " + item.name : alternatives ? "Chaussures du coffre" : item ? item.name : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
-    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor" ${item ? "data-equipped" : ""} ${item && kind === "bottle" ? "data-tutorial-bottle" : ""}>
+    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor" data-kind="${kind}" ${item ? `data-equipped="${esc(item.id)}"` : ""} ${item && kind === "bottle" ? "data-tutorial-bottle" : ""}>
       ${art(item || { kind })}<span>${label}</span></button>`;
   });
-  return `<div class="av-doll"><div>${slots.slice(0, 4).join("")}</div><canvas width="380" height="480" data-model aria-label="Mon équipement en 3D, glisser pour tourner"></canvas><div>${slots.slice(4).join("")}</div></div>`;
+  return `<div class="av-doll"><div>${slots.slice(0, 4).join("")}</div><canvas width="380" height="480" data-model tabindex="0" aria-label="Mon équipement en 3D, glisse ou utilise les flèches pour tourner"></canvas><div>${slots.slice(4).join("")}</div></div>`;
 }
 
 function empty(s, ui) {
@@ -1153,7 +1164,7 @@ const wornLabels = {
   watch: "Montre", gps: "GPS", binoculars: "Jumelles", chart: "Carte",
 };
 
-export function fieldCharacter(stock, handsFree) {
+export function fieldCharacter(stock, handsFree, portrait = false) {
   const order = Object.keys(wornLabels);
   const worn = stock.filter(i => i.slot === "worn").sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const hands = stock.filter(i => i.slot === "hand");
@@ -1161,11 +1172,17 @@ export function fieldCharacter(stock, handsFree) {
     const details = label.includes(fullName(i)) ? [label] : [label, fullName(i)];
     if (i.kind === "bottle") details.push(contentsLabel(i), i.untreated ? "Eau non traitée" : "");
     const hint = esc(details.filter(Boolean).join(" · "));
-    return `<button ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
+    return `<button data-kind="${esc(i.kind)}" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
   };
   const free = label => `<span>${label}</span>`;
-  const split = Math.ceil(worn.length / 2);
   const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
+  if (portrait) {
+    for (const i of hands) {
+      const side = i.side === "left" ? "Gauche" : i.side === "right" ? "Droite" : "En main";
+      clothes.push(slot(i, side + " · " + fullName(i)));
+    }
+  }
+  const split = Math.ceil(clothes.length / 2);
   const held = hands.some(i => i.side) ? ["left", "right"].map(side => {
     const item = hands.find(i => i.side === side || ["poles", "rope"].includes(i.kind) || i.qty === 2);
     const label = side === "left" ? "Gauche" : "Droite";
@@ -1173,14 +1190,13 @@ export function fieldCharacter(stock, handsFree) {
   }).join("") : free("Main libre").repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : fullName(i))).join("");
 
   return `<section class="av-walker" aria-label="Personnage équipé">
-    <h3>Sur moi</h3>
+    ${portrait ? "" : "<h3>Sur moi</h3>"}
     <div class="av-wear">
       <div>${clothes.slice(0, split).join("")}</div>
       <canvas data-model width="380" height="520" tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>
       <div>${clothes.slice(split).join("")}</div>
     </div>
-    <h3>En main</h3>
-    <div class="av-hands">${held}</div>
+    ${portrait ? "" : `<h3>En main</h3><div class="av-hands">${held}</div>`}
   </section>`;
 }
 
@@ -1255,7 +1271,7 @@ export function inventory(s, view, ui = {}) {
   const model = storage && s.pack.storage?.find(m => m.id === ui.storage);
   const tabs3d = storage ? storageTabs(s.pack, model?.id) : "";
   if (!shop && !s.here?.guarded)
-    return model ? wait + tabs3d + storagePanel(s.pack, model, art) : tabs3d + fieldPack(s, ui, wait);
+    return model ? wait + tabs3d + storagePanel(s.pack, model, art, s.avatar?.name, ui) : tabs3d + fieldPack(s, ui, wait);
   const section = shop ? "shop" : ui.section === "reserve" ? "reserve" : "pack";
   // In the single-column shop the first item is not visible until selected.
   const compact = shop && ui.compact;
@@ -1279,7 +1295,7 @@ export function inventory(s, view, ui = {}) {
   const panel = plan ? kitPanel(s, plan) : item ? describe(item, s, { ...ui, section }, group)
     : shop ? "<div hidden></div>" : character(s);
   if (compact && ui.panelOnly) return panel;
-  if (model) return nav + wait + tabs3d + storagePanel(s.pack, model, art);
+  if (model) return nav + wait + tabs3d + storagePanel(s.pack, model, art, s.avatar?.name, ui);
   const top = nav + wait + tabs3d + loadout(s.pack, s.autonomy?.capacityMl);
   const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort, s.journey?.drops)).join("");
   const tabletName = "Pastille de purification";
@@ -1289,7 +1305,7 @@ export function inventory(s, view, ui = {}) {
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";
   const showFilters = ui.query || ui.category || (shop ? list.length > 0 || sellsTablets : list.length > 6);
   const doll = section === "pack" && !item && !kitsOpen;
-  return top + `<div class="av-workbench" ${section === "pack" && !kitsOpen ? "data-inventory" : ""} ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
+  return top + `<div class="av-workbench" ${section === "pack" && !kitsOpen ? "data-inventory" : ""} ${section === "reserve" && s.here?.guarded ? "data-chest" : ""} ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock, sellsTablets) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${shop && !ui.query && !ui.category && !ui.sort ? departmentsBar(ui, stock) : ""}

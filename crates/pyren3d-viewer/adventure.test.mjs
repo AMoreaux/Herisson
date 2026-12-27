@@ -1665,7 +1665,7 @@ test("le sommet se choisit depuis le carnet et le passeport reste une collection
   };
   const book = renderBook("book", s);
   assert.match(book, /data-av="summit"[^>]*>Choisir mon sommet/);
-  assert.match(renderBook("character", s), /data-av="pack"[^>]*>Mon sac/);
+  assert.match(renderBook("character", s), /data-av="roster" data-id="pack" aria-label="Mon sac/);
   assert.match(renderBook("summit", s), /data-av="ambition" data-id="p1"/);
   assert.match(summitChoices(s, "neou"), /Néouvielle/);
   assert.doesNotMatch(summitChoices(s, "neou"), /Aneto/);
@@ -1920,16 +1920,25 @@ test("le glisser peut traverser la poche de départ avant de viser une autre poc
     dataset: { zone },
     getBoundingClientRect: () => ({ left: i * 100, top: 0, width: 20, height: 20 }),
   }));
-  const root = { matches: () => true, contains: () => true, querySelectorAll: () => pins, clientWidth: 200, clientHeight: 200 };
-  const canvas = { matches: () => true, parentElement: root };
-  const source = { dataset: { id: "fruit" }, closest: () => root, setPointerCapture() {} };
+  const element = () => ({
+    dataset: {}, style: {}, classList: { add() {} }, append() {}, setAttribute() {}, removeAttribute() {}, remove() {},
+    hasAttribute: () => false, querySelector: () => null, closest: () => null,
+  });
+  const root = { ...element(), contains: () => true, querySelectorAll: s => s.startsWith("[data-zone]") ? pins : [],
+    clientWidth: 200, clientHeight: 200 };
+  const canvas = { ...element(), matches: () => true, parentElement: root };
+  const source = { ...element(), dataset: { id: "fruit" },
+    closest: s => s.startsWith("[data-inventory]") ? root : null,
+    getBoundingClientRect: () => ({left:0, top:0, right:20, bottom:20}), setPointerCapture() {} };
   const events = {};
-  const dialog = { addEventListener(name, fn) { events[name] = fn; }, append() {} };
+  const dialog = { ...element(), addEventListener(name, fn) { events[name] = fn; }, querySelectorAll: () => [] };
   const item = { id: "fruit", name: "Fruit", qty: 1, slot: "bag", moves: [{slot:"waist"}] };
-  inventoryDrag(dialog, () => ({ items: [item] }));
+  const commands = [];
+  inventoryDrag(dialog, () => ({ items: [item], storage: [{ zones: [{slot:"bag"}, {slot:"waist", label:"Ceinture"}] }] }),
+    (op,data) => commands.push({op,data}));
   const globals = {
-    document: { elementFromPoint: () => canvas, createElement: () => ({style:{}}) },
-    requestAnimationFrame: () => 1, innerWidth: 400, innerHeight: 400,
+    document: { elementFromPoint: () => canvas, createElement: element },
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, innerWidth: 400, innerHeight: 400,
   };
   for (const [key, value] of Object.entries(globals)) {
     const original = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -1941,4 +1950,8 @@ test("le glisser peut traverser la poche de départ avant de viser une autre poc
   assert.equal(pins[0].dataset.drop, undefined);
   events.pointermove({ pointerId: 1, clientX: 110, clientY: 10 });
   assert.equal(pins[1].dataset.drop, "over");
+  assert.deepEqual(commands, []);
+  events.pointerup({ pointerId: 1, clientX: 110, clientY: 10 });
+  events.pointerup({ pointerId: 1, clientX: 110, clientY: 10 });
+  assert.deepEqual(commands, [{op:"move", data:{id:"fruit", slot:"waist"}}]);
 });

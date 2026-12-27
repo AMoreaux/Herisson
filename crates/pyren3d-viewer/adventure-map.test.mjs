@@ -62,7 +62,7 @@ test("Le carnet sépare le personnage, les objectifs et les collections", () => 
   assert.match(book, /Aneto/);
   assert.match(book, /Objectifs.*Journal.*Collections/s);
   assert.doesNotMatch(book, /data-av="(pack|athlete|shop|passages|passport|rescue)"/);
-  assert.match(renderBook("character",data), /Anne.*Mon sac.*Mes aptitudes/s);
+  assert.match(renderBook("character",data), /Anne.*Compétences.*Mon sac/s);
   assert.match(renderBook("collections",data), /Passeport.*Faune/s);
 });
 
@@ -162,7 +162,40 @@ test("le parcours distingue le statut, le crédit historique et les spécialisat
   const character = renderBook("character",s);
   assert.match(character,/Parcours · Niv. 5 · Confirmé.*Prochain statut · Expert · 16 \/ 21 succès.*Alpinisme.*Niv. 2/s);
   const html = renderBook("athlete",s);
-  assert.match(html,/Alpinisme.*140 XP.*dont 125 XP estimés.*Spécialisations · 1.*Acclimatation à l’altitude.*Rang 4/s);
+  assert.match(html,/Alpinisme.*Spécialisations · 1.*140 XP.*dont 125 XP estimés.*Acclimatation à l’altitude.*Rang 4/s);
   assert.equal(html.split(skill.name).length,2);
   assert.doesNotMatch(html,/Neuf aptitudes/);
+});
+
+test("Personnage relie les niveaux, le prochain statut et la boucle de l’Hospice", () => {
+  const trek = { name: "Trek", xp: 132, level: 2, start: 100, next: 300 };
+  const climb = { name: "Escalade", xp: 122500, level: 50, start: 122500, next: null };
+  const s = {
+    avatar: { name: "<Camille>" }, here: { id: "refuge:way/63820853", guarded: true }, pack: { items: [] },
+    journey: { disciplines: [trek, climb], guideCount: 0, level: { title: "Novice", number: 1, next: [3, "Explorateur"] },
+      distanceM: 0, nextBadges: { distance: { title: "1 km", limit: 1000 } }, skills: [{ name: "Montée", active: 1 }] },
+  };
+  const html = renderBook("character", s);
+  assert.match(html, /&lt;Camille&gt;.*Explorateur · 0\/3 succès/s);
+  assert.match(html, /data-av="discipline" data-id="Trek".*max="200" value="32".*32 \/ 200 XP/s);
+  assert.match(html, /Escalade.*Niveau maximum/s);
+  assert.doesNotMatch(html, /Montée|<Camille>|NaN/);
+  assert.match(html, /data-id="hospice-loop"/);
+  s.journey.distanceM = 1240;
+  s.journey.achievements = ["1 km"];
+  s.journey.nextBadges.distance = { title: "3 km", limit: 3000 };
+  s.pack.capacityMl = 2000;
+  s.pack.items.push({ id: "ceinture-trail-2", kind: "bag", name: "Ceinture", qty: 1, slot: "worn" });
+  assert.match(renderBook("character", s), /data-av="reward-bag"/);
+  s.pack.items.push({ id: "salomon-adv-skin-5", qty: 0, reserve: 1 });
+  assert.match(renderBook("character", s), /data-id="hospice-2".*Encore 1,76 km pour le succès 3 km/s);
+  s.here.id = "autre";
+  assert.doesNotMatch(renderBook("character", s), /hospice-2/);
+});
+
+test("Les premiers exploits apparaissent avant les défis difficiles", () => {
+  const journey = { badgeGroups: [["Défis difficiles", ["1 000 km"]], ["Distance cumulée", ["1 km", "3 km"]]] };
+  const page = renderBook("feats", { journey }, {});
+  assert.match(page, /Distance cumulée.*1 km.*3 km.*Défis difficiles/s);
+  assert.equal(journey.badgeGroups[0][0], "Défis difficiles");
 });

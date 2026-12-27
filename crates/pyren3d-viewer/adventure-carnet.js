@@ -1,3 +1,5 @@
+import { character } from "./adventure-character.js";
+import { skillAtlas } from "./adventure-skills.js";
 import { renderFlightLog } from "./adventure-flight-log.js";
 import { advice, fieldGuide } from "./adventure-guide.js";
 import { nextGoals } from "./adventure-feed.js";
@@ -5,7 +7,7 @@ import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { challenges, expeditions } from "./adventure-expeditions.js";
 import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { art, fieldCharacter, itinerary, inventory, restActions, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { art, itinerary, inventory, restActions, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -17,7 +19,7 @@ export const names = {
   book: "Carnet",
   guide: "Guide",
   start: "Première sortie",
-  athlete: "Mes aptitudes",
+  athlete: "Compétences",
   pack: "Équipement",
   gestures: "Gestes à l’arrêt",
   autonomy: "Mon itinéraire",
@@ -51,7 +53,6 @@ const families = {
   col: "Cols",
 };
 const metric = (...a) => '<div class="av-kpis">' + a.join("") + "</div>";
-const menu = keys => '<div class="av-menu">' + keys.map(k => button(k, names[k])).join("") + "</div>";
 const kit = (p) =>
   [
     p.crampons ? "Crampons" : "",
@@ -550,28 +551,6 @@ function conditioning(items) {
     }).join("");
 }
 
-function experience(disciplines, compact = false, skills = []) {
-  if (!disciplines?.length) return "";
-  return "<h3>Expérience</h3>" + disciplines.map(d => {
-    const title = row(d.name, d.grade + " · Niv. " + d.level);
-    if (compact) return title;
-    const attached = skills.filter(a => d.specialties?.includes(a.key));
-    const specializations = attached.length ? `<details><summary>Spécialisations · ${attached.length}</summary>${skillRows(attached)}</details>` : "";
-    const history = d.historical ? " · dont " + num(d.historical) + " XP estimés sur tes anciennes sorties" : "";
-    const max = d.next == null ? 1 : d.next - d.start;
-    const value = d.next == null ? 1 : d.xp - d.start;
-    const hint = d.next == null ? "Niveau maximum" : "Encore " + num(d.next - d.xp) + " XP";
-    const techniques = d.techniques || [];
-    const count = techniques.filter(t => t.level <= d.level).length;
-    const list = techniques.length ? `<details><summary>Techniques · ${count} / ${techniques.length}</summary>
-      ${techniques.map(t => row(t.name, t.level <= d.level ? "Acquise" : "Niv. " + t.level)
-        + `<small>${esc(t.incident)} · arrêt de ${num(t.stop)} s</small>`).join("")}</details>` : "";
-    return `<div class="av-skill">${title}
-      <progress aria-label="${esc(d.name)} · ${hint}" max="${max}" value="${value}"></progress>
-      <small>${num(d.xp)} XP · ${hint}${history}</small>${specializations}${list}</div>`;
-  }).join("");
-}
-
 function reportDetails(t, j, latest) {
   return xpGains(t.xp) + training(t, j.skills) +
     (latest ? nextRank(j.skills) : "") +
@@ -634,12 +613,10 @@ function guideCard(j, link = false) {
 }
 
 function progression(j) {
-  const skills = [...(j.skills || []), ...(j.mountainSkills || [])];
   const attached = new Set((j.disciplines || []).flatMap(d => d.specialties || []));
   const other = rows => (rows || []).filter(a => !attached.has(a.key));
   const mountain = other(j.mountainSkills);
-  return experience(j.disciplines, false, skills) +
-    note("Les spécialisations progressent avec ta pratique. Les rangs en paroi et sur glacier sont actifs immédiatement, les autres après une nuit complète.") +
+  return note("Les spécialisations progressent avec ta pratique. Les rangs en paroi et sur glacier sont actifs immédiatement, les autres après une nuit complète.") +
     skillRows(other(j.skills)) +
     (mountain.length ? "<h3>En paroi et sur glacier</h3>" + note("Sur glacier, 8 m de marche valent 1 à 4 m de pratique selon la pente.") + skillRows(mountain) : "") +
     conditioning(j.conditioning);
@@ -687,7 +664,7 @@ export function renderBook(view, s, gear = {}, command) {
         )
       );
     case "athlete":
-      return (
+      return skillAtlas(s, gear,
         metric(head("VO₂ max", j.vo2max), head("Au réveil", j.nextVo2max), head("Actif", clock(j.activeS))) +
         guideCard(j, true) +
         progression(j) +
@@ -751,7 +728,7 @@ export function renderBook(view, s, gear = {}, command) {
           <small>${esc(f.rarity)} · ${date(f.at)}</small></div>
           <strong>${f.reward ? "+" + drops(f.reward) : "✓"}</strong></div>`).join("")
           : note("Explore un lieu ou observe un animal pour obtenir ta première récompense.")) +
-        actions(button("athlete", "Mes aptitudes"));
+        actions(button("athlete", "Compétences"));
     }
     case "feats":
       return exploits(s, gear);
@@ -831,7 +808,7 @@ function gallery({ journey: j, records = {} }) {
 
 function exploits({ journey: j, pack, here }, { completed, section }) {
   const earned = new Set(j.achievements);
-  const groups = j.badgeGroups || [];
+  const groups = [...(j.badgeGroups || [])].sort(([a], [b]) => Number(a === "Défis difficiles") - Number(b === "Défis difficiles"));
   const remaining = groups.flatMap(([, titles]) => titles).filter(title => !earned.has(title)).length;
   const done = !remaining || (!!completed && earned.size > 0);
   const rewards = new Map();
@@ -872,26 +849,6 @@ function exploits({ journey: j, pack, here }, { completed, section }) {
       return pending.length ? `<h3>${esc(group)}</h3>${pending.map(feat).join("")}` : "";
     }).join("")}
   </section>`;
-}
-
-function character({ avatar, journey: j, pack, here }) {
-  const next = j.level?.next;
-  const active = [...(j.skills || []), ...(j.mountainSkills || [])]
-    .filter(skill => skill.active > 0).sort((a,b) => b.active - a.active).slice(0, 3);
-  const rank = j.level ? "Parcours · Niv. " + j.level.number + " · " + j.level.title : "Personnage";
-  const progress = next ? `<progress aria-label="Progression vers ${esc(next[1])}" max="${next[0]}" value="${j.guideCount}"></progress>
-    <small>Prochain statut · ${esc(next[1])} · ${num(j.guideCount)} / ${num(next[0])} succès</small>` : "";
-  return `<div class="av-character">
-    <div class="av-identity"><small>${esc(rank)}</small><h3>${esc(avatar.name)}</h3>${progress}</div>
-    ${fieldCharacter((pack.items || []).filter(i => i.qty), pack.handsFree ?? 2)}
-    <div class="av-character-info">
-      ${metric(head("Eau", num(pack.waterMl) + " ml"), head("Charge", num(pack.massG) + " g"))}
-      ${main("pack", here?.guarded ? "Équipement" : "Mon sac")}
-      ${experience(j.disciplines, true)}
-      ${active.length ? "<h3>Spécialisations actives</h3>" + active.map(skill => row(skill.name, "Rang " + skill.active)).join("") : ""}
-      ${menu(["athlete", "feats", "people"])}
-      ${pack.zoom ? actions(button("sight", "Jumelles ×" + pack.zoom)) : ""}
-    </div></div>`;
 }
 
 export const chapters = { book: "Objectifs", outings: "Journal", collections: "Collections", guide: "Guide" };

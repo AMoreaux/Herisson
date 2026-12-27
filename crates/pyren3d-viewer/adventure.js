@@ -1,3 +1,5 @@
+import { characterNav, characterProgress } from "./adventure-character.js";
+import { skillAction } from "./adventure-skills.js";
 import { mountParaglider } from "./adventure-paraglider.js";
 import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
@@ -492,7 +494,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   dialog.className = "av-dialog";
   dialog.setAttribute("aria-labelledby", "av-heading");
   dialog.innerHTML =
-    `<header><button type="button" data-av="back" aria-label="Retour au carnet">‹</button><h2 id="av-heading"></h2><strong>` +
+    `<header><button type="button" data-av="back" aria-label="Retour au carnet">‹</button><h2 id="av-heading"></h2>${characterNav()}<strong title="Gouttes">` +
     drop +
     `<b id="av-balance"></b></strong><button type="button" aria-label="Fermer" data-av="close">×</button></header>
     <div class="av-scroll" tabindex="-1"></div>
@@ -695,7 +697,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const next = pages[pages.indexOf(page) - Math.sign(dx)];
     if (next) load(next, "");
   }, { passive: true });
-  function load(view = page, id = remote, keep = false, section = view, quest = "") {
+  function load(view = page, id = remote, keep = false, section = view, quest = "", selection) {
     // The map and equipment can open either from the room or from the journal.
     // Keep that origin when returning from a subpage such as the route conditions.
     const journalRoot = Object.hasOwn(chapters, view) || view === "character";
@@ -723,6 +725,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       const completed = firstKm || ((view === "rewards" || (page === "rewards" && view === "feats")) && gear.completed);
       if (firstKm) section = "first-km";
       gear = { section, quest, completed };
+      if (view === "athlete" && selection) gear.discipline = selection;
+      if (view === "pack" && selection === "bag")
+        gear.storage = state.pack.storage?.find(model => model.kind === "bag")?.id;
     }
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
     page = view;
@@ -757,6 +762,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   function paint(keep, focus, change) {
     closeTrial();
     resetInventoryDrag();
+    const atlas = keep && page === "athlete" && at(".av-atlas");
+    const open = atlas ? [...atlas.querySelectorAll("details")].map(d => d.open) : [];
     const y = keep ? content.scrollTop : 0;
     const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
     if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
@@ -771,6 +778,13 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
     const fieldPack = page === "pack" && !state.here?.guarded;
+    const roster = page === "character" || page === "athlete" || page === "feats" || (isGear && !state.store);
+    if (roster) dialog.dataset.roster = page;
+    else delete dialog.dataset.roster;
+    for (const tab of dialog.querySelectorAll(".av-roster button")) {
+      if (tab.dataset.id === (isGear ? "pack" : page)) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    }
     const gestureMenu = page === "gestures";
     dialog.toggleAttribute("data-gestures", gestureMenu);
     if (gestureMenu || fieldPack) {
@@ -778,11 +792,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       state.camera = live?.camera;
       state.gestureBlock = live?.gestureBlock;
     }
-    at("#av-balance").parentElement.hidden = fieldPack || gestureMenu;
+    at("#av-balance").parentElement.hidden = gestureMenu;
     const inBook = Object.hasOwn(chapters, page);
     at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", inBook);
-    dialog.toggleAttribute("data-character", page === "character");
     const emergency = !!state.status.distress;
     at("[data-av=back]").hidden = emergency || inBook || gestureMenu || page === "character" || page === "incident";
     at("[data-av=close]").hidden = emergency;
@@ -791,6 +804,13 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (fieldPack) {
       gear.kit = null;
       gear.section = "pack";
+    }
+    if (page === "pack" && gear.storage) {
+      // Consuming the last portion closes its sheet. Changing the worn kit
+      // can also remove the model that was open behind it.
+      if (gear.selected && !state.pack.items.some(i => i.id === gear.selected && i.qty))
+        gear.selected = gear.origin = "";
+      if (!state.pack.storage?.some(model => model.id === gear.storage)) gear.storage = "";
     }
     const compact = page === "shop" && compactShop.matches;
     const panelOnly = compact && change === "selection";
@@ -864,7 +884,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || backToRoom() ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
-      : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : backLabel);
+      : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : gear.storage ? "Retour à la tenue" : backLabel);
     if (!dialog.open) dialog.showModal();
     if (page === "report") feed.move(dialog);
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
@@ -880,6 +900,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const target = restore || questButton || serviceFocus || (focus && at(focus));
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
     if (restore && caret != null) restore.setSelectionRange(caret, caret);
+    if (atlas) content.querySelectorAll(".av-atlas details").forEach((d, i) => { d.open = !!open[i]; });
     content.scrollTop = y;
     if (questScroll.length) content.querySelectorAll(".av-quests > div").forEach((panel, i) => {
       panel.scrollTop = questScroll[i] || 0;
@@ -904,12 +925,52 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const canvas = content.querySelector("canvas[data-model]");
     if (canvas)
       import("./adventure-avatar.js").then((m) => {
-        if (token === serial) m.inspect(canvas, state.avatar, state.pack.items);
+        if (token !== serial) return;
+        const turn = m.inspect(canvas, state.avatar, state.pack.items);
+        for (const button of content.querySelectorAll(".av-turn button"))
+          button.onclick = () => turn(Number(button.dataset.id));
       });
   }
+  // A walk continues behind the journal. Sample the engine only when the
+  // player moves or the save changes. Keep the 3D canvas and its angle intact.
+  let lastProgress = -Infinity;
+  function refreshProgress(j) {
+    const now = performance.now();
+    if (now - lastProgress < 1000 || state.status.at !== j.at || (state.status.busy && !j.busy)) return;
+    if (state.status.rev === j.rev && !j.lifetime?.some((n, i) => n !== state.status.lifetime?.[i])) return;
+    lastProgress = now;
+    const fresh = command("info", { view: page === "athlete" ? "athlete" : "book" });
+    if (fresh.status.distress) return load(page, "", true);
+    const previous = state.journey;
+    state = fresh;
+    const active = document.activeElement;
+    if (page === "character") {
+      const area = at(".av-character-info");
+      const next = document.createElement("template");
+      next.innerHTML = characterProgress(state);
+      for (const replacement of [...next.content.children]) {
+        if (!replacement.className) continue;
+        const current = area.querySelector("." + replacement.className);
+        if (!current || current.isEqualNode(replacement)) continue;
+        const index = [...current.querySelectorAll("button")].indexOf(active);
+        current.replaceWith(replacement);
+        if (current === active) replacement.focus({ preventScroll: true });
+        else if (index >= 0) replacement.querySelectorAll("button")[index]?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    const changed = state.journey.guideCount !== previous.guideCount ||
+      state.journey.disciplines?.some((d, i) => d.xp !== previous.disciplines?.[i]?.xp);
+    if (!changed && !at(".av-atlas details[open]")) return;
+    const focus = active?.dataset.av ? `[data-av="${active.dataset.av}"][data-id="${CSS.escape(active.dataset.id || "")}"]` : null;
+    const summary = [...content.querySelectorAll("summary")].indexOf(active);
+    paint(true, focus);
+    if (summary >= 0) content.querySelectorAll("summary")[summary]?.focus({ preventScroll: true });
+    else if (active?.closest(".av-roster")) active.focus({ preventScroll: true });
+  }
   function goBack() {
-    if (gear.storage) { gear.storage = ""; return paint(true); }
     if (gear.kit || gear.selected) return toList();
+    if (gear.storage) { gear.storage = ""; return paint(true, "[data-av=storage][aria-pressed=true]"); }
     if (questPage() && (gear.stock || gear.scores)) return selectQuest(gear.quest);
     if (hasList()) {
       const id = gear.quest;
@@ -984,13 +1045,16 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     const id = gear.origin || gear.selected;
     gear.origin = gear.selected = "";
-    paint(true, '[data-av=pick][data-id="' + CSS.escape(id) + '"]', "selection");
+    paint(true, gear.storage ? "[data-av=stow][aria-pressed=true]" :
+      '[data-av=pick][data-id="' + CSS.escape(id) + '"]', "selection");
   }
   function compare(card, item) {
     const pane = card.querySelector(".av-compare");
     const pay = card.querySelector("[data-av=pay]");
+    const firstBag = pay && item.id === "salomon-adv-skin-5" && item.replace?.id === "ceinture-trail-2" &&
+      item.available && !item.price && !item.sponsored;
     const swap = item.replace
-      ? `<label><input type="checkbox"> Équiper et ranger l’ancien au coffre</label>` : "";
+      ? `<label><input type="checkbox" ${firstBag ? "checked" : ""}> Équiper et ranger l’ancien au coffre</label>` : "";
     pane.innerHTML = `${swap}<div aria-live="polite"></div>`;
     const result = pane.querySelector("[aria-live]");
     const quantity = card.querySelector("[data-quantity]");
@@ -999,6 +1063,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       const balance = state.journey.drops - item.price * count;
       if (quantity && pay) pay.textContent = "Acheter · " + drops(item.price * count);
       const replace = pane.querySelector("input")?.checked ? item.replace.id : undefined;
+      if (firstBag) pay.textContent = replace ? "Retirer et équiper le sac de 5 L" : "Retirer au coffre";
       const destination = card.querySelector("[data-destination]");
       if (destination) destination.textContent = item.kind === "meal" ? "Sur place" : slotNames[replace ? "worn" : item.defaultSlot];
       if (pay) {
@@ -1015,6 +1080,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         result.innerHTML = (reserve && !pay ? "<p>Cet objet restera dans le coffre.</p>" : "") +
           comparison(trial, state.journey.guide || item.requirement || (pay && balance < 0) ? null : balance) +
           (!item.available && !item.requirement ? "<p>Indisponible pour le moment.</p>" : "");
+        if (firstBag && replace) destination.textContent = "La ceinture sera rangée au coffre";
         if (pay) {
           card.replaceId = replace;
           pay.disabled = !item.available || balance < 0 || !!state.pack.busyS;
@@ -1158,6 +1224,20 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "roster" || av === "discipline") {
+        const view = av === "discipline" ? "athlete" : id;
+        if (page === "character") originPage = page;
+        trail.length = 0;
+        load(view, "", false, view, "", av === "discipline" ? id : view === "pack" ? "bag" : "");
+        at(".av-roster [aria-current]")?.focus({ preventScroll: true });
+        return;
+      }
+      if (av === "character-loop" || av === "reward-bag") {
+        originPage = "character";
+        return av === "character-loop" ? load("board", "", false, "board", id) : load("feats", "", false, "first-km");
+      }
+      if (page === "athlete" && skillAction(el, state, gear))
+        return paint(true, `[data-av="${av}"][data-id="${CSS.escape(id)}"]`);
       if (av === "sequence-stop") {
         stopSequence.hidden = true;
         return sequence.stop();
@@ -1453,7 +1533,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
       if (av === "storage") {
         gear.storage = id;
-        gear.yaw = 0;
+        delete gear.yaw;
         gear.scroll = 0;
         return paint(false, ".av-storage canvas[tabindex]");
       }
@@ -1980,7 +2060,15 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       notice(error.message);
     }
   }
-  const resetInventoryDrag = inventoryDrag(dialog, () => state?.pack, moveInventory, notice);
+  // The portrait uses a summary. Ask for the same move previews as the pack
+  // only when the player starts handling a piece of worn gear.
+  const resetInventoryDrag = inventoryDrag(dialog,
+    () => page === "character" ? command("info", { view: "pack" }).pack : state?.pack,
+    (op, data, message) => {
+      if (gear.storage && op === "move")
+        gear.stow = { id: data.id, fromSlot: data.fromSlot && data.slot };
+      moveInventory(op, data, message);
+    }, notice);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   controls.addEventListener("inspect-pocket", ({ detail: id }) => {
@@ -2055,7 +2143,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     thumbnails?.disconnect();
     thumbnails = null;
     closeTrial();
-    if (dialog.hasAttribute("data-gear")) content.replaceChildren();
+    if (dialog.hasAttribute("data-roster") || dialog.hasAttribute("data-gear")) content.replaceChildren();
     notice("");
   });
   dialog.addEventListener("change", (e) => {
@@ -2245,6 +2333,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     lastReport = j.rest?.kind;
     if (dialog.open) {
+      if (page === "character" || page === "athlete") refreshProgress(j);
       if (page === "gestures" && (s.map2d || j.room)) return dialog.close();
       if (page === "gestures" || page === "pack") {
         const hint = at("[data-gesture-hint]");

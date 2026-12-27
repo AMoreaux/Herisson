@@ -25,6 +25,12 @@
   background: #10191f;
 }
 #av-room header > div, .hut-state { margin-right: auto; }
+#av-room header [data-av=character] { display: flex; align-items: center; gap: 7px; color: #ffb16e; }
+#av-room header [data-av=character] svg { width: 22px; height: 22px; }
+@media (max-width: 760px) {
+  #av-room header [data-av=character] { padding: 0 9px; }
+  #av-room header [data-av=character] span { display: none; }
+}
 #av-room small { display: block; color: #c5d2d7; }
 #av-room header small { color: #ffaf71; letter-spacing: .13em; text-transform: uppercase; font-size: 11px; }
 #av-room h2 { margin: 2px 0 0; font-size: clamp(17px, 2.2vw, 27px); line-height: 1.13; }
@@ -268,8 +274,12 @@
   #av-room[data-list] nav button { min-height: 44px; }
 }
 @media (max-width: 480px) {
-  #av-room header { flex-wrap: wrap; }
-  #av-room header > div { flex: 1 1 135px; }
+  #av-room header { flex-wrap: wrap; gap: 5px; padding-inline: 8px; }
+  #av-room header > div { flex: 1 1 106px; min-width: 0; }
+  #av-room header :is(small, h2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 360px) {
+    #av-room header h2 { font-size: 14px; }
+  }
   #av-room header small { font-size: 10px; letter-spacing: .06em; }
   #av-room .hut-pan button { padding: 0 9px; }
   #hut-help { font-size: 12px; }

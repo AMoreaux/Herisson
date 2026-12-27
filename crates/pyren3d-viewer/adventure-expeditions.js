@@ -286,7 +286,7 @@ export function expeditionCard(s, command) {
     </div>
   </div>
   <div class="av-quest-actions">
-    <button data-action="more">${id === "isard" ? "Voir la faune" : ascent ? "Mes aptitudes" : "Voir le trajet"}</button>
+    <button data-action="more">${id === "isard" ? "Voir la faune" : ascent ? "Compétences" : "Voir le trajet"}</button>
     <button data-action="abandon" aria-label="Abandonner l’expédition">Abandonner</button>
   </div>
   <p class="av-group-warning" role="status" hidden></p>
@@ -312,7 +312,7 @@ function challengeDetail(s, site) {
       ? `${drops(s.journey.rewards.animal)} pour l’observation, ${num(site.prize)} si tu suis ce défi.`
       : `Suis ce défi avant de franchir le seuil pour gagner ${drops(site.prize)}.`)}
     ${expeditionHint(s, site)}
-    ${actions(pin(s, site), button(isard ? "animals" : "athlete", isard ? "Voir la faune" : "Mes aptitudes"))}
+    ${actions(pin(s, site), button(isard ? "animals" : "athlete", isard ? "Voir la faune" : "Compétences"))}
   </div>`;
 }
 

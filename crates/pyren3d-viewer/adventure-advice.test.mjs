@@ -217,7 +217,7 @@ test("la fiche du volet suit le défi même si la sortie est en pause près du r
   const ascent = expeditionCard(s);
   assert.match(ascent, /120 gouttes/);
   assert.match(ascent, /<progress .*max="1500"/);
-  assert.match(ascent, /Mes aptitudes/);
+  assert.match(ascent, /Compétences/);
   assert.equal(expeditionProgress({ ...s.status, quest: "dplus1500", climbed: 1499.9 }), "D+ 1 499 / 1 500 m");
 });
 
