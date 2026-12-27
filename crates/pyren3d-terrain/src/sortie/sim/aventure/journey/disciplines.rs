@@ -26,7 +26,7 @@ pub struct DisciplineProgress {
 const MAX_LEVEL: u8 = 50;
 
 // Advancing from level n costs 100 * n points.
-const fn threshold(level: u8) -> u32 {
+pub(super) const fn threshold(level: u8) -> u32 {
     let n = level as u32;
     50 * n * (n - 1)
 }

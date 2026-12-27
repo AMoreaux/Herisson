@@ -1,3 +1,57 @@
+// Warm backlight from the pass, skylight from the right. Blender bakes
+// contact shadows into each removable layer. Rotate the normals with the
+// model and interpolate the result so only actual seams get a hard edge.
+function lightStudio({ paint, normals, ao, lit, portrait, finish }, sn, cs, tilt, up, sr, cr) {
+  for (let i=0, j=0; i<lit.length; i+=3, j++) {
+    const d = normals[i+2]*cs - normals[i]*sn;
+    const u = normals[i]*cs + normals[i+2]*sn;
+    const v = normals[i+1]*up - d*tilt;
+    let x = u*cr + v*sr, y = v*cr - u*sr;
+    let z = d*up + normals[i+1]*tilt;
+    // Both sides of a fabric panel are visible looking into an empty bag.
+    if (z < 0) { x = -x; y = -y; z = -z; }
+    const key = Math.max(0, .51*x + .66*y + .55*z);
+    const sky = Math.max(0, -.57*x + .76*y + .31*z);
+    const sun = Math.max(0, -.93*x + .35*y - .07*z);
+    const gloss = Math.max(0, .32*x + .48*y + .82*z);
+    const bounce = .33 + .67*ao[j];
+    let light = .43 + .64*key + .24*sky + .13*y;
+    const edge = (1-z)**3;
+    let rim = (sun**5 * (portrait ? 158 : 249) + sun * 21) * bounce;
+    let specular = (gloss**16 * (portrait ? 8 : 21) + edge*18) * bounce;
+    // Narrow reflections of the sky and window frame move across polished
+    // surfaces. Soft goods retain their broad highlight even at grazing angles.
+    const material = finish[j];
+    if (material === 2 || material === 3) {
+      const metal = material === 2;
+      const band = Math.max(0, 1 - Math.abs(2*y*z-.46)*4);
+      const window = Math.max(0, 1 - Math.abs(2*x*z+.72)*6);
+      if (metal) light = .36 + .64*key + .34*y + .19*sky;
+      specular += (gloss**48*165 + edge*46 + (.86*band + window)*(metal ? 136 : 74))*bounce;
+      rim *= metal ? 1.26 : .91;
+    }
+    light *= bounce;
+    lit[i] = paint[i]*light + rim + .89*specular;
+    lit[i+1] = paint[i+1]*light + .58*rim + specular;
+    lit[i+2] = paint[i+2]*(light + .1*sky) + .22*rim + 1.14*specular;
+  }
+}
+
+// The open window at the left of the workbench grazes exposed edges. Use the
+// same depth buffer as the turntable to keep seams and buckles in silhouette.
+function windowLight(pixels, depth, width, scale) {
+  const reach = Math.max(2, Math.round(width / 190));
+  const cutoff = 3 * reach / scale;
+  for (let i=reach; i<depth.length; i++) {
+    const z = depth[i];
+    if (z === -Infinity || z - depth[i-reach] < cutoff) continue;
+    const light = z - depth[i-1] > cutoff ? 78 : 24;
+    pixels[4*i] += light;
+    pixels[4*i+1] += .55*light;
+    pixels[4*i+2] += .17*light;
+  }
+}
+
 // Orthographic turntable for small, occasional previews. A depth buffer keeps
 // straps and laces visible where they cross long faces, without a GPU context
 // per thumbnail. Coordinates are in metres, Y up, Z towards the viewer.
@@ -12,15 +66,17 @@ export function renderMesh(canvas, triangles, yaw, pitch, quality = 1) {
   const sn = Math.sin(yaw),
     cs = Math.cos(yaw),
     tilt = Math.sin(pitch),
-    up = Math.cos(pitch);
+    up = Math.cos(pitch),
+    sr = Math.sin(triangles.roll || 0),
+    cr = Math.cos(triangles.roll || 0);
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
     bottom = -Infinity;
   function project(x, y, z, out, i) {
     const d = z * cs - x * sn;
-    const u = x * cs + z * sn,
-      v = d * tilt - y * up;
+    const horizontal = x * cs + z * sn, vertical = d * tilt - y * up;
+    const u = horizontal * cr - vertical * sr, v = vertical * cr + horizontal * sr;
     left = Math.min(left, u);
     right = Math.max(right, u);
     top = Math.min(top, v);
@@ -41,7 +97,17 @@ export function renderMesh(canvas, triangles, yaw, pitch, quality = 1) {
       for (let j = 0; j < 3; j++, i += 3) project(...face[j], projected, i);
     }
   }
-  const scale = 0.87 * Math.min(w / (right - left), h / (bottom - top));
+  const { lit, positions, finish } = triangles;
+  if (lit) lightStudio(triangles, sn, cs, tilt, up, sr, cr);
+  // Keep the first view's magnification as the object turns edge-on. Zoom out
+  // only when the new silhouette would otherwise leave the canvas.
+  const width = right-left, height = bottom-top;
+  let scale = Math.min(w/width, h/height);
+  if (triangles.angle) {
+    triangles.frame ??= { width, height };
+    scale = Math.min(scale, w/triangles.frame.width, h/triangles.frame.height);
+  }
+  scale *= lit ? .94 : .87;
   if (!Number.isFinite(scale)) return;
   const ox = (w - (left + right) * scale) / 2,
     oy = (h - (top + bottom) * scale) / 2;
@@ -62,12 +128,16 @@ export function renderMesh(canvas, triangles, yaw, pitch, quality = 1) {
       ny = uz * vx - ux * vz,
       nz = ux * vy - uy * vx;
     if (Math.abs(nz) < 1e-14) continue;
-    const diffuse = (Math.sign(nz) * (-0.44 * nx - 0.72 * ny + 0.53 * nz)) / Math.hypot(nx, ny, nz);
-    const light = 0.76 + 0.39 * diffuse;
-    const rgb = indexed ? triangles.colors[face] : parseInt(triangles[face][3].slice(1), 16);
-    const r = (rgb >> 16) * light,
-      g = ((rgb >> 8) & 255) * light,
+    const surface = lit && w > 300 && !triangles.portrait ? finish[a/3] : 0;
+    let r, g, blue;
+    if (!lit) {
+      const diffuse = (Math.sign(nz) * (-0.44 * nx - 0.72 * ny + 0.53 * nz)) / Math.hypot(nx, ny, nz);
+      const light = 0.76 + 0.39 * diffuse;
+      const rgb = indexed ? triangles.colors[face] : parseInt(triangles[face][3].slice(1), 16);
+      r = (rgb >> 16) * light;
+      g = ((rgb >> 8) & 255) * light;
       blue = (rgb & 255) * light;
+    }
     const x0 = Math.ceil(ox + scale * Math.min(projected[a], projected[b], projected[c]));
     const x1 = Math.floor(ox + scale * Math.max(projected[a], projected[b], projected[c]));
     const y0 = Math.ceil(oy + scale * Math.min(projected[a + 1], projected[b + 1], projected[c + 1]));
@@ -85,13 +155,37 @@ export function renderMesh(canvas, triangles, yaw, pitch, quality = 1) {
         if (z <= depth[i]) continue;
         depth[i] = z;
         const p = i * 4;
-        pixels[p] = r;
-        pixels[p + 1] = g;
-        pixels[p + 2] = blue;
+        if (lit) {
+          const t = 1-u-v;
+          let weave = 0;
+          if (surface === 1 || surface === 4) {
+            const px = t*positions[a]+u*positions[b]+v*positions[c];
+            const py = t*positions[a+1]+u*positions[b+1]+v*positions[c+1];
+            const pz = t*positions[a+2]+u*positions[b+2]+v*positions[c+2];
+            const thread = Math.imul(Math.floor(px*933)*7993 ^ Math.floor(py*891)*1399 ^ Math.floor(pz*1013), 0x7feb352d);
+            weave = (thread>>27)*.68;
+            if (surface === 4) {
+              // Staggered ventilation holes on the knitted upper.
+              const s = (pz+px*.26)*390, q = (py-px*.71+pz*.25)*520;
+              const du = s + .5*(Math.floor(q)&1);
+              weave += (du-Math.floor(du)-.5)**2 + (q-Math.floor(q)-.5)**2 < .086 ? -31 : 7;
+            } else {
+              weave += (Math.floor((px+pz*.8)*1040+py*390) & 1) ? 4 : -4;
+            }
+          }
+          pixels[p] = t*lit[a] + u*lit[b] + v*lit[c] + weave;
+          pixels[p+1] = t*lit[a+1] + u*lit[b+1] + v*lit[c+1] + weave;
+          pixels[p+2] = t*lit[a+2] + u*lit[b+2] + v*lit[c+2] + weave;
+        } else {
+          pixels[p] = r;
+          pixels[p + 1] = g;
+          pixels[p + 2] = blue;
+        }
         pixels[p + 3] = 255;
       }
     }
   }
+  if (lit && !triangles.portrait && w > 300) windowLight(pixels, depth, w, scale);
   if (quality === 1) ctx.putImageData(buffer, 0, 0);
   else {
     const large = document.createElement("canvas");

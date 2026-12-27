@@ -350,6 +350,52 @@ so even at 64× the runner stays at the chosen distance.
   it (DEM normal), 42 % dark, drawn after the runner with depth writes so
   overlapping triangles darken once; faded out when the sun is under 2–8°.
 
+### Blender dressing room
+
+The Adventure portrait and pack can show more detail than the animated trail runner. The [Blender scene](../tools/studio.py) groups the [face](../tools/studio_head.py), [clothes](../tools/studio_runner.py), [belt and vest](../tools/studio_pack.py) and [alpine pack](../tools/studio_load.py) into removable layers. Open the saved file to change materials or geometry. Keep the collection names, material roles and origin intact. Only enable one of `bare`, `shirt` and `jacket` in the preview. Switch between `shoes` and `feet` in the same way.
+
+Run these commands from the repository root with Blender 5.3.1. The last one replaces the game asset from the edited scene. The scripts alone reproduce the checked-in geometry with `--bake` instead of `--save` in the first command.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/studio.py -- --save /tmp/Herisson.blend
+blender -b --factory-startup --python-exit-code 1 -P tools/studio.py -- --only pack --angle .48 --render /tmp/Herisson-vest.png
+blender -b /tmp/Herisson.blend --python-exit-code 1 -P tools/studio.py -- --bake
+```
+
+The [exporter](../tools/studio_bake.py) samples ambient occlusion per collection so removing gear leaves no fixed shadow. It writes indexed triangles, normals, visibility and tint roles to [adventure-studio.bin](../crates/pyren3d-viewer/assets/adventure-studio.bin). Coordinates are metres, Y up, Z forward. The [loader](../crates/pyren3d-viewer/gear-studio.js) requests the file on demand. The [turntable](../crates/pyren3d-viewer/gear-render.js) projects the pockets and the mesh together, with no separate graphics context per preview.
+
+The portrait uses a shared stylised body with selectable outfit layers. For hydration vests, enable `pack` and one of `capacity5` or `capacity12`. The large packs use `pack` and `load` with both capacity labels hidden. They share one backpack shell scaled to represent three volumes. The interactive labels use the simulator's actual slots. The trail rig still handles the moving actor, occupied hands, external tools and specialised equipment. The existing previews remain usable while loading and if the asset is unavailable.
+
+#### Inventory close-ups
+
+The six packs and belts use the dressing room file. The [catalogue exporter](../tools/studio_catalog.py) builds four more files on demand from the following sources.
+
+| Family | Items | Source |
+| --- | ---: | --- |
+| `clothes` | 31 | [Clothes, headlamps and watch](../tools/studio_clothes.py), [shoe construction](../tools/studio_footwear.py) |
+| `supplies` | 38 | [Food, bottles, meals and first aid](../tools/studio_supplies.py) |
+| `alpine` | 37 | [Mountaineering and climbing gear](../tools/studio_alpine.py) |
+| `camp` | 32 | [Shelter, cooking, power and navigation](../tools/studio_camp.py) |
+
+Build all four assets from the repository root, or save a family with an individual item visible. The final example exports the entire family from an edited scene.
+
+```sh
+for family in clothes supplies alpine camp; do
+  blender -b --factory-startup --python-exit-code 1 -P tools/studio_catalog.py -- "$family" --bake
+done
+blender -b --factory-startup --python-exit-code 1 -P tools/studio_catalog.py -- camp --show tente-altitude --save /tmp/camp.blend
+blender -b /tmp/camp.blend --python-exit-code 1 -P tools/studio_catalog.py -- camp --bake
+node --test crates/pyren3d-viewer/gear-{models,studio}.test.mjs
+```
+
+In the AVS1 header, the optional third table maps each product ID to collections, initial yaw and pitch in radians, optional XYZ scale and dye overrides. An optional `roll` in radians tilts long items clockwise on screen. The turntable preserves the first frame's magnification when a long item turns end-on and backs off to fit a wider silhouette. The thumbnail cache holds up to 48 rendered images.
+
+Blender stores this table in the scene property `recipes`. Keep the collection names and edit the Principled BSDF base colour for permanent changes. The viewer applies variant scale and colours at assembly time. The [material helper](../tools/studio_mesh.py) accepts a role and an sRGB hex colour. Use `metal:8292a3` for moving reflections, `gloss:ff7920` for polished plastic or `knit:808080` for a dyeable mesh upper. The viewer anchors the weave to the model so it follows the surface during rotation.
+
+The trail shoes and boots share a last that aligns the lacing, collar, panels and sole. The climbing slipper has its own curved sole and straps. Variants can also share a tent and add cross braces, or print a different illustrative route on a folded map. The map artwork carries no navigation data. Fallback previews, the trail rig and the simulator are independent of these files.
+
+For a new product, add its ID to the matching family and check the mapping in `studioAsset`. For a new storage pocket, check the [simulation slots](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/storage.rs) against [the interactive anchors](../crates/pyren3d-viewer/adventure-storage.js). The tests render the whole catalogue and check for missing entries, invalid geometry and identical images.
+
 ### Blender equipment
 
 Free runs and replays use the [trail vest](refuges.md#la-renclusa-dans-blender)

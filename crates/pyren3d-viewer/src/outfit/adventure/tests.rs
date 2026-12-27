@@ -8,6 +8,13 @@ use pyren3d_terrain::{
 const OUTFIT: [u8; 7] = [1, 3, 2, 2, 0, 1, 0];
 const HUT: &str = "way/220270171";
 
+#[test]
+fn studio_fabrics_match_the_inventory() {
+    assert_eq!(cloth("salomon-adv-skin-5"), rgb(0x234671));
+    assert_eq!(cloth("kiprun-run-100-vent-h"), rgb(0xe84129));
+    assert_eq!(cloth("chaussures-sentier"), rgb(0x19868f));
+}
+
 // Exercise the real JS model producer in native tests, without a WebGPU device.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn grip_mesh(item: Article) -> Vec<f32> {

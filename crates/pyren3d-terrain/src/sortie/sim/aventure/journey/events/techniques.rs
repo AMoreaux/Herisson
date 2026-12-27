@@ -48,7 +48,22 @@ pub(in super::super) fn catalogue(discipline: Discipline) -> Vec<Value> {
     TECHNIQUES
         .iter()
         .filter(|t| t.discipline == discipline)
-        .map(|t| json!({"level":t.level,"name":t.label,"incident":t.kind.detail().0,"stop":t.stop}))
+        .map(|t| {
+            // Compare against a regular stop, excluding care that consumes an item.
+            let rest = Question {
+                kind: t.kind,
+                at: 0,
+                night: false,
+            }
+            .choices("")
+            .into_iter()
+            .find(|response| response.cap == 0. && response.item.is_none())
+            .map(|response| response.duration);
+            json!({
+                "level": t.level, "xp": super::super::disciplines::threshold(t.level),
+                "name": t.label, "incident": t.kind.detail().0, "rest": rest, "stop": t.stop
+            })
+        })
         .collect()
 }
 
@@ -94,6 +109,20 @@ mod tests {
         aventure::{pack::Pack, start},
         sortie::sim::SimWeather,
     };
+
+    #[test]
+    fn catalogue_compares_the_unlock_to_the_regular_stop() {
+        let rows = catalogue(Trek);
+        assert_eq!(rows[0]["xp"], 100);
+        assert_eq!(rows[0]["rest"], 30);
+        assert_eq!(rows[0]["stop"], 20);
+        assert_eq!(rows[1]["xp"], 1000);
+        for discipline in [Trek, Trail, Alpinism, Climbing] {
+            for row in catalogue(discipline) {
+                assert!(row["rest"].as_u64().unwrap() > row["stop"].as_u64().unwrap());
+            }
+        }
+    }
 
     #[test]
     fn only_the_replay_can_unlock_a_verified_technique() {

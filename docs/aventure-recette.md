@@ -17,6 +17,14 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/d
 4. Lancer une sieste. Toucher la carte, recharger après quatre secondes et contrôler la reprise du décompte sans guidage au réveil. Comparer le personnage, le solde et l’eau. Refaire le test en fermant l’onglet pendant un imprévu.
 5. Pour vérifier le repli hors ligne, laisser le jeu enregistrer son cache, puis couper le réseau. Depuis le catalogue local, choisir **Reprendre Aventure sur le terrain de base**. Faire un achat au refuge, fermer et reprendre. Dans un profil de test distinct, retirer une tuile essentielle du cache. La reprise doit disparaître et la partie locale rester intacte.
 
+### Glisser du matériel
+
+Lancer `node scripts/bench-adventure-mobile.cjs` depuis la racine. Le scénario du sac utilise le kit de départ généré par le moteur, le toucher sous Chromium et la souris sous WebKit. Il contrôle la sélection simple, le refus sur un porte-flasque, l’annulation et le dépôt unique d’une barre dans la poche de veste.
+
+1. Sur le gilet 5 L, sélectionner la barre puis saisir la flasque sans la sélectionner. Vérifier que les repères correspondent à la flasque. Viser le point sur la bretelle libre puis sa légende. Vérifier que les deux mettent en évidence le même raccourci.
+2. Saisir une ration dans une poche du sac. Maintenir le doigt sur **Dos**, viser une poche du short depuis le plateau et relâcher. Vérifier l’emplacement, le délai et la quantité restante. Refaire le geste en relâchant hors cible. Le contenu doit rester inchangé.
+3. Dans **Tenue et objets**, glisser la barre vers une main, changer de côté puis remettre la barre dans le sac. Vérifier aussi le déplacement par les boutons de la fiche. Au refuge, déposer et reprendre un objet déjà possédé via le coffre.
+
 ### Vérifier le tutoriel
 
 Depuis la racine, après installation des dépendances et des navigateurs Playwright, lancer `node scripts/test-adventure-tutorial.mjs`. Le test utilise des états de jeu simulés dans Chromium et WebKit. Il contrôle la suspension, la disparition des conseils devenus inutiles, la reprise par personnage et les choix de fin aux formats ordinateur, téléphone et paysage. Lancer aussi `node scripts/test-adventure-session.mjs` pour vérifier le rechargement du personnage depuis l’historique.
