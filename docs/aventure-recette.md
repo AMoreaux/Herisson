@@ -757,6 +757,14 @@ La référence avant optimisation est `4aa04e2`. Pour une boutique distante, ell
 
 Vérifier que l’équipement et le coffre proposent les transferts et les kits, que la cuisine suit les horaires et que le catalogue du passeport reste consultable à distance sans achat. Le résumé conserve le stock pour les échanges en cordée. Le moteur indexe les références fixes et recalcule les disponibilités avec le refuge, le stock et les succès confirmés du joueur à chaque ouverture.
 
+## Économie de batterie
+
+Sur ordinateur ou téléphone, cocher **Économie de batterie** dans la pause d’Aventure ou sous **Réglages > Qualité graphique**. Le choix est désactivé par défaut et conservé dans ce navigateur si le stockage local est disponible.
+
+Le moteur 3D vise au maximum 30 images/s, cadence déjà utilisée sur mobile. Après une seconde sans déplacement du personnage ni mouvement de caméra, la vue ordinaire vise 10 images/s. Le moteur continue à traiter les commandes et la simulation à la cadence active pour réagir au prochain mouvement. Sur mobile, le mode empêche aussi la hausse automatique de résolution à l’arrêt. Les courses en direct et les séquences spéciales comme les prises de vue gardent la cadence active. Les animations indépendantes du moteur 3D ont leur propre cadence.
+
+Pour vérifier, comparer deux essais sur le même appareil à luminosité fixe. Observer la cadence pendant dix secondes en pause sur une vue fixe, puis tourner la caméra et reprendre la marche. Vérifier le retour à la cadence active et la persistance du choix après rechargement. Une baisse du nombre d’images ne suffit pas à chiffrer le gain d’autonomie.
+
 ## Mesurer Aventure sur un téléphone physique
 
 Le mode de mesure est facultatif. Sur une version qui l’intègre, ouvrir `/?mesures=aventure#aventure` dans le navigateur du téléphone, avec un compte de test déjà connecté. Le bouton **Mesurer** apparaît une fois dans Aventure. Une URL ordinaire ne charge pas le module de mesure. Le relevé reste en mémoire et ne contient ni compte, ni coordonnées, ni nom d’appareil. Aucun envoi automatique.

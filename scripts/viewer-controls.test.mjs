@@ -360,6 +360,23 @@ for (const engine of [chromium, webkit]) {
       }
     });
 
+    await t.test("battery saver persists and controls the main canvas", async () => {
+      const html = await readFile(new URL("index.html", viewer), "utf8");
+      const choice = page.locator("[data-battery-choice]");
+      for (const enabled of [false, true]) {
+        await page.goto(origin);
+        await page.evaluate(async source => {
+          const doc = new DOMParser().parseFromString(source, "text/html");
+          document.body.replaceChildren(doc.getElementById("graphics-quality"), doc.getElementById("viewport"));
+          const { bindBatterySaver } = await import("./mobile.js");
+          bindBatterySaver(document);
+        }, html);
+        assert.equal(await choice.isChecked(), enabled);
+        await choice.setChecked(!enabled);
+        assert.equal(await page.locator("#viewport[data-battery-saver]").count(), Number(!enabled));
+      }
+    });
+
     await t.test("cinematic controls keep immersion optional and distance adaptive", async () => {
       const html = await readFile(new URL("index.html", viewer), "utf8");
       await page.evaluate(source => {

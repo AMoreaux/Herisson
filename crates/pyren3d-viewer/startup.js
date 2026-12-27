@@ -1,4 +1,5 @@
 import { assetUrl } from "./public-assets.js";
+import { bindBatterySaver } from "./mobile.js";
 import { startFrames } from "./course-pip.js";
 import { bibRoute, openBib, scanBib } from "./race-phone.js";
 import { currentClient } from "./auth.js";
@@ -243,6 +244,7 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false, gr
     // credentials used by app.rs so the browser can reuse in-flight loads.
     if (!profileOnly) {
       installRenderRecovery(window, graphics);
+      bindBatterySaver(document);
       watchWorld();
       window.pyren3dStartFrames = startFrames;
       if (new URLSearchParams(location.search).get("mesures") === "rendu") {

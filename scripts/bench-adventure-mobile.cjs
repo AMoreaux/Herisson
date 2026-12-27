@@ -803,6 +803,18 @@ async function run(engine, device) {
     await page.goto("http://localhost:9039/");
     await checkFollowAlert(page);
     await page.reload();
+    await page.evaluate(async () => {
+      document.body.insertAdjacentHTML("beforeend", '<canvas id="viewport" hidden></canvas>');
+      const { adventureDesk } = await import("/adventure.js");
+      adventureDesk();
+      document.querySelector("#av-idle").showModal();
+    });
+    const saver = page.locator("#av-idle [data-battery-choice]");
+    await saver.tap();
+    assert.equal(await page.locator("#viewport[data-battery-saver]").count(), 1);
+    await saver.tap();
+    assert.equal(await page.locator("#viewport[data-battery-saver]").count(), 0);
+    await page.reload();
     const result = await page.evaluate(exercise, snapshots);
     console.log(device, result);
     assert.ok(result.initial > 0 && result.kept);
