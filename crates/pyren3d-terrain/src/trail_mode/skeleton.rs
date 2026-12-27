@@ -994,7 +994,8 @@ impl Rig {
         let mut pose = self.rest.clone();
         let g = self.globals(&pose);
         let torso = Quat::from_rotation_x(lean.clamp(-FRAC_PI_2, 1.2));
-        let soles = Quat::from_rotation_x(-FRAC_PI_2 * lying.clamp(0., 1.));
+        let lying = lying.clamp(0., 1.);
+        let soles = Quat::from_rotation_x(-FRAC_PI_2 * lying);
         self.rotate_global(&mut pose, &g, self.pelvis, torso);
         let g = self.globals(&pose);
         // A seated reach to the laces needs the spine to round as well as
@@ -1022,12 +1023,14 @@ impl Rig {
             );
             // Turn the fingers down for a low grip, leaving the thumb up
             // on a cup. Both arm and leg solvers respect the bone lengths.
-            let low = (-hands[i].y * 3.).clamp(0., 1.);
+            // On the bunk the palms settle beside the hips, fingers pointing
+            // along the mattress. Only the soles follow the torso's roll.
+            let low = (-hands[i].y * 3.).clamp(0., 1.) * (1. - lying);
             self.reach_grip(
                 &mut pose,
                 i == 0,
                 pivot + hands[i],
-                soles * Vec3::Y.lerp(Vec3::Z, low),
+                Vec3::Y.lerp(Vec3::Z, low),
                 1.,
             );
         }
@@ -1471,7 +1474,7 @@ mod tests {
         ];
         let sides = [1., -1.];
         let seated = sides.map(|side| Vec3::new(0.108 * side, -0.49, 0.352));
-        let resting = sides.map(|side| Vec3::new(0.155 * side, 0.154, -0.209));
+        let resting = sides.map(|side| Vec3::new(0.212 * side, 0.002, 0.068));
         let bunk = sides.map(|side| Vec3::new(0.105 * side, -0.019, 0.852));
         for (lean, lying, hands, ankles) in
             [(0.108, 0., table, seated), (-FRAC_PI_2, 1., resting, bunk)]
@@ -1490,6 +1493,10 @@ mod tests {
                     .unwrap();
                 let grip = skin(hand).transform_point3(Rig::grip_anchor(i == 0));
                 assert!(grip.distance(pivot + hands[i]) < 0.001);
+                if lying == 1. {
+                    let fingers = skin(hand).transform_vector3(Vec3::X * sides[i]);
+                    assert!(fingers.z > 0.9 && fingers.y.abs() < 0.001);
+                }
                 // The bed is 2.4 cm longer than the fully extended leg.
                 let ankle = g[leg.foot].w_axis.truncate();
                 assert!(ankle.distance(pivot + ankles[i]) < 0.001 + 0.025 * lying);

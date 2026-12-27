@@ -22,6 +22,17 @@ test("stowed gear stays beside the entrance without inventing items", () => {
   assert.ok(colors(shot("meal",1,390,575).faces).has(gearColors(shirt).color));
 });
 
+test("the removable shoe covers the runner's toes and rests on the floor", () => {
+  for (const id of [shoes, "bottes-alpines"]) {
+    const { equipment } = refugeActors({ style, models:["",id] });
+    const points = equipment.flatMap(f => f.slice(0,3));
+    const sole = Math.min(...points.map(p => p[2]));
+    assert.ok(sole >= 0 && sole < .002);
+    assert.ok(Math.max(...points.map(p => p[1])) > -2.783 + .241);
+    assert.ok(equipment.length < 3800);
+  }
+});
+
 test("hinged door opens and closes in each direction without changing the walking camera", () => {
   const door = (kind,t) => shot(kind,t,1050,600).door;
   assert.equal(door("arrival",0),0);
@@ -88,6 +99,10 @@ test("the trail rig follows the room contacts and releases its meshes when the l
   const night = take("sleep",3);
   assert.equal(night.bodies.length,1);
   assert.ok(calls.at(-1).asleep);
+  const { points } = calls.at(-1);
+  for (const i of [6,9]) assert.ok(Math.abs(points[i+2] - points[2]) < .01);
+  take("wake",0);
+  assert.deepEqual(calls.at(-1).points,points);
   assert.equal(freed,1);
   scene.dispose();
   assert.equal(created,freed);

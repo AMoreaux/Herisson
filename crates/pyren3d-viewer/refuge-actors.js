@@ -1,6 +1,6 @@
 // Coordinates in metres as in tools/huts.py. Body parts use the wardrobe's
 // local axes (side, up, forward), then move into the hut's Z-up space.
-import { geometry, gearColors } from "./gear-models.js";
+import { addGear, geometry, gearColors } from "./gear-models.js";
 import { npcLook, previewMesh, roomLook, runnerHead } from "./adventure-avatar.js";
 import { product } from "./race-catalog.js";
 
@@ -86,10 +86,11 @@ function hiker(look) {
   }
   const shoeMesh = [];
   if (shoe) {
-    const boot = geometry(shoeMesh), fabric = gearColors(shoe);
-    boot.body(0,-.07,.053,.065,.132,.148,fabric.color);
-    boot.body(0,-.09,.051,.066,.037,.151,ink);
-    for (let j=0; j<3; j++) boot.box(0,.052-j*.007,.04+j*.028,.039,.006,.006,linen);
+    // Fit the pack's single shoe to the runner's ankle. The toes reach
+    // 241 mm forward and the sole sits 104 mm below the joint.
+    const boot = [];
+    addGear(geometry(boot), { id:shoe, kind:"shoes", simpleLaces:true }, false);
+    append(shoeMesh,boot,([x,y,z]) => [x*1.17,y*1.19-.091,z*1.13+.054]);
   }
   // Only the cap changes between the two meshes. Keep at most one rigged
   // body per person. The door, bench and crockery supply the same contacts
@@ -115,7 +116,7 @@ function hiker(look) {
   };
 }
 
-const bootSpot = side => [-1.813+side*.079,-2.783,.091];
+const bootSpot = side => [-1.813+side*.079,-2.783,.118];
 
 function drawHiker(faces, actor, { hip, yaw=0, lean=0, hands, feet, boots, lying=0, asleep=false,
   sip=0, bite=0, handles=[0,0] }) {
@@ -201,7 +202,8 @@ function entrance(faces, actor, t, leaving) {
   const handles = [t < .67 ? .017 : 0, actor.poles ? .025 : 0];
   drawHiker(faces,actor,{ hip,yaw,boots:[0,0],hands:leaving ? hands.reverse() : hands,
     handles: leaving ? handles.reverse() : handles,
-    feet: sides.map(s => [hip[0]+side*.114*s,y+.17*s*step*sin(stride),.107+.116*step*Math.max(0,s*cos(stride))]),
+    feet: sides.map(s => [hip[0]+side*.114*s,y+.17*s*step*sin(stride),
+      (actor.shoeMesh.length ? .118 : .104)+.116*step*Math.max(0,s*cos(stride))]),
   });
   const a = [-5,-6,0], b = [5,-6,0], c = [5,-6,4], d = [-5,-6,4];
   faces.push([a,b,c,linen,4],[a,c,d,linen,4]);
@@ -220,7 +222,8 @@ function bench(faces, actor, t, nap) {
   const body = frame(hip,0,lean);
   const { handle, strap } = stow(faces,actor,hip,0,lean,poles,bag);
   const boots = sides.map((s,i) => ease(t,2.68+i*.52,3.06+i*.52));
-  const feet = sides.map((s,i) => [hip[0]+s*.11,-2.79+.14*sit-.126*boots[i],.091+.104*sin(PI*boots[i])]);
+  const feet = sides.map((s,i) => [hip[0]+s*.11,-2.79+.14*sit-.126*boots[i],
+    .104+(actor.shoeMesh.length ? .014*(1-boots[i]) : 0)+.104*sin(PI*boots[i])]);
   const hands = sides.map((s,i) => {
     const rest = mix(body([.203*s,-.09,.122]),[hip[0]+s*.135,-2.692,.595],sit);
     if (i===1 && actor.poles && t<.79) return handle;
@@ -279,12 +282,13 @@ function bunk(faces, actor, t) {
   const body = frame(hip,yaw,lean);
   const feet = sides.map(s => mix([2.77+s*.107,-2.487,.105],[1.918,-3.35+s*.105,.765],lying));
   drawHiker(faces,actor,{ hip, yaw,lean,lying,feet,asleep:lying > .94,
-    hands:sides.map(s => body([s*.155,.209,.154])) });
+    hands:sides.map(s => body(mix([s*.155,.209,.154],[s*.212,-.068,.002],lying))) });
   const pull = ease(t,1.13,2.08);
   if (pull) {
     const blanket = [];
-    geometry(blanket).profile(0,0,0,[[0,.29,.109],[.144,.35,.218],[.645,.382,.20],[1.19,.347,.174],[1.249,.337,.165],[1.255,0,0]],
-      ["#a94629","#c65c39","#d97348",linen,linen],14);
+    geometry(blanket).profile(0,0,0,[[0,0,0],[.018,.31,.217],[.131,.35,.282],[.302,.35,.216],
+      [.645,.382,.20],[1.19,.347,.174],[1.249,.337,.165],[1.255,0,0]],
+      ["#a94629","#a94629","#c65c39","#c65c39","#d97348",linen,linen],14);
     const pose = frame([1.819,-3.349,.757],PI/2,PI/2);
     append(faces,blanket,([x,y,z]) => pose([x,y*pull,z]));
   }

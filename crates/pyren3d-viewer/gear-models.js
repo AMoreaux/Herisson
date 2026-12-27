@@ -117,7 +117,7 @@ export function geometry(faces) {
   return { model, quad, loft, profile, box, rod, line, loop, body };
 }
 
-function shoe({ loft, box, profile, line, rod }, x, id, color, accent) {
+function shoe({ loft, box, profile, line, rod }, x, id, color, accent, simpleLaces) {
   const rock = id === "chaussures-roche",
     race = id.includes("pulsar");
   const cuff = rock ? 29 : 0;
@@ -256,6 +256,10 @@ function shoe({ loft, box, profile, line, rod }, x, id, color, accent) {
     rubber,
     false,
   );
+  if (simpleLaces) {
+    for (const [z,y] of tongue.slice(1,5)) box(x,y/1000,z/1000,.033,.002,.003,snow);
+    return;
+  }
   for (let i = 1; i < 6; i++) {
     const [z, y] = tongue[i],
       [nz, ny] = tongue[i + 1];
@@ -937,7 +941,7 @@ export function addGear(g, item, worn) {
     case "climbingShoes":
     case "shoes":
       for (const s of worn ? both : [0]) {
-        shoe(g, 0.102 * s, id, color, accent);
+        shoe(g, 0.102 * s, id, color, accent, item.simpleLaces);
         if (id === "bottes-alpines")
           profile(.102*s, .08, -.018, [[0,.066,.081],[.072,.062,.065],[.09,.065,.067]], [color,orange]);
       }
