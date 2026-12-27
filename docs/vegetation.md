@@ -640,22 +640,28 @@ It is fetched at run time with the US-19 trails, in the same batch
 
 ### How to regenerate osm-areas.geojson
 
-Input: the raw OSM `/api/0.6/map` downloads (`*.osm`) of the bbox
-`0.50,42.57,0.73,42.75` — the API caps one request at 0.25 square degree and
-50 000 nodes, so the bbox is fetched in tiles (the original 16 files and four northern extracts), for example
-`curl -o osmmap/0.50_42.57.osm "https://api.openstreetmap.org/api/0.6/map?bbox=0.50,42.57,0.5575,42.605"`
-and so on over the grid, all in one directory. Then, from the repository
-root (Python 3, standard library only):
+Download the raw OSM `/api/0.6/map` tiles (`*.osm`) for the bbox
+`0.50,42.57,0.73,42.75`. The API caps one request at 0.25 square degree and
+50 000 nodes, so use 20 tiles. Split at longitudes 0.5575, 0.615 and 0.6725
+and latitudes 42.605, 42.64, 42.675 and 42.71. Save all tiles in one directory.
+For example, fetch the southwestern tile with
+`curl -fL -o osmmap/0.50_42.57.osm "https://api.openstreetmap.org/api/0.6/map?bbox=0.50,42.57,0.5575,42.605"`.
+
+Add the complete Garonne relation to that directory before extracting.
+The map tiles omit parts of both banks outside the box. Closing them
+separately floods the northern approaches to Pònt des Bòrdes and the
+Sapertega track in the game. Run from the repository root with Python 3
+and its standard library.
 
 ```sh
+curl -fL -o osmmap/6033472.osm https://api.openstreetmap.org/api/0.6/relation/6033472/full
 python3 tools/extract_osm_areas.py osmmap/ \
     crates/pyren3d-viewer/assets/trails.geojson \
     crates/pyren3d-viewer/assets/osm-areas.geojson
 ```
 
-The script assembles the multipolygon rings (a ring left open by a member way
-outside the downloaded area is closed straight; every such closure lies
-outside the bbox), clips to the bbox plus 0.004°, simplifies with
+The script assembles the multipolygon rings, closes any remaining gaps
+with straight segments, clips to the bbox plus 0.004°, simplifies with
 Douglas-Peucker in metres (lakes 1.5 m, glaciers 3 m, others 4–5 m, roads
 1.5 m), drops slivers, and rounds to 5 decimals.
 

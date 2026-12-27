@@ -5,8 +5,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 pub const PROTOCOL: u16 = 1;
 
-// Keep the original pin on resume. Adding the paraglider changes neither
-// the IDs nor the properties of equipment already stored in the pack.
+// Keep the original terrain and catalogue pins when resuming an existing walk.
+const BEFORE_CROSSINGS: u32 = 2_428_989_977;
+const WITH_CROSSINGS: u32 = 609_987_561;
 const PRE_CAMP_CRC: u32 = 81_188_179;
 const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;
@@ -77,9 +78,26 @@ impl Simulation {
         pin == &previous
     }
 
+    // Older walks keep their original terrain pin. Only this pair of
+    // reference terrains differs by the bridge data and corrected banks.
+    fn accepts_previous_terrain(&self, pin: &Self) -> bool {
+        if self.terrain_crc != WITH_CROSSINGS || pin.terrain_crc != BEFORE_CROSSINGS {
+            return false;
+        }
+        let mut previous = self.clone();
+        previous.terrain_crc = BEFORE_CROSSINGS;
+        pin == &previous || previous.accepts_previous_catalogue(pin)
+    }
+
     pub fn check(&self, saved: Option<&Self>) -> Result<(), String> {
         match saved {
-            Some(pin) if pin == self || self.accepts_previous_catalogue(pin) => Ok(()),
+            Some(pin)
+                if pin == self
+                    || self.accepts_previous_catalogue(pin)
+                    || self.accepts_previous_terrain(pin) =>
+            {
+                Ok(())
+            }
             None if self.engine == 1
                 && self.schema == 1
                 && self.rules == 1
@@ -181,6 +199,21 @@ mod tests {
             ..current.clone()
         };
         assert!(future.check(Some(&old)).is_err());
+    }
+
+    #[test]
+    fn crossings_preserve_existing_walks_but_no_other_terrain_changes() {
+        let current = Simulation::current(WITH_CROSSINGS);
+        let mut saved = Simulation::current(BEFORE_CROSSINGS);
+        assert!(current.check(Some(&saved)).is_ok());
+        assert!(saved.check(Some(&current)).is_err());
+        saved.catalogue_crc = ALPINE_CRC;
+        assert!(current.check(Some(&saved)).is_ok());
+        saved.terrain_crc += 1;
+        assert!(current.check(Some(&saved)).is_err());
+        saved.terrain_crc = BEFORE_CROSSINGS;
+        saved.rules += 1;
+        assert!(current.check(Some(&saved)).is_err());
     }
 
     #[test]

@@ -156,9 +156,19 @@ impl App {
         let hit = if self.mode == CameraMode::Trail
             && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
         {
-            intersect_terrain(pose.eye, r, |a, b| self.trail_surface(a, b), MAX_RAY_M)
+            intersect_terrain(
+                pose.eye,
+                r,
+                |a, b| self.deck_height(a, b).or_else(|| self.trail_surface(a, b)),
+                MAX_RAY_M,
+            )
         } else {
-            intersect_terrain(pose.eye, r, self.sampler(), MAX_RAY_M)
+            intersect_terrain(
+                pose.eye,
+                r,
+                |a, b| self.deck_height(a, b).or_else(|| self.sampler()(a, b)),
+                MAX_RAY_M,
+            )
         }?;
         Some([hit.x, f64::from(hit.ground_m), hit.y])
     }

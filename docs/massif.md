@@ -255,6 +255,38 @@ expose la source `lidar`, le nombre de triangles supplémentaires `lidarTriangle
 et les pierres ajoutées `lidarStones`. Vérifier le retour à zéro après passage
 à Illustré ou Diorama et l’absence de nouvelles requêtes HD dans ces styles.
 
+### Barrages et passerelles
+
+Le [relevé de la Maladeta](../crates/pyren3d-viewer/assets/crossings.json) compte
+10 barrages et 148 tabliers de ponts et passerelles. Il comprend les ponts
+routiers ouverts aux piétons. Les gués et les seuils de rivière restent dans
+l’eau. La carte ne garantit ni l’accès ni les dimensions sur le terrain réel.
+
+Le jeu dessine les barrages dans un rayon horizontal de 2 km et les ponts
+à 750 m. Les détails apparaissent à 160 m. Les culées suivent les deux rives.
+Les largeurs et matériaux absents d’OpenStreetMap sont estimés. Pour faciliter
+la marche, le passage mesure au moins 2,2 m sur un pont et 3 m sur un barrage.
+
+Au lac Bleu, suivre le sentier sur le barrage Honorine, de 0,56429° E,
+42,71038° N à 0,56352° E, 42,71054° N. La passerelle métallique franchit
+le déversoir. Vérifier dans les deux sens que le personnage marche sur le
+tablier et que le GPS poursuit le guidage. Les garde-corps sont visuels.
+En quittant le tablier côté lac, le personnage se met à nager.
+
+Pour actualiser les ouvrages, réunir les [extraits OSM de la carte](vegetation.md#how-to-regenerate-osm-areasgeojson)
+dans `osmmap/`, puis exécuter depuis la racine du dépôt avec Python 3.
+
+```sh
+python3 -B tools/extract_crossings.py osmmap/ > crates/pyren3d-viewer/assets/crossings.json
+python3 -B tools/test_extract_crossings.py
+```
+
+Le [script](../tools/extract_crossings.py) reprend les axes des chemins et des
+routes du jeu. Pour les barrages décrits par un polygone, vérifier les points
+de la crête et les raccords aux chemins. Un nouveau polygone sans repères
+interrompt la génération. Les données proviennent des [contributeurs
+OpenStreetMap](https://www.openstreetmap.org/copyright) sous licence ODbL 1.0.
+
 ### Mesurer le rendu sur son appareil
 
 Ajouter `mesures=rendu` aux paramètres de l’URL. Par exemple, ouvrir

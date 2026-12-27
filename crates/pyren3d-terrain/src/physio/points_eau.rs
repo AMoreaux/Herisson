@@ -126,14 +126,14 @@ pub fn nearest(points: &[[f64; 2]], p: [f64; 2]) -> Option<(usize, f64)> {
 }
 
 /// Shared Aventure proximity rule. Prefer a potable point over an
-/// unmarked spring in the same radius. Refilling never works in water.
+/// unmarked spring in the same radius. Swimming and decks block refilling.
 pub fn adventure_source<'a>(
     coords: &[[f64; 2]],
     points: &'a [WaterPoint],
     at: [f64; 2],
-    swimming: bool,
+    blocked: bool,
 ) -> Option<&'a WaterPoint> {
-    if swimming {
+    if blocked {
         return None;
     }
     within(

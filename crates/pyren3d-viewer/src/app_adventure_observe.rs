@@ -16,28 +16,23 @@ impl Adventure {
 
 impl App {
     pub(in crate::app) fn adventure_water(&self, p: [f64; 2]) -> Option<(String, bool)> {
-        adventure_source(
-            &self.water.local,
-            &self.water.points,
-            p,
-            self.trail.free.swimming,
-        )
-        .map(|site| (site.title(), !site.potable))
-        .or_else(|| {
-            if self.trail.free.swimming {
-                return None;
-            }
-            self.waterways
-                .refill_distance(
-                    glam::Vec2::new(p[0] as f32, p[1] as f32),
-                    pyren3d_terrain::physio::params::Params::v1()
-                        .hydratation
-                        .remplir_m as f32,
-                    &self.trail_state.channels,
-                    |q| ground_height(&self.layout, &self.heights, q.x as f64, q.y as f64),
-                )
-                .map(|_| ("Cours d’eau".into(), true))
-        })
+        if self.trail.free.swimming || !self.can_collect_water(p) {
+            return None;
+        }
+        adventure_source(&self.water.local, &self.water.points, p, false)
+            .map(|site| (site.title(), !site.potable))
+            .or_else(|| {
+                self.waterways
+                    .refill_distance(
+                        glam::Vec2::new(p[0] as f32, p[1] as f32),
+                        pyren3d_terrain::physio::params::Params::v1()
+                            .hydratation
+                            .remplir_m as f32,
+                        &self.trail_state.channels,
+                        |q| ground_height(&self.layout, &self.heights, q.x as f64, q.y as f64),
+                    )
+                    .map(|_| ("Cours d’eau".into(), true))
+            })
     }
 
     pub(super) fn adventure_points(&self, a: &Adventure) -> Value {

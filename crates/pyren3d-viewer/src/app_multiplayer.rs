@@ -239,17 +239,21 @@ impl App {
                 .trail_state
                 .areas
                 .as_ref()
-                .is_some_and(|a| a.in_water(x, y))
+                .is_some_and(|a| a.swimming_at(x, y))
     }
 
     fn mp_ground(&self, x: f64, y: f64) -> f64 {
-        ground_height(&self.layout, &self.heights, x, y)
+        self.deck_height(x, y)
+            .or_else(|| ground_height(&self.layout, &self.heights, x, y))
             .map_or(f64::from(self.elevation_min), f64::from)
     }
 
     // Visual contact only, for the two nearby adventure meshes. Boots,
     // backpack and tools must all rest on the same displayed surface.
     pub(super) fn mp_footing(&self, x: f32, z: f32, fallback: f32) -> f32 {
+        if let Some(h) = self.deck_height(x.into(), z.into()) {
+            return h;
+        }
         let at = glam::vec2(x, z);
         let terrain = self
             .relief
@@ -823,7 +827,8 @@ impl App {
                 let height = if let Some(wing) = body.wing {
                     wing.altitude
                 } else if body.id == hiker::HIKER {
-                    let Some(height) = self.trail_surface(x, y) else {
+                    let Some(height) = self.deck_height(x, y).or_else(|| self.trail_surface(x, y))
+                    else {
                         continue;
                     };
                     f64::from(height)

@@ -42,7 +42,7 @@ impl App {
             };
             let land = |q: DVec2| {
                 let areas = self.trail_state.areas.as_ref()?;
-                if areas.in_water(q.x, q.y) || areas.in_glacier(q.x, q.y) {
+                if areas.swimming_at(q.x, q.y) || areas.in_glacier(q.x, q.y) {
                     return None;
                 }
                 super::super::app_trail::drawn_ground(

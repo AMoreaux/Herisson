@@ -150,7 +150,7 @@ impl App {
         // chosen HR zone (J / K, Maj relance), with the slope of the
         // DEM, the altitude, and the technicity of the snapped trail
         // and of the ground. Paused: nothing moves, nothing advances.
-        let flags = world.areas.map(|a| a.flags_at(free.x, free.y));
+        let flags = world.areas.map(|a| a.footing(free.x, free.y));
         physio.surface = match flags {
             _ if swimming => Surface::Water,
             Some(f) if f.glacier => Surface::Glacier,
@@ -216,9 +216,17 @@ impl App {
         let heights = world.heights;
         let height = |x: f64, y: f64| ground_height(layout, heights, x, y).map(f64::from);
         let areas = world.areas;
-        let flags = |x: f64, y: f64| areas.map(|a| a.flags_at(x, y)).unwrap_or_default();
+        let flags = |x: f64, y: f64| areas.map(|a| a.footing(x, y)).unwrap_or_default();
         let sampler = |x: f64, y: f64| app_materiel::sample(&height, &flags, x, y, false);
-        let ground_here = self.gear.cache.get(free.x, free.y, &sampler);
+        // A two-metre cache cell can straddle a narrow walkway and the bank.
+        let mut ground = |x, y| {
+            if world.on_deck(x, y) {
+                Default::default()
+            } else {
+                self.gear.cache.get(x, y, &sampler)
+            }
+        };
+        let ground_here = ground(free.x, free.y);
         let here_imp = physio
             .run
             .rt
@@ -260,7 +268,7 @@ impl App {
             let clipped = physio.run.apply_solo_limit(boost);
             let rt = &physio.run.rt;
             let (effort, _, _) = rt.effort(boost && clipped.is_none());
-            let ford = if adventure && !swimming {
+            let ford = if adventure && !swimming && !world.on_deck(free.x, free.y) {
                 let heading = guide
                     .map(|g| g.0)
                     .or_else(|| keys.direction(course))
@@ -302,7 +310,7 @@ impl App {
         };
         // Aventure keeps the terrain penalties but lets the player take the risk.
         if let Some(hi) = here_imp.filter(|_| step > 0.0 && !free.swimming) {
-            let tg = self.gear.cache.get(free.x, free.y, &sampler);
+            let tg = ground(free.x, free.y);
             let th = height(free.x, free.y).unwrap_or(altitude);
             let ti = physio.run.gear_eval(tg, th);
             match ti.missing.filter(|_| {

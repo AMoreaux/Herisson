@@ -77,7 +77,7 @@ assert.equal(simulation.engine, 1);
 assert.equal(simulation.terrain, "maladeta-4");
 assert.equal(simulation.rules, 1);
 assert.equal(simulation.catalogue, "2026-12-17");
-assert.equal(typeof simulation.terrainCrc, "number");
+assert.equal(simulation.terrainCrc, 609_987_561);
 assert.equal(typeof simulation.catalogueCrc, "number");
 assert(!("simulation" in fresh || "simulation" in fresh.display));
 const p = fresh.display.position;
@@ -97,6 +97,11 @@ for (const key of Object.keys(simulation)) {
 }
 replaceState({ ...legacy, simulation: null });
 await assert.rejects(send("walk", { inputs: [walk(p)] }));
+// A walk started before 3D crossings keeps the exact previous terrain pin.
+const beforeCrossings = { ...simulation, terrainCrc: 2_428_989_977 };
+replaceState({ ...legacy, simulation: beforeCrossings });
+await send("walk", { inputs: [walk(p)] });
+assert.deepEqual(savedState().simulation, beforeCrossings);
 // A save made before climbing, alpine gear or paragliding keeps its original pin.
 for (const catalogueCrc of [2_339_274_905, 2_842_208_545, 477_099_144]) {
   const prior = { ...simulation, catalogueCrc };

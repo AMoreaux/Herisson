@@ -312,6 +312,7 @@ pub struct AreaFlags {
 /// The extract in local metres, indexed. Shared by US-21 and US-22.
 #[derive(Clone, Debug, Default)]
 pub struct OsmAreas {
+    pub crossings: crate::crossings::Crossings,
     pub polygons: Vec<LocalPolygon>,
     /// Road and track centre lines (`highway` value, points).
     pub roads: Vec<(String, Vec<[f64; 2]>)>,
@@ -324,6 +325,14 @@ fn bucket_of(x: f64, y: f64) -> (i32, i32) {
 }
 
 impl OsmAreasExtract {
+    /// Only the complete gameplay layer needs the crossing index. The lake
+    /// and channel masks still describe the water under every deck.
+    pub fn project_for_walk(&self, projection: &LocalProjection) -> OsmAreas {
+        let mut areas = self.project(projection);
+        areas.crossings = crate::crossings::Crossings::maladeta(projection);
+        areas
+    }
+
     /// Projects to the viewer's local frame and builds the index.
     pub fn project(&self, projection: &LocalProjection) -> OsmAreas {
         let mut areas = OsmAreas::default();
@@ -407,6 +416,24 @@ impl OsmAreas {
             .into_iter()
             .flatten()
             .map(|&i| (&self.polygons[i as usize], &self.bands[i as usize]))
+    }
+
+    /// The surface under a walker can differ from the mapped land cover.
+    pub fn footing(&self, x: f64, y: f64) -> AreaFlags {
+        if self.crossings.contains(x, y) {
+            AreaFlags::default()
+        } else {
+            self.flags_at(x, y)
+        }
+    }
+
+    pub fn swimming_at(&self, x: f64, y: f64) -> bool {
+        self.in_water(x, y) && !self.crossings.contains(x, y)
+    }
+
+    /// Drawing water requires a bank, even above a stream mapped as a line.
+    pub fn can_collect_water(&self, x: f64, y: f64) -> bool {
+        !self.crossings.contains(x, y) && !self.in_water(x, y)
     }
 
     /// Every kind of area holding the point.

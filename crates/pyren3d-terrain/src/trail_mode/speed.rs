@@ -148,7 +148,14 @@ pub trait Terrain {
     fn height_pair(&self, [[ax, ay], [bx, by]]: [[f64; 2]; 2]) -> Option<[f32; 2]> {
         Some([self.height(ax, ay)?, self.height(bx, by)?])
     }
+    /// The DEM may describe a stream bed or cliff under a level walkway.
+    fn on_deck(&self, _x: f64, _y: f64) -> bool {
+        false
+    }
     fn slope_along(&self, x: f64, y: f64, dir_deg: f64) -> Option<f64> {
+        if self.on_deck(x, y) {
+            return Some(0.);
+        }
         slope_from_pair(x, y, dir_deg, |points| self.height_pair(points))
     }
     fn in_bounds(&self, x: f64, y: f64) -> bool;
@@ -606,7 +613,9 @@ fn move_runner<const DISCOVERY: bool>(
     let (x, y) = (runner.x, runner.y);
     // Only physiology-driven movement uses the travelled path. Contemplatif
     // and the independent slope refusal below keep the local terrain probe.
-    let raw = if runner.swimming {
+    // Do not feed the drop below a bridge into the rolling walking grade.
+    let raw = if runner.swimming || terrain.on_deck(x, y) {
+        slope.reset();
         0.
     } else if DISCOVERY {
         terrain.slope_along(x, y, dir).unwrap_or_default()

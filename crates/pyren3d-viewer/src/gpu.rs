@@ -1359,6 +1359,16 @@ impl Gpu {
         self.buildings.set_cave(&self.device, &self.queue, shot);
     }
 
+    pub fn set_crossings(
+        &mut self,
+        eye: glam::Vec3,
+        crossings: &pyren3d_terrain::crossings::Crossings,
+        ground: impl Fn(glam::Vec2) -> Option<f32>,
+    ) {
+        self.buildings
+            .set_crossings(&self.device, &self.queue, eye, crossings, ground);
+    }
+
     pub fn set_parking(&mut self, eye: glam::Vec3, ground: impl Fn(glam::Vec2) -> Option<f32>) {
         self.buildings
             .set_parking(&self.device, &self.queue, eye, ground);

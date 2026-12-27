@@ -132,6 +132,12 @@ session clocks. All three use the same path guidance and view direction rules.
   return the runner to land. Trail snapping is suspended in water.
   Réaliste uses a cubic power law, no pole benefit, increased arm load
   and a low effort while treading. Streams mapped as lines remain passable.
+- [Bridge decks and dam crests](massif.md#barrages-et-passerelles) provide
+  dry footing for both manual steering and GPS guidance. The viewer and
+  verified Aventure use the same footprint and assume a level walking grade
+  across it. The water mask still covers the river or lake below. Camera and
+  boots follow the rendered deck while elevation records keep the terrain
+  datum, independent of the visible bridge meshes.
 - Glaciers (`natural=glacier`) slow the runner to 70% of normal pace.
   The US-21 névés are visual only.
 - Edge of the data: « Limite de la carte ».
