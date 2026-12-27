@@ -399,6 +399,7 @@ function outings(s, selection) {
   const matches = new Map();
   for (const entry of entries) {
     const r = entry.report;
+    if (r.restOnly) continue;
     const k = key(r.distanceM, r.ascentM, r);
     matches.set(k, matches.has(k) ? null : entry);
   }
@@ -416,7 +417,10 @@ function outings(s, selection) {
     if (entry && unique.get(k) === i) Object.assign(entry, { track, i });
     else unmatched.push({ track, i });
   });
-  const manual = (s.recordings || []).slice().reverse().map(recording => ({ recording }));
+  // Keep the manual GPS log intact, but only show one entry for the same rest.
+  const rests = new Set(history.filter(r => r.restOnly && Number.isFinite(r.at)).map(r => r.at));
+  const manual = (s.recordings || []).filter(r => !(r.end === "Nuit" && r.meters === 0 && rests.has(r.at)))
+    .reverse().map(recording => ({ recording }));
   const list = [...manual, ...entries.reverse(), ...unmatched.reverse()];
   const legacyStart = manual.length + history.length;
   const selected = list[selection] ? Number(selection) : 0;
@@ -424,6 +428,8 @@ function outings(s, selection) {
     if (recording) return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
       <small>${date(recording.at)}</small><b>Sortie · ${esc(recording.end)}</b>
       <span>${activitySummary(recording)}</span></button>`;
+    if (r?.restOnly) return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
+      <small>${date(r.at)}</small><b>Repos au refuge</b><span>Récupération sans sortie</span></button>`;
     const stops = Object.entries(t?.arrivals || {}).sort((a,b) => a[1] - b[1])
       .map(([id]) => names.get(id)).filter(Boolean);
     const route = [names.get(t?.start), ...stops].filter((v,i,a) => v && v !== a[i-1]);
@@ -578,11 +584,14 @@ function returnPlan(t, interruptedObjective) {
 }
 
 function reportDetails(t, j, latest, interruptedObjective) {
+  if (t.restOnly) return note("Repos au refuge · Aucune sortie ajoutée. Tu peux reprendre la préparation de ton itinéraire.") +
+    (t.earned ? row("Gagné", drops(t.earned)) : "");
   return returnPlan(t, interruptedObjective) + xpGains(t.xp) + training(t, j.skills) +
     (latest ? nextRank(j.skills) : "") +
     (t.returnPaid ? row("Retour autonome · inclus dans les gains", "+" + drops(t.returnPaid)) : "") +
     (t.returnLost ? row("Prime de retour annulée", drops(t.returnLost)) : "") +
-    row("Effort", clock(t.elapsedS || 0) + " · D+ " + num(t.ascentM) + " m") +
+    (Number.isFinite(t.activeS) ? row("Effort actif", clock(t.activeS) + " · D+ " + num(t.ascentM) + " m") : "") +
+    row("Temps écoulé · pauses comprises", clock(t.elapsedS || 0)) +
     row("Gagné", drops(t.earned)) +
     row(t.died ? "Gouttes perdues" : "Secours", drops(t.fee)) +
     row("Charge portée", num(t.carriedKg, 2) + " kg") +
@@ -602,7 +611,8 @@ function report(s) {
     (j.last?.died ? note("Décès · retour au refuge. Solde remis à zéro et contenants vidés. Matériel et découvertes conservés.") : "") +
     metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) +
     (last
-      ? "<h3>" + date(last.at) + " · " + esc(last.died ? "Décès" : last.assisted ? "Secours" : last.cause || "Sortie") + " · " + metres(last.distanceM) + "</h3>" +
+      ? "<h3>" + date(last.at) + (last.restOnly ? " · Récupération" :
+          " · " + esc(last.died ? "Décès" : last.assisted ? "Secours" : last.cause || "Sortie") + " · " + metres(last.distanceM)) + "</h3>" +
         reportDetails(last, j, true, s.interruptedObjective)
       : note("Ton premier bilan apparaîtra après une nuit complète ou un secours.")) +
     actions(button("outings", names.outings), button("athlete", "Ma progression"))

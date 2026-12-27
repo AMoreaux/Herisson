@@ -94,19 +94,19 @@ function storageDetail(pack, items, source, choices) {
     <div aria-live="polite">
       <h3>${esc(itemLabel(source))}</h3>
       <span>${esc(facts.join(" · "))}</span>
-      <small>${esc(location(pack, source))}${source.fromSlot ? " · 1 portion par geste" : ""}</small>
+      <small>Actuel · <b>${esc(location(pack, source))}</b>${source.fromSlot ? " · 1 portion par geste" : ""}</small>
     </div>
     <button data-av="pick" data-id="${esc(source.id)}">Fiche</button>
   </div>
-  <div class="av-zone-heading"><b>Emplacement</b><span>${choices.length} zone${choices.length > 1 ? "s" : ""}</span></div>
-  <div class="av-zones" role="group" aria-label="Emplacement">${rows}</div>
-  <button data-transfer ${destination && !pack.busyS ? "" : "disabled"}>${transferLabel(destination, pack.busyS)}</button>`;
+  <div class="av-zone-heading"><b>Destination</b><span>${choices.length} zone${choices.length > 1 ? "s" : ""}</span></div>
+  <div class="av-zones" role="group" aria-label="Destination">${rows}</div>
+  <button data-transfer ${destination && !pack.busyS ? "" : "disabled"}>${esc(transferLabel(destination, pack.busyS))}</button>`;
 }
 
 function transferLabel(choice, busy) {
   if (busy) return "Action en cours";
   if (!choice) return "Aucun déplacement possible";
-  return "→ Déplacer" + (choice.seconds ? " · " + choice.seconds + " s" : "");
+  return "Déplacer vers " + choice.zone.label + (choice.seconds ? " · " + choice.seconds + " s" : "");
 }
 
 export function storagePanel(pack, model, art, name = "", ui = {}) {
@@ -270,6 +270,9 @@ function mountChoices(root, pack, model, items, ui, commit, notice) {
     }
     const transfer = root.querySelector("[data-transfer]");
     if (transfer) transfer.textContent = transferLabel(choice, pack.busyS);
+    // Reveal a destination on the other side without committing the move.
+    const pin = [...pins].find(p => p.dataset.zone === choice.zone.slot);
+    if (pin?.hidden) root.querySelector(".av-face button[aria-pressed=false]")?.click();
   }
   function updatePins() {
     const destination = choices.find(c => c.action);

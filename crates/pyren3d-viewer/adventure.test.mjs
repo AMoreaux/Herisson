@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { tentLight } from "./tent-view.js";
 import { navigation, relativePoint } from "./adventure-navigation.js";
+import { currentLayout, kitConfirmation } from "./adventure-inventory.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { returnBrief, passageInfo, idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus, prairieAvailable, prairieSession } from "./adventure.js";
@@ -950,6 +951,7 @@ test("le dortoir utilise la forme du HUD, la sieste montre la fatigue mentale", 
   };
   assert.deepEqual(serviceReadings(frame, "dorm"), {
     condition: "45 %", carbs: "53 %", water: "−220 ml", pending: "28 g à digérer", absorbing: "125 ml à absorber",
+    nap: "Fatigue mentale de 36 % à environ 18 %.",
   });
   assert.equal(serviceReadings(frame, "bench").condition, "36 %");
   assert.equal(serviceReadings({ ...frame, balanceMl: 34 }, "kitchen").water, "+34 ml");
@@ -985,7 +987,8 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.match(dorm, />Dormir · 50 gouttes</);
   const paused = { ...s, status: { recording: { paused: true } } };
   assert.match(renderBook("dorm", paused), /Terminer la sortie et dormir/);
-  assert.match(renderBook("bench", paused), /Ta sortie continue/);
+  assert.match(renderBook("bench", paused), /Ta sortie reste en pause/);
+  assert.match(renderBook("bench", { ...s, status: { recording: { paused: false } } }), /Ta sortie continue/);
   assert.doesNotMatch(renderBook("bench", s), /Ta sortie continue/);
   assert.match(dorm, /type="range" min="4" max="8" step="1" value="8"/);
   assert.match(dorm, /8 h · 2 min en temps réel/);
@@ -1006,6 +1009,28 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   s.here.guarded = false;
   for (const view of ["dorm", "kitchen", "bench"])
     assert.doesNotMatch(renderBook(view, s), /data-av=/);
+});
+
+test("à court de gouttes et à 0 % de fatigue mentale, le dortoir propose encore le banc gratuit", () => {
+  const s = {
+    here: { guarded: true, meal: true }, pack: {}, journey: { drops: 0 },
+    fatigue: { mental: 0 }, status: { recording: { paused: false } },
+  };
+  const dorm = renderBook("dorm", s);
+  assert.match(dorm, /data-av="bench"[^>]*class="av-primary"[^>]*>Voir la sieste gratuite · 30 s/);
+  assert.match(dorm, /aucun gain mental attendu.*Ta sortie continue.*Ta sortie se termine.*data-av="sleep"[^>]*disabled/s);
+  const bench = renderBook("bench", s);
+  assert.match(bench, /Repos non annulable.*data-av="nap"[^>]*>Faire une sieste · 30 s · Gratuit/s);
+  assert.doesNotMatch(bench, /data-av="nap"[^>]*disabled|data-av="sleep"/);
+  assert.match(bench, /4 à 8 h · 1 à 2 min réelles.*Dortoir · 50 gouttes.*Demi-pension · 100 gouttes.*Dîner et petit-déjeuner inclus.*data-av="dorm"/s);
+  s.here.meal = false;
+  assert.match(renderBook("bench", s), /Service chaud fermé/);
+  s.journey.guide = true;
+  assert.match(renderBook("bench", s), /Dortoir · Gratuit.*Demi-pension · Offerte/s);
+  assert.doesNotMatch(renderBook("bench", s), /Il te manque/);
+  s.status.rest = { kind: "nap", remaining: 15 };
+  for (const view of ["dorm", "bench"])
+    assert.doesNotMatch(renderBook(view, s), /data-av="(nap|sleep|half-board|bench|dorm)"/);
 });
 
 test("le journal reste accessible avant le départ sans changer le nombre de visites", () => {
@@ -1064,19 +1089,47 @@ test("la boutique permet de filtrer les shorts sans les confondre avec les hauts
   assert.doesNotMatch(page, /data-product="salomon-soft-flask/);
 });
 
-test("le coffre désactive les récompenses verrouillées et permet le retrait au refuge", () => {
+test("le coffre ouvre les fiches verrouillées mais réserve le retrait aux objets disponibles", () => {
   const item = { ...flask, price: 0, available: false, requirement: "Premier lac", unlocked: false };
   const pack = { shop: [item], items: [] };
   const chest = () => renderBook("pack", { here: refuge, pack }, { section: "reserve", selected: item.id });
   assert.doesNotMatch(storeRows({ pack }), /Premier lac|data-av="pay"/);
-  assert.match(chest(), /data-locked="true" disabled/);
-  assert.match(chest(), /Premier lac/);
-  assert.doesNotMatch(chest(), /data-av="pay"|av-detail/);
+  assert.match(chest(), /data-locked="true"[^>]*data-av="pick"/);
+  assert.match(chest(), /av-detail.*Succès à obtenir.*Premier lac.*av-compare/s);
+  assert.doesNotMatch(chest(), /data-locked="true"[^>]*disabled|data-av="(pay|move|manage)"|data-stored/);
+  Object.assign(item, { verified: true, available: true });
+  assert.match(chest(), /À valider en suivi vérifié/);
+  assert.doesNotMatch(chest(), /data-av="pay"/);
+  Object.assign(item, { unlocked: true, seller: "Vénasque" });
+  assert.match(chest(), /Exclusivité · Vénasque/);
+  assert.doesNotMatch(chest(), /data-av="pay"/);
+  delete item.seller;
+  item.available = false;
+  assert.doesNotMatch(chest(), /data-av="pay"/);
   Object.assign(item, { available: true, unlocked: true });
   assert.match(chest(), /Retirer gratuitement/);
   assert.doesNotMatch(storeRows({ pack }), /Flasque|Retirer gratuitement/);
   const outside = renderBook("pack", { here: null, pack }, { section: "reserve", selected: item.id });
   assert.doesNotMatch(outside, /data-av="pay"/);
+});
+
+test("le coffre filtre les outils compatibles et reconnaît les noms courants et les alias du catalogue", () => {
+  const shop = [
+    { id: "simond-makalu-12-semi-auto", kind: "crampons", name: "Makalu", unlocked: false, requirement: "3 km" },
+    { id: "petzl-leopard-flexlock", kind: "crampons", name: "Leopard", available: true },
+    { id: "petzl-gully-45-panne", kind: "axe", name: "Gully", available: true },
+    { id: "frontale-compacte", kind: "lamp", name: "Compacte", available: true },
+  ];
+  const state = { here: refuge, pack: { items: [], shop } };
+  const chest = options => renderBook("pack", state, { section: "reserve", ...options });
+  const selected = { category: "crampons", compatibleTools: [shop[0].id, shop[2].id] };
+  assert.match(chest(selected), /Crampons adaptés au trajet.*Makalu.*3 km/s);
+  assert.doesNotMatch(chest(selected), /Leopard|Gully|Compacte/);
+  assert.match(chest({ category: "", compatibleTools: selected.compatibleTools }), /Leopard/);
+  assert.match(chest({ query: "crampons DÉCATHLON" }), /Makalu/);
+  assert.match(chest({ query: "piolet" }), /Gully/);
+  assert.match(chest({ query: "frontale" }), /Compacte/);
+  assert.match(chest({ query: "éclairage nuit" }), /Compacte/);
 });
 
 function itineraryFixture() {
@@ -1522,7 +1575,7 @@ test("le coffre conserve le stock et les déblocages sans récupérer les articl
   assert.doesNotMatch(shop, /Paire|Piolet|Nouveautés|Disponibles/);
   const chest = renderBook("pack", { ...vendor, pack }, { section: "reserve" });
   assert.match(chest, /Paire/);
-  assert.match(chest, /data-locked="true" disabled[^>]*data-id="axe"/);
+  assert.match(chest, /data-locked="true"[^>]*data-av="pick" data-id="axe"/);
   assert.match(chest, /3 sommets/);
   assert.doesNotMatch(chest, /Flasque|Éclairage léger/);
 });
@@ -1560,7 +1613,7 @@ test("les vignettes indiquent les glucides et la capacité, sauf en tri par poid
 });
 
 test("un retrait gratuit devient un objet stocké sans doublon et une dépense actualise le budget", () => {
-  const reward = { ...flask, price: 0, unlocked: true, requirement: "3 km" };
+  const reward = { ...flask, price: 0, unlocked: true, available: true, requirement: "3 km" };
   const state = { here: refuge, journey: { drops: 100 }, pack: { items: [], shop: [reward, vendor.pack.shop[1]] } };
   const chest = () => renderBook("pack", state, { section: "reserve", selected: reward.id });
   assert.match(chest(), /Retirer gratuitement/);
@@ -1575,7 +1628,7 @@ test("un retrait gratuit devient un objet stocké sans doublon et une dépense a
   assert.match(renderBook("shop", state), /Éclairage léger.*data-short.*90 gouttes/s);
 });
 
-test("un nouveau kit sélectionne librement les objets du coffre et de la tenue", () => {
+test("un nouveau kit reprend la tenue sans cocher le coffre ni modifier un kit enregistré", () => {
   const bar = { id: "bar", name: "Barre", kind: "food", qty: 0, reserve: 3, slots: ["bag", "hand", "reserve"] };
   const plan = { name: "Léger", items: { bar: ["hand", 2] }, missing: [] };
   const state = { here: refuge, pack: { items: [flask, bar], plans: [plan] } };
@@ -1583,14 +1636,55 @@ test("un nouveau kit sélectionne librement les objets du coffre et de la tenue"
   const create = editor({ name: "" });
   assert.match(create, /Flasque/);
   assert.match(create, /Barre/);
-  assert.match(create, /0 \/ 2/);
-  assert.doesNotMatch(create, /checked|data-av="move"|data-av="load"/);
+  assert.match(create, /1 \/ 2/);
+  assert.match(create, /Tout décocher/);
+  assert.match(editor({ name: "", empty: true, layout: {} }), /Reprendre ma tenue/);
+  assert.match(create, /data-kit-id="salomon-soft-flask-500-42"[^]*?type="checkbox" checked/);
+  assert.doesNotMatch(create.split('data-kit-id="bar"')[1], /checked/);
+  assert.doesNotMatch(create, /data-av="move"|data-av="load"/);
+  assert.doesNotMatch(editor({ name: "", layout: {} }), /checked/);
   const edit = editor({ name: plan.name, updating: true });
   assert.match(edit, /data-kit-id="bar"[^]*?type="checkbox" checked/);
   assert.match(edit, /value="hand" selected/);
   assert.match(edit, /max="3" value="2"/);
   assert.doesNotMatch(edit, /option value="reserve"/);
   assert.match(editor({ name: "", layout: { bar: ["bag", 3] } }), /max="3" value="3"/);
+});
+
+test("le kit conserve les portions réparties et n’ajoute pas de réserve à la pile", () => {
+  const bar = { id: "bar", name: "Barre", kind: "food", qty: 4, reserve: 2, slot: "bag",
+    slots: ["bag", "jacket", "waist"], portions: [
+      { slot: "bag", qty: 2 }, { slot: "jacket", qty: 1 }, { slot: "waist", qty: 1 },
+    ] };
+  const items = [flask, bar, { ...bar, id: "snack", qty: 0, slot: "reserve" }];
+  const before = structuredClone(items);
+  const layout = currentLayout(items);
+  assert.deepEqual(layout, { [flask.id]: ["hand", 1], bar: ["bag", 4, [["jacket", 1], ["waist", 1]]] });
+  const create = renderBook("pack", { here: refuge, pack: { items, plans: [] } }, { kit: { name: "" } });
+  assert.match(create, /max="6" value="4"/);
+  const split = create.match(/data-split="([^"]+)"/)[1].replaceAll("&quot;", '"');
+  assert.deepEqual(JSON.parse(split), layout.bar);
+  assert.deepEqual(items, before);
+});
+
+test("l’aperçu et la confirmation du kit détaillent les quantités échangées, y compris les retraits partiels", () => {
+  const items = [
+    flask,
+    { id: "shirt", name: "Haut <bleu>", kind: "top", slot: "worn", qty: 1 },
+    { id: "bar", name: "Barre", kind: "food", slot: "bag", qty: 4 },
+    { id: "lamp", name: "Frontale", kind: "lamp", slot: "reserve", qty: 0, reserve: 1 },
+  ];
+  const plan = { name: "<Rando>", items: { [flask.id]: ["pocket", 1], bar: ["bag", 2], lamp: ["worn", 1] },
+    missing: [], massG: 780, usedMl: 400, capacityMl: 2000 };
+  const panel = renderBook("pack", { here: refuge, pack: { items, plans: [plan] } }, { kit: { name: plan.name } });
+  const confirmation = kitConfirmation(items, plan);
+  for (const html of [panel, confirmation]) {
+    assert.match(html, /Au coffre.*1 × Haut &lt;bleu&gt;.*2 × Barre.*Depuis le coffre.*1 × Frontale/s);
+    assert.match(html, /780 g · 0,4 L \/ 2 L/);
+    assert.doesNotMatch(html, /<Rando>|<bleu>|× Flasque/);
+  }
+  assert.match(confirmation, /Annuler.*Confirmer le kit/s);
+  assert.equal(kitConfirmation(items, { ...plan, items: { ...plan.items, shirt: ["worn", 1], bar: ["bag", 4] } }), "");
 });
 
 test("le sac de terrain ne montre que les objets emportés et leurs actions", () => {

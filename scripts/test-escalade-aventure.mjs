@@ -173,6 +173,88 @@ async function firstWalk(page) {
   assert.equal(await page.locator("body[data-adventure]").count(), 1);
 }
 
+// Walk in with the real starter inventory. The map and the simulation use
+// the same clock as firstWalk, so no wall-clock wait is needed for sleep.
+async function refuge(page) {
+  await boot(page, true, false, true, true);
+  const room = page.locator("#av-room");
+  const desk = page.locator("#av-dialog");
+  const action = key => desk.locator('[data-av="' + key + '"]:visible').tap();
+  const press = name => page.getByRole("button", { name, exact: true }).tap();
+  const service = async key => {
+    if (await desk.isVisible()) await action("close");
+    if (!await room.evaluate(r => r.hasAttribute("data-list"))) await room.locator("[data-list]").tap();
+    await room.locator('nav [data-av="' + key + '"]').tap();
+    await desk.waitFor();
+  };
+  const carried = () => page.evaluate(() => command("adventure", { op: "info", view: "pack" }).pack.items
+    .filter(i => i.qty).map(i => [i.kind, i.slot]));
+  await step(page, 8);
+  await press("Explorer librement");
+  await step(page, 4);
+  const goal = () => page.locator("#av-goal").evaluate(e => e.click());
+  await goal();
+  await step(page, 315);
+  await goal();
+  await step(page, 5);
+  await page.locator("#av-room:not(.hut-loading)").waitFor();
+  await service("advice");
+  await desk.locator("[data-keeper-destination]").selectOption({ label: "Sommet · Torre Cordier" });
+  await desk.locator('[data-av="route-gear"][data-id="crampons"]').first().tap();
+  const product = desk.locator(".av-item[data-locked]").first();
+  await product.tap();
+  assert.ok(await desk.locator(".av-detail[data-item]").isVisible());
+  assert.equal(await desk.locator('[data-av="pay"]').count(), 0);
+  await action("back");
+  await action("back");
+  assert.equal(await desk.locator("[data-keeper-destination] option:checked").innerText(), "Sommet · Torre Cordier");
+  await service("pack");
+  await action("kits");
+  assert.equal(await desk.locator(".av-kit-choice input:checked").count(), 8);
+  await desk.locator("#av-config").fill("Flasque seule");
+  await press("Tout décocher");
+  const flask = desk.locator('[data-kit-id="salomon-soft-flask-500-42"]');
+  await flask.locator("input").tap();
+  await flask.locator("select").selectOption("hand");
+  await action("save");
+  await action("load");
+  const confirm = page.locator("dialog.av-kit-confirm");
+  assert.equal(await confirm.locator("li").count(), 7);
+  await confirm.locator('[value="cancel"]').tap();
+  assert.equal((await carried()).length, 8);
+  await action("load");
+  await press("Confirmer le kit");
+  await desk.locator(".av-kit-picker").waitFor({ state: "hidden" });
+  await step(page, 15);
+  assert.deepEqual(await carried(), [["bottle", "hand"]]);
+  await action("close");
+  assert.match(await room.innerText(), /Tenue incomplète/);
+  await service("advice");
+  await desk.locator("[data-keeper-destination]").selectOption({ label: "Initiation · Boucle de l’Hospice" });
+  await press("Partir quand même");
+  await press("Suivre seulement");
+  await press("Remettre ma tenue");
+  await desk.getByText(/Tenue remise/).waitFor();
+  assert.ok(await room.isVisible());
+  const dressed = await carried();
+  for (const kind of ["shoes", "shorts", "top"])
+    assert.ok(dressed.some(([k, slot]) => k === kind && slot === "worn"));
+  assert.ok(dressed.some(([k, slot]) => k === "bottle" && slot === "hand"));
+  const report = () => page.evaluate(() => command("adventure", { op: "info", view: "report" }).journey);
+  for (const night of ["sleep", "half-board"]) {
+    await service("dorm");
+    await desk.locator("#sleep-hours").press("Home");
+    await action(night);
+    await step(page, 8);
+    await step(page, 610);
+    await desk.waitFor();
+    const journey = await report();
+    assert.equal(journey.completed, 1);
+    assert.equal(journey.drops, night === "sleep" ? 280 : 180);
+    assert.match(await desk.innerText(), night === "sleep" ? /Effort actif/ : /Repos au refuge/);
+  }
+}
+
 async function effortAndRescue(page) {
   await boot(page, false, true, true);
   await step(page, 5);
@@ -377,6 +459,13 @@ try {
   assert.deepEqual(phoneErrors, []);
   await phone.close();
   console.log("OK · première marche, objectif, pause tactile, stockage refusé, reprise et fin de sortie");
+  const hut = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    reducedMotion: "reduce", serviceWorkers: "block" });
+  hut.on("pageerror", error => phoneErrors.push(error.message));
+  await refuge(hut);
+  assert.deepEqual(phoneErrors, []);
+  await hut.close();
+  console.log("OK · gardien, coffre, kits, tenue avant départ et deux nuits au refuge");
   const desktop = await browser.newPage({ viewport: { width: 970, height: 660 }, serviceWorkers: "block" });
   const desktopErrors = [];
   desktop.on("pageerror", error => desktopErrors.push(error.message));

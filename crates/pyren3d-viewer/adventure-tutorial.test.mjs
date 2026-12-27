@@ -59,6 +59,17 @@ test("Du parking au journal, les gestes font progresser les dix étapes", () => 
   assert.equal(p.mode, "choice");
 });
 
+test("la préparation de la boucle permet de comparer les repos sans en déclencher un", () => {
+  const s = state();
+  const p = { mode: "playing", step: 6 };
+  const detail = { querySelector: () => ({ dataset: { av: "bench" } }) };
+  assert.match(lesson(p, s, "board", false, detail)[1], /sieste gratuite.*dortoir/);
+  for (const page of ["bench", "dorm"]) {
+    assert.equal(lesson(p, s, page, true)[2], '[data-av="back"]');
+    assert.equal(advance(p, s, page), false);
+  }
+});
+
 test("l’enregistrement en pause peut reprendre ou se terminer au refuge", () => {
   const s = state();
   const p = { mode: "playing", step: 9 };

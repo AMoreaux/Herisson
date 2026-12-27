@@ -84,8 +84,8 @@ function departureLesson(detail, recording) {
       if (detail.querySelector(".av-short"))
         return ["Vérifie le matériel", "Ouvre Équipement pour corriger les éléments signalés avant le départ.", loopDetail + ' [data-av="pack"]'];
       return ["Vérifie ton équipement", "Contrôle le matériel conseillé, puis choisis Retour à l’expédition pour revoir le trajet.", target];
-    case "dorm":
-      return ["Repose-toi", "Récupère au dortoir avant d’entreprendre la boucle.", target];
+    case "bench":
+      return ["Repose-toi", "Compare la sieste gratuite et la nuit au dortoir avant d’entreprendre la boucle.", target];
     case "gps":
       return ["Choisis ton départ", recording?.paused
         ? "Ton enregistrement est en pause. Reprends-le au départ ou garde la pause pendant le guidage."
@@ -137,6 +137,8 @@ export function lesson(p, s, page, touch, detail) {
           return ["Choisis ta randonnée", "Ouvre la fiche de la boucle pour vérifier la durée et préparer ton sac.", '[data-av="quest"][data-id="' + (km ? "hospice-2" : "hospice-loop") + '"]', button("loop", loop)];
         return departureLesson(detail, j.recording);
       }
+      if (page === "bench" || page === "dorm")
+        return ["Choisis ton repos", "La sieste repose le mental. La nuit aide aussi tes jambes et termine la sortie. Reviens à la fiche quand tu es prêt.", '[data-av="back"]'];
       if (page) return ["Prépare ton départ", "Ferme ce panneau pour choisir ta première boucle au refuge.", close];
       return ["Choisis ta randonnée", j.room === firstHut ? "Le gardien propose une boucle sans GPS. Les succès débloquent du matériel, les gouttes paient les provisions." : "Reviens à l’Hospice de France pour préparer la boucle. Si tu explores ailleurs, tu peux passer cette étape.", '[data-av="first-loop"], [data-av="board"]',
         j.room === firstHut ? button("loop", loop) : ""];
