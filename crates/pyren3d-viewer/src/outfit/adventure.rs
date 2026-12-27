@@ -6,6 +6,8 @@ use pyren3d_terrain::aventure::pack::Pack;
 mod equipment;
 mod grip;
 pub(super) mod load;
+mod preview;
+pub(super) mod room;
 pub(crate) mod storage;
 #[cfg(test)]
 mod tests;
@@ -28,6 +30,10 @@ pub(super) struct Appearance {
     zoom: u8,
     harness: bool,
     pub(super) watch: bool,
+    // These local attachments are deliberately absent from public_look.
+    helmet: &'static str,
+    gps: &'static str,
+    chart: &'static str,
     bag: Article,
     pockets: [Article; 2],
     hands: [Article; 2],
@@ -105,7 +111,7 @@ impl Appearance {
     }
 
     pub(super) fn has_cap(self) -> bool {
-        self.style[6] != 0
+        self.style[6] != 0 && self.helmet.is_empty()
     }
     pub(super) fn shoe_palette(self) -> [Color; 3] {
         [cloth(self.shoes), trim(self.shoes), ICE]
@@ -258,7 +264,7 @@ impl Outfit {
             light: value["light"].as_u64()?.min(3) as u8,
             zoom: value["zoom"].as_u64()?.min(20) as u8,
             harness: value["harness"].as_bool()?,
-            watch: false,
+            ..Default::default()
         };
         Some(Self {
             female: style[0] != 0,
@@ -293,59 +299,81 @@ impl Outfit {
         let mut layer = 0;
         let hands = pack.hands();
         for (id, kind, slot, capacity) in pack.appearance() {
-            let item = Article { id, kind, capacity };
-            match (slot, kind) {
-                ("worn", "bag") => {
-                    a.bag = item;
-                    look.pack = true;
+            if slot == "worn" {
+                let rank = match kind {
+                    "jacket" => 3,
+                    "middle" => 2,
+                    "top" => 1,
+                    _ => 0,
+                };
+                if rank != 0 && rank <= layer {
+                    continue;
                 }
-                ("worn", "shorts") => a.shorts = id,
-                ("worn", "shoes") => a.shoes = id,
-                ("worn", "lamp") => a.lamp = id,
-                ("worn", "watch") => a.watch = true,
-                ("worn", "harness") => a.harness = true,
-                ("worn", "top" | "middle" | "jacket") => {
-                    let rank = match kind {
-                        "jacket" => 3,
-                        "middle" => 2,
-                        _ => 1,
-                    };
-                    if rank > layer {
-                        a.shirt = id;
-                        layer = rank;
-                    }
-                }
-                ("worn", "crampons") => {
-                    look.spikes = Place::On;
-                    a.spikes = id;
-                }
-                ("strap", "crampons") => a.strapped_spikes = id,
-                ("strap", "axe") => a.strapped_axe = id,
-                ("strap", "poles") => a.strapped_poles = id,
-                ("pocket" | "flaskright", "bottle") => {
-                    a.pockets[usize::from(slot == "flaskright")] = item;
-                    look.flasks += 1;
-                }
-                ("hand", "poles") if !swimming => {
-                    look.poles = Place::On;
-                    a.poles = id;
-                }
-                ("hand", _) if !swimming => {
-                    if kind == "axe" {
-                        look.axe = Place::On;
-                        a.axe = id;
-                    }
-                    for (index, held) in hands.iter().enumerate() {
-                        if *held == Some(id) {
-                            a.hands[index] = item;
-                        }
-                    }
-                }
-                _ => {}
+                layer = layer.max(rank);
+            }
+            if slot != "hand" || !swimming {
+                look.attach_visible(&mut a, Article { id, kind, capacity }, slot, hands);
             }
         }
         look.adventure = Some(a);
         look
+    }
+
+    // The fitting room places an article on a copy of the same visible outfit.
+    fn attach_visible(
+        &mut self,
+        a: &mut Appearance,
+        item: Article,
+        slot: &str,
+        hands: [Option<&str>; 2],
+    ) -> bool {
+        let id = item.id;
+        match (slot, item.kind) {
+            ("worn", "bag") => {
+                a.bag = item;
+                self.pack = true;
+            }
+            ("worn", "shorts") => {
+                a.shorts = id;
+                self.bottom = Some(TypeCouche::Short);
+            }
+            ("worn", "shoes") => a.shoes = id,
+            ("worn", "lamp") => a.lamp = id,
+            ("worn", "watch") => a.watch = true,
+            ("worn", "helmet") => a.helmet = id,
+            ("worn", "gps") => a.gps = id,
+            ("worn", "chart") => a.chart = id,
+            ("worn", "harness") => a.harness = true,
+            ("worn", "top" | "middle" | "jacket") => a.shirt = id,
+            ("worn", "crampons") => {
+                self.spikes = Place::On;
+                a.spikes = id;
+            }
+            ("strap", "crampons") => a.strapped_spikes = id,
+            ("strap", "axe") => a.strapped_axe = id,
+            ("strap", "poles") => a.strapped_poles = id,
+            ("pocket" | "flaskright", "bottle") => {
+                a.pockets[usize::from(slot == "flaskright")] = item;
+                self.flasks = a.pockets.iter().filter(|p| !p.id.is_empty()).count();
+            }
+            ("hand", "poles") => {
+                self.poles = Place::On;
+                a.poles = id;
+            }
+            ("hand", _) => {
+                if item.kind == "axe" {
+                    self.axe = Place::On;
+                    a.axe = id;
+                }
+                for (index, held) in hands.iter().enumerate() {
+                    if *held == Some(id) {
+                        a.hands[index] = item;
+                    }
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 }
 
@@ -389,7 +417,8 @@ fn trim(id: &str) -> Color {
 
 impl Wardrobe {
     pub(super) fn dress_adventure(&self, m: &mut GlbMesh, look: &Outfit, a: &Appearance) {
-        let [_, _, _, cut, beard, _, cap] = a.style;
+        let [_, _, _, cut, beard, _, _] = a.style;
+        let cap = u8::from(a.has_cap());
         let skin = a.skin_tone();
         let hair = a.hair_tone();
         let shorts = a.underwear();
@@ -495,7 +524,8 @@ impl Wardrobe {
             mesh: m,
             joint: self.head,
         };
-        kit.hair(hair, cut, beard != 0, cap != 0);
+        kit.hair(hair, cut, beard != 0, cap != 0 || !a.helmet.is_empty());
+        kit.wear(a.helmet, Vec3::new(0., 1.675, 0.), look.handling);
         if !a.lamp.is_empty() {
             kit.front_light(a);
         }
@@ -565,15 +595,20 @@ impl Kit<'_> {
         let v = Vec3::new;
         let endurance = a.lamp == "frontale-endurance";
         let trim = cloth(a.lamp);
+        let (width, depth) = if a.helmet.is_empty() {
+            (0.099, 0.125)
+        } else {
+            (0.134, 0.153)
+        };
         for i in 0..16 {
             let band = |i: i32| {
                 let (x, z) = (std::f32::consts::TAU * i as f32 / 16.).sin_cos();
-                v(0.099 * x, 1.717, 0.125 * z)
+                v(width * x, 1.717, depth * z)
             };
             self.rod(band(i), band(i + 1), 0.011, trim);
         }
         if endurance {
-            self.pad(v(0., 1.716, -0.13), v(0.042, 0.026, 0.02), INK);
+            self.pad(v(0., 1.716, -depth - 0.005), v(0.042, 0.026, 0.02), INK);
         }
         let lens = match a.light {
             0 => STEEL,
@@ -583,7 +618,7 @@ impl Kit<'_> {
         };
         self.part(
             crate::blender::LAMP,
-            v(0., 1.708, 0.125),
+            v(0., 1.708, depth),
             Vec3::splat(if endurance { 1. } else { 0.79 }),
             [trim, trim, lens],
         );

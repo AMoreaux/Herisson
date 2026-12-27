@@ -20,8 +20,7 @@ use pyren3d_terrain::physio::thermique::ThermalWeather;
 use pyren3d_terrain::physio::thermique_ui::hud_thermal;
 use pyren3d_terrain::sortie::sim::{realiste_for_with, ManualInput, Motion, Setup, Sortie};
 use pyren3d_terrain::trail_mode::anim::{
-    adventure_stride, animated_track_speed, cadence_factor, descent_posture, ik_enabled,
-    target_weights, AnimWeights, WeightBlender,
+    animated_track_speed, ik_enabled, AnimWeights, WeightBlender,
 };
 use pyren3d_terrain::trail_mode::camera::{ChaseCamera, Recentre};
 use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
@@ -37,7 +36,7 @@ use pyren3d_terrain::trail_mode::movement::FreeStats;
 use pyren3d_terrain::trail_mode::replay::{
     cumulative, step_multiplier, PartTimes, Playback, ReplayEvent, Timeline,
 };
-use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim, WalkFrame};
+use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim};
 use pyren3d_terrain::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
 use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
@@ -49,6 +48,7 @@ use pyren3d_terrain::{
 };
 
 use super::{now_ms, App, Camera, FLIGHT_FOV_DEG};
+use crate::outfit::actor::{self, Actor, PoleStep, Stride, Walk};
 use crate::runner_gpu::{self, RunnerUniform, MAX_JOINTS};
 use crate::trail_mode::{self as ui, DockView, TrailAction};
 
@@ -1874,6 +1874,7 @@ impl App {
     }
 
     pub(super) fn trail_orbit(&mut self, yaw_deg: f32, pitch_deg: f32) {
+        self.nav.details.interrupt();
         if self.nav.view == super::app_navigation::View::Drone && self.trail.adventure.is_some() {
             self.nav.drone.rotate(yaw_deg, pitch_deg);
             return;
@@ -1894,6 +1895,7 @@ impl App {
         if delta_y == 0. {
             return;
         }
+        self.nav.details.interrupt();
         if self.nav.view == super::app_navigation::View::Drone && self.trail.adventure.is_some() {
             self.nav.drone.zoom(-delta_y.signum() as f32);
             return;
@@ -2994,11 +2996,8 @@ impl App {
             .adventure
             .as_ref()
             .map(|a| a.walker_outfit(st.swim.blend > 0.1));
-        let (target, tempo) = if st.adventure.is_some() && !st.free.swimming {
-            adventure_stride(v, st.slope)
-        } else {
-            (target_weights(v, st.slope), 1.)
-        };
+        let stride = Stride::new(v, st.slope, st.adventure.is_some() && !st.free.swimming);
+        let (target, tempo) = (stride.target, stride.tempo);
         let moving = target.idle == 0.;
         let mut walking = None;
         let mut on_foot = false;
@@ -3071,11 +3070,6 @@ impl App {
             }
         } else {
             st.blender.update(target, blend_dt)
-        };
-        let cadence = if replay || auto > 1.0 {
-            cadence_factor(multiplier)
-        } else {
-            1.0
         };
         let course = st.heading as f32;
         let direction = if !replay && st.free.reversing {
@@ -3151,13 +3145,12 @@ impl App {
         };
         // Aventure advances faster than wall time. Use one clock for
         // the planted shoes, sounds, prints and pole tips.
-        let mut walk_stride = 0.;
-        let mut pace = (cadence * effort.cadence()).min(CADENCE_MULT_CAP) * tempo;
-        if on_foot && !st.free.reversing && moving {
-            let (walk, stride) = effort.walk_pace(rig, v, st.slope, multiplier);
-            walk_stride = stride;
-            pace += (walk - pace) * (weights.walk + weights.climb) * (1. - rock_gait);
-        }
+        let fitted = if on_foot && !st.free.reversing {
+            (weights.walk + weights.climb) * (1. - rock_gait)
+        } else {
+            0.
+        };
+        let (pace, walk_stride) = stride.pace(rig, multiplier, &effort, fitted);
         let cadence = pace * direction * (1. - 0.72 * f64::from(hesitation));
         rig.advance_phases(
             &mut st.phases,
@@ -3331,6 +3324,7 @@ impl App {
                 .and_then(|p| p.actions.sample(&p.run, dt as f32, enabled))
                 .map(crate::outfit::Handling::from_event)
         };
+        self.handling = storage;
         let mut ledge = 0.;
         let mut wind_brace = 0.;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
@@ -3437,10 +3431,8 @@ impl App {
                     && storage.is_none()
             })
             .and_then(|a| a.gestures.motion);
-        let (pelvis, torso) = descent_posture(st.slope, moving);
+        stride.posture(&mut st.posture, dt);
         let k = (dt / ANIM_BLEND_S).min(1.0);
-        st.posture.0 += (pelvis - st.posture.0) * k;
-        st.posture.1 += (torso - st.posture.1) * k;
         let idle = weights.idle > 0.5;
         let ik_target = if ik_enabled(multiplier, idle, st.camera.distance) {
             1.0
@@ -3484,6 +3476,13 @@ impl App {
             walk_weight *=
                 ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
         }
+        let walk = Walk {
+            weight: walk_weight,
+            activity,
+            phase: st.phases[1],
+            slope: st.slope as f32,
+            dt: dt as f32,
+        };
         let swing = if self.weather.reduced || storage.is_some() {
             0.
         } else {
@@ -3520,16 +3519,13 @@ impl App {
                 weights.run as f32 + (weights.walk + weights.climb) as f32 * (1. - walk_weight);
             effort.shorten(rig, &mut pose, unfitted * ease);
             if let Some(a) = &mut st.adventure {
-                a.walk_contacts
-                    .momentum
-                    .advance(st.heading, swing, dt as f32);
-                rig.walk_swing_with_momentum(
+                walk.swing(
+                    rig,
                     &mut pose,
-                    st.phases[1],
-                    st.slope as f32,
+                    &mut a.walk_contacts,
+                    st.heading,
                     swing,
                     adventure_look.is_some_and(|look| look.gesture_gear().occupied),
-                    &a.walk_contacts.momentum,
                 );
             }
             if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {
@@ -3696,43 +3692,54 @@ impl App {
         }
         // The hands, the hinges and the garment mesh need the same bag
         // depth. Resolve stock once, after identifying the lifted props.
-        let mut adventure_look = adventure_look;
-        if let (Some(a), Some(look)) = (&st.adventure, &mut adventure_look) {
-            if let Some(motion) = storage {
-                motion.prepare(look);
-            }
-            look.apply_load(&a.physio.run.rt, Some(&a.pack));
-            if let Some(motion) = storage.filter(|m| !m.quick()) {
-                motion.pose(rig, &mut pose, *look, ground(0.035, 0.615));
-            }
-        }
+        let actor = st.wardrobe.as_ref().map(|_| {
+            let mut actor = if let (Some(a), Some(look)) = (&st.adventure, adventure_look) {
+                let mut actor = Actor::new(look, storage);
+                actor.look.apply_load(&a.physio.run.rt, Some(&a.pack));
+                actor
+            } else {
+                let run = st
+                    .physio
+                    .as_ref()
+                    .filter(|_| st.sub == SubMode::Realistic)
+                    .map(|p| self.sortie.finishing_run().unwrap_or(&p.run));
+                let mut look = match st.sub {
+                    SubMode::FreeRun | SubMode::Replay if st.swim.blend < 0.1 => {
+                        crate::outfit::Outfit::trail_vest()
+                    }
+                    SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
+                    SubMode::Realistic => run.map_or_else(crate::sac::outfit, |run| {
+                        crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
+                    }),
+                };
+                look.female = crate::profil::female_runner();
+                let mut actor = Actor::new(look, storage);
+                if let Some(run) = run {
+                    actor.look.apply_load(&run.rt, None);
+                }
+                actor
+            };
+            actor.look = actor.look.styled(self.mobile.is_some());
+            actor.before_ik(rig, &mut pose, ground);
+            actor
+        });
         if wind_brace > 0. && ledge == 0. {
             rig.brace_wind(&mut pose, wind_brace);
             rig.glance(&mut pose, 0., -0.44 * wind_brace);
         }
-        let mut walk_pose = None;
-        if let Some(a) = &mut st.adventure {
-            if walk_weight > 0. {
-                let frame = WalkFrame {
-                    model,
-                    phase: st.phases[1],
-                    dt: dt as f32,
-                    stride: walk_stride,
-                };
-                if walk_weight >= 1. {
-                    a.walk_contacts
-                        .fit_transition(rig, &mut pose, frame, activity, footing);
-                    a.scramble.feet = Default::default();
-                } else {
-                    let mut target = pose.clone();
-                    a.walk_contacts
-                        .fit_transition(rig, &mut target, frame, activity, footing);
-                    walk_pose = Some(target);
-                }
-            } else {
-                a.walk_contacts = Default::default();
+        let walk_pose = st.adventure.as_mut().and_then(|a| {
+            if walk_weight >= 1. {
+                a.scramble.feet = Default::default();
             }
-        }
+            walk.fit(
+                rig,
+                &mut pose,
+                &mut a.walk_contacts,
+                model,
+                walk_stride,
+                footing,
+            )
+        });
         if walk_weight < 1.
             && !airborne
             && fall.is_none_or(|m| m.kind == pyren3d_terrain::aventure::Fall::Stumble)
@@ -3881,15 +3888,14 @@ impl App {
                     reverse: st.free.reversing,
                     ford,
                 };
-                let tips = if rest >= 1. {
-                    // Drop stale world anchors before the next start or turn.
-                    a.poles = Default::default();
-                    [Vec3::ZERO; 2]
-                } else {
-                    a.poles.swing(model, contact, stride, ground)
-                };
-                let tips = crate::effort_pose::rest_tips(tips, rest, st.slope as f32, ground);
-                rig.plant_poles(&mut pose, tips, length, st.slope as f32, fatigue);
+                let tips = PoleStep {
+                    model,
+                    length,
+                    stride,
+                    contact,
+                    rest,
+                }
+                .plant(rig, &mut pose, &mut a.poles, ground);
                 pole_pose = Some((tips, length));
                 if let Some(foot) = contact {
                     let tip = model.transform_point3(tips[1 - foot]);
@@ -4039,27 +4045,6 @@ impl App {
                 );
             }
         }
-        let outfit = st.wardrobe.as_ref().map(|_| {
-            let mut look = match st.sub {
-                SubMode::FreeRun | SubMode::Replay if st.swim.blend < 0.1 => {
-                    crate::outfit::Outfit::trail_vest()
-                }
-                SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
-                SubMode::Realistic => st.physio.as_ref().map_or_else(crate::sac::outfit, |p| {
-                    // Saving the result resets the live pack before the camera cuts.
-                    let run = self.sortie.finishing_run().unwrap_or(&p.run);
-                    crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
-                }),
-            };
-            if let Some(outfit) = adventure_look {
-                look = outfit;
-            } else {
-                look.female = crate::profil::female_runner();
-            }
-            look.diorama = crate::relief::diorama();
-            look.realistic = !crate::ortho::illustrated() && self.mobile.is_none();
-            look
-        });
         // Use the eased descent posture. Adventure already has its own
         // slope gestures, and hands gripping an axe or poles must stay put.
         if st.adventure.is_none()
@@ -4067,40 +4052,29 @@ impl App {
             && !self.weather.reduced
             && !st.free.reversing
             && !st.free.swimming
-            && outfit.is_some_and(|look| !look.gesture_gear().occupied)
+            && actor
+                .as_ref()
+                .is_some_and(|a| !a.look.gesture_gear().occupied)
         {
-            let spread = (st.posture.1 / DESCENT_TORSO_DEG) as f32;
-            rig.downhill_balance(&mut pose, spread * (1. - st.swim.blend));
-            rig.uphill_push(&mut pose, weights.climb as f32 * (1. - st.swim.blend));
+            actor::balance(rig, &mut pose, st.posture.1, weights, 1. - st.swim.blend);
         }
         rig.swim_pose(&mut pose, st.swim);
-        if let (Some(motion), Some(look)) = (storage, outfit) {
-            motion.contact(rig, &mut pose, look);
+        if let Some(actor) = &actor {
+            actor.contact(rig, &mut pose);
         }
         if let Some(f) = flight {
             let seated = pyren3d_terrain::vegetation::smoothstep(0.5, 3., f.clearance_m as f32);
             rig.paraglide(&mut pose, seated, f.bank_deg as f32 / 31., brake);
         }
-        let mut joints = [[0.0f32; 16]; MAX_JOINTS];
-        for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
-            *slot = m;
-        }
+        let mut joints = actor::skin(rig, &pose);
         let mut snow = [0.; 4];
         let mut filmed = None;
         let mut body_vertices = 0.;
         let mut details = 0.;
-        if let (Some(wardrobe), Some(mut look)) = (&mut st.wardrobe, outfit) {
+        if let (Some(wardrobe), Some(mut actor)) = (&mut st.wardrobe, actor) {
+            let look = &mut actor.look;
             if evening.is_some() || exit.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
                 look.free_hands();
-            }
-            if st.adventure.is_none() && st.sub == SubMode::Realistic {
-                if let Some(motion) = storage {
-                    motion.prepare(&mut look);
-                }
-                if let Some(p) = &st.physio {
-                    let run = self.sortie.finishing_run().unwrap_or(&p.run);
-                    look.apply_load(&run.rt, None);
-                }
             }
             let rappel = st
                 .adventure
@@ -4117,7 +4091,7 @@ impl App {
                     (false, false) => WingView::External,
                 };
             }
-            look.cinema = look.realistic && crate::relief::cinematic();
+            let look = actor.look;
             filmed = Some(look);
             body_vertices = wardrobe.body_vertices() as f32;
             details = f32::from(look.detail_mask());
@@ -4161,10 +4135,7 @@ impl App {
             } else if folded > 0. {
                 crate::outfit::Wardrobe::fold_poles(&mut joints, folded);
             }
-            if let Some(motion) = storage {
-                motion.equipment(wardrobe, look, &mut joints, ground);
-            }
-            if !self.weather.reduced {
+            let expression = (!self.weather.reduced).then(|| {
                 let paused = (replay && !st.playback.playing)
                     || st
                         .adventure
@@ -4176,18 +4147,18 @@ impl App {
                         .filter(|_| st.sub == SubMode::Realistic)
                         .map(|p| &p.run)
                 });
-                let exertion = run.map_or((v as f32 * 0.17).min(0.85), |run| {
+                let exertion = run.map_or(actor::breathing(v), |run| {
                     let intensity = run.last_readout.map_or(0., |r| r.vo2r);
                     intensity.max(run.rt.visible_fatigue().cardio * 0.8) as f32
                 });
-                let expression = st.face.advance(
+                st.face.advance(
                     if paused { 0. } else { dt as f32 },
                     exertion,
                     st.phases[1],
                     v as f32,
-                );
-                wardrobe.face(look, &mut joints, expression.handling(storage));
-            }
+                )
+            });
+            actor.finish(wardrobe, &mut joints, ground, expression);
             if let Some(f) = flight {
                 let slope = if f.phase == WingPhase::Inflating {
                     relative(0., -6.).atan2(6.)
@@ -4277,7 +4248,7 @@ impl App {
             params: [st.fade as f32, shadow, 0.0, body_vertices],
             plane: [n.x, n.y, n.z, n.dot(feet)],
             snow,
-            garment: outfit.unwrap_or_default().garment(),
+            garment: filmed.unwrap_or_default().garment(),
             patina,
             joints,
         };

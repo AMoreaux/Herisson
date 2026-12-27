@@ -358,6 +358,7 @@ impl Adventure {
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
         if view == "pack" && !self.book.indoors {
+            state["details"] = json!(!self.studio.disable_details);
             state["habits"] = json!(self
                 .walker_outfit(false)
                 .break_kit()
@@ -697,6 +698,65 @@ impl App {
         }
     }
 
+    /// One availability check for the trail HUD and for the action itself.
+    /// Checking a specific item or a crouch still belongs to Habits::request.
+    pub(in crate::app) fn gesture_block(&self, a: &Adventure) -> Option<&'static str> {
+        if self.gpu.is_none() {
+            return Some("Les gestes du personnage nécessitent la vue 3D.");
+        }
+        if self.trail.rig.is_none() || self.trail.wardrobe.is_none() {
+            return Some("Le personnage 3D n’est pas encore disponible.");
+        }
+        if self.weather.reduced {
+            return Some("Les gestes sont désactivés avec la réduction des animations.");
+        }
+        if self.trail.speed.abs() > 0.
+            || a.wing.is_some()
+            || a.preview.is_some()
+            || a.studio.active()
+            || self.trail.free.swimming
+            || self.trail.swim.blend > 0.
+            || a.gestures.balance.recovering()
+            || a.wind_brace > 0.
+            || a.ledge.turn() != 0.
+            || a.encounter.hiker.is_some_and(|h| h.greeting > 0.)
+            || a.book.indoors
+            || a.journey.on_climb()
+            || a.journey.waiting()
+            || a.journey.resting()
+            || a.pack.camped()
+            || a.playback.paused()
+            || a.party.paused()
+            || a.ridge.is_some()
+            || a.fall.is_some()
+            || a.departure.is_some()
+            || a.evening.is_some()
+            || a.wake.is_some()
+            || a.pack.busy_s() > 0
+            || a.storage.sample(&a.pack).is_some()
+            || a.habits.manual()
+            || self.dawn.is_some()
+            || self.seat.is_some()
+        {
+            return Some("Arrête-toi sur le sentier, hors pause et sans action en cours.");
+        }
+
+        let [x, _, z] = self.trail.feet;
+        let water = self
+            .trail_state
+            .areas
+            .as_ref()
+            .is_some_and(|areas| areas.flags_at(x, z).water)
+            || self
+                .waterways
+                .crossing(
+                    glam::Vec2::new(x as f32, z as f32),
+                    self.trail.heading as f32,
+                )
+                .inside;
+        water.then_some("Rejoins la terre ferme pour ce geste.")
+    }
+
     pub(in crate::app) fn adventure_command(&mut self, v: &Value) -> Reply {
         if v["op"] == "cinema" {
             return self.cinema_command(v);
@@ -748,49 +808,8 @@ impl App {
             return Err("Termine ton vol avant cette action.");
         }
         if op == "habit" {
-            if self.weather.reduced {
-                return Err("Les gestes sont désactivés avec la réduction des animations.");
-            }
-            let [x, _, z] = self.trail.feet;
-            let water = self
-                .trail_state
-                .areas
-                .as_ref()
-                .is_some_and(|areas| areas.flags_at(x, z).water)
-                || self
-                    .waterways
-                    .crossing(
-                        glam::Vec2::new(x as f32, z as f32),
-                        self.trail.heading as f32,
-                    )
-                    .inside;
-            if self.trail.speed.abs() > 0.
-                || self.trail.free.swimming
-                || self.trail.swim.blend > 0.
-                || water
-                || a.gestures.balance.recovering()
-                || a.wind_brace > 0.
-                || a.ledge.turn() != 0.
-                || a.encounter.hiker.is_some_and(|h| h.greeting > 0.)
-                || a.book.indoors
-                || a.journey.on_climb()
-                || a.journey.waiting()
-                || a.journey.resting()
-                || a.pack.camped()
-                || a.playback.paused()
-                || a.party.paused()
-                || a.ridge.is_some()
-                || a.fall.is_some()
-                || a.departure.is_some()
-                || a.evening.is_some()
-                || a.wake.is_some()
-                || a.pack.busy_s() > 0
-                || a.storage.sample(&a.pack).is_some()
-                || a.habits.manual()
-                || self.dawn.is_some()
-                || self.seat.is_some()
-            {
-                return Err("Arrête-toi sur le sentier, hors pause et sans action en cours.");
+            if let Some(reason) = self.gesture_block(a) {
+                return Err(reason);
             }
             let kit = a.walker_outfit(false).break_kit();
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;

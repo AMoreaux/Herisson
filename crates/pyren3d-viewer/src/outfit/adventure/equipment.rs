@@ -23,6 +23,16 @@ impl Appearance {
 }
 
 impl Kit<'_> {
+    // Reuse the catalogue geometry in both its worn and hand-held positions.
+    pub(super) fn wear(&mut self, id: &str, at: Vec3, handling: Option<storage::Details>) {
+        if id.is_empty() || handling.is_some_and(|d| d.carries(id)) {
+            return;
+        }
+        if let Some((id, kind, capacity)) = Pack::public_model(id) {
+            self.article(Article { id, kind, capacity }, at, Compression::default());
+        }
+    }
+
     pub(super) fn equipment(
         &mut self,
         a: &Appearance,
@@ -30,6 +40,8 @@ impl Kit<'_> {
         handling: Option<storage::Details>,
         load: Load,
     ) {
+        self.wear(a.gps, Vec3::new(0.117, 1.155, 0.147), handling);
+        self.wear(a.chart, Vec3::new(-0.06, 1.078, 0.139), handling);
         if a.harness {
             for side in [-1., 1.] {
                 self.part(

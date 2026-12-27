@@ -254,20 +254,23 @@ Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux ins
 
 ### Mains, semelles et traces
 
-- Essayer **Mon sac → Gestes à l’arrêt** avec et sans montre, casquette, veste, chaussures, bâtons et crampons. Contrôler que la liste suit la tenue. Interrompre un geste en repartant. Répéter avec les animations réduites.
+- Sur ordinateur et téléphone, démarrer en **Drone**, régler le zoom et ouvrir **Gestes**. Essayer aussi **Mon sac → Gestes à l’arrêt** avec et sans montre, casquette, veste, chaussures, bâtons et crampons. Contrôler que la liste suit la tenue. Interrompre un geste en repartant. Répéter avec les animations réduites.
 - Observer les doigts au niveau du zip sur un sac de 5 L et un sac de 20 L. Boire à la gourde puis à la flasque. Suivre les deux bouchées de la barre et son emballage. Comparer les stocks et les durées avec la même action sans animations.
 - Sur une pente rocheuse, observer séparément le pied d’appui et le pied en l’air à l’approche d’une petite marche. Passer au ras d’un bloc avec les mains libres puis avec les bâtons. Vérifier la libération de la main au changement de direction.
 - Marcher dans la terre humide puis dans la neige. Comparer le bas des jambes avant et après le brossage et après un passage à gué. Essayer une descente mouillée et une autre sèche sans changer la vitesse de marche.
 
 ### Arrivée, repas et nuit
 
+Comparer la tenue sur le sentier, en essayage puis dans la salle. Essayer une couche sous la veste et une flasque droite sans rien acheter. Au refuge, changer d’équipement avant le repas puis le coucher. Observer la prise de la poignée, les semelles près du banc, le contact de la tasse avec la bouche et les yeux fermés sur le lit. Répéter sans chargement du modèle de marche pour contrôler le repli.
+
 Entrer à l’Hospice avec chaussures, sac et bâtons, puis essayer **À table**, la cuisine, la sieste et le dortoir. Vérifier le retour au déplacement après **Passer** et le maintien du minuteur après **Voir le refuge**. Quitter par **Sortir**, puis répéter en affichage étroit avec réduction des animations. Le scénario local `node scripts/test-adventure-room.mjs` utilise Chromium sans compte et couvre six formats. Les poses et les limites du tampon se vérifient avec `node --test crates/pyren3d-viewer/refuge-actors.test.mjs`.
 
 ### Photo et rejeu
 
-1. Marcher avec le sac, s’arrêter, boire et utiliser les gestes de pause. Vérifier le retour au cadre ordinaire et l’absence de rotation en vue libre ou avec la réduction des animations.
-2. Appuyer sur P, changer la pose et le cadrage, enregistrer une photo puis ouvrir le PNG. Les doigts et le visage restent attachés, les pieds sont au sol. Avec un objet en main ou un geste en cours, seule la pose courante est disponible.
+1. En Drone puis en Poursuite, boire depuis une poche, fouiller le sac puis refaire les lacets à l’arrêt. Vérifier le retour au cadrage précédent et le maintien du GPS. Interrompre chaque plan par une rotation ou un zoom. Désactiver **Plans rapprochés** depuis **Gestes**, vérifier aussi le réglage en cordée. Répéter avec animations réduites.
+2. En solo, ouvrir **Photo et rejeu** depuis le sentier puis avec P, changer la pose et le cadrage, enregistrer une photo puis ouvrir le PNG. Les doigts et le visage restent attachés, les pieds sont au sol. Avec un objet en main ou un geste en cours, seule la pose courante est disponible.
 3. Revenir sur un geste dans le rejeu, reprendre la lecture, puis fermer. Vérifier la position, les ressources et l’état initial de pause. Une nouvelle aventure ne doit jamais reprendre un film précédent.
+4. En carte 2D de secours, vérifier que les raccourcis 3D disparaissent et que les actions du sac restent utilisables. Depuis la Carte 3D ou la vue Immersive, un geste explicite annonce puis lance la Poursuite.
 
 ### Vérifier les frontales de nuit
 

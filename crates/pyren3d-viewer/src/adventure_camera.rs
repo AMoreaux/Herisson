@@ -1,8 +1,11 @@
 //! Reversible framing relative to the live trail camera. Nothing here
 //! changes the player's heading, zoom, destination or simulation clock.
 
+mod details;
 mod ridge;
 pub(crate) mod studio;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use details::Details;
 pub(crate) use ridge::{Ridge, Shot};
 
 pub(crate) fn next_view(current: &str) -> &'static str {

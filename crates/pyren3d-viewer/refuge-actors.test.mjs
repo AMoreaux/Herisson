@@ -51,3 +51,44 @@ test("the bed, meal, door and bench poses fit the signed millimetre buffer", () 
 test("waking starts from the settled sleeping pose", () => {
   assert.deepEqual(shot("sleep",60,960,640),shot("wake",0,960,640));
 });
+
+test("the trail rig follows the room contacts and releases its meshes when the look changes", t => {
+  const calls = [];
+  let created = 0, freed = 0;
+  const previous = globalThis.wasmBindings;
+  t.after(() => { globalThis.wasmBindings = previous; });
+  globalThis.wasmBindings = {
+    adventureRoomActor(json, asleep) {
+      assert.equal(JSON.parse(json).models.length, 14);
+      created++;
+      return {
+        indices: () => new Uint16Array([0,1,2]),
+        frame(points) {
+          assert.equal(points.length,22);
+          assert.ok(points.every(Number.isFinite));
+          calls.push({ asleep, points });
+          return new Uint8Array(30);
+        },
+        free() { freed++; },
+      };
+    },
+  };
+  const scene = refugeActors({ style, models: [shirt,shoes,"",pack,...Array(10).fill("")] });
+  const take = (kind,t) => scene.shot(kind,t,390,720);
+  const arrival = take("arrival",.4);
+  assert.equal(arrival.bodies.length,1);
+  assert.ok(calls[0].points[20]>0);
+  assert.equal(take("meal",1.56).bodies.length,2);
+  assert.equal(calls.at(-2).points[19],1);
+  const cup = take("cup",1.68);
+  assert.equal(cup.bodies[0].indices, arrival.bodies[0].indices);
+  assert.equal(calls.at(-2).points[18],1);
+  assert.ok(calls.at(-2).points[21]>0);
+  assert.equal(created,2);
+  const night = take("sleep",3);
+  assert.equal(night.bodies.length,1);
+  assert.ok(calls.at(-1).asleep);
+  assert.equal(freed,1);
+  scene.dispose();
+  assert.equal(created,freed);
+});

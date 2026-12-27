@@ -49,8 +49,12 @@ use web_sys::Element;
 use super::{now_ms, App, Camera, FlightKind, SummitFlight};
 use crate::multiplayer::{self as page, MarkerView, MpAction};
 use crate::others_gpu::Impostor;
+use crate::outfit::{
+    actor::{self, Actor, Companion, Step},
+    FaceClock,
+};
 use crate::project::project_css;
-use crate::runner_gpu::{RunnerUniform, MAX_JOINTS, OTHER_SLOTS};
+use crate::runner_gpu::{RunnerUniform, OTHER_SLOTS};
 
 /// Height of the marker above a player on the ground, m.
 const HEAD_M: f32 = 2.1;
@@ -75,6 +79,9 @@ struct BodyAnim {
     blender: WeightBlender,
     phases: [f32; 4],
     swim: pyren3d_terrain::trail_mode::skeleton::Swim,
+    face: FaceClock,
+    // Only the two close-up meshes can retain planted feet and poles.
+    companion: Option<Box<Companion>>,
 }
 
 /// A flight toward a player, its target updated as the player moves.
@@ -852,9 +859,7 @@ impl App {
                     swimming: false,
                     desat: body.look.is_none(),
                     outfit: body.look,
-                    handling: body.handling.filter(|_| {
-                        body.wing.is_none() && body.look.is_some() && !self.weather.reduced
-                    }),
+                    handling: body.handling,
                 });
             }
         } else if let Some(race) = &self.race {
@@ -890,7 +895,7 @@ impl App {
                 let handling = rider
                     .gesture
                     .as_ref()
-                    .filter(|_| focus && !self.weather.reduced && !race.ceremony && !race.eyes)
+                    .filter(|_| focus && !race.ceremony && !race.eyes)
                     .and_then(|gesture| crate::trail_actions::race_gesture(gesture, rider.flasks))
                     .map(crate::outfit::Handling::from_event);
                 candidates.push(Candidate {
@@ -982,6 +987,9 @@ impl App {
             let anim = self.mp.bodies.entry(c.id.clone()).or_default();
             anim.lod = *lod;
             let fade = anim.fade.update(*lod, dt_ms);
+            if !matches!(lod, BodyLod::Mesh0 | BodyLod::Mesh1) {
+                anim.companion = None;
+            }
             let alpha = (c.alpha * fade) as f32;
             let colour = hex_to_linear_rgba(PALETTE[c.colour], 1.0);
             let desat = if c.desat { 0.85 } else { 0.0 };
@@ -1014,47 +1022,29 @@ impl App {
                         .adventure
                         .as_ref()
                         .filter(|_| c.id == hiker::HIKER);
-                    let dt = if visitor.is_some_and(|a| a.playback.paused() || a.party.paused()) {
+                    let Some(rig) = rig.as_ref() else { continue };
+                    // Move the per-person state out during terrain queries. Publish
+                    // it back to the same person even if GPU slots changed order.
+                    let mut anim = std::mem::take(anim);
+                    let walker = self.trail.adventure.is_some() && c.wing.is_none() && !c.swimming;
+                    let peer = walker && visitor.is_none() && c.outfit.is_some();
+                    let speed = if peer {
+                        actor::peer_speed(c.speed)
+                    } else {
+                        c.speed
+                    };
+                    let dt = if walker
+                        && !peer
+                        && self
+                            .trail
+                            .adventure
+                            .as_ref()
+                            .is_some_and(|a| a.playback.paused() || a.party.paused())
+                    {
                         0.
                     } else {
                         dt
                     };
-                    let weights = anim.blender.update(target_weights(c.speed, 0.0), dt);
-                    let mut phases = anim.phases;
-                    let Some(rig) = rig.as_ref() else {
-                        continue;
-                    };
-                    let cadence = if visitor.is_some() {
-                        pyren3d_terrain::trail_mode::anim::cadence_factor(
-                            pyren3d_terrain::aventure::SPEED,
-                        )
-                    } else {
-                        1.
-                    };
-                    rig.advance_phases(&mut phases, weights, c.speed, dt, cadence);
-                    anim.swim.update(c.swimming, c.speed, dt);
-                    let mut pose = rig.blend(weights, phases);
-                    rig.swim_pose(&mut pose, anim.swim);
-                    if let Some(wing) = c.wing {
-                        rig.paraglide(&mut pose, wing.seated, wing.bank / 31., wing.brake);
-                    }
-                    if let Some(h) = visitor.and_then(|a| a.encounter.hiker) {
-                        rig.greet(&mut pose, h.side, h.greeting, h.nod, true);
-                        let (sin, cos) = c.heading.to_radians().sin_cos();
-                        let ground = |x: f32, z: f32| {
-                            let (x, z) = (x as f64, z as f64);
-                            let at = self.trail_surface(
-                                c.feet[0] - x * cos + z * sin,
-                                c.feet[2] + x * sin + z * cos,
-                            );
-                            at.map_or(0., |y| (y - c.feet[1] as f32).clamp(-0.45, 0.45))
-                        };
-                        rig.foot_ik(&mut pose, &ground, &|_, _| Vec3::Y, 1.);
-                    }
-                    let walker = self.trail.adventure.is_some()
-                        && c.outfit.is_some()
-                        && c.wing.is_none()
-                        && visitor.is_none();
                     let mut feet = Vec3::from_array(c.feet.map(|x| x as f32));
                     if walker {
                         feet.y = self.mp_footing(feet.x, feet.z, feet.y);
@@ -1072,35 +1062,87 @@ impl App {
                     };
                     // Use the rendered transform, including the mirrored X axis.
                     // The hand and prop passes run either side of the GPU slot update.
-                    let support = |app: &App, x, z| {
+                    let height = |app: &App, x, z| {
                         let at = model.transform_point3(Vec3::new(x, 0., z));
                         (app.mp_footing(at.x, at.z, feet.y) - feet.y).clamp(-0.5, 0.5)
                     };
-                    let action = c.handling.zip(c.outfit);
-                    if walker {
-                        let ground = |x, z| support(self, x, z);
-                        if let Some((motion, look)) = action {
-                            if !motion.quick() {
-                                motion.pose(rig, &mut pose, look, ground(0.035, 0.615));
-                            }
+                    let normal = if walker {
+                        crate::lidar::surface_normal(0., 0., 0.4, |x, z| height(self, x, z))
+                    } else {
+                        Vec3::Y
+                    };
+                    // For a distant body, reuse the shadow plane for the many
+                    // sole probes. A grounded pack always uses the real surface.
+                    let planar = walker && *lod == BodyLod::Mesh1 && c.handling.is_none();
+                    let support = |app: &App, x: f32, z: f32| {
+                        if planar {
+                            (-(x * normal.x + z * normal.z) / normal.y).clamp(-0.5, 0.5)
+                        } else {
+                            height(app, x, z)
                         }
-                        let normal = |x, z| crate::lidar::surface_normal(x, z, 0.12, ground);
-                        rig.foot_ik(&mut pose, &ground, &normal, 1.);
+                    };
+                    let ground = |x, z| support(self, x, z);
+                    let actor = c.outfit.map(|look| {
+                        let mut look = look.styled(self.mobile.is_some());
+                        if let Some(wing) = c.wing {
+                            look.free_hands();
+                            look.paraglider = if wing.reserve {
+                                crate::outfit::WingView::Reserve
+                            } else {
+                                crate::outfit::WingView::External
+                            };
+                        }
+                        Actor::new(
+                            look,
+                            c.handling.filter(|_| {
+                                !self.weather.reduced && c.wing.is_none() && !c.swimming
+                            }),
+                        )
+                    });
+                    let mut pose = if walker {
+                        let step = Step {
+                            model,
+                            heading: c.heading,
+                            speed,
+                            dt,
+                            reduced: self.weather.reduced,
+                        };
+                        anim.companion.get_or_insert_with(Default::default).pose(
+                            rig,
+                            &mut anim.phases,
+                            step,
+                            actor.as_ref(),
+                            ground,
+                        )
+                    } else {
+                        anim.companion = None;
+                        let weights = anim.blender.update(target_weights(speed, 0.), dt);
+                        rig.advance_phases(&mut anim.phases, weights, speed, dt, 1.);
+                        anim.swim.update(c.swimming, speed, dt);
+                        let mut pose = rig.blend(weights, anim.phases);
+                        rig.swim_pose(&mut pose, anim.swim);
+                        if let Some(wing) = c.wing {
+                            rig.paraglide(&mut pose, wing.seated, wing.bank / 31., wing.brake);
+                        }
+                        pose
+                    };
+                    if let Some(h) = visitor.and_then(|a| a.encounter.hiker) {
+                        rig.greet(&mut pose, h.side, h.greeting, h.nod, true);
                     }
-                    if let Some((motion, mut look)) = action {
-                        look.diorama = crate::relief::diorama();
-                        motion.contact(rig, &mut pose, look);
+                    if let Some(actor) = &actor {
+                        actor.contact(rig, &mut pose);
                     }
-                    let mut joints = [[0.0f32; 16]; MAX_JOINTS];
-                    for (j, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
-                        *j = m;
-                    }
+                    let mut joints = actor::skin(rig, &pose);
                     let shadow_on = *lod == BodyLod::Mesh0
                         && light.casts_shadows
                         && !c.swimming
                         && c.wing.is_none();
                     let shadow = SHADOW_OPACITY * sun_up * alpha;
-                    let n = Vec3::Y;
+                    let n = if walker {
+                        model.transform_vector3(normal)
+                    } else {
+                        Vec3::Y
+                    };
                     let focus = self
                         .race
                         .as_ref()
@@ -1119,26 +1161,16 @@ impl App {
                     } else {
                         0.
                     };
-                    let mut outfit = c.outfit;
+                    let mut outfit = actor.as_ref().map(|a| a.look);
                     if let (Some(gpu), Some(wardrobe)) =
                         (&mut self.gpu, self.trail.wardrobe.as_mut())
                     {
-                        if let (Some(motion), Some(look)) = (c.handling, &mut outfit) {
-                            motion.prepare(look);
-                        }
-                        // Style is a local preference, never a network field.
                         // Keep the shared lightweight mesh for distant unoutfitted players.
-                        if let (Some(wing), Some(look)) = (c.wing, &mut outfit) {
-                            look.free_hands();
-                            look.paraglider = if wing.reserve {
-                                crate::outfit::WingView::Reserve
-                            } else {
-                                crate::outfit::WingView::External
-                            };
-                        }
                         if *lod == BodyLod::Mesh0 || outfit.is_some() || focus.is_some() {
-                            if crate::relief::diorama() {
-                                outfit.get_or_insert_with(Default::default).diorama = true;
+                            if outfit.is_none() && crate::relief::diorama() {
+                                outfit = Some(
+                                    crate::outfit::Outfit::default().styled(self.mobile.is_some()),
+                                );
                             }
                             tee[3] = f32::from(outfit.unwrap_or_default().detail_mask());
                             body = wardrobe.body_vertices() as f32;
@@ -1172,17 +1204,26 @@ impl App {
                     }
                     // dress_other_runner refreshes the virtual joints even when
                     // the slot already has the right mesh.
-                    if let (Some(motion), Some(look), Some(wardrobe)) =
-                        (c.handling, outfit, self.trail.wardrobe.as_ref())
-                    {
-                        motion.equipment(wardrobe, look, &mut joints, |x, z| support(self, x, z));
-                        if !self.weather.reduced {
-                            wardrobe.face(
-                                look,
-                                &mut joints,
-                                crate::outfit::Expression::default().handling(Some(motion)),
-                            );
+                    if let (Some(actor), Some(wardrobe)) = (&actor, self.trail.wardrobe.as_ref()) {
+                        if let Some(walk) = &mut anim.companion {
+                            walk.gear(actor.look, &mut joints, dt as f32);
                         }
+                        // A public speed is sufficient to animate breathing.
+                        // A peer never borrows the local player's fatigue.
+                        let expression = (!self.weather.reduced).then(|| {
+                            anim.face.advance(
+                                dt as f32,
+                                actor::breathing(speed),
+                                anim.phases[1],
+                                speed as f32,
+                            )
+                        });
+                        actor.finish(
+                            wardrobe,
+                            &mut joints,
+                            |x, z| support(self, x, z),
+                            expression,
+                        );
                     }
                     let uniform = RunnerUniform {
                         model: model.to_cols_array(),
@@ -1194,8 +1235,7 @@ impl App {
                         patina: [0.; 4],
                         joints,
                     };
-                    let anim = self.mp.bodies.get_mut(&c.id).expect("body");
-                    anim.phases = phases;
+                    *self.mp.bodies.get_mut(&c.id).expect("body") = anim;
                     if focus.is_some() {
                         if let Some(gpu) = &mut self.gpu {
                             gpu.write_runner(&uniform);

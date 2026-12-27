@@ -4,7 +4,7 @@ import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
 import { canAdd, packActions, packSequence, sequenceEditor } from "./adventure-sequence.js";
-import { climbingTrial } from "./adventure-inventory.js";
+import { climbingTrial, gestureHint } from "./adventure-inventory.js";
 import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
@@ -518,7 +518,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   pack.type = "button";
   pack.dataset.av = "pack";
   pack.hidden = true;
-  controls.append(pack, gap);
+  const gestures = pack.cloneNode();
+  gestures.dataset.av = "gestures";
+  controls.append(pack, gestures, gap);
   const wing = document.createElement("button");
   wing.dataset.av = "paraglider";
   wing.type = "button";
@@ -703,7 +705,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     } else if (view === originPage) originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
-    const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop" };
+    const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop", gestures: "pack" };
     state = command("info", { view: chest ? "reserve" : source[view] || view, id });
     state.dailyRoute = adventureRoute;
     if (view === "passport") state.discovery = id;
@@ -769,13 +771,20 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
     const fieldPack = page === "pack" && !state.here?.guarded;
-    at("#av-balance").parentElement.hidden = fieldPack;
+    const gestureMenu = page === "gestures";
+    dialog.toggleAttribute("data-gestures", gestureMenu);
+    if (gestureMenu || fieldPack) {
+      state.map2d = live?.map2d;
+      state.camera = live?.camera;
+      state.gestureBlock = live?.gestureBlock;
+    }
+    at("#av-balance").parentElement.hidden = fieldPack || gestureMenu;
     const inBook = Object.hasOwn(chapters, page);
     at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", inBook);
     dialog.toggleAttribute("data-character", page === "character");
     const emergency = !!state.status.distress;
-    at("[data-av=back]").hidden = emergency || inBook || page === "character" || page === "incident";
+    at("[data-av=back]").hidden = emergency || inBook || gestureMenu || page === "character" || page === "incident";
     at("[data-av=close]").hidden = emergency;
     dialog.toggleAttribute("data-emergency", emergency);
     at("#av-balance").textContent = state.journey.guide ? "∞" : state.journey.drops;
@@ -947,7 +956,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (op === "eat" && !data.bottle && item?.carbsG)
       message = num(item.carbsG) + " g de glucides · Digestion";
     if (op === "drink" || op === "fill") tutorial.event(op);
-    if (result.gesture) return dialog.close();
+    if (result.gesture && !live?.map2d) return dialog.close();
     if ((op === "cup" || op === "solidarity") && serving(op === "cup" ? "cup" : "meal", message))
       return dialog.close();
     load(page, remote, true);
@@ -1019,17 +1028,14 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     update();
   }
   async function inspect(card, tryOn) {
-    const { inspect } = await import("./adventure-avatar.js");
+    const { inspect, fittingItem } = await import("./adventure-avatar.js");
     if (!card.isConnected) return;
-    const item = card.item;
-    const visible = ["worn", "hand", "pocket", "strap"];
-    const slot = [item.slot, item.defaultSlot, ...(item.slots || [])].find(s => visible.includes(s)) || "worn";
-    const outfit = tryOn ? state.pack.items.filter(i => i.qty && i.id !== item.id &&
-      !(slot === "worn" && i.slot === "worn" && i.kind === item.kind)) : [];
+    const item = fittingItem(card.item);
     const canvas = card.querySelector("canvas");
     const fresh = canvas.cloneNode();
     canvas.replaceWith(fresh);
-    inspect(fresh, tryOn ? state.avatar : null, [...outfit, { ...item, slot }]);
+    if (tryOn) inspect(fresh, state.avatar, state.pack.items, item);
+    else inspect(fresh, null, [item]);
   }
   let candidate;
   function showPlacement(id, site) {
@@ -1438,8 +1444,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         return load("start", "");
       }
       if (av === "habit") {
+        if (live?.map2d) return;
         command("habit", { id });
-        if (live?.camera !== "chase") {
+        if (live?.camera === "map" || live?.camera === "eyes") {
           window.pyren3dCourse(JSON.stringify({ action: "hud-control", name: "camera", value: "chase" }));
         }
         return dialog.close();
@@ -1901,6 +1908,16 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   }
   const compass = navigation(flat.control, toggleMap);
   dialog.addEventListener("change", ({target}) => {
+    if (target.matches("[data-gesture-details]")) {
+      try {
+        state.details = command("cinema", { id: "details", enabled: target.checked }).details;
+        target.checked = state.details;
+      } catch (error) {
+        target.checked = state.details !== false;
+        notice(error.message);
+      }
+      return;
+    }
     if (target.matches("[data-score-category]") && gear.scores) {
       gear.scores.category = target.value;
       at("[data-scores]").innerHTML = gear.scores.html;
@@ -2228,6 +2245,17 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     lastReport = j.rest?.kind;
     if (dialog.open) {
+      if (page === "gestures" && (s.map2d || j.room)) return dialog.close();
+      if (page === "gestures" || page === "pack") {
+        const hint = at("[data-gesture-hint]");
+        if (hint && s.map2d) hint.closest(".av-rest-actions")?.remove();
+        else if (hint && (state.gestureBlock !== s.gestureBlock || state.camera !== s.camera)) {
+          state.gestureBlock = s.gestureBlock;
+          state.camera = s.camera;
+          setText(hint, gestureHint(s));
+          for (const choice of content.querySelectorAll('[data-av="habit"]')) choice.disabled = !!s.gestureBlock;
+        }
+      }
       if (page === "outings") {
         if (!!state.status.recording !== !!j.recording) return load("outings", "");
         if ((j.trip && state.trip !== j.trip) || state.status.climbRev !== j.climbRev) return load("outings", "", true);
