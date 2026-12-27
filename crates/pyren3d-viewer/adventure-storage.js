@@ -6,7 +6,7 @@ import { dropAction, storageItems } from "./adventure-drag.js";
 const kinds = { bag: "Sac", jacket: "Veste", shorts: "Short" };
 export function storageTabs(pack, active) {
   if (!pack.storage?.length) return "";
-  return '<nav class="av-storage-tabs" aria-label="Rangement">' +
+  return '<nav class="av-tabs av-storage-tabs" aria-label="Rangement">' +
     [{ kind: "", id: "" }, ...pack.storage].map(({ kind, id }) =>
       `<button data-av="storage" data-id="${esc(id)}" aria-pressed="${(active || "") === id}">${kinds[kind] || "Tenue et objets"}</button>`
     ).join("") + "</nav>";
