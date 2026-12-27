@@ -11,9 +11,13 @@ pub(crate) struct GradeWindow {
     count: u8,
     fraction: f64,
     last: [f64; 3],
-    // Which grid the local samples came from depends on the tile cache.
-    #[serde(skip)]
+    // A resumed walk can reuse the window if its grid is still available.
+    #[serde(default, skip_serializing_if = "is_zero")]
     level: u32,
+}
+
+fn is_zero(level: &u32) -> bool {
+    *level == 0
 }
 
 impl GradeWindow {
@@ -102,6 +106,21 @@ mod tests {
         // The delayed tile arrives while the walker is stationary.
         assert_eq!(path.sample_at_level(12., 0., 1382., 5), None);
         assert_eq!(path.sample_at_level(13., 0., 1382., 5), Some(0.));
+    }
+
+    #[test]
+    fn reloading_preserves_the_grade_only_on_the_same_grid() {
+        let mut path = GradeWindow::default();
+        for x in 0..=10 {
+            path.sample_at_level(x as f64, 0., 1382. + x as f64, 5);
+        }
+        let mut saved = serde_json::to_value(path).unwrap();
+        let mut resumed: GradeWindow = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(resumed.sample_at_level(11., 0., 1392., 5), Some(0.9));
+        saved.as_object_mut().unwrap().remove("level");
+        let mut legacy: GradeWindow = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(serde_json::to_value(legacy).unwrap(), saved);
+        assert_eq!(legacy.sample_at_level(11., 0., 1392., 5), None);
     }
 
     #[test]
