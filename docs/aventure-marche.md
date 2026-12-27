@@ -997,6 +997,8 @@ Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste
 
 Une **sortie** enregistre une partie de ta marche. Une **expédition** te donne un objectif qui peut durer plusieurs sorties. Par exemple, tu peux enregistrer la montée du matin, terminer la sortie puis continuer à chercher l’isard l’après-midi sans enregistrer la suite.
 
+Quand tu atteins le lieu choisi, observes l’animal recherché ou réussis le défi de dénivelé, **Expédition réussie** affiche le bilan de ton objectif. Il reste ouvert jusqu’à **Continuer l’aventure** ou **Échap**, même si la prime est nulle ou si le lieu a déjà été rémunéré ce jour-là. Le total inclut les gains de cette arrivée et ta prime de cordée éventuelle. La prime de retour reste à gagner. Le bilan ne termine pas l’enregistrement de ta sortie.
+
 Tu commences en exploration libre. Le jeu suit toujours ta fatigue, tes besoins, ton matériel, les lieux découverts et les gouttes gagnées. La carte et les records gardent leurs propres traces de déplacement. Seules les sorties que tu démarres apparaissent dans l’historique (icône horloge du panneau **Activité**), avec les anciennes sorties déjà sauvegardées.
 
 Sur ordinateur, le panneau **Activité et guidage** se trouve à droite. Sur téléphone, touche le repère de gauche du volet ou balaie deux fois vers la droite depuis les jauges, en passant par les mains. Quand tu fais partie d’un groupe, deux silhouettes signalent la page d’activité sur les autres pages.
