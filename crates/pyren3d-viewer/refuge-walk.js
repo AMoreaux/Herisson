@@ -43,9 +43,12 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, house, 
     ({ key, label, anchor, point, button: find('nav [data-av="'+key+'"]') }));
   const dot = find(".hut-point"), seat = find("[data-seat]");
   const nav = find("nav"), help = find("#hut-help");
-  const table = { button:seat, label:"À table", anchor:chair, point:restaurant ? [-9.98,-.61] : [2.02,-.61] };
+  const table = { button:seat, label:"À table", anchor:chair, point:layout.seat ?? [2.02,-.61] };
   const kitchen = markers.find(m => m.key === "kitchen");
   const pack = markers.find(m => m.key === "pack");
+  const map = markers.find(m => m.key === "map");
+  const wallMap = { anchor:map.anchor, point:map.point };
+  const guide = { ...map,...layout.guide };
   const counter = { anchor:kitchen.anchor, point:kitchen.point };
   const rack = { anchor:pack.anchor, point:pack.point };
   const buffet = { ...kitchen, ...layout.meal };
@@ -94,15 +97,16 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, house, 
   // Never leave an invisible button over the scenery or in the tab order.
   function place() {
     const stickEdge = stick.offsetLeft + stick.offsetWidth, stickTop = stick.offsetTop;
-    const upstairs = level(position) > 0;
+    const night = layout.night(position);
     const west = restaurant && position[0] < -5.7;
-    const sectionLabel = bedroom ? (upstairs ? "Accueil" : bedroom.label)
+    const sectionLabel = bedroom ? (night ? "Accueil" : bedroom.label)
       : Math.cos(yaw) > 0 ? "Coin nuit" : "Accueil";
     if (restaurant) {
       const label = west ? "Accueil" : restaurant.label;
       if (diningLabel.textContent !== label) diningLabel.textContent = label;
       // Use the nearby object as the destination for each shared service.
       Object.assign(kitchen, west ? layout.meal : counter);
+      if (layout.guide) Object.assign(map, west ? layout.guide : wallMap);
       if (layout.locker) {
         const atLockers = position[0]<1.4 && position[1]<.9 && position[0]>-2;
         Object.assign(pack, atLockers ? layout.locker : rack);
@@ -114,7 +118,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, house, 
     const priority = m => m === goal || m.button.hasAttribute("data-lesson-target") ? 0
       : distance(position,m.point) < .96 ? 1 : m.key === "advice" || m.key === "exit" ? 2 : 3;
     const visible = markers.filter(marker => !bedroom ||
-      ((marker.key === "dorm") === upstairs && layout.visible(position,marker.anchor)))
+      ((marker.key === "dorm") === night && layout.visible(position,marker.anchor)))
       .map(marker => ({ marker, xy: view.project(marker.anchor) }))
       .filter(({xy}) => xy && xy[0] > 0 && xy[0] < width && xy[1] > 0 && xy[1] < height)
       .sort((a,b) => priority(a.marker)-priority(b.marker) || Math.abs(a.xy[0]-width/2)-Math.abs(b.xy[0]-width/2));
@@ -375,7 +379,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, house, 
   on(turn,"click", () => {
     if (!active()) return;
     if (bedroom) {
-      if (level(position)>0) home();
+      if (layout.night(position)) home();
       else go(bedroom.point,bedroom);
       return;
     }
@@ -435,7 +439,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, house, 
     } else if (hit) {
       // Only click on arrival. A nested click on the same button is ignored
       // by the browser if reduced motion makes arrival synchronous.
-      const marker = hit === "locker" ? locker : hit === "buffet" ? buffet
+      const marker = hit === "guide" ? guide : hit === "locker" ? locker : hit === "buffet" ? buffet
         : markers.find(m => m.key === hit);
       if (marker && !approach(marker)) {
         opening = true;
@@ -482,7 +486,7 @@ export function walk(room, { draw, pick, refugeActors, guests, gestures, house, 
   on(stick,"pointercancel",endStick);
 
   function inView(anchor) {
-    if (bedroom && (level(position) > 0 || !layout.visible(position,anchor))) return false;
+    if (bedroom && (layout.night(position) || !layout.visible(position,anchor))) return false;
     const p = view.project(anchor);
     return p && p[0] > -60 && p[0] < width+60 && p[1] > -60 && p[1] < height+60;
   }

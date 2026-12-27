@@ -475,7 +475,7 @@ test("indoor contacts use actual travel, suppress jumps and reset on pause, menu
   mix(null, 0);
 });
 
-test("guided steps land on the entrance mat before pine or hard floor", () => {
+test("guided steps follow the entrance mat, slate floor and timber staircase", () => {
   function footfalls(hut,x=0) {
     const ctx = context(), mix = landscapeAmbience(ctx);
     const step = (t, y) => {
@@ -490,11 +490,13 @@ test("guided steps land on the entrance mat before pine or hard floor", () => {
     mix(null, 0);
     return { mat, floor };
   }
-  const wood = footfalls("refuge:way/1190012180"), tile = footfalls("refuge:way/390374444");
-  assert.equal(footfalls("refuge:way/220270171",3).mat,wood.floor);
+  const slate = footfalls("refuge:way/1190012180");
+  const tile = footfalls("refuge:way/390374444");
+  const stairs = footfalls("refuge:way/220270171",3);
+  assert.deepEqual(slate,tile);
+  assert.equal(footfalls("refuge:way/326817179",3).mat,stairs.mat);
   assert.equal(footfalls("refuge:way/63820853",3).mat,tile.floor);
-  assert.equal(wood.mat, tile.mat);
-  assert.ok(wood.mat < wood.floor && wood.floor < tile.floor);
+  assert.ok(tile.mat < stairs.mat && stairs.mat < slate.floor);
 });
 
 const camp = {

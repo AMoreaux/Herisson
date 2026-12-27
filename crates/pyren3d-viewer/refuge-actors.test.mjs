@@ -277,14 +277,14 @@ test("le linge sèche à l’heure du jeu et les voisins restent au dortoir jusq
 });
 
 test("the camera, blanket and crockery move together to the dining room and upper berth", () => {
-  for (const house of ["hospice","renclusa"]) {
+  for (const house of ["hospice","renclusa","llauset","portillon"]) {
     const scene = refugeActors({ style, models:[shirt] },house);
     const take = kind => scene.shot(kind,2.1,390,575);
     assert.deepEqual(take("arrival").eye,shot("arrival",2.1,390,575).eye);
     assert.deepEqual(take("nap").eye,shot("nap",2.1,390,575).eye);
     for (const kind of ["table","meal","cup","sleep","wake"]) {
       const night = kind === "sleep" || kind === "wake";
-      const inRoom = ([x,y,z]) => night ? x > 8 && x < 13 && z >= 2.9 : x < -6 && x > -12 && z >= 0;
+      const inRoom = ([x,y,z]) => night ? x > (house === "llauset" ? 10 : 8) && x < 15 && z >= 2.9 : x < -6 && x > -12 && z >= 0;
       const { eye,faces } = take(kind);
       assert.ok(inRoom(eye),house + " " + kind);
       assert.ok(faces.length && faces.every(f => f.slice(0,3).every(inRoom)),house + " " + kind);
@@ -392,5 +392,19 @@ test("les voisins dorment à l’étage et celui du bas pose les pieds sur le pa
     hut.update(0);
     assert.equal(dorm.indices.length,0);
     hut.dispose();
+  }
+});
+
+test("the two ground-floor dormitories keep the resting body on the mattress", () => {
+  for (const house of ["maupas","venasque"]) {
+    const scene = refugeActors({style, models:[shirt]},house);
+    const still = scene.shot("sleep",2.16,390,575);
+    assert.deepEqual(still,scene.shot("wake",0,390,575));
+    assert.ok(still.eye[0] > 6 && still.eye[2]<1.6);
+    const points = still.faces.flatMap(f => f.slice(0,3));
+    const span = axis => Math.max(...points.map(p=>p[axis])) - Math.min(...points.map(p=>p[axis]));
+    assert.ok(points.length && points.every(([x,y,z]) => x>7.5 && x<10 && z<1.6 && y < -1.9));
+    assert.equal(span(1)>span(0),house === "maupas");
+    scene.dispose();
   }
 });

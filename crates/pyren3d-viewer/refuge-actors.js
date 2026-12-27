@@ -1,4 +1,4 @@
-import { multiLevel as upstairs } from "./refuge-layout.js";
+import { berthX, multiLevel as upstairs } from "./refuge-layout.js";
 // Coordinates in metres as in tools/huts.py. Body parts use the wardrobe's
 // local axes (side, up, forward), then move into the hut's Z-up space.
 import { addGear, geometry, gearColors } from "./gear-models.js";
@@ -264,7 +264,7 @@ function bench(faces, actor, t, nap) {
 // The first chair follows the table into the dining room, while the entry,
 // the packs, the stove and the visitors remain on the ground floor.
 export const maiaSeat = house => [upstairs(house) ? -8.892 : 3.108,-1.355,1.22];
-const firstBerth = house => upstairs(house) ? [9.32,2.9] : [2.77,0];
+const firstBerth = house => [berthX(house),upstairs(house) ? 2.9 : 0,house];
 const maia = () => hiker(npcLook([1,2,1,2,0,0,0],"arcteryx-beta-sl-jacket-homme"));
 const seatedFeet = pose => sides.map(s => pose([s*.108,-.49,.352]));
 
@@ -314,14 +314,19 @@ function table(faces, player, guest, kind, t, seat) {
   return { eye:[seat[0]-1.828,-.674,1.27], target:[seat[0]+.017,-.664,1.049] };
 }
 
-function bunk(faces, actor, t, [x,level], upper = false) {
+function bunk(faces, actor, t, [x,level,house], upper = false) {
+  // At Maupas the ten sleepers on each deck lie side by side, feet
+  // towards the aisle. Turn the whole pose, including shoes and covers.
+  const deck = house === "maupas";
   // On the top berth sit up against the pillow, inside the guardrail.
   const stretch = upper ? 1-ease(t,1.04,1.86) : 0;
   const lying = upper ? 1 : ease(t,0,1.63);
-  const hip = [x,-2.73-.619*(upper ? 1 : ease(t,.54,1.61)),.756+level+.028*lying];
-  const yaw = -PI*.5*lying, lean = -PI*.5*lying+.91*stretch;
+  const slide = upper ? 1 : ease(t,.54,1.61);
+  const hip = [x,deck ? -1.96-1.026*slide : -2.73-.619*slide,.756+level+.028*lying];
+  const yaw = deck ? 0 : -PI*.5*lying, lean = -PI*.5*lying+.91*stretch;
   const body = frame(hip,yaw,lean);
-  const feet = sides.map(s => mix([x+s*.107,-2.487,.105+level],[x-.852,-3.35+s*.105,.765+level],lying));
+  const feet = sides.map(s => mix([x+s*.107,deck ? -1.68 : -2.487,.105+level],
+    deck ? [x+s*.105,-2.134,.765+level] : [x-.852,-3.35+s*.105,.765+level],lying));
   drawHiker(faces,actor,{ hip, yaw,lean,lying,feet,asleep:lying > .94 && stretch < .12,
     hands:sides.map(s => body(mix([s*.155,.209,.154],[s*.212,-.068,.002],lying))) });
   const pull = ease(t,1.13,2.08);
@@ -330,9 +335,12 @@ function bunk(faces, actor, t, [x,level], upper = false) {
     geometry(blanket).profile(0,0,0,[[0,0,0],[.018,.31,.238],[.111,.35,.304],[.302,.35,.216],
       [.645,.382,.20],[1.19,.347,.174],[1.249,.337,.165],[1.255,0,0]],
       ["#a94629","#a94629","#c65c39","#c65c39","#d97348",linen,linen],14);
-    const pose = frame([x-.951,-3.349,level+.757],PI/2,PI/2);
+    const pose = deck ? frame([x,-2.035,level+.757],PI,PI/2)
+      : frame([x-.951,-3.349,level+.757],PI/2,PI/2);
     append(faces,blanket,([x,y,z]) => pose([x,y*pull,z]));
   }
+  if (deck) return {eye:[x+.55,-.33,1.2],target:[x,-2.7,.98],wide:true};
+  if (house === "venasque") return {eye:[x+.28,-1.16,1.37],target:[x+.08,-3.32,1.27-.12*lying],wide:true};
   return { eye:[x+1.02,-1.16,level+1.46], target:[x+.95,-3.32,level+1.38-.12*lying], wide:true };
 }
 
@@ -399,7 +407,7 @@ function innkeeper() {
 // services are open or alter the player's inventory or reservation.
 function routine(house, hour) {
   if (!upstairs(house)) return;
-  if (house === "renclusa" && hour >= 5 && hour < 7) return "route";
+  if (["renclusa","llauset","portillon"].includes(house) && hour >= 5 && hour < 7) return "route";
   if (house === "hospice" && ((hour >= 7 && hour < 9) || (hour >= 12 && hour < 14))) return "meal";
   if (hour >= (house === "hospice" ? 15 : 16) && hour < 19) return "key";
   if (hour >= 19 && hour < 20) return "meal";
@@ -565,7 +573,7 @@ function poseBatch(mesh, faces, bodies = []) {
 
 // A local walker uses the aisle and an unreserved place opposite Maïa.
 // Actual visitors are still drawn only from the public presence list.
-function visit(faces,actor,time,reply,chair,approach) {
+function visit(faces,actor,time,reply,chair,approach,house) {
   const u = Math.min(time,2*approach+11-time);
   if (u >= approach) {
     seated(faces,actor,chair,PI,null,reply);
@@ -584,6 +592,14 @@ function visit(faces,actor,time,reply,chair,approach) {
     y = -5.61 + 6.73*aisle + .93*ease(u,7.53,8.42) - 1.38*south - .645*sit;
     yaw = -PI/2*(ease(u,3.54,4.12)+ease(u,9.04,9.56)) + .66*(ease(u,7.51,7.94)-ease(u,8.05,8.46));
     stride = PI*(11*aisle+14*west+3*south);
+  } else if (house === "venasque") {
+    // Turn before the centre table, cross between the benches, then sit.
+    const enter = ease(u,.22,2.2), turn = ease(u,1.94,3.76);
+    const pass = ease(u,3.59,6.18), cross = ease(u,5.91,7.88);
+    x = -.372+2.13*turn+2.132*cross;
+    y = -5.61+3.095*enter+3.365*pass-.825*sit;
+    yaw = PI/2*(ease(u,1.7,2.31)-ease(u,3.33,3.96)+ease(u,5.71,6.45)+ease(u,7.31,8.06));
+    stride = PI*(5*enter+3*turn+5*pass+3*cross);
   } else {
     const cross = ease(u,3.62,6.53);
     x = -.372+.802*ease(u,2.02,2.83)+3.46*cross;
@@ -626,7 +642,7 @@ function laundry(wet) {
 export function roomOccupants(house) {
   const [seatX] = maiaSeat(house);
   const [bunkX,level] = firstBerth(house);
-  const approach = upstairs(house) ? 11 : 7;
+  const approach = upstairs(house) ? 11 : house === "venasque" ? 8.5 : 7;
   const host = batch("advice"), friend = batch("seat"), visitors = batch("people");
   const guestSeat = batch("seat"), dorm = batch("dorm"), line = batch("bench"), sill = batch("exit");
   const keeper = innkeeper(), guest = maia(), sleepers = [];
@@ -665,7 +681,7 @@ export function roomOccupants(house) {
       const person = sleepers[i] ??= hiker(npcLook([i,1,1,1,0,0,0],
         i ? "arcteryx-beta-sl-jacket-homme" : "kiprun-run-900-pluie-h"));
       const t = Math.max(i ? 1.04 : 0,2.16-rise*(i ? 1.06 : 1.36));
-      bunk(faces,person,t,[bunkX+2.07,level+i*1.17],i === 1);
+      bunk(faces,person,t,[bunkX+(house === "maupas" ? 1.64 : 2.07),level+i*1.17,house],i === 1);
       if (person.body) bodies.push(person.body);
     }
     poseBatch(dorm,faces,bodies);
@@ -710,7 +726,7 @@ export function roomOccupants(house) {
         door = 0;
       } else {
         walker ??= hiker(npcLook([0,1,1,2,0,0,0],"kiprun-run-900-pluie-h"));
-        door = visit(faces,walker,stay,replying ? gesture : 0,seatX+.782,approach);
+        door = visit(faces,walker,stay,replying ? gesture : 0,seatX+.782,approach,house);
       }
       poseBatch(guestSeat,faces,walker?.body ? [walker.body] : []);
       if (door || sill.indices.length) {

@@ -261,6 +261,39 @@ try {
       await tapObject([9.58,-2.89,4.58],2.9);
       await page.waitForFunction(() => services.at(-1) === "dorm");
       assert.deepEqual(await page.evaluate(() => services.slice(-2)),["pack","dorm"]);
+      // Travel on the actual floor of each hut, with the labels switched off.
+      for (const [id,name,point,anchor,z] of [
+        ["way/1190012180","Refuge de Vénasque",[9.4,.16],[8.77,-2.78,1.64],0],
+        ["node/11190742937","Refuge du Maupas",[9.44,1.24],[8.76,-1.98,1.55],0],
+        ["way/326817179","Refuge du Portillon",[10,.18],[9.58,-2.89,4.58],2.9],
+        ["way/390374444","Cap de Llauset",[12,.18],[11.58,-2.89,4.58],2.9],
+      ]) {
+        await page.evaluate(([id,name])=>{
+          services.length = 0;
+          state.journal.room = "refuge:"+id;
+          state.journal.at = name;
+          update(state);
+        },[id,name]);
+        await page.waitForSelector("#av-room:not(.hut-loading)");
+        assert.ok(!await room.evaluate(r=>r.classList.contains("hut-offline")),name);
+        await page.waitForFunction(()=>!!document.getElementById("av-room").hutListener);
+        if (await control("[data-signs]").getAttribute("aria-pressed") === "true") await press("[data-signs]");
+        if (name === "Refuge du Portillon") {
+          await travel("[data-dining]",[-8.52,1.08]);
+          await tapObject([-9,3.664,1.66]);
+          await page.waitForFunction(()=>services.at(-1)==="kitchen");
+          await travel("[data-dining]",[0,-3.15]);
+          await travel("[data-dining]",[-8.52,1.08]);
+          await tapObject([-9.15,3.36,.98]);
+          await page.waitForFunction(()=>services.at(-1)==="map");
+        }
+        await travel("[data-turn]",point);
+        assert.equal(await room.evaluate(r=>r.hutListener.z),z);
+        assert.equal(await control("[data-turn] span").innerText(),"Accueil");
+        await tapObject(anchor,z);
+        await page.waitForFunction(()=>services.at(-1)==="dorm");
+        await travel("[data-turn]",[0,-3.15]);
+      }
       await press("button[data-list]");
     }
     await page.evaluate(() => {
