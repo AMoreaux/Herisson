@@ -28,12 +28,62 @@ function build(t) {
   mkdirSync(join(dist, "sports"));
   mkdirSync(join(dist, "assets/sons"), { recursive: true });
   mkdirSync(join(dist, "assets/huts"));
+  mkdirSync(join(dist, "assets/climbing"));
   const file = (name, value) => writeFileSync(join(dist, name), value);
   file("startup.js", 'preload("terrain-v2.bin?v=4275");preload("tiles/index.json?v=4275")');
   for (const name of [
     "adventure-sync.js",
     "climbing/game.js",
     "climbing/grip.js",
+    "climbing/gear.js",
+    "climbing/prepare.js",
+    "climbing/sites.js",
+    "climbing/contact.js",
+    "climbing/contact-data.js",
+    "climbing/balance.js",
+    "three-license.txt",
+    "climbing/three.js",
+    "climbing/three.core.js",
+    "climbing/rig.js",
+    "climbing/rig-data.js",
+    "climbing/anatomy.js",
+    "climbing/crag.js",
+    "climbing/orbit.js",
+    "climbing/approach.js",
+    "climbing/transfer.js",
+    "climbing/dynamics.js",
+    "climbing/rope.js",
+    "climbing/wall-mesh.js",
+    "climbing/wall-mesh-data.js",
+    "assets/climbing/sky-zirben.webp",
+    "assets/climbing/scree.webp",
+    "climbing/motion.js",
+    "climbing/lighting.js",
+    "assets/climbing/climber.webp",
+    "assets/climbing/head.webp",
+    "assets/climbing/quickdraw.webp",
+    "climbing/zirben-data.js",
+    "climbing/elcap.js",
+    "climbing/elcap-data.js",
+    "climbing/aerial.js",
+    "climbing/map-data.js",
+    "assets/climbing/drone-zirben.webp",
+    "assets/climbing/drone-elcap.webp",
+    "assets/climbing/drone-pyrenees.webp",
+    "assets/climbing/map-zirben.webp",
+    "assets/climbing/map-elcap.webp",
+    "assets/climbing/map-pyrenees.webp",
+    "assets/climbing/zirben-david.webp",
+    "assets/climbing/zirben-heidi.webp",
+    "assets/climbing/zirben-klupa.webp",
+    "assets/climbing/elcap.webp",
+    "assets/climbing/elcap-strip.webp",
+    "assets/climbing/granite.webp",
+    "assets/climbing/kit.webp",
+    "assets/climbing/kit-light.webp",
+    "assets/climbing/pack.webp",
+    "assets/climbing/pack-light.webp",
+    "assets/climbing/valley.webp",
     "sports/alpine.js",
     "sports/wing.js",
     "wing-school_bg.wasm",
@@ -187,6 +237,15 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
   assert.equal(await (await sw.load("/terrain-v2.bin?v=4275", "cors")).text(), "terrain A");
   assert.equal(await (await sw.load("/climbing/game.js", "cors")).text(), "static");
   assert.equal(await (await sw.load("/climbing/grip.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/three-license.txt", "cors")).text(), "static");
+  for (const file of ["three", "three.core", "rig", "rig-data", "anatomy", "crag", "orbit", "approach",
+    "transfer", "dynamics", "rope", "wall-mesh", "wall-mesh-data", "gear", "prepare", "sites", "balance", "motion", "lighting", "contact", "contact-data",
+    "zirben-data", "elcap", "elcap-data", "aerial", "map-data"])
+    assert.equal(await (await sw.load("/climbing/" + file + ".js", "cors")).text(), "static");
+  for (const file of ["sky-zirben", "scree", "granite", "climber", "head", "kit", "kit-light", "pack", "pack-light", "valley",
+    "zirben-david", "zirben-heidi", "zirben-klupa", "elcap", "elcap-strip",
+    "drone-zirben", "drone-elcap", "drone-pyrenees", "map-zirben", "map-elcap", "map-pyrenees"])
+    assert.equal(await (await sw.load("/assets/climbing/" + file + ".webp", "cors")).text(), "static");
   assert.equal(await (await sw.load("/sports/alpine.js", "cors")).text(), "static");
   assert.equal(await (await sw.load("/sports/wing.js", "cors")).text(), "static");
   assert.equal(await (await sw.load("/wing-school_bg.wasm", "cors")).text(), "static");

@@ -18,9 +18,11 @@ const publicFile = path => typeof path === "string" && (
   || /^\/assets\/gear-(?:clothes|alpine|supplies|camp)\.bin$/.test(path)
   || /^\/assets\/adventure-(?:character|skills|techniques|goal|gear)\.webp$/.test(path)
   || /^\/assets\/huts\/[\w-]+\.(?:webp|bin)$/.test(path)
+  || /^\/assets\/climbing\/[\w-]+\.webp$/.test(path)
   || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief|style-illustre|style-diorama|style-realiste)\.webp|(?:relief-loading|navigation|race-pack|refuge-quests|refuge-services)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3|sons\/massif\.mp3|tampon\.mp3)$/.test(path)
   || /^\/(?:climbing|sports)\/[\w-]+\.js$/.test(path)
   || path === "/wing-school_bg.wasm"
+  || path === "/climbing/three.core.js" || path === "/three-license.txt"
   || /^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(path)
   || path === "/donnees/catalogue-equipements.v1.json"
 );

@@ -49,6 +49,7 @@ jobs:
           package-manager-cache: false
       - name: Validate the equipment catalogue
         run: npm run catalogue:verifier
+      - run: npm ci --ignore-scripts
       - name: JavaScript tests
         run: node --test crates/pyren3d-viewer/*.test.mjs
       - &rust

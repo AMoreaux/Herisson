@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hint, move, options, rest, routes, shift, start, syncArmFatigue, tick } from "./climbing/engine.js";
+import { footing, hint, move, options, probe, rest, routes, shift, start, syncArmFatigue, tick } from "./climbing/engine.js";
 
 function takeHint(s) {
   const { limb, holdId } = hint(s);
@@ -19,6 +19,79 @@ function checkReach(s) {
     assert.ok(reach <= (hand ? 0.84 : 0.99) + 1e-8, limb + " too far");
   }
 }
+
+test("testing the rock, missing the cone and pulling too hard never commit a move", () => {
+  const s = start(routes[0], .35), before = structuredClone(s);
+  const pull = { x: .15, y: 1 };
+  const contact = probe(s, "lh", "p6", pull);
+  assert.ok(contact.precise);
+  assert.ok(contact.stance.hip.z > s.hip.z);
+  assert.equal(contact.stance.contacts.lh.id, "p6");
+  assert.match(move(s, "lh", "p6", { x: 0, y: -1 }), /glisse/);
+  assert.match(move(s, "lh", "p6", { x: 0, y: 2 }), /force/);
+  assert.ok(move(s, "lh", "p6", { x: NaN, y: 1 }));
+  assert.ok(move(s, "lh", "p6", pull, "p33"));
+  assert.ok(move(s, "lh", "p6", undefined, "p2"));
+  assert.deepEqual(s, before);
+});
+
+test("a single stroke moves hand then foot, with two charges and a possible fall between them", () => {
+  const linked = start(routes[0]), separate = start(routes[0]);
+  const pull = { x: 0, y: 1 };
+  assert.equal(move(separate, "lh", "p6", pull), undefined);
+  const fall = start(routes[0]);
+  fall.fatigue.rh = 1 - separate.fatigue.rh / 2;
+  move(fall, "lh", "p6", pull, "p2");
+  assert.equal(fall.status, "fell");
+  assert.equal(fall.moves, 1);
+  assert.equal(fall.contacts.lf.id, "p0");
+  assert.equal(move(separate, "lf", "p2"), undefined);
+  assert.equal(move(linked, "lh", "p6", pull, "p2"), undefined);
+  assert.equal(linked.moves, 2);
+  assert.equal(linked.precise, 1);
+  assert.deepEqual(linked, separate);
+  checkReach(linked);
+});
+
+test("the same traction can seat on a jug, strain a pinch, or skid in the rain", () => {
+  const s = start(routes[0]), wet = start(routes[0], 0, { precipMmH: 5 });
+  const pull = { x: Math.sin(.4), y: Math.cos(.4) };
+  assert.ok(probe(s, "lh", "p6", pull).precise);
+  const pinch = probe(s, "lh", "p7", pull);
+  assert.ok(!pinch.precise && !pinch.slip);
+  assert.ok(probe(wet, "lh", "p7", pull).slip);
+  const tapped = start(routes[0]);
+  move(tapped, "lh", "p6");
+  move(s, "lh", "p6", pull);
+  assert.ok(s.fatigue.lh < tapped.fatigue.lh && s.fatigue.rh < tapped.fatigue.rh);
+  assert.equal(s.bearings.lh, Math.atan2(pull.x, pull.y));
+  shift(s, 0, -1);
+  const low = footing(s);
+  shift(s, 0, 1);
+  assert.ok(footing(s) > low);
+  assert.equal(s.bearings.lh, Math.atan2(pull.x, pull.y));
+});
+
+test("each route allows deliberate contact at every suggested hold, even under load", () => {
+  for (const route of routes) {
+    const s = start(route);
+    while (s.status === "playing" && s.moves < 80) {
+      const { limb, holdId } = hint(s);
+      let contact = probe(s, limb, holdId), pull;
+      for (let i = 0; i < 4; i++) {
+        pull = { x: Math.sin(contact.axis), y: Math.cos(contact.axis) };
+        contact = probe(s, limb, holdId, pull);
+      }
+      assert.ok(contact.precise);
+      assert.equal(move(s, limb, holdId, pull), undefined);
+      assert.deepEqual(s.hip, contact.stance.hip);
+      checkReach(s);
+      tick(s, 3);
+    }
+    assert.equal(s.precise, s.moves);
+    assert.equal(s.status, "won", route.name);
+  }
+});
 
 for (const route of routes) {
   test(route.name + " can be climbed in full with both hands finishing at 11 m", () => {
