@@ -170,7 +170,7 @@ async function bigWall(page, press, mobile) {
   assert.match(await tip(), /Appui chargé/);
   await action("map");
   await action("near");
-  assert.equal(await wall.locator("[data-wall=near]").isDisabled(), true);
+  await wall.locator("[data-wall=near]:disabled").waitFor();
   await action("far");
   const meters = () => wall.locator(".bw-stats strong").textContent();
   const altitude = await meters();
@@ -180,8 +180,11 @@ async function bigWall(page, press, mobile) {
   await view("atlas");
   await drag(...(mobile ? [190, 340, 310, 460] : [690, 340, 890, 460]));
   await view("atlas");
+  // The atlas opens one step short of its widest scale. On touch screens
+  // wait for the click following touchend before checking the new limits.
+  await wall.locator("[data-wall=far]:enabled").waitFor();
   await action("center");
-  assert.equal(await wall.locator("[data-wall=far]").isDisabled(), true);
+  await wall.locator("[data-wall=far]:disabled").waitFor();
   await press("#prairie-climb .bw-overview");
   await view("drone");
   await action("near");
