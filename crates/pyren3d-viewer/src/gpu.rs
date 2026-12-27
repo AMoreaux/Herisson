@@ -80,7 +80,7 @@ struct FrameUniforms {
     shadow: [f32; 4],
     light_view_proj: [[f32; 4]; 4],
     /// Understory under the 3D trees (US-21): x strength (tree opacity),
-    /// y tree range (m), z its fade width, w unused.
+    /// y tree range (m), z its fade width, w terrain detail (0..2) + 4 for school cover.
     veg: [f32; 4],
     /// Weather (US-30): x added to 1 in the fog density, y particle kind
     /// (0 none, 1 rain, 2 snow), z particle count, w particle fade.
@@ -117,6 +117,7 @@ struct FrameUniforms {
     print_region: [f32; 4],
     headlamps: crate::adventure_headlamps::Beams,
     thermal_clouds: [[f32; 4]; 3],
+    wing_shadow: [[f32; 4]; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -205,6 +206,7 @@ pub struct Gpu {
     pub understory: [f32; 4],
     /// The Trail runner (US-22), and the meshes of other players (US-24).
     pub runner: RunnerGpu,
+    wing_shadow: [[f32; 4]; 4],
     pub buildings: crate::buildings::gpu::Buildings,
     pub fauna: crate::fauna_gpu::FaunaGpu,
     race_gate: Option<GateGpu>,
@@ -764,6 +766,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         vegetation,
         understory: [0.0; 4],
         runner,
+        wing_shadow: Default::default(),
         buildings,
         fauna,
         race_gate: None,
@@ -1419,13 +1422,14 @@ impl Gpu {
     }
 
     /// This frame's runner pose, tint and shadow plane.
-    pub fn write_runner(&self, uniform: &RunnerUniform) {
+    pub fn write_runner(&mut self, uniform: &RunnerUniform) {
+        self.wing_shadow = uniform.wing_shadow();
         self.runner.write(&self.queue, uniform);
     }
 
     /// Apply the first-person mask to the upload only. A recorded take
     /// must keep the entire head for the next external angle and its shadow.
-    pub fn write_walker(&self, uniform: &RunnerUniform, mounted: bool) {
+    pub fn write_walker(&mut self, uniform: &RunnerUniform, mounted: bool) {
         if mounted {
             let mut view = *uniform;
             view.tee[3] = f32::from(view.tee[3] as u8 | 64);
@@ -1648,6 +1652,9 @@ impl Gpu {
                 } else {
                     f32::from(self.ultra_terrain)
                 };
+                if crate::relief::school_cover() {
+                    surface[3] += 4.;
+                }
                 surface
             },
             weather: self.weather,
@@ -1674,6 +1681,11 @@ impl Gpu {
             print_region: self.print_region,
             headlamps: self.headlamps,
             thermal_clouds: self.thermal_clouds,
+            wing_shadow: if self.runner.visible && intensity > 0. {
+                self.wing_shadow
+            } else {
+                Default::default()
+            },
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,
@@ -1836,6 +1848,7 @@ impl Gpu {
                 gate.draw(&mut pass, self.buildings.station_print());
             }
             self.runner.draw(&mut pass);
+            self.runner.draw_suspensions(&mut pass);
             // The transparent breath must test against the walker's depth.
             self.fauna.draw(&mut pass);
             self.others.draw(&mut pass);

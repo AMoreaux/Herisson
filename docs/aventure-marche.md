@@ -20,18 +20,22 @@ Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponibl
 
 ## Marche et vol en parapente
 
+Pour choisir un départ sur la carte et régler l’heure du vol, ouvre [Parapente](sports-montagne.md#parapente) depuis l’accueil ou chez le gardien. L’école prête le matériel. En expédition, tu rejoins ta pente à pied avec ta voile. La météo suit le calendrier commun de la partie et tes vols terminés rejoignent ton carnet.
+
 Dans **Carnet → Objectifs → Marche et vol**, choisis **Parapente · Vérifier le décollage**. Le contrôle fonctionne aussi sans matériel et explique ce qui manque. Une fois la voile dans le sac, le bouton **Parapente** donne un accès direct sur le terrain.
 
 1. Au coffre d’un refuge gardé, récupère le casque après **Premier col** et le sac de 20 L et le parapente après **Premier sommet**. Le kit de montagne réunit la voile, la sellette et le secours. Il occupe 16 L et pèse 3,8 kg à la montée.
 2. Hors cordée, arrête le guidage et rejoins à pied une pente dégagée. Porte le casque et libère tes deux mains. Le décollage est indisponible pendant le suivi vérifié, une traversée chronométrée, une manœuvre technique, un bivouac, une pause ou tant que tu boites.
 3. Compare le vent, les rafales et la pente dans les 20 prochains mètres. Change le cap par pas de 15°. La direction indiquée est celle **d’où vient** le vent. Si le départ reste impossible, change de versant ou attends une évolution du temps. Le climat suit le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu).
 4. **Gonfler et courir** lance la mise en pression de la voile puis la course d’élan. Tu peux interrompre cette séquence jusqu’à l’envol. Le moteur vérifie encore le vent et les appuis pendant la course. La fatigue des jambes limite la vitesse atteignable.
-5. Maintiens **←** ou **→** pour virer et **↓** pour freiner. Les boutons tactiles peuvent être combinés. Glisse sur le paysage pour regarder autour de toi. **Vue pilote** et **Poursuite** alternent entre les deux caméras. **Espace** ou **Pause** suspend le vol.
+5. Maintiens **←** ou **→** pour virer et **↓** pour freiner. Les boutons tactiles peuvent être combinés. En 3D, le style **Réaliste** s’active le temps du vol. Glisse sur le paysage pour regarder autour de toi. **C** alterne entre **Vue pilote** et **Poursuite**. Touche la boussole ou appuie sur **M** pour consulter la carte, puis à nouveau pour revenir au paysage. En 2D, la carte reste affichée avec le nord en haut. **H** masque ou réaffiche les instruments. **Espace** ou **Pause** suspend le vol.
 6. Surveille la **hauteur** au-dessus du sol et le variomètre en m/s. La vitesse **Air** commande la portance, la vitesse **Sol** tient compte de la dérive. Cherche un terrain ouvert, peu incliné et accessible au marcheur. Dans le jeu, un freinage bref à l’approche du sol permet l’arrondi. Freiner trop longtemps augmente le taux de chute.
 
 ### Lire l’air et piloter
 
-Dans le jeu, les versants ensoleillés peuvent déclencher des thermiques. Cherche les vautours qui tournent et les petits cumulus au-dessus. Avec le vent, le sommet de la colonne peut être décalé par rapport aux oiseaux. Le variomètre affiche la vitesse verticale du pilote, après déduction du taux de chute de la voile. Le bip accélère quand la montée s’accentue. **V** ou le haut-parleur coupe le son et mémorise ton choix sur l’appareil.
+La boussole tourne avec la voile. Le haut indique ton cap, la flèche bleue montre d’où vient le vent et le point blanc suit ta route au sol. La trace courte permet de retrouver ton dernier virage. En expédition, tu n’as ni pré balisé ni conseil de direction.
+
+Dans le jeu, les versants ensoleillés peuvent déclencher des thermiques. Cherche les vautours qui tournent et les petits cumulus au-dessus. Avec le vent, le sommet de la colonne peut être décalé par rapport aux oiseaux. Le variomètre affiche la vitesse verticale du pilote, après déduction du taux de chute de la voile. Le bip accélère quand la montée s’accentue. Le souffle varie avec la vitesse dans l’air. Le tissu bruisse au gonflage et dans les turbulences. Les suspentes sifflent en virage. Utilise **V** ou le haut-parleur pour couper le son du vol, variomètre compris. Ce choix reste en mémoire sur l’appareil, y compris à l’école.
 
 Le vent qui remonte une pente peut te porter le long de la crête. Les brises de vallée changent avec le soleil. Dans les cols, le vent peut accélérer. Sous le vent du relief, les turbulences peuvent refermer un côté de la voile. Le tableau de bord indique le côté touché. Dans cette simulation, une commande opposée accélère la réouverture. Si le freinage prolongé provoque un décrochage, relâche les freins et laisse la voile reprendre de la vitesse.
 

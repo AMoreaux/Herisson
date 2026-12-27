@@ -19,7 +19,7 @@ mod garment;
 use adventure::load::{Compression, Load};
 pub(crate) use adventure::storage::{Motion as Handling, RemoteHandling, StorageClock};
 mod paraglider;
-pub(crate) use paraglider::WingView;
+pub(crate) use paraglider::{wing_sections, wing_station, WingView};
 mod portrait;
 pub(crate) use portrait::Expression;
 #[cfg(target_arch = "wasm32")]
@@ -206,7 +206,7 @@ const FLAP: usize = 26;
 const STRAPS: usize = 27;
 pub(crate) const COLLAR: usize = 28;
 pub(crate) const BAG: usize = 29;
-const LEFT: usize = 30;
+pub(crate) const LEFT: usize = 30;
 const RIGHT: usize = 31;
 pub struct Wardrobe {
     original: GlbMesh,
@@ -352,7 +352,24 @@ impl Wardrobe {
             return None;
         }
         self.last = look;
+        let mut look = look;
         let mut mesh = self.original.clone();
+        if look.paraglider != WingView::Folded {
+            look.flight_kit();
+            if look.adventure.is_none() {
+                // In the free flight the runner's cap is part of the GLB.
+                mesh.indices = mesh
+                    .indices
+                    .chunks_exact(3)
+                    .filter(|tri| {
+                        let i = tri[0] as usize;
+                        mesh.joints[i][0] != self.head || mesh.colors[i][0] >= 0.02
+                    })
+                    .flatten()
+                    .copied()
+                    .collect();
+            }
+        }
         if look.female {
             // Shape the bind pose once, under the clothing. The smooth falloff
             // leaves palms, feet, the face and the original skin weights intact.
@@ -381,15 +398,7 @@ impl Wardrobe {
                 }
                 .rod(Vec3::ZERO, Vec3::Y, 0.015, LIME);
             }
-            if look.realistic {
-                self.finish_real(&mut mesh, look);
-            } else if look.diorama {
-                self.sculpt(&mut mesh, look);
-            }
-            if look.paraglider != WingView::Folded {
-                self.paraglider(&mut mesh, look.paraglider);
-            }
-            self.grip(&mut mesh, look);
+            self.finish_outfit(&mut mesh, look);
             return Some(mesh);
         }
         if look.female {
@@ -443,13 +452,20 @@ impl Wardrobe {
                 kit.pole(1.12, LIME);
             }
         }
-        if look.realistic {
-            self.finish_real(&mut mesh, look);
-        } else if look.diorama {
-            self.sculpt(&mut mesh, look);
-        }
-        self.grip(&mut mesh, look);
+        self.finish_outfit(&mut mesh, look);
         Some(mesh)
+    }
+
+    fn finish_outfit(&self, mesh: &mut GlbMesh, look: Outfit) {
+        if look.realistic {
+            self.finish_real(mesh, look);
+        } else if look.diorama {
+            self.sculpt(mesh, look);
+        }
+        if look.paraglider != WingView::Folded {
+            self.paraglider(mesh, look.paraglider);
+        }
+        self.grip(mesh, look);
     }
 
     // Preserve skin weights and the original walk/run deformation. Only

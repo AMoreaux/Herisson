@@ -219,6 +219,7 @@ pub(super) struct VegetationState {
     pub(super) river_stones: Vec<crate::adventure_ground::Stone>,
     pub(super) logs: Vec<crate::adventure_ground::Log>,
     camp: Option<CampClearance>,
+    strip: Option<crate::cinema::LaunchStrip>,
     records: HashMap<RecKey, Record>,
     job: Option<ActiveJob>,
     queue: Vec<RecKey>,
@@ -308,6 +309,7 @@ impl VegetationState {
             river_stones: Vec::new(),
             logs: Vec::new(),
             camp: None,
+            strip: None,
             records: HashMap::new(),
             job: None,
             queue: Vec::new(),
@@ -457,7 +459,7 @@ fn slot_of(model: u8, band: u8) -> Option<usize> {
 fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
     use crate::vegetation_gpu::{MESH_DISTANT_PINE, MESH_GRANITE, MESH_MEADOW, MESH_PINE};
     match slot {
-        6..=8 if crate::relief::cinematic() => (
+        6..=8 if crate::relief::cinematic() || crate::relief::school_detail() => (
             crate::vegetation_gpu::MESH_BEECH + slot - 6,
             DrawKind::Tree,
             0,
@@ -769,7 +771,11 @@ impl App {
                     .station
                     .as_ref()
                     .map(|(a, _)| [a.center.x.to_bits(), a.center.z.to_bits()]),
-                (self.tufts_enabled(height), self.vegetation_tier()),
+                (
+                    self.tufts_enabled(height),
+                    self.vegetation_tier(),
+                    crate::relief::school_cover(),
+                ),
                 gpu.vegetation.runner_fade[3] > 2.,
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
@@ -783,8 +789,22 @@ impl App {
                 .and(self.fauna.shelter)
                 .filter(|s| s.preview.is_none())
                 .map(|s| s.clearance);
-            if camp != self.vegetation.camp {
+            // Capture the stationary launch once. Never drag a clearing
+            // under the moving pilot or regrow the grass as the sail rises.
+            let strip = if self.trail.school.is_some() {
+                self.paraglider_pose().and_then(|f| {
+                    if f.distance_m == 0. {
+                        Some(crate::cinema::LaunchStrip::new(f.position, f.heading_deg))
+                    } else {
+                        self.vegetation.strip
+                    }
+                })
+            } else {
+                None
+            };
+            if camp != self.vegetation.camp || strip != self.vegetation.strip {
                 self.vegetation.camp = camp;
+                self.vegetation.strip = strip;
                 self.vegetation.binned = None;
             }
             let stale = match self.vegetation.binned {
@@ -1556,6 +1576,32 @@ impl App {
         if self.tufts_enabled(height) && total < MAX_INSTANCES {
             total += self.add_tufts(&mut lists, density, MAX_INSTANCES - total);
         }
+        // Clear only decorative draw instances under the fabric. The DEM,
+        // terrain flags, tree survey and source tile records remain intact.
+        if let Some(strip) = self.vegetation.strip {
+            // A crown on the uphill side can hide the entire wing. Clear
+            // the same fixed strip in every tree LOD, including impostors.
+            for trees in &mut lists[..27] {
+                let before = trees.len();
+                trees.retain(|v| {
+                    let radius = (0.5 * v.b[0]).max(0.16 * v.a[0]);
+                    strip.clearance(v.pos) > radius + 1.5
+                });
+                total -= before - trees.len();
+            }
+            for slot in [27, 28, 29, 30, CLIFF_SLOT, PEBBLE_SLOT, SHRUB_SLOT, LOG] {
+                let items = &mut lists[slot];
+                let before = items.len();
+                items.retain(|v| strip.clearance(v.pos) > 0.75 * v.a[0]);
+                total -= before - items.len();
+            }
+            for slot in [TUFT_SLOT, FLOWER_SLOT, UNDERSTORY_SLOT] {
+                for plant in &mut lists[slot] {
+                    let gap = strip.clearance(plant.pos);
+                    plant.a[0] *= 0.025 + 0.975 * gap.clamp(0., 1.);
+                }
+            }
+        }
         // Re-bin only substantial foreground stones. Geometry changes neither
         // their coordinates nor the collision and trail records.
         if detailed_landscape() && self.mobile.is_none() {
@@ -1651,9 +1697,12 @@ impl App {
         }
         state.instances = total;
         state.tree_reach_m = reach;
+        let center = self
+            .ground_focus()
+            .to_array()
+            .map(|v| (v * 2.).round() * 0.5);
         let Some(gpu) = &mut self.gpu else { return };
         gpu.set_vegetation_instances(&flat);
-        let center = [cam.x, cam.z].map(|v| (v * 2.).round() * 0.5);
         let detailed = detailed_landscape();
         let range = if detailed {
             15.5
@@ -1887,9 +1936,23 @@ impl App {
         (self.mode == CameraMode::Trail
             || (!crate::ortho::illustrated()
                 && matches!(self.mode, CameraMode::Ground | CameraMode::Flight)))
-            && height < 14.
+            && (height < 14.
+                || (crate::relief::school_cover()
+                    && self.paraglider_pose().is_some_and(|f| f.clearance_m < 5.)))
             && (self.vegetation_tier() < 3 || detailed_landscape())
             && self.relief.level > 0
+    }
+
+    fn ground_focus(&self) -> glam::Vec2 {
+        let cam = self.camera.position;
+        let eye = glam::Vec2::new(cam.x, cam.z);
+        if crate::relief::school_cover() {
+            let [x, _, z] = self.trail.feet;
+            let pilot = glam::Vec2::new(x as f32, z as f32);
+            crate::cinema::launch_focus(eye, pilot, self.mobile.is_some())
+        } else {
+            eye
+        }
     }
 
     fn tuft_range(&self) -> f32 {
@@ -1916,7 +1979,10 @@ impl App {
         } else {
             density
         };
-        let cam = self.camera.position;
+        // Preserve the regulator's range and density. Even its small
+        // patches must cover the pilot as the chase camera pulls away.
+        let focus = self.ground_focus();
+        let cam = glam::Vec3::new(focus.x, self.camera.position.y, focus.y);
         if cam.y > 2650. {
             return 0;
         }
@@ -1966,10 +2032,11 @@ impl App {
             }
         }
         let cinema = crate::relief::cinematic();
+        let launch = crate::relief::school_detail();
         for (x, z) in crate::cinema_range::meadow(cx, cz, edge, cinema) {
             if detailed && (!cinema || (x - cx).abs().max((z - cz).abs()) <= 88) {
-                let dx = (x as f32 + 0.5) / factor as f32 - cam.x;
-                let dz = (z as f32 + 0.5) / factor as f32 - cam.z;
+                let dx = (x as f32 + 0.5) / factor as f32 - focus.x;
+                let dz = (z as f32 + 0.5) / factor as f32 - focus.y;
                 if !crate::cinema::keep_grass(dx * dx + dz * dz, x, z) {
                     continue;
                 }
@@ -2042,7 +2109,10 @@ impl App {
                         *ch = (f32::from(*ch) * (1. - 0.82 * cover) + target * 0.82 * cover) as u8;
                     }
                 }
-                if cinema {
+                if launch {
+                    // Short alpine turf leaves the spread canopy visible.
+                    h *= 0.75;
+                } else if cinema {
                     h *= 1. + 0.65 * ((x - cam.x).hypot(z - cam.z) / 50.).min(1.);
                 }
                 let species = crate::lidar::noise((x * 40.) as i32, (z * 40.) as i32, 18);
@@ -2154,6 +2224,7 @@ impl App {
         };
         let illustrated = crate::ortho::illustrated();
         let tuft_range = self.tuft_range();
+        let focus = self.ground_focus();
         let Some(gpu) = &mut self.gpu else { return };
         let rock_focal = if illustrated {
             0.
@@ -2167,7 +2238,13 @@ impl App {
                 DrawKind::Tree | DrawKind::Impostor => {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
                 }
-                DrawKind::Tuft => ([tuft_range, 0., 0.], 1.0, HeightGroup::Trees, 0.0, 0.0),
+                DrawKind::Tuft => (
+                    [tuft_range, focus.x, focus.y],
+                    1.0,
+                    HeightGroup::Trees,
+                    0.0,
+                    0.0,
+                ),
                 DrawKind::Snag => (
                     [lod.snags[0], lod.snags[1], 0.0],
                     2.0,

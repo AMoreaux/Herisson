@@ -1672,7 +1672,7 @@ function init() {
     (e) => {
       if (studio.key(e)) return;
       if (layout.open) return;
-      if (e.target.closest?.("#av-wing, #av-idle")) return;
+      if (e.target.closest?.(".wing-panel, #av-idle")) return;
       if (dream.key(e)) return;
       if (seat.open) {
         e.stopImmediatePropagation();
@@ -2210,7 +2210,8 @@ function init() {
         else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
         const initialCamera = initialMobileCamera(next.adventure);
-        if (next.camera !== initialCamera) control("camera", initialCamera);
+        // The flight has already aligned the camera with the launch slope.
+        if (!by("massif-flight")?.open && next.camera !== initialCamera) control("camera", initialCamera);
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
       if (next?.adventure) {

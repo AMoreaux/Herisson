@@ -85,7 +85,7 @@ impl Wardrobe {
             mesh: m,
             joint: self.head,
         };
-        if outfit.adventure.is_none_or(|a| a.has_cap()) {
+        if outfit.paraglider == WingView::Folded && outfit.adventure.is_none_or(|a| a.has_cap()) {
             kit.part(blender::CAP, Vec3::ZERO, Vec3::ONE, [INK, YELLOW, ICE]);
         }
         if outfit.adventure.is_none() {

@@ -111,6 +111,8 @@ mod solo_checkpoint;
 mod storm;
 #[cfg(any(target_arch = "wasm32", test))]
 mod terrain_pack;
+#[cfg(any(target_arch = "wasm32", test))]
+mod wing_sites;
 
 #[cfg(target_arch = "wasm32")]
 mod account;

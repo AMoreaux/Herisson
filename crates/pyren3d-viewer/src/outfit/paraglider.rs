@@ -12,179 +12,154 @@ pub(crate) enum WingView {
     ReservePilot,
 }
 
-const ORANGE: Color = [1., 0.145, 0.016, 0.];
-const PETROL: Color = [0.008, 0.092, 0.148, 0.];
-const LINEN: Color = [1., 0.91, 0.69, 0.];
 const RISER: Vec3 = Vec3::new(0., 1.8, 0.15);
-const HALF_SPAN: f32 = 5.3;
+const GLIDER: &[u8] = include_bytes!("../blender/paraglider.mesh");
+// Two interior points give slack lines a bow. The reserve stays taut.
+const LINE_STEPS: u8 = 3;
+pub(super) const EQUIPMENT: f32 = -2.25;
 
-// Span station (-1..1), chord station (0 = leading edge), profile height
-// in fractions of the local chord. The tips are swept back and down.
-fn canopy(u: f32, t: f32, h: f32) -> Vec3 {
-    let a = u * u;
-    let chord = 2.82 * (1. - 0.94 * a).sqrt();
-    Vec3::new(
-        u * HALF_SPAN,
-        8.25 - 1.51 * a - 0.79 * a * a + chord * (h + 0.045 * t),
-        0.15 - 0.88 * a + chord * (0.50 - t),
-    )
+// Unlike the small flat-shaded props, each skin needs shared smooth normals
+// and per-vertex shading at the seams. Decode only on an outfit change.
+fn point(bytes: &[u8]) -> Vec3 {
+    Vec3::from([0, 2, 4].map(|i| i16::from_le_bytes([bytes[i], bytes[i + 1]]) as f32 * 0.001))
 }
 
-// Sixteen striped gores with a central vent, scalloped skirt and individual lines.
-fn reserve_dome(kit: &mut Kit<'_>) {
-    const RED: Color = [0.94, 0.032, 0.009, 0.];
-    const N: u32 = 64;
-    let radial = |i: u32| {
-        let (s, c) = (std::f32::consts::TAU * i as f32 / N as f32).sin_cos();
-        Vec3::new(s, 0., c)
-    };
-    for row in 0..=10 {
-        let start = kit.mesh.positions.len() as u32;
-        let (r, h) = (0.08 + 0.146 * row as f32).sin_cos();
-        for i in 0..N {
-            let bulge = (i as f32 * std::f32::consts::FRAC_PI_4).sin().abs();
-            let position = RISER
-                + Vec3::Y * (5. + h * 2.45 + bulge * 0.1)
-                + radial(i) * r * (3.15 + bulge * 0.14);
-            let normal = (radial(i) * r + Vec3::Y * (1.3 * h)).normalize();
-            kit.vertex(
-                position,
-                normal,
-                if row == 10 || i / 8 % 2 == 0 {
-                    RED
-                } else {
-                    LINEN
-                },
-            );
-        }
-        if row > 0 {
-            kit.stitch(start - N, N);
-        }
+fn tint(rgb: &[u8], mask: f32) -> Color {
+    let [r, g, b] = [0, 1, 2].map(|i| (f32::from(rgb[i]) / 255.).powi(2));
+    [r, g, b, mask]
+}
+
+fn count(data: &mut &[u8]) -> usize {
+    let (n, tail) = data.split_at(2);
+    *data = tail;
+    u16::from_le_bytes([n[0], n[1]]) as usize
+}
+
+// Invert section() in tools/paraglider.py once on upload. The two skins
+// are offset along the rib normal, so x alone would shear the outer cells.
+pub(crate) fn wing_station([x, y, z]: [f32; 3]) -> f32 {
+    let radius = 5.25 / 1.13_f32.sin();
+    let mut u = (x.clamp(-5.25, 5.25) / radius).asin() / 1.13;
+    for _ in 0..3 {
+        let a = u * u;
+        let (s, c) = (1.13 * u).sin_cos();
+        let dx = radius * 1.13 * c;
+        let dy = -u * (3.48 + 4.26 * a * a);
+        let chord = 2.95 * (1. - 0.963 * a).sqrt();
+        let height =
+            8.67 - 1.74 * a - 0.71 * a.powi(3) + 0.048 * (0.095 - 0.90 * a + chord * 0.45 - z);
+        u = (u + ((x - radius * s) * dx + (y - height) * dy) / (dx * dx + dy * dy)).clamp(-1., 1.);
     }
-    for i in (0..N).step_by(4) {
-        let rim = radial(i);
-        kit.rod(
-            RISER + Vec3::X * rim.x.signum() * 0.31,
-            RISER + Vec3::Y * 5.1 + rim * 3.15,
-            0.012,
-            INK,
+    // Five mesh intervals per cell, rounded to undo millimetre quantization.
+    (u * 110.).round() / 110.
+}
+
+/// The skins in Blender share a span station and a fore/aft coordinate.
+/// Pair the actual baked points, including billow and duplicated seam vertices.
+/// At the lip and trailing edge a lone point has no cavity to shine through.
+pub(crate) fn wing_sections(points: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    let mut skins = std::collections::HashMap::with_capacity(points.len() / 2);
+    let key = |u: f32, z: f32| ((u * 110.).round() as i16, (z * 1000.).round() as i16);
+    let mut sections = Vec::with_capacity(points.len());
+    for &p in points {
+        let [_, y, z] = p;
+        let u = wing_station(p);
+        let (low, high) = skins.entry(key(u, z)).or_insert((p, p));
+        if y < low[1] {
+            *low = p;
+        }
+        if y > high[1] {
+            *high = p;
+        }
+        sections.push([u, 0., 0.]);
+    }
+    for (&[x, y, z], [u, dx, dy]) in points.iter().zip(&mut sections) {
+        let (low, high) = skins[&key(*u, z)];
+        let other = if y == low[1] { high } else { low };
+        *dx = other[0] - x;
+        *dy = other[1] - y;
+    }
+    sections
+}
+
+impl Kit<'_> {
+    fn panel(&mut self, data: &mut &[u8], joint: usize, mask: f32, visible: bool) {
+        let vertices = count(data);
+        let faces = count(data);
+        let (points, tail) = data.split_at(vertices * 15);
+        let (triangles, tail) = tail.split_at(faces * 6);
+        *data = tail;
+        if !visible {
+            return;
+        }
+        let base = self.mesh.positions.len() as u32;
+        self.joint = joint as u8;
+        for v in points.chunks_exact(15) {
+            let normal = Vec3::from([6, 7, 8].map(|i| v[i] as i8 as f32 / 127.));
+            self.vertex(point(v), normal.normalize(), tint(&v[9..12], mask));
+            // Rigid piece. The unused joint indices carry Blender roughness,
+            // metallic and diffuse transmission in six bits each.
+            self.mesh.joints.last_mut().unwrap()[1..].copy_from_slice(&v[12..15]);
+        }
+        self.mesh.indices.extend(
+            triangles
+                .chunks_exact(2)
+                .map(|pair| base + u16::from_le_bytes([pair[0], pair[1]]) as u32),
         );
+    }
+
+    fn suspensions(&mut self, data: &mut &[u8], visible: bool, steps: u8) {
+        let segments = count(data);
+        let (lines, tail) = data.split_at(15 * segments);
+        *data = tail;
+        if !visible {
+            return;
+        }
+        self.joint = LEFT as u8;
+        for line in lines.chunks_exact(15) {
+            let a = point(line);
+            let b = point(&line[6..]);
+            // Each ribbon retains the original attachment pair. The spare
+            // joint slots identify its end and interval on the curved line.
+            for step in 0..steps {
+                let i = self.mesh.positions.len() as u32;
+                for (end, p) in [(0, a), (1, b)] {
+                    for edge in [-5., -6.] {
+                        self.vertex(p, b - a, tint(&line[12..], edge));
+                        self.mesh.joints.last_mut().unwrap()[1..]
+                            .copy_from_slice(&[end, step, steps]);
+                    }
+                }
+                self.mesh
+                    .indices
+                    .extend([i, i + 1, i + 2, i + 2, i + 1, i + 3]);
+            }
+        }
     }
 }
 
 impl Wardrobe {
     pub(super) fn paraglider(&self, mesh: &mut GlbMesh, view: WingView) {
-        let v = Vec3::new;
+        let external = matches!(view, WingView::External | WingView::Reserve);
+        let reserve = matches!(view, WingView::Reserve | WingView::ReservePilot);
+        if !external {
+            // Keep the vertex offsets that the skin shader uses for the body.
+            mesh.indices.clear();
+        }
         let mut kit = Kit {
             mesh,
             joint: self.head,
         };
-        kit.pad(v(0., 1.721, -0.02), v(0.137, 0.106, 0.157), ORANGE);
-        kit.pad(v(0., 1.691, -0.02), v(0.14, 0.061, 0.16), INK);
-        kit.joint = RIGHT as u8;
-        kit.pad(v(0., 0.9, -0.02), v(0.24, 0.12, 0.24), PETROL);
-        kit.pad(v(0., 1.04, -0.16), v(0.217, 0.25, 0.11), INK);
-        // The first-person camera still sees the wing when looking up.
-        // Leave the original vertex indices intact for the runner shader.
-        if matches!(view, WingView::Pilot | WingView::ReservePilot) {
-            kit.mesh.indices.clear();
-        }
-        for side in [-1., 1.] {
-            let buckle = v(side * 0.21, 1.19, 0.074);
-            let riser = RISER + Vec3::X * side * 0.31;
-            kit.rod(v(side * 0.16, 0.88, 0.1), buckle, 0.024, PETROL);
-            kit.rod(v(side * 0.17, 0.96, -0.2), buckle, 0.024, INK);
-            kit.rod(buckle, riser, 0.018, INK);
-            kit.rod(buckle, buckle.lerp(riser, 0.12), 0.022, YELLOW);
-        }
-
-        kit.joint = LEFT as u8;
-        if matches!(view, WingView::Reserve | WingView::ReservePilot) {
-            reserve_dome(&mut kit);
-            return;
-        }
-        // A rounded leading edge, a dark cell opening and a tapered tail.
-        const PROFILE: [(f32, f32, Color); 22] = [
-            (0., 0., ORANGE),
-            (0.025, 0.056, YELLOW),
-            (0.12, 0.096, YELLOW),
-            (0.32, 0.11, ORANGE),
-            (0.59, 0.073, ORANGE),
-            (0.60, 0.071, LINEN),
-            (0.69, 0.061, LINEN),
-            (0.70, 0.060, ORANGE),
-            (0.83, 0.041, ORANGE),
-            (0.97, 0.008, ORANGE),
-            (1., 0., PETROL),
-            (0.97, -0.002, ORANGE),
-            (0.83, -0.006, ORANGE),
-            (0.70, -0.011, ORANGE),
-            (0.69, -0.012, LINEN),
-            (0.60, -0.016, LINEN),
-            (0.59, -0.017, ORANGE),
-            (0.32, -0.032, ORANGE),
-            (0.12, -0.039, ORANGE),
-            (0.04, -0.028, PETROL),
-            (0.03, -0.024, INK),
-            (0.01, -0.008, INK),
-        ];
-        let count = PROFILE.len() as u32;
-        // Four intervals per cell. Recess each seam and sweep the linen
-        // strip towards the leading edge on both surfaces.
-        for i in -72_i32..=72 {
-            let u = i as f32 / 72.;
-            let bulge = (i as f32 * std::f32::consts::FRAC_PI_4).sin().abs();
-            let start = kit.mesh.positions.len() as u32;
-            for (j, (t, h, mut color)) in PROFILE.into_iter().enumerate() {
-                let t = if (0.59..=0.83).contains(&t) {
-                    t - 0.22 * u * u
-                } else {
-                    t
-                };
-                let top = if j <= 10 { 1. } else { -1. };
-                let height = h + top * 0.039 * (t * (1. - t)).sqrt() * bulge;
-                let normal = Vec3::new(
-                    top * (0.57 * u + 0.6 * u.powi(3)),
-                    top,
-                    if j == 0 { 4. } else { (0.29 - t) * 0.58 },
-                )
-                .normalize();
-                color = match i.abs() {
-                    64.. => PETROL,
-                    60.. => LINEN,
-                    _ => color,
-                };
-                for channel in &mut color[..3] {
-                    *channel *= 0.79 + 0.21 * bulge;
-                }
-                kit.vertex(canopy(u, t, height), normal, color);
-            }
-            if i > -72 {
-                kit.stitch(start - count, count);
-            }
-            if i.abs() == 72 {
-                for j in 1..count - 1 {
-                    kit.mesh.indices.extend([start, start + j, start + j + 1]);
-                }
-            }
-        }
-
-        // Two chordwise rows of cascaded suspension lines on each side.
-        for side in [-1., 1.] {
-            let riser = RISER + Vec3::X * side * 0.31;
-            for (t, h, color) in [(0.12, -0.039, TEAL), (0.70, -0.011, INK)] {
-                for group in 0..3 {
-                    let u = (group as f32 + 0.5) / 3.;
-                    let fork = riser.lerp(canopy(side * u, t, h), 0.56);
-                    kit.rod(riser, fork, 0.015, color);
-                    for i in [-1., 0., 1.] {
-                        let end = side * (u + i / 9.);
-                        let chord = if t > 0.5 { t - 0.22 * end * end } else { t };
-                        kit.rod(fork, canopy(end, chord, h), 0.011, color);
-                    }
-                }
-            }
-        }
+        let mut data = GLIDER;
+        // Collection order and material masks match tools/paraglider.py.
+        kit.panel(&mut data, self.head as usize, EQUIPMENT, external);
+        kit.panel(&mut data, RIGHT, EQUIPMENT, external);
+        kit.panel(&mut data, RIGHT, EQUIPMENT, true);
+        kit.panel(&mut data, LEFT, -3., !reserve);
+        kit.panel(&mut data, LEFT, -4., reserve);
+        kit.suspensions(&mut data, !reserve, LINE_STEPS);
+        kit.suspensions(&mut data, reserve, 1);
+        debug_assert!(data.is_empty());
     }
 
     /// Keep the line attachment fixed while one tip loses height. Only
@@ -210,9 +185,11 @@ impl Wardrobe {
                 1. - 0.32 * loss,
                 1. - 0.32 * loss,
             ));
-            shape.x_axis.y = -0.41 * collapse;
-            shape.x_axis.z = -0.25 * collapse;
-            shape.y_axis.x = -0.25 * collapse;
+            // +X in bind space is the pilot's left. A positive
+            // collapse lowers the right tip and turns the glider right.
+            shape.x_axis.y = 0.41 * collapse;
+            shape.x_axis.z = 0.25 * collapse;
+            shape.y_axis.x = 0.25 * collapse;
             shape
         } else {
             return;
@@ -221,16 +198,30 @@ impl Wardrobe {
             .to_cols_array();
     }
 
-    /// The risers stay anchored above the shoulders during inflation.
+    /// Rotate about the risers using the simulator's inertial lift, without
+    /// filtering its timing a second time. Individual ribs peel off the
+    /// terrain in the vertex shader. Overshoot is applied by the flight pose.
     pub fn raise_wing(joints: &mut [[f32; 16]; JOINTS], inflation: f32, slope: f32) {
         let lift = inflation.clamp(0., 1.);
-        let pitch = (1. - lift) * (slope.clamp(0., 0.85) - 1.72);
+        let pitch = (1. - lift) * (slope.clamp(0., 0.85) - 1.75);
+        let open = lift * lift * (3. - 2. * lift);
         joints[LEFT] = (Mat4::from_translation(RISER)
             * Mat4::from_rotation_x(pitch)
-            * Mat4::from_scale(Vec3::new(1., 1., 0.15 + 0.85 * lift))
+            * Mat4::from_scale(Vec3::new(1., 1., 0.18 + 0.82 * open))
             * Mat4::from_translation(-RISER))
         .to_cols_array();
         joints[RIGHT] = Mat4::IDENTITY.to_cols_array();
+    }
+
+    /// Apply the wing's inertial motion on top of the current elevation.
+    /// Positive pitch advances the canopy, positive roll lowers pilot right.
+    pub fn swing_wing(joints: &mut [[f32; 16]; JOINTS], pitch: f32, roll: f32) {
+        joints[LEFT] = (Mat4::from_translation(RISER)
+            * Mat4::from_rotation_z(roll)
+            * Mat4::from_rotation_x(pitch)
+            * Mat4::from_translation(-RISER)
+            * Mat4::from_cols_array(&joints[LEFT]))
+        .to_cols_array();
     }
 }
 
@@ -238,6 +229,136 @@ impl Wardrobe {
 mod tests {
     use super::*;
     use pyren3d_terrain::trail_mode::glb::parse_glb;
+
+    #[test]
+    fn light_crosses_paired_skins_at_the_same_station() {
+        use crate::outfit::{wing_sections, wing_station};
+        let glb = parse_glb(include_bytes!("../../assets/runner.glb")).unwrap();
+        let rig = Rig::from_glb(&glb).unwrap();
+        let wardrobe = Wardrobe::new(&rig, &glb.meshes[0]).unwrap();
+        let mut mesh = GlbMesh::default();
+        wardrobe.paraglider(&mut mesh, WingView::Pilot);
+        let sail = mesh
+            .positions
+            .iter()
+            .zip(&mesh.colors)
+            .filter_map(|(&p, color)| (color[3] == -3.).then_some(p))
+            .collect::<Vec<_>>();
+        let sections = wing_sections(&sail);
+        let mut stations = std::collections::BTreeSet::new();
+        let mut bottom = 0;
+        let mut top = 0;
+        for (&[x, y, z], &[u, dx, dy]) in sail.iter().zip(&sections) {
+            if dy == 0. {
+                assert_eq!(dx, 0.);
+                continue;
+            }
+            assert_eq!(u, wing_station([x + dx, y + dy, z]));
+            assert!(dx.hypot(dy) < 0.56);
+            if dy > 0. {
+                bottom += 1;
+            } else {
+                top += 1;
+            }
+            stations.insert((u * 110.).round() as i32);
+        }
+        assert!(bottom > 2000 && top > 2000);
+        assert_eq!(stations.len(), 44 * 5 + 1);
+    }
+
+    #[test]
+    fn wing_swing_pivots_about_the_risers_and_keeps_the_harness_fixed() {
+        let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+        Wardrobe::raise_wing(&mut joints, 0.65, 0.32);
+        let before = Mat4::from_cols_array(&joints[LEFT]);
+        let centre = RISER + Vec3::Y * 6.;
+        let right = centre - Vec3::X * 4.;
+        Wardrobe::swing_wing(&mut joints, 0.14, 0.2);
+        let after = Mat4::from_cols_array(&joints[LEFT]);
+        assert!(after.transform_point3(RISER).abs_diff_eq(RISER, 1e-5));
+        assert_eq!(joints[RIGHT], Mat4::IDENTITY.to_cols_array());
+        assert!(after.transform_point3(centre).z > before.transform_point3(centre).z);
+        assert!(after.transform_point3(right).y < after.transform_point3(centre).y);
+        assert!((after.transform_point3(centre).distance(RISER) - 6.).abs() < 1e-5);
+        Wardrobe::raise_wing(&mut joints, 1.1, 0.32);
+        assert_eq!(joints[LEFT], Mat4::IDENTITY.to_cols_array());
+    }
+
+    #[test]
+    fn baked_airfoils_have_smooth_normals_and_no_loose_lines() {
+        let glb = parse_glb(include_bytes!("../../assets/runner.glb")).unwrap();
+        let rig = Rig::from_glb(&glb).unwrap();
+        let wardrobe = Wardrobe::new(&rig, &glb.meshes[0]).unwrap();
+        for (view, mask, lines_count, steps) in [
+            (WingView::External, -3., 154, LINE_STEPS),
+            (WingView::Reserve, -4., 18, 1),
+        ] {
+            let mut mesh = GlbMesh::default();
+            wardrobe.paraglider(&mut mesh, view);
+            let segments = lines_count * usize::from(steps);
+            let surface = mesh.positions.len() - 4 * segments;
+            assert!(mesh.positions.len() < 14000);
+            assert!(mesh.normals[..surface]
+                .iter()
+                .all(|n| Vec3::from(*n).is_normalized()));
+            let (shell, lines) = mesh.indices.split_at(mesh.indices.len() - 6 * segments);
+            // A flat shader input must be independent of triangle winding.
+            // Spare joint slots also have to remain safe for CPU skinning.
+            let finishes = &mesh.joints[..surface];
+            assert!(finishes.iter().any(|j| j[2] > 0));
+            assert!(finishes.iter().any(|j| j[3] > 0));
+            for triangle in shell.chunks_exact(3) {
+                let finish = &finishes[triangle[0] as usize][1..];
+                assert!(finish[0] > 0 && finish.iter().all(|&v| v < 64));
+                let [a, b, c] = [0, 1, 2].map(|i| {
+                    let vertex = triangle[i] as usize;
+                    assert!(vertex < surface);
+                    assert_eq!(&finishes[vertex][1..], finish);
+                    assert_eq!(finish[2] > 0, mesh.colors[vertex][3] == mask);
+                    Vec3::from(mesh.positions[vertex])
+                });
+                assert!((b - a).cross(c - a).length_squared() > 0.);
+            }
+            // Every line starts at a riser or a fork and ends at another
+            // fork or an exact vertex on the canopy, including after baking.
+            let cables = &mesh.positions[surface..];
+            for (i, ribbon) in lines.chunks_exact(6).enumerate() {
+                let first = surface + i * 4;
+                assert_eq!(ribbon, [0, 1, 2, 2, 1, 3].map(|o| first as u32 + o));
+                let a = mesh.positions[first];
+                let b = mesh.positions[first + 2];
+                assert_ne!(a, b);
+                let step = i % usize::from(steps);
+                assert_eq!(a, mesh.positions[first - 4 * step]);
+                assert_eq!(b, mesh.positions[first - 4 * step + 2]);
+                assert!(Vec3::from(mesh.normals[first])
+                    .abs_diff_eq(Vec3::from(b) - Vec3::from(a), 1e-5));
+                for j in 0..4 {
+                    assert_eq!(
+                        mesh.colors[first + j][3],
+                        if j % 2 == 0 { -5. } else { -6. }
+                    );
+                    assert_eq!(
+                        mesh.joints[first + j][1..],
+                        [(j / 2) as u8, step as u8, steps]
+                    );
+                }
+                assert!(
+                    cables.chunks_exact(4).any(|line| line[2] == a)
+                        || Vec3::from(a)
+                            .abs()
+                            .abs_diff_eq(RISER + Vec3::X * 0.31, 1e-5)
+                );
+                assert!(
+                    cables.chunks_exact(4).any(|line| line[0] == b)
+                        || mesh.positions[..surface]
+                            .iter()
+                            .zip(&mesh.colors)
+                            .any(|(&p, c)| p == b && c[3] == mask)
+                );
+            }
+        }
+    }
 
     #[test]
     fn canopy_rises_behind_the_pilot_without_remeshing() {
@@ -284,6 +405,11 @@ mod tests {
             previous = height;
         }
         assert!(previous > 8. && span > 5.);
+        // Free flight from the home screen has no expedition outfit.
+        look.adventure = None;
+        let free = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
+        assert!(free.positions.iter().any(|point| point[1] > 8.));
+        look.adventure = Some(Default::default());
         look.paraglider = WingView::Pilot;
         let eyes = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
         assert!(eyes
@@ -306,7 +432,7 @@ mod tests {
         }
         Wardrobe::deflect(&mut joints, 0.7, false, false, 0.);
         let m = Mat4::from_cols_array(&joints[LEFT]);
-        assert!(m.transform_point3(tip).y < m.transform_point3(tip - Vec3::X * 6.).y);
+        assert!(m.transform_point3(tip).y > m.transform_point3(tip - Vec3::X * 6.).y);
         look.paraglider = WingView::ReservePilot;
         let eyes = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
         assert!(eyes

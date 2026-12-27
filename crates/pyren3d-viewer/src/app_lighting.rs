@@ -52,8 +52,9 @@ impl App {
         if request.is_some() {
             self.dawn_offset_ms = None;
         }
-        let now = if self.trail.adventure.is_some() {
-            pyren3d_terrain::aventure::climate::game_time(real_now / 1000.) * 1000.
+        let massif_time = self.massif_time(real_now);
+        let now = if let Some(time) = massif_time {
+            time * 1000.
         } else {
             real_now + self.dawn_offset_ms.unwrap_or_default()
         };
@@ -83,12 +84,7 @@ impl App {
                     .as_ref()
                     .map(|d| (d.scene_ms() / 5000.).floor() * 5000.)
             })
-            .or_else(|| {
-                self.trail
-                    .adventure
-                    .as_ref()
-                    .map(|_| minute as f64 * 60_000.)
-            })
+            .or_else(|| massif_time.map(|_| minute as f64 * 60_000.))
             .or(self.trail.sun)
             .or_else(|| {
                 self.seat
@@ -125,7 +121,7 @@ impl App {
                 state.governor.reset();
                 false
             };
-            let mode = if self.trail.adventure.is_some() || self.dawn_offset_ms.is_some() {
+            let mode = if massif_time.is_some() || self.dawn_offset_ms.is_some() {
                 SunMode::RealTime
             } else {
                 state.mode
@@ -140,7 +136,7 @@ impl App {
             ms
         } else if let Some(d) = &self.dawn {
             d.scene_ms()
-        } else if self.trail.adventure.is_some() {
+        } else if massif_time.is_some() {
             now
         } else {
             self.trail
@@ -250,8 +246,8 @@ impl App {
             return d.scene_ms();
         }
         let now = js_sys::Date::now();
-        if self.trail.adventure.is_some() {
-            return pyren3d_terrain::aventure::climate::game_time(now / 1000.) * 1000.;
+        if let Some(time) = self.massif_time(now) {
+            return time * 1000.;
         }
         if let Some(offset) = self.dawn_offset_ms {
             return now + offset;

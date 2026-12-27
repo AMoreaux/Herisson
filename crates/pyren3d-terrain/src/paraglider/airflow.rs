@@ -30,6 +30,9 @@ pub struct Flow {
     pub gust_mps: f64,
     /// Total vertical air velocity, positive up, before wing sink.
     pub lift_mps: f64,
+    /// Change in thermal lift per metre east and north at canopy height.
+    #[serde(default)]
+    pub lift_gradient: [f64; 2],
     pub thermal_mps: f64,
     pub ridge_mps: f64,
     /// Turbulence intensity, 0 to 1.
@@ -241,9 +244,13 @@ pub fn airflow(
     let ridge_mps = near * speed * slope.clamp(-0.65, 0.75);
     let lee = near * unit(upwind / 80.) * unit(speed / 5.);
     let mut thermal_mps = 0.;
+    let mut lift_gradient = [0.; 2];
     // Maximum drift (190 m) + radius of surrounding descent (176 m).
     columns(position, air, terrain, 370., |column| {
         thermal_mps += column.lift(position);
+        let lift = |dx, dy| column.lift([x + dx, y + dy, z + 7.]);
+        lift_gradient[0] += (lift(5., 0.) - lift(-5., 0.)) / 10.;
+        lift_gradient[1] += (lift(0., 5.) - lift(0., -5.)) / 10.;
     });
     let turbulence = unit(
         0.08 * gust
@@ -257,6 +264,7 @@ pub fn airflow(
         wind_dir_deg,
         gust_mps: (air.gust_mps * channel + breeze[0].hypot(breeze[1])).max(wind_mps),
         lift_mps: (thermal_mps + ridge_mps + turbulence * wave * 1.7).clamp(-6., 6.),
+        lift_gradient,
         thermal_mps,
         ridge_mps,
         turbulence,

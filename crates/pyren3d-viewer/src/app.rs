@@ -1376,6 +1376,15 @@ impl App {
         if self.group_studio() {
             self.cinema_frame(dt, changing_mode);
         }
+        relief::flight_style(if self.trail.school.is_some() {
+            relief::FlightStyle::School {
+                mobile: self.mobile.is_some(),
+            }
+        } else if self.paraglider_pose().is_some() {
+            relief::FlightStyle::Adventure
+        } else {
+            relief::FlightStyle::Off
+        });
         if self
             .trail
             .adventure
@@ -1585,6 +1594,10 @@ impl App {
         // when the valley floor is hundreds of metres below the camera.
         let (view_proj, inv_view_proj) = if self.body_camera() {
             self.camera.matrices_near(aspect, 0.055)
+        } else if paragliding && self.trail.eye_pitch.is_some() {
+            // The risers pass either side of the pilot's face. A 40 cm
+            // near plane would cut the lines off when looking straight up.
+            self.camera.matrices_near(aspect, 0.075)
         } else if paragliding
             || self.dawn.as_ref().is_some_and(|d| {
                 d.christmas.is_some()
@@ -1622,7 +1635,7 @@ impl App {
         }
         let hidden = self.discover.planning || self.canvas.has_attribute("data-home");
         self.track_state.view_proj = view_proj;
-        let immersive = crate::relief::immersive()
+        let immersive = (paragliding || self.trail.school.is_some() || crate::relief::immersive())
             && self.gpu.is_some()
             && self.mode != CameraMode::Map
             && !self.nav.overview()

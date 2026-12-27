@@ -2,7 +2,9 @@
 //! or a forecast. Coordinates are east, north, altitude in metres. Bearings
 //! increase clockwise from north. The terrain callback must not clamp edges.
 mod airflow;
+mod canopy;
 pub use airflow::{airflow, thermal_cues, Flow, Sun, Surface, ThermalCue};
+pub use canopy::Canopy;
 use serde::{Deserialize, Serialize};
 
 const PISTE_M: f64 = 20.;
@@ -96,6 +98,8 @@ pub struct Flight {
     pub distance_m: f64,
     pub elapsed_s: f64,
     pub inflation: f64,
+    #[serde(default)]
+    pub canopy: Canopy,
     pub phase: Phase,
     pub flow: Flow,
     /// Signed loss of wing area, positive on the pilot's right.
@@ -211,6 +215,7 @@ impl Flight {
             distance_m: 0.,
             elapsed_s: 0.,
             inflation: 0.,
+            canopy: Canopy::default(),
             phase: Phase::Inflating,
             flow,
             flow_until_s: FLOW_PERIOD_S,
@@ -230,11 +235,11 @@ impl Flight {
         Ok(flight)
     }
 
-    fn max_run_speed(self, air: Air) -> f64 {
+    fn max_run_speed(&self, air: Air) -> f64 {
         3.4 + 2.7 * air.fitness.clamp(0., 1.) + 1.5 * self.grade
     }
 
-    fn lift_speed(self) -> f64 {
+    fn lift_speed(&self) -> f64 {
         6.4 * speed_scale(self.position[2])
     }
 
@@ -247,6 +252,7 @@ impl Flight {
             return Err("Secours déjà déclenché.");
         }
         self.reserve = true;
+        self.canopy = Canopy::default();
         self.collapse = 0.;
         self.stall_risk = 0.;
         self.stalled = false;
@@ -268,15 +274,22 @@ impl Flight {
         }
         let turn = turn.clamp(-1., 1.);
         let brake = brake.clamp(0., 1.);
-        // At most 50 ms between ground probes even at a low frame rate.
-        let steps = (dt_s * 20.).ceil() as usize;
+        // Resolve the fastest rib motion and control transients at 60 Hz
+        // or better, including on slow devices and when replaying inputs.
+        let steps = (dt_s * 60.).ceil() as usize;
         let dt = dt_s / steps as f64;
-        for _ in 0..steps {
-            self.elapsed_s += dt;
+        // Keep the frame boundary exact even when dt is a recurring fraction.
+        let start = self.elapsed_s;
+        for i in 1..=steps {
+            self.elapsed_s = start + if i == steps { dt_s } else { i as f64 * dt };
             // Keep collision detection per substep, but amortise the ring
             // of terrain probes over several metres of travel.
             if self.elapsed_s >= self.flow_until_s || air.sun.is_none() {
-                self.flow = airflow(self.position, air, terrain);
+                let flow = airflow(self.position, air, terrain);
+                if self.phase == Phase::Flying && !self.reserve {
+                    self.canopy.wind_change(self.heading_deg, self.flow, flow);
+                }
+                self.flow = flow;
                 self.flow_until_s = self.elapsed_s + FLOW_PERIOD_S;
             }
             let result = if self.phase == Phase::Flying {
@@ -284,7 +297,7 @@ impl Flight {
             } else if brake > 0.7 {
                 Outcome::Aborted("Décollage interrompu.")
             } else {
-                self.launch(dt, air, terrain)
+                self.launch(dt, turn, brake, air, terrain)
                     .map_or_else(Outcome::Aborted, |()| Outcome::Active)
             };
             if result != Outcome::Active {
@@ -297,6 +310,8 @@ impl Flight {
     fn launch(
         &mut self,
         dt: f64,
+        turn: f64,
+        brake: f64,
         air: Air,
         terrain: &impl Fn([f64; 2]) -> Option<Ground>,
     ) -> Result<(), &'static str> {
@@ -305,9 +320,15 @@ impl Flight {
         if max_speed + head < self.lift_speed() {
             return Err(WEAK);
         }
+        let loads = self.load_canopy(dt, turn, brake, air.time_s);
+        if self.canopy.rise < 1. {
+            self.canopy.raise(dt, head, self.grade);
+        } else {
+            self.canopy.swing(dt, self.airspeed_mps, 0.);
+        }
         if self.phase == Phase::Inflating {
-            self.inflation = (self.inflation + dt * (0.32 + head * 0.04)).min(1.);
-            if self.inflation >= 1. {
+            self.inflation = (self.canopy.pressure / 0.96).min(1.);
+            if self.inflation >= 1. && self.canopy.rise >= 1. {
                 self.phase = Phase::Running;
             }
             return Ok(());
@@ -328,13 +349,15 @@ impl Flight {
         }
         self.position = [point[0], point[1], ground.height_m];
         self.distance_m += d;
-        if self.airspeed_mps >= self.lift_speed() && self.groundspeed_mps >= 2.5 {
+        if self.airspeed_mps * loads.lift_fraction.clamp(0., 1.).sqrt() >= self.lift_speed()
+            && self.groundspeed_mps >= 2.5
+        {
             self.phase = Phase::Flying;
         }
         Ok(())
     }
 
-    fn disturbances(&mut self, dt: f64, turn: f64, brake: f64, air: Air) {
+    fn disturbances(&mut self, dt: f64, turn: f64, brake: f64) {
         if self.reserve {
             self.reserve_inflation = (self.reserve_inflation + dt / 3.).min(1.);
             return;
@@ -350,8 +373,9 @@ impl Flight {
             }
             return;
         }
-        let pressure = ((brake - 0.78) / 0.22).clamp(-2., 1.);
-        self.stall_risk = (self.stall_risk + dt * pressure / 2.6).clamp(0., 1.);
+        let pull = self.canopy.left_brake.min(self.canopy.right_brake);
+        let overload = ((pull - 0.78) / 0.22).clamp(-2., 1.);
+        self.stall_risk = (self.stall_risk + dt * overload / 2.4).clamp(0., 1.);
         if self.stall_risk >= 1. {
             self.stalled = true;
             self.collapse = 0.;
@@ -374,8 +398,11 @@ impl Flight {
         } else {
             self.rough_s += dt * (rough - 0.55) * 2.5;
             if self.rough_s >= 1. {
-                let [x, y, _] = self.position;
-                let side = (air.time_s / 15. + x / 43. - y / 71.).cos().signum();
+                let side = if self.canopy.right_pressure <= self.canopy.left_pressure {
+                    1.
+                } else {
+                    -1.
+                };
                 self.collapse = side * (0.25 + 0.4 * rough);
                 self.rough_s = -4.;
             }
@@ -392,7 +419,12 @@ impl Flight {
     ) -> Outcome {
         let [x, y, z] = self.position;
         let scale = speed_scale(z);
-        self.disturbances(dt, turn, brake, air);
+        self.disturbances(dt, turn, brake);
+        let loads = if self.reserve {
+            canopy::Loads::default()
+        } else {
+            self.load_canopy(dt, turn, brake, air.time_s)
+        };
         let (target, roll) = if self.reserve {
             (0., 0.)
         } else if self.stalled {
@@ -400,16 +432,21 @@ impl Flight {
             // resumes normal gliding. Do not extrapolate its polar to zero.
             (if brake < 0.35 { 8.5 } else { 2.5 }, 0.)
         } else {
-            let buffet = self.flow.turbulence * (air.time_s / 2. + x / 30. - y / 45.).sin();
-            (
-                10.4 - 4.8 * brake - 2. * self.collapse.abs(),
-                (turn * 31. + 55. * self.collapse + 9. * buffet).clamp(-52., 52.),
-            )
+            ((canopy::TRIM - loads.speed_loss).max(3.), loads.roll)
         };
         let target = target * scale;
-        let decel = (self.airspeed_mps - target) * 0.95;
+        let mut decel = (self.airspeed_mps - target) * 0.95;
+        if !self.reserve {
+            self.canopy.swing(dt, self.airspeed_mps, -decel);
+            decel -= 1.9 * self.canopy.surge.sin();
+        }
         self.airspeed_mps -= decel * dt;
-        self.bank_deg += (roll - self.bank_deg) * (1. - (-dt / 0.55).exp());
+        // The wing keeps rolling as the brake lines unload. Integrate
+        // angular velocity before the angle so an input cannot snap it back.
+        let w = 2.7;
+        let rate = &mut self.canopy.roll_rate;
+        *rate += dt * (w * w * (roll - self.bank_deg) - 1.58 * w * *rate);
+        self.bank_deg += dt * *rate;
         let bank = self.bank_deg.to_radians();
         // Coordinated turn: horizontal lift component supplies centripetal acceleration.
         if !self.reserve && !self.stalled {
@@ -428,12 +465,13 @@ impl Flight {
             let drag = ((self.reserve_inflation - 0.25) / 0.75).max(0.);
             (9.5 - 5.2 * drag) * scale
         } else if self.stalled {
-            9. * scale
+            // The canopy takes time to empty even after separation.
+            (1. + 9. * (1. - loads.lift_fraction).max(0.)) * scale
         } else {
             let speed = self.airspeed_mps / scale;
             let polar = 1. + 0.04 * (speed - 8.5).powi(2) + 1.5 * (7. - speed).max(0.).powi(2);
-            let flare = 0.4 * decel.max(0.);
-            (polar * scale / bank.cos().powf(1.5) - flare).max(0.25) + 7. * self.collapse.abs()
+            let flare = 0.4 * decel.max(0.) - self.canopy.pilot_sink();
+            (polar * scale / bank.cos().powf(1.5) - flare).max(0.25) + loads.sink
         } - self.flow.lift_mps;
         // Vertical inertia lets the pilot separate from the slope while the
         // wing accelerates from takeoff speed towards its trim speed.
@@ -698,11 +736,13 @@ mod tests {
     fn save_and_resume_preserve_trajectory() {
         let mut f = takeoff(FAIR);
         f.step(6., 0., 0., FAIR, &valley);
+        f.step(0.15, 0.8, 0.2, FAIR, &valley);
         let mut copy: Flight = serde_json::from_str(&serde_json::to_string(&f).unwrap()).unwrap();
         f.step(1., -0.5, 0.1, FAIR, &valley);
         for _ in 0..20 {
             copy.step(0.05, -0.5, 0.1, FAIR, &valley);
         }
+        assert_eq!(f.canopy.shape(), copy.canopy.shape());
         for (a, b) in f.position.into_iter().zip(copy.position) {
             assert!((a - b).abs() < 1e-6);
         }
@@ -732,6 +772,199 @@ mod tests {
         }),
         ..FAIR
     };
+
+    #[test]
+    fn filling_starts_in_the_middle_and_crosswind_swaps_the_leading_tip() {
+        let start = |wind_dir_deg| {
+            let air = Air {
+                wind_dir_deg,
+                wind_mps: 3.,
+                ..FAIR
+            };
+            let mut f = Flight::new(START, 0., air, &valley).unwrap();
+            assert_eq!(f.canopy.shape(), [[0.; 4]; 44]);
+            f.step(1., 0., 0., air, &valley);
+            assert_eq!(f.phase, Phase::Inflating);
+            assert!(f.canopy.pressure > 0.3 && f.canopy.pressure < 0.6);
+            f.canopy.shape()
+        };
+        let right = start(40.);
+        let left = start(320.);
+        assert!(right[21][0] > right[0][0] && right[0][0] > right[43][0]);
+        for (r, l) in right.into_iter().zip(left.into_iter().rev()) {
+            assert_eq!(r, l);
+        }
+    }
+
+    #[test]
+    fn each_brake_bends_its_trailing_edge_and_release_is_progressive() {
+        let mut straight = airborne(180.);
+        straight.step(1., 0., 0., FAIR, &meadow);
+        let mut right = straight;
+        let mut left = straight;
+        right.step(0.7, 1., 0., FAIR, &meadow);
+        left.step(0.7, -1., 0., FAIR, &meadow);
+        let ribs = right.canopy.shape();
+        assert!(ribs[10][2] > 0.25 && ribs[33][2] == 0.);
+        assert!(ribs[10][1] < ribs[33][1] && ribs[10][3] > ribs[33][3]);
+        assert!(right.canopy.right_pressure < right.canopy.left_pressure);
+        assert!(right.bank_deg > 10. && (right.bank_deg + left.bank_deg).abs() < 1e-6);
+        for (r, l) in ribs.into_iter().zip(left.canopy.shape().into_iter().rev()) {
+            assert_eq!(r, l);
+        }
+        right.step(0.05, 0., 0., FAIR, &meadow);
+        assert!((0.1..0.25).contains(&right.canopy.shape()[10][2]));
+        right.step(1., 0., 0., FAIR, &meadow);
+        assert!(right.canopy.shape()[10][2] < 0.001);
+        let mut flare = straight;
+        flare.step(1., 1., 1., FAIR, &meadow);
+        straight.step(1., 0., 0., FAIR, &meadow);
+        assert_eq!(flare.canopy.left_brake, flare.canopy.right_brake);
+        assert!(flare.bank_deg.abs() < 1e-6 && flare.airspeed_mps < straight.airspeed_mps - 2.);
+    }
+
+    #[test]
+    fn the_same_air_and_controls_give_different_flight_with_a_soft_tip() {
+        let mut intact = airborne(180.);
+        intact.step(2., 0., 0., FAIR, &meadow);
+        let mut closing = intact;
+        closing.collapse = 0.6;
+        closing.step(0.5, 0., 0., FAIR, &meadow);
+        assert!(closing.canopy.shape()[0][0] < 0.15 && closing.canopy.shape()[43][0] > 0.9);
+        // Keep the entire pilot state, launch, weather and controls identical.
+        // Transfer only the deformed canopy, without a scripted closure.
+        let mut soft = Flight {
+            canopy: closing.canopy,
+            ..intact
+        };
+        for f in [&mut intact, &mut soft] {
+            f.step(0.25, 0., 0., FAIR, &meadow);
+            assert_eq!(f.collapse, 0.);
+        }
+        assert!(soft.airspeed_mps < intact.airspeed_mps);
+        assert!(soft.sink_mps > intact.sink_mps);
+        assert!(soft.bank_deg > 2. && soft.heading_deg > 0.1);
+        assert!(soft.position[0] > intact.position[0]);
+        soft.step(2., 0., 0., FAIR, &meadow);
+        assert!(soft.canopy.right_pressure > 0.99);
+    }
+
+    #[test]
+    fn headwind_drop_softens_the_wing_until_airspeed_recovers() {
+        let mut f = airborne(180.);
+        let breeze = Air {
+            wind_mps: 5.,
+            gust_mps: 5.,
+            ..FAIR
+        };
+        f.step(4., 0., 0., breeze, &meadow);
+        let mut steady = f;
+        let calm = Air {
+            wind_mps: 0.,
+            gust_mps: 0.,
+            ..FAIR
+        };
+        steady.step(0.2, 0., 0., breeze, &meadow);
+        f.step(0.2, 0., 0., calm, &meadow);
+        assert!(f.canopy.pressure < steady.canopy.pressure - 0.05);
+        assert!(f.canopy.shape()[21][1] < steady.canopy.shape()[21][1] - 0.1);
+        assert!(f.airspeed_mps < steady.airspeed_mps);
+        for (flight, air) in [(&mut f, calm), (&mut steady, breeze)] {
+            flight.step(9., 0., 0., air, &meadow);
+            assert!(flight.canopy.pressure > 0.999);
+        }
+        assert!((f.airspeed_mps - steady.airspeed_mps).abs() < 0.01);
+        assert!((f.groundspeed_mps - steady.groundspeed_mps - 5.).abs() < 0.01);
+    }
+
+    #[test]
+    fn thermal_lift_changes_across_the_span_without_extra_probes() {
+        let [x, y, z] = thermal_cues(START, SUNNY, &meadow)[0].bird;
+        let west = airflow([x - 25., y, z], SUNNY, &meadow);
+        let east = airflow([x + 25., y, z], SUNNY, &meadow);
+        assert!(west.lift_gradient[0] > 0.01 && east.lift_gradient[0] < -0.01);
+        let mut f = airborne(135.);
+        f.flow = Flow {
+            lift_gradient: west.lift_gradient,
+            ..Flow::default()
+        };
+        for _ in 0..10 {
+            f.load_canopy(0.05, 0., 0., 0.);
+        }
+        let ribs = f.canopy.shape();
+        assert!(ribs[0][1] > ribs[43][1] + 0.01);
+    }
+
+    #[test]
+    fn filling_precedes_rotation_and_the_sail_passes_overhead_before_settling() {
+        let mut f = Flight::new(START, 0., FAIR, &valley).unwrap();
+        f.step(0.5, 0., 0., FAIR, &valley);
+        assert!(f.canopy.pressure > 0.15 && f.canopy.rise < 0.05);
+        f.step(0.75, 0., 0., FAIR, &valley);
+        assert!((0.3..0.6).contains(&f.canopy.rise));
+        f.step(1.75, 0., 0., FAIR, &valley);
+        assert_eq!(f.phase, Phase::Running);
+        assert_eq!(f.canopy.rise, 1.);
+        assert!((0.1..0.3).contains(&f.canopy.surge));
+        let overshoot = f.canopy.surge;
+        f.step(1., 0., 0., FAIR, &valley);
+        assert!(f.canopy.surge < overshoot * 0.7);
+    }
+
+    #[test]
+    fn bank_peaks_after_release_and_the_harness_swings_back_under_the_wing() {
+        let mut neutral = airborne(200.);
+        neutral.step(6., 0., 0., FAIR, &meadow);
+        let mut turn = neutral;
+        turn.step(0.5, 1., 0., FAIR, &meadow);
+        let release = turn.bank_deg;
+        assert!(turn.canopy.roll_rate > 20.);
+        turn.step(0.3, 0., 0., FAIR, &meadow);
+        assert!(turn.canopy.right_brake < 0.05 && turn.bank_deg > release + 4.);
+        turn.step(2.2, 0., 0., FAIR, &meadow);
+        assert!(turn.bank_deg.abs() < 0.5);
+
+        let mut braking = neutral;
+        braking.step(1., 0., 0.9, FAIR, &meadow);
+        let aft = braking.canopy.surge;
+        assert!(aft < -0.07);
+        braking.step(0.25, 0., 0., FAIR, &meadow);
+        assert!(braking.canopy.surge < aft);
+        braking.step(1.75, 0., 0., FAIR, &meadow);
+        assert!(braking.canopy.surge > 0.05);
+        braking.step(3., 0., 0., FAIR, &meadow);
+        assert!(braking.canopy.surge.abs() < 0.02);
+    }
+
+    #[test]
+    fn angular_response_is_consistent_across_frame_rates() {
+        let trial = |fps: u32| {
+            let dt = 1. / f64::from(fps);
+            let mut f = Flight::new(START, 0., FAIR, &valley).unwrap();
+            let mut peak = 0_f64;
+            for _ in 0..4 * fps {
+                f.step(dt, 0., 0., FAIR, &valley);
+                peak = peak.max(f.canopy.surge);
+            }
+            let mut f = airborne(200.);
+            let mut bank = 0_f64;
+            let mut swing = 0_f64;
+            for i in 0..6 * fps {
+                let turn = f64::from(i < fps / 2);
+                let brake = f64::from((2 * fps..3 * fps).contains(&i)) * 0.9;
+                f.step(dt, turn, brake, FAIR, &meadow);
+                bank = bank.max(f.bank_deg);
+                swing = swing.min(f.canopy.surge);
+            }
+            [peak.to_degrees(), bank, swing.to_degrees(), f.heading_deg]
+        };
+        let reference = trial(120);
+        for fps in [20, 30, 60] {
+            for (a, b) in trial(fps).into_iter().zip(reference) {
+                assert!((a - b).abs() < 0.5, "{fps} Hz: {a} vs {b}");
+            }
+        }
+    }
 
     #[test]
     fn thermal_strength_depends_on_sun_exposure_and_ground_cover() {
@@ -913,6 +1146,7 @@ mod tests {
         assert!(!f.stalled && f.stall_risk > 0.5);
         f.step(3., 0., 1., FAIR, &meadow);
         assert!(f.stalled && f.sink_mps > 8.);
+        assert!(f.canopy.pressure < 0.25 && f.canopy.shape()[21][1] < -0.8);
         let z = f.position[2];
         f.step(0.6, 0., 0., FAIR, &meadow);
         assert!(f.stalled);
@@ -940,6 +1174,8 @@ mod tests {
         f.heading_deg = 90.;
         f.step(1.5, 0., 0., turbulent, &lee);
         assert!(f.flow.turbulence >= 0.65 && f.collapse == 0.);
+        let shape = f.canopy.shape();
+        assert!(shape.iter().any(|rib| (rib[1] - shape[21][1]).abs() > 0.1));
         f.step(1.5, 0., 0., turbulent, &lee);
         assert!(f.collapse.abs() > 0.4);
         let side = f.collapse.signum();
