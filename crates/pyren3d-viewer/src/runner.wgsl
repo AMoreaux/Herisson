@@ -5,9 +5,8 @@
 // there the colour is `runner.tee`. Lit like the vegetation: sun with the
 // terrain's cast shadows, sky ambient, bounce, haze.
 //
-// The shadow pipeline (`vs_runner_shadow`) draws the LOD1 mesh flattened
-// along the sun onto the ground plane under the runner, with depth writes,
-// so overlapping triangles darken once.
+// Render the LOD1 mesh from the sun. The terrain samples this depth
+// directly, so the shadow never adds geometry to the eye pass.
 
 struct RunnerU {
     model: mat4x4<f32>,
@@ -16,8 +15,6 @@ struct RunnerU {
     // x fade-in alpha (dithered), y shadow opacity, z desaturation (other
     // players paused or without signal, US-24; 0 for the local runner).
     params: vec4<f32>,
-    // Ground plane under the runner: xyz normal, w = dot(normal, point).
-    plane: vec4<f32>,
     // Garment left/right, then pack left/right. Zero outside Aventure.
     snow: vec4<f32>,
     // RGB and trim, sleeve length, lower hem in undeformed coordinates.
@@ -698,19 +695,10 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
 
 @vertex
 fn vs_runner_shadow(in: RunnerIn,@builtin(vertex_index) index:u32) -> @builtin(position) vec4<f32> {
-    let m = runner.model * runner_skin(in);
-    let world = (m * vec4<f32>(runner_position(in,index), 1.0)).xyz;
-    let sun = normalize(frame.sun_dir.xyz);
-    let n = runner.plane.xyz;
-    let along = max(dot(n, sun), 0.08);
-    let t = (dot(n, world) - runner.plane.w) / along;
-    let flat = world - sun * t + n * 0.03;
-    return frame.view_proj * vec4<f32>(flat, 1.0);
-}
-
-@fragment
-fn fs_runner_shadow() -> @location(0) vec4<f32> {
-    return vec4<f32>(0.02, 0.03, 0.05, runner.params.y);
+    let local = runner_skin(in) * vec4<f32>(runner_position(in,index), 1.);
+    // Use only the linear part of the model to stay relative to the feet.
+    let offset = runner.model * vec4<f32>(local.xyz, 0.);
+    return frame.runner_light * vec4<f32>(offset.xyz, 1.);
 }
 
 // Each suspension segment is a screen-facing ribbon. Keep signed distance

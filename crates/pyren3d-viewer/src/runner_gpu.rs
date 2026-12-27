@@ -1,6 +1,6 @@
 //! The Trail runner on the GPU (US-22): a skinned mesh drawn in the main
-//! pass (LOD0) and its sun shadow (LOD1) flattened onto the ground under
-//! it. Joint matrices live in one uniform buffer (4 KiB for 64 joints).
+//! pass (LOD0) and a depth atlas seen from the sun (LOD1).
+//! Joint matrices live in one uniform buffer (4 KiB for 64 joints).
 //!
 //! US-24: the same meshes also draw up to [`OTHER_SLOTS`] other players
 //! (each with its own uniform: pose, outfit colour, fade), LOD0 with its
@@ -18,6 +18,9 @@ const RUNNER_WGSL: &str = include_str!("runner.wgsl");
 pub const MAX_JOINTS: usize = crate::outfit::JOINTS;
 /// Full meshes of other players (US-24: 2 at most).
 pub const OTHER_SLOTS: usize = 2;
+const SHADOW_SIDE: u32 = 256;
+/// World origin and opacity for each horizontal tile, local runner first.
+pub type ShadowCasters = [[f32; 4]; 1 + OTHER_SLOTS];
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -36,7 +39,6 @@ pub struct RunnerUniform {
     pub model: [f32; 16],
     pub tee: [f32; 4],
     pub params: [f32; 4],
-    pub plane: [f32; 4],
     pub snow: [f32; 4],
     pub garment: [[f32; 4]; 3],
     pub patina: [f32; 4],
@@ -51,6 +53,15 @@ impl RunnerUniform {
     // Pressure is non-negative even before inflation. The reserve and
     // multiplayer replicas only use the joint transform.
     pub const NO_WING: [[f32; 4]; 44] = [[-1., 0., 0., 0.]; 44];
+
+    fn shadow_origin(&self) -> [f32; 4] {
+        [
+            self.model[12],
+            self.model[13],
+            self.model[14],
+            self.params[1],
+        ]
+    }
 
     /// Centre and axes of the moving wing, for a soft shadow on the
     /// actual slope. Use the middle ribs to follow heave and pitch.
@@ -100,6 +111,9 @@ pub struct OtherSlot {
 pub struct RunnerGpu {
     pipeline: wgpu::RenderPipeline,
     shadow: wgpu::RenderPipeline,
+    pub shadow_map: wgpu::TextureView,
+    shadow_frame: wgpu::BindGroup,
+    casters: ShadowCasters,
     suspension: wgpu::RenderPipeline,
     empty: wgpu::BindGroup,
     uniform: wgpu::Buffer,
@@ -178,6 +192,7 @@ impl RunnerGpu {
     pub fn new(
         device: &wgpu::Device,
         frame_layout: &wgpu::BindGroupLayout,
+        frame_uniform: &wgpu::Buffer,
         format: wgpu::TextureFormat,
         terrain_wgsl: &str,
     ) -> Self {
@@ -194,7 +209,7 @@ impl RunnerGpu {
             layout: &empty_layout,
             entries: &[],
         });
-        let layout_entry = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("runner"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
@@ -215,7 +230,7 @@ impl RunnerGpu {
         });
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("runner"),
-            layout: &layout_entry,
+            layout: &uniform_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: uniform.as_entire_binding(),
@@ -231,7 +246,7 @@ impl RunnerGpu {
                 });
                 let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("other-runner"),
-                    layout: &layout_entry,
+                    layout: &uniform_layout,
                     entries: &[wgpu::BindGroupEntry {
                         binding: 0,
                         resource: uniform.as_entire_binding(),
@@ -250,7 +265,30 @@ impl RunnerGpu {
             .collect();
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("runner"),
-            bind_group_layouts: &[Some(frame_layout), Some(&empty_layout), Some(&layout_entry)],
+            bind_group_layouts: &[
+                Some(frame_layout),
+                Some(&empty_layout),
+                Some(&uniform_layout),
+            ],
+            immediate_size: 0,
+        });
+        // The regular frame group samples the depth atlas. Bind only its
+        // uniform while writing the atlas, sharing the single-buffer layout.
+        let shadow_frame = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("runner-shadow-frame"),
+            layout: &uniform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: frame_uniform.as_entire_binding(),
+            }],
+        });
+        let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("runner-shadow"),
+            bind_group_layouts: &[
+                Some(&uniform_layout),
+                Some(&empty_layout),
+                Some(&uniform_layout),
+            ],
             immediate_size: 0,
         });
         let attributes = [
@@ -285,25 +323,30 @@ impl RunnerGpu {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &attributes,
         })];
-        let make = |label: &str, vs: &str, fs: &str, blend: bool, write_depth: bool, bias: i32| {
+        let make = |label: &str, vs: &str, fs: Option<&str>, blend: bool, write_depth: bool| {
+            let targets = [Some(wgpu::ColorTargetState {
+                format,
+                blend: blend.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
-                layout: Some(&layout),
+                layout: Some(if fs.is_some() {
+                    &layout
+                } else {
+                    &shadow_layout
+                }),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(vs),
                     compilation_options: Default::default(),
                     buffers: &buffers,
                 },
-                fragment: Some(wgpu::FragmentState {
+                fragment: fs.map(|entry| wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some(fs),
+                    entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: blend.then_some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    targets: &targets,
                 }),
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
@@ -315,37 +358,32 @@ impl RunnerGpu {
                     depth_write_enabled: Some(write_depth),
                     depth_compare: Some(wgpu::CompareFunction::Less),
                     stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState {
-                        constant: bias,
-                        slope_scale: if bias != 0 { -1.0 } else { 0.0 },
-                        clamp: 0.0,
-                    },
+                    bias: wgpu::DepthBiasState::default(),
                 }),
                 multisample: wgpu::MultisampleState::default(),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let pipeline = make("runner", "vs_runner", "fs_runner", false, true, 0);
-        let shadow = make(
-            "runner-shadow",
-            "vs_runner_shadow",
-            "fs_runner_shadow",
-            true,
-            true,
-            -4,
-        );
+        let pipeline = make("runner", "vs_runner", Some("fs_runner"), false, true);
+        let shadow = make("runner-shadow", "vs_runner_shadow", None, false, true);
         let suspension = make(
             "runner-suspension",
             "vs_suspension",
-            "fs_suspension",
+            Some("fs_suspension"),
             true,
             false,
-            0,
         );
         Self {
             pipeline,
             shadow,
+            shadow_frame,
+            shadow_map: crate::shadow::depth_texture(
+                device,
+                SHADOW_SIDE * (1 + OTHER_SLOTS as u32),
+                SHADOW_SIDE,
+            ),
+            casters: Default::default(),
             suspension,
             empty,
             uniform,
@@ -421,14 +459,65 @@ impl RunnerGpu {
         }
     }
 
-    pub fn write(&self, queue: &wgpu::Queue, uniform: &RunnerUniform) {
+    pub fn write(&mut self, queue: &wgpu::Queue, uniform: &RunnerUniform) {
+        self.casters[0] = uniform.shadow_origin();
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(uniform));
     }
 
     /// This frame's pose of another player in slot `slot` (US-24).
-    pub fn write_other(&self, queue: &wgpu::Queue, slot: usize, uniform: &RunnerUniform) {
+    pub fn write_other(&mut self, queue: &wgpu::Queue, slot: usize, uniform: &RunnerUniform) {
         if let Some(other) = self.others.get(slot) {
+            self.casters[slot + 1] = uniform.shadow_origin();
             queue.write_buffer(&other.uniform, 0, bytemuck::bytes_of(uniform));
+        }
+    }
+
+    /// Use the same active slots for drawing and sampling. A hidden or
+    /// distant runner may still have the previous pose in its uniform.
+    pub fn shadow_casters(&self) -> ShadowCasters {
+        let mut casters = self.casters;
+        if !self.visible || !self.shadow_on {
+            casters[0][3] = 0.;
+        }
+        for (caster, other) in casters[1..].iter_mut().zip(&self.others) {
+            if !other.visible || !other.lod0 || !other.shadow_on {
+                caster[3] = 0.;
+            }
+        }
+        casters
+    }
+
+    pub fn draw_shadows(&self, encoder: &mut wgpu::CommandEncoder, casters: &ShadowCasters) {
+        let Some(mesh) = &self.lod1 else { return };
+        if !casters.iter().any(|c| c[3] > 0.) {
+            return;
+        }
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("runner sun"),
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.shadow_map,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.shadow);
+        pass.set_bind_group(0, &self.shadow_frame, &[]);
+        pass.set_bind_group(1, &self.empty, &[]);
+        pass.set_vertex_buffer(0, mesh.vertex.slice(..));
+        pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
+        let side = SHADOW_SIDE as f32;
+        let binds = std::iter::once(&self.bind).chain(self.others.iter().map(|o| &o.bind));
+        for (i, (caster, bind)) in casters.iter().zip(binds).enumerate() {
+            if caster[3] > 0. {
+                pass.set_viewport(i as f32 * side, 0., side, side, 0., 1.);
+                pass.set_bind_group(2, bind, &[]);
+                pass.draw_indexed(0..mesh.opaque, 0, 0..1);
+            }
         }
     }
 
@@ -437,19 +526,12 @@ impl RunnerGpu {
         pass: &mut wgpu::RenderPass<'a>,
         bind: &'a wgpu::BindGroup,
         mesh: &'a MeshBuffers,
-        shadow: bool,
     ) {
         pass.set_bind_group(2, bind, &[]);
         pass.set_pipeline(&self.pipeline);
         pass.set_vertex_buffer(0, mesh.vertex.slice(..));
         pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
         pass.draw_indexed(0..mesh.opaque, 0, 0..1);
-        if let (true, Some(lod1)) = (shadow, &self.lod1) {
-            pass.set_pipeline(&self.shadow);
-            pass.set_vertex_buffer(0, lod1.vertex.slice(..));
-            pass.set_index_buffer(lod1.index.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..lod1.count, 0, 0..1);
-        }
     }
 
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
@@ -461,19 +543,14 @@ impl RunnerGpu {
         }
         pass.set_bind_group(1, &self.empty, &[]);
         if self.visible {
-            self.draw_mesh(
-                pass,
-                &self.bind,
-                self.local.as_ref().unwrap_or(lod0),
-                self.shadow_on,
-            );
+            self.draw_mesh(pass, &self.bind, self.local.as_ref().unwrap_or(lod0));
         }
         for other in self.others.iter().filter(|o| o.visible) {
             let mesh = other
                 .dressed
                 .as_ref()
                 .unwrap_or(if other.lod0 { lod0 } else { lod1 });
-            self.draw_mesh(pass, &other.bind, mesh, other.lod0 && other.shadow_on);
+            self.draw_mesh(pass, &other.bind, mesh);
         }
     }
 

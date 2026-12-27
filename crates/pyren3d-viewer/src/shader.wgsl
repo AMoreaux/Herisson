@@ -78,6 +78,8 @@ struct Frame {
     headlamps: array<vec4<f32>,8>, // pairs of lens/range and aim/intensity
     thermal_clouds: array<vec4<f32>,3>, // world centres and strength
     wing_shadow: mat4x4<f32>, // axes and reciprocal scales, centre and opacity
+    runner_light: mat4x4<f32>, // sun view relative to each runner
+    runner_casters: array<vec4<f32>,3>, // feet and opacity, local runner first
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -105,6 +107,7 @@ var land_cover: texture_2d<f32>;
 @group(0) @binding(12) var horizon_sampler: sampler;
 @group(0) @binding(11) var terrain_horizons: texture_2d<f32>;
 @group(0) @binding(7) var lake_relief: texture_2d<f32>;
+@group(0) @binding(15) var runner_depth: texture_depth_2d;
 
 fn cretes() -> bool {
     return frame.sun_dir.w >= 1.;
@@ -1597,6 +1600,28 @@ fn sail_shade(world: vec3<f32>, sun: vec3<f32>, visibility: f32) -> f32 {
     return 1. - 0.52 * wing[3].w * (1.-rim) * beam * (1.-smoothstep(27.,54.,t));
 }
 
+// Compare each actual terrain fragment with the body on the same sun ray.
+// No tangent plane or division by the angle between slope and light.
+fn runner_shade(world: vec3<f32>, facing: f32, visibility: f32) -> f32 {
+    if facing <= 0. || visibility <= 0. { return 1.; }
+    var shade = 0.;
+    for (var i = 0; i < 3; i++) {
+        let caster = frame.runner_casters[i];
+        if caster.w <= 0. { continue; }
+        let offset = world - caster.xyz;
+        if dot(offset,offset) > 22.*22. { continue; }
+        let p = frame.runner_light * vec4<f32>(offset,1.);
+        // Leave a texel at each edge so filtering cannot read the next runner.
+        if any(abs(p.xy) > vec2<f32>(0.99)) || p.z <= 0. { continue; }
+        let uv = p.xy * vec2<f32>(0.5,-0.5) + 0.5;
+        let atlas = vec2<f32>((f32(i)+uv.x)/3.,uv.y);
+        let lit = textureSampleCompareLevel(runner_depth,shadow_sampler,atlas,p.z);
+        let fade = 1.-smoothstep(14.,22.,length(offset));
+        shade = max(shade, caster.w * (1.-lit) * fade);
+    }
+    return 1.-shade * visibility * smoothstep(0.,0.12,facing);
+}
+
 fn terrain_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, h: vec4<f32>) -> f32 {
     let sectors = max(vec4<f32>(sun.xz,-sun.xz),vec4<f32>(0.));
     let weights = sectors/max(dot(sectors,vec4<f32>(1.)),0.001);
@@ -1919,7 +1944,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             *(0.62+0.38*visibility));
         ground = mix(ground,ridge_haze(mix(surface,jade,0.68*diorama()),dist),coverage);
     }
-    return ground;
+    return ground * runner_shade(world,facing,visibility);
 }
 
 // Advect two overlapping samples, resetting each one only while invisible.
@@ -2665,6 +2690,7 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         lit = shore_stones(lit,in.world,local_lake,footprint,visibility,bank*bare*(1.-path_cover));
     }
     lit = flowing_water(lit,in.world,normalize(in.normal)) * site_shade(in.world) * eclipse_shade(in.world) + dawn_beam(in.world.xz);
+    lit *= runner_shade(in.world,dot(geo_n,sun),visibility);
     let ring = selection_ring(in.world.xz);
     lit = mix(lit, vec3<f32>(1.0, 0.478, 0.239), clamp(ring, 0.0, 0.85));
 

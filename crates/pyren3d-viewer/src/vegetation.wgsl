@@ -834,6 +834,9 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let lit = basin_light(surface,in.world,n,horizon,uv,incidence,cavity);
             surface = mix(lit,surface,smoothstep(220.,450.,dist));
         }
+        if kind == 2 || kind == 3 {
+            surface *= runner_shade(in.world,ndl,sunlight);
+        }
         let faded = ridge_haze(ridge_tone(surface),dist);
         let local = 0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21));
         let shaded = mix(faded+local,ridge_sky(-view_dir),fog_amount(in.world));
@@ -914,6 +917,9 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     }
     if material == 2 || material >= 4 {
         lit *= canopy_shade(in.world,sun);
+    }
+    if kind == 2 || kind == 3 {
+        lit *= runner_shade(in.world,ndl,visibility);
     }
     lit *= sail_shade(in.world, sun, visibility);
     let fog = fog_amount(in.world);

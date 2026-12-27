@@ -344,11 +344,11 @@ so even at 64× the runner stays at the chosen distance.
   foot's offset, analytic two-bone IK (thigh, calf), the foot tilted onto the
   DEM normal within ±30°. Off from 4× and at rest seen from more than 10 m
   (faded over 0.25 s).
-- **Shadow and light:** lit like the US-21 vegetation (sun, sky, bounce,
-  haze) and receiving the terrain's cast shadow from the US-18 map. Its own
-  shadow is the LOD1 mesh flattened along the sun onto the ground plane under
-  it (DEM normal), 42 % dark, drawn after the runner with depth writes so
-  overlapping triangles darken once; faded out when the sun is under 2–8°.
+- **Shadow and light.** The runner receives sunlight, skylight, bounce light,
+  haze and the terrain's cast shadows. On sunlit ground the silhouette follows
+  each triangle of the visible terrain, including changes in slope. It darkens
+  the ground by up to 42 % and fades as the sun drops from 8° to 2°. Illustrated
+  and Diorama keep their soft contact shadow on marked and unmarked paths.
 
 ### Blender dressing room
 
@@ -822,14 +822,15 @@ deterministic: the same source gives the same bytes. The native tests
 - **Jog stride.** The pack's jog is a fast run (5.9 m/s); its swings are cut
   to 60 % so the 0.6–1.8 clip-rate range covers 2.2 to 5 m/s. Sprint is not
   used.
-- **Runner shadow.** The US-18 shadow map is one map over the whole drawn
-  terrain with metre-scale texels, cached until the sun or the tiles change;
-  drawing a 1.8 m runner into it every frame would cost a full redraw and
-  stay invisible. The runner's shadow is the LOD1 mesh projected along the
-  sun on the local ground plane instead (it can float or sink a little on
-  very uneven ground under a low sun). The runner receives the terrain's
-  shadow but not the trees' (US-21 trees do not cast into the map either)
-  nor its own.
+- **Runner shadow.** The cached terrain shadow map has metre-scale texels.
+  A separate depth atlas gives the runner and up to two nearby players one
+  256 × 256 tile each. The GPU draws their animated LOD1 bodies from the sun
+  and compares the ground depth along each ray. This keeps the silhouette
+  on the terrain even when the sun grazes a ridge. Overlapping silhouettes
+  darken the ground once. Shadows fade from 14 to 22 m from each runner.
+  Boulders and the Hospice de France pavement sample the same atlas as
+  the terrain. Cinematic mode uses its existing local shadow map for both
+  the runners and nearby objects to avoid a second silhouette.
 - **Feet height.** The runner stands on the drawn terrain mesh (the same
   triangles as the GPU, as US-21 does for trees) rather than on the
   bilinear DEM, so a coarse mesh (« Économe ») does not hide its legs; in
