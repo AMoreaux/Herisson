@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tentLight } from "./tent-view.js";
+import { nearbyPitch } from "./adventure-inventory.js";
 import { navigation, relativePoint } from "./adventure-navigation.js";
 import { currentLayout, kitConfirmation } from "./adventure-inventory.js";
 import { serviceReadings } from "./adventure-services.js";
@@ -487,6 +488,14 @@ test("a refusal inside a preview is a verdict, not a command failure", t => {
   const result = adventureCommand("camp-preview", {id:"tente-trek",site:6});
   assert.match(campPreviewPanel(result.candidate, [candidate]), /Arbre trop proche.*camp-confirm[^>]*disabled/);
   assert.throws(() => adventureCommand("camp-confirm"), /Terrain indisponible/);
+});
+
+test("Le conseil de terrain distingue la position actuelle, le déplacement et les tuiles absentes", () => {
+  const here = { status:"site", direction:"Est", shelter:"Tarp", slope:4, bearing:"Ouest", offset:0 };
+  assert.match(nearbyPitch(here), /rester ici/);
+  assert.match(nearbyPitch({ ...here, offset:12 }), /12 m .*Ouest.*actualise/);
+  assert.match(nearbyPitch({status:"unknown"}), /indisponible/);
+  assert.match(nearbyPitch({status:"blocked"}), /Aucun emplacement/);
 });
 
 test("camp preview lets players inspect blocked sites but only pitch on clear ground", () => {

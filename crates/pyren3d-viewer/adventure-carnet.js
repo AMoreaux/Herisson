@@ -9,7 +9,7 @@ import { wardrobe } from "./adventure-wardrobe.js";
 import { esc } from "./course.js";
 import { challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
 import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { art, daylightMargin, itinerary, inventory, restActions, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { art, daylightMargin, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -23,7 +23,6 @@ export const names = {
   start: "Première sortie",
   athlete: "Compétences",
   pack: "Équipement",
-  gestures: "Gestes à l’arrêt",
   autonomy: "Mon itinéraire",
   shop: "Boutique",
   refuge: "Refuge",
@@ -731,8 +730,6 @@ export function renderBook(view, s, gear = {}, command) {
       return refuge(view, s, gear);
     case "autonomy":
       return itinerary(s);
-    case "gestures":
-      return restActions(s, true);
     case "pack":
     case "shop":
       return inventory(s, view, gear);
@@ -879,11 +876,13 @@ function exploits({ journey: j, pack, here }, { completed, section }) {
   };
   const total = earned.size + remaining;
   const titles = section === "first-km" && earned.has("1 km") ? ["1 km", ...[...earned].filter(t => t !== "1 km")] : [...earned];
-  return `<section class="av-achievements">
+  return `<nav class="av-tabs av-feat-switch" aria-label="Exploits">
+    ${button("feat-list", "À accomplir · " + remaining, "todo", 'aria-pressed="' + !done + '"' + (!remaining ? " disabled" : ""))}
+    ${button("feat-list", "Accomplis · " + earned.size, "done", 'aria-pressed="' + !!done + '"' + (!earned.size ? " disabled" : ""))}
+    </nav>
+    <section class="av-achievements">
     <div class="av-achievement-head"><b>${earned.size} / ${total} exploits</b>${button("rewards", "Historique des gains")}</div>
     <progress aria-label="Exploits accomplis" max="${total || 1}" value="${earned.size}"></progress>
-    <div class="av-feat-switch">${button("feat-list", "À accomplir · " + remaining, "todo", 'aria-pressed="' + !done + '"' + (!remaining ? " disabled" : ""))}
-    ${button("feat-list", "Accomplis · " + earned.size, "done", 'aria-pressed="' + !!done + '"' + (!earned.size ? " disabled" : ""))}</div>
     ${!remaining ? note("Tous les exploits sont accomplis !") : ""}
     ${done ? titles.map(feat).join("") : groups.map(([group, titles]) => {
       const pending = titles.filter(title => !earned.has(title));

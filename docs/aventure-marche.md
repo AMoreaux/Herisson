@@ -124,15 +124,7 @@ Dans une montée soutenue, observe ses épaules se soulever et écoute les deux 
 
 Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent davantage. À cadence maximale, la marche conserve la longueur de pas nécessaire pour que les pieds restent calés sur le sol. La fatigue des jambes et du cœur incline aussi le buste. Ces mouvements restent visibles sur ton appareil et suivent tes jauges sans changer ta vitesse ni le coût de l’effort. La réduction des animations les désactive.
 
-### Choisir un geste à l’arrêt
-
-Arrête-toi sur le sentier et choisis **Gestes** à côté des commandes de caméra, ou **Mon sac → Gestes à l’arrêt**. Choisis par exemple **Refaire les lacets**. Le traileur se baisse, tend les deux brins du lacet gauche puis se relève. En Drone ou en Poursuite, tu gardes la vue choisie. Depuis la Carte ou la vue Immersive, le menu annonce le passage en Poursuite avant de lancer un geste. Reprends la marche pour interrompre le geste. Sans intervention, au bout de quelques secondes, il observe aussi le paysage, se gratte la tête ou ajuste sa tenue.
-
-Les gestes dépendent de ce que tu portes. Il faut une montre au poignet pour lire l’heure, une casquette sans casque ni frontale pour en ajuster la visière et des manches longues pour les remonter. Les lacets et le nettoyage des chaussures demandent une pente modérée et des chaussures sans crampons. Les mains occupées, tu peux encore regarder autour de toi. Les animations réduites désactivent ces gestes. Si ton appareil utilise la carte de secours en 2D, tu peux toujours boire, manger et gérer ton sac. Les gestes purement visuels et le studio ne sont pas proposés.
-
-Après une montée soutenue, arrête-toi quelques secondes avec les mains libres. Le traileur reprend son souffle, mains sur les genoux. Il peut aussi s’étirer, bâiller quand la fatigue augmente ou se frictionner les bras par temps froid. Tu peux déclencher chacun de ces gestes dans **Gestes**.
-
-Le menu propose aussi de régler les bretelles, le casque ou les bâtons si tu les portes. Sur des manches longues, choisis **Enfiler ou retirer les moufles intégrées**. Le traileur rabat les deux poignets l’un après l’autre. Attends la fin pour garder le changement. Cet effet visuel disparaît au changement de haut ou au rechargement. Il ne modifie ni l’isolation ni le stock.
+À l’arrêt, le personnage garde sa posture de repos. Tu peux boire, manger ou manipuler ton matériel depuis le sac, y compris sur la carte de secours en 2D.
 
 ### Reconnaître ton personnage
 
@@ -140,7 +132,7 @@ Le vestiaire et les scènes de refuge reprennent le modèle du sentier dès qu�
 
 Quand tu croises un marcheur, ses pieds et ses bâtons cherchent aussi leurs appuis. Pour les autres joueurs, le jeu estime la foulée à partir des déplacements visibles et du relief. Le contenu du sac et les jauges d’effort de chacun restent privés.
 
-La transpiration du modèle d’effort et la pluie foncent le haut. Sur un sentier mouillé, les pas projettent de la boue. Les chaussures et les mollets gardent aussi des traces de neige. Pour les enlever, brosse les deux chaussures ou traverse l’eau. Les traces s’atténuent avec le temps. Elles sont locales à la partie et au vêtement porté. Elles ne changent ni la protection de la tenue ni le stock.
+La transpiration du modèle d’effort et la pluie foncent le haut. Sur un sentier mouillé, les pas projettent de la boue. Les chaussures et les mollets gardent aussi des traces de neige. Les traces s’atténuent avec le temps et disparaissent quand tu traverses l’eau. Elles sont locales à la partie et au vêtement porté. Elles ne changent ni la protection de la tenue ni le stock.
 
 ### Mains, sac et ravitaillement
 
@@ -154,14 +146,14 @@ Les bouchées et le retour du papier sont visuels. Ils ne créent aucun déchet 
 
 ### Photo et rejeu
 
-Sur le sentier en 3D, choisis **Poursuite** ou **Drone**. Ouvre **Photo et rejeu** près de **Gestes** (**Photo** sur téléphone) ou appuie sur **P**. La commande reste aussi dans les réglages, sous Options sur les petits écrans. **Fermer**, **Échap** ou **P** rend la main. En solo, le studio met la marche en pause et respecte une pause déjà active.
+Sur le sentier en 3D, choisis **Poursuite** ou **Drone**. Ouvre **Photo et rejeu** près des commandes de caméra (**Photo** sur téléphone) ou appuie sur **P**. La commande reste aussi dans les réglages, sous Options sur les petits écrans. **Fermer**, **Échap** ou **P** rend la main. En solo, le studio met la marche en pause et respecte une pause déjà active.
 
 - **Caméra** propose cinq vues. **Libre / suivi** donne accès aux réglages de la photo et au suivi automatique du film. **Poitrine** accompagne le buste. **Subjective** place le regard devant le visage, avec les bras, les mains et les objets visibles lorsqu’ils passent devant toi. **Bord du sentier** pose une caméra fixe et change de poste au fil du trajet. **Drone cinéma** survole le sentier en arc de cercle. Pour conserver une vue après fermeture, appuie sur **Garder en marche**. Pour la quitter, tourne la caméra, zoome ou change de vue. Tu peux aussi choisir **Libre / suivi** puis **Reprendre la vue normale**.
 - **Photo** conserve la pose visible. Les mains libres, tu peux choisir Salut, Victoire ou À l’horizon. L’angle, la distance et la hauteur se règlent en cadrage libre. **Aperçu** replie les réglages. Le bouton d’enregistrement télécharge localement le canevas 3D au format PNG, sans les commandes du jeu.
 - **Photo de groupe** et **rejeu collectif** reprennent les poses de deux partenaires au maximum, parmi les membres confirmés de ta cordée affichés en 3D à moins de 14 m. Rapprochez-vous avant d’ouvrir le studio. Le cadrage libre s’élargit pour inclure le groupe. Seule ta pose est modifiable. La cordée, l’horloge et un éventuel itinéraire automatique continuent en direct pendant que tu regardes le film. En fermant, tu retrouves l’aventure à son état actuel et une nouvelle prise commence.
 - **Rejeu** est disponible après une seconde de jeu. Pause, lecture et déplacement du curseur permettent d’enregistrer aussi une image du film. En réduction des animations, le film s’ouvre en pause, sans mouvement orbital de la caméra.
 - **Moments forts** assemble jusqu’à quatre extraits d’environ trois secondes dans l’ordre du trajet. La sélection retient les gestes, la marche en cordée, les changements d’altitude et les déplacements ou virages les plus marqués. Elle garde ces moments au-delà des trente secondes du rejeu, pendant la session en cours.
-- **Plans rapprochés** se règle dans le studio et dans **Gestes**, y compris en cordée. En Drone ou en Poursuite, la caméra cadre la flasque, les lacets ou l’ouverture du sac, puis retrouve la vue en cours. Tourne la caméra ou zoome pour reprendre la main pendant le geste. La pause et la réduction des animations interrompent ces plans. Les gestes de repos spontanés restent dans la vue courante. Sur un sommet, marque une halte pour voir le cadrage rapproché au premier souffle puis le recul au-dessus de la vallée. Reprends la marche pour en sortir.
+- **Plans rapprochés** se règle dans **Photo et rejeu**, y compris en cordée. En Drone ou en Poursuite, la caméra cadre la flasque ou l’ouverture du sac, puis retrouve la vue en cours. Tourne la caméra ou zoome pour reprendre la main pendant le geste. La pause et la réduction des animations interrompent ces plans. Sur un sommet, marque une halte pour voir le cadrage rapproché au premier souffle puis le recul au-dessus de la vallée. Reprends la marche pour en sortir.
 
 Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain, la météo et la lumière sont ceux du rendu courant. Le défilement du soleil est facultatif. La mémoire est limitée à 721 images de la prise, la pose photo courante et les quatre extraits du montage. Le film reste local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un changement de partenaires efface aussi les moments forts. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo exige le modèle 3D chargé et une vue extérieure, hors refuge, repos, bivouac, nage, vol et escalade.
 
@@ -477,7 +469,7 @@ Quand tu bois, la partie souple de la flasque se plisse sous ta main. Le bouchon
 
 Une barre se présente par le bout, un gel par le haut du sachet. Pour une poudre ou une pastille, le traileur tient le contenant choisi dans l’autre main quand elle est libre. Les gestes de remplissage, de cuisine, de soins, de réglage de la frontale et de consultation du GPS ont chacun leur mouvement. Le passage en vue subjective avec les jumelles reste immédiat.
 
-#### Enchaîner plusieurs gestes à l’arrêt
+#### Enchaîner des actions du sac
 
 Sur le sentier, range par exemple une barre et une flasque remplie dans le compartiment principal. Dans **Sac > Tenue et objets**, ouvre **Enchaîner des actions du sac**, ajoute **Manger** puis **Boire** et touche **Commencer**. Tu peux enlever une étape avec **×** avant le départ. La liste propose les gestes disponibles qui demandent un arrêt, y compris préparer une boisson, utiliser une pastille ou remplacer une pile.
 
@@ -1106,13 +1098,13 @@ Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences 
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
-Sur le sentier ou dans le refuge, ouvre **Personnage** pour retrouver ton équipement, tes quatre disciplines et ton prochain objectif. Fais tourner ton personnage avec les flèches ou en faisant glisser l’image. Touche un objet porté ou tenu pour ouvrir sa fiche. Les onglets **Compétences**, **Sac** et **Exploits** restent accessibles en haut de l’écran.
+Sur le sentier ou dans le refuge, ouvre **Personnage** pour retrouver ton équipement, tes quatre disciplines et ton prochain objectif. Fais tourner ton personnage avec les flèches ou en faisant glisser l’image. Touche un objet porté ou tenu pour ouvrir sa fiche. Les quatre onglets gardent leur place en haut de l’écran pour que tu puisses passer de **Personnage** à **Compétences**, **Sac** ou **Exploits** sans chercher la commande. Le trait orange indique la page ouverte et, sur la ligne suivante, le rangement ou la liste d’exploits en cours.
 
 La jauge dorée indique le nombre de succès nécessaires au prochain statut. Les barres bleues suivent l’expérience dans le niveau en cours de chaque discipline. Ces compteurs se mettent à jour pendant la marche. À l’Hospice de France, la carte du personnage peut ouvrir la fiche de la prochaine boucle.
 
 Après le premier kilomètre, la carte peut aussi proposer le retrait du sac de 5 L. Si tu portes encore la ceinture de départ, **Retirer et équiper le sac de 5 L** range la ceinture au coffre. Décoche la case pour garder la ceinture sur toi et laisser le sac au coffre.
 
-**Exploits** regroupe les succès et le matériel à débloquer. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+Dans **Exploits**, choisis **À accomplir** pour voir les prochains succès et le matériel à débloquer, ou **Accomplis** pour retrouver tes réussites. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
 
 Le carnet assombrit le décor 3D sans le flouter pour limiter les clignotements pendant le défilement. Le décor reste visible et peut continuer à bouger.
 
