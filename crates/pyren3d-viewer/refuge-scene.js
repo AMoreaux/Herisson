@@ -1,5 +1,5 @@
-import { refugeActors } from "./refuge-actors.js";
-import { npcLook, visitorMesh } from "./adventure-avatar.js";
+import { refugeActors, roomOccupants } from "./refuge-actors.js";
+import { visitorMesh } from "./adventure-avatar.js";
 import { renderMesh } from "./gear-render.js";
 
 export function portrait(canvas, look) {
@@ -9,7 +9,7 @@ export function portrait(canvas, look) {
 }
 
 // Coordinates in metres as in tools/huts.py. One indexed draw per Blender
-// collection, plus the same keeper as in the other Adventure previews.
+// collection, plus individual batches for the occupants.
 const huts = {
   "refuge:way/63820853": ["hospice", [0.21, 0.41, 0.42]],
   "refuge:way/220270171": ["renclusa", [0.11, 0.32, 0.26]],
@@ -52,7 +52,7 @@ flat in int surface;
 uniform sampler2D wood, stone, tile, peaks, shade, print;
 uniform vec3 eye, accent;
 uniform float daylight, storm, time, door;
-uniform bool dynamicMesh;
+uniform bool dynamicMesh, snow, hospice;
 out vec4 color;
 
 float light(vec3 normal, vec3 source) {
@@ -71,6 +71,42 @@ float ambient() {
   return .27 + .73 * texture(shade,uv/vec2(24,16)).r;
 }
 
+// Water stays on the pane as the camera moves. Flakes drift past it.
+float randomCell(vec2 cell) {
+  vec3 q = fract(cell.xyx * vec3(.1031,.103,.0973));
+  q += dot(q,q.yzx + 33.33);
+  return fract((q.x+q.y)*q.z);
+}
+vec3 windowView(vec2 pane) {
+  vec3 ray = normalize(p-eye);
+  vec2 view = vec2(.5+atan(ray.x,ray.y)/6.2831853,clamp(.5-asin(ray.z)/2.35619,.002,.998));
+  vec3 sky = mix(vec3(1.,.96,.86),vec3(.29,.62,.97),smoothstep(-.03,.62,ray.z));
+  float glint = 0.;
+  if (storm > .0) {
+    vec2 grid = pane * vec2(23.,snow ? 8. : 3.5);
+    float speed = randomCell(vec2(floor(grid.x),.3));
+    grid.y += speed * 7. + time*(snow ? 2.+speed : .12+.45*speed);
+    float seed = randomCell(floor(grid));
+    vec2 d = fract(grid)-vec2(.24+.52*seed,.51);
+    if (snow) d.x += .19*sin(2.*time+seed*28.);
+    d.y *= snow ? 2.8 : 4.7;
+    float radius = length(d);
+    float drop = (1.-smoothstep(.035,.14,radius)) * smoothstep(.16,.67,seed);
+    if (snow) glint = drop;
+    else {
+      view += d*.15*drop;
+      float trail = (1.-smoothstep(.005,.04,abs(d.x)))*smoothstep(.0,.11,d.y)
+                    *(1.-smoothstep(.1,2.1,d.y));
+      glint = drop*(.34-6.*d.y) + .17*trail*seed;
+    }
+  }
+  vec4 ridge = texture(peaks,view);
+  vec3 valley = mix(sky, ridge.rgb*1.1+.08, ridge.a);
+  valley = mix(valley,vec3(.68,.75,.81),storm*(.79-.4*ridge.a));
+  vec3 dawn = mix(vec3(1.11,.66,.42),vec3(1.),smoothstep(.35,1.,daylight));
+  return mix(valley*vec3(.12,.2,.39),valley*dawn,sqrt(daylight)) + glint*(.26+.54*daylight);
+}
+
 void main(){
   if (!dynamicMesh && door > 0. && abs(p.x) < .68 && p.y < -3.84 && p.z < 2.26) discard;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
@@ -87,19 +123,18 @@ void main(){
     base *= mix(clay, vec3(clay.r), .83) * 1.19;
   }
   if (surface == 4) {
-    vec3 ray = normalize(p-eye);
-    vec2 view = vec2(.5 + .55*(axis.x>.5 ? ray.y : ray.x), .49 - .94*ray.z);
-    vec3 sky = texture(peaks,clamp(view,.002,.998)).rgb;
-    sky = mix(sky,vec3(.69,.75,.81),storm*.52);
-    vec3 sunlight = mix(vec3(1.47,.94,.71),vec3(1.49,1.54,1.6),daylight);
-    color = vec4(mix(sky*vec3(.19,.27,.54),sky*sunlight + .13,daylight),1);
+    color = vec4(windowView(uv),1);
     return;
   }
   if (surface == 5) { color = vec4(tint,1); return; }
   if (surface == 6) {
     float x = 26.*p.x + 3.*sin(7.*p.z+time);
     float h = p.z + .052*sin(x+time*2.) + .085*cos(1.7*x-time*3.) + .035*sin(x*3.);
-    color = vec4(1.-smoothstep(.65,.94,h),1.-smoothstep(.39,.73,h),.39*(1.-smoothstep(.36,.6,h)),1);
+    float flame = (1.-smoothstep(.55,.78,h))*(1.-smoothstep(.31,.41,abs(p.x+3.95)));
+    float coal = randomCell(floor(uv*vec2(23.,42.))) * (1.-smoothstep(.37,.48,p.z));
+    vec3 heat = mix(vec3(.13,.043,.018),vec3(1.,.26,.025),smoothstep(.0,.55,flame));
+    heat += vec3(.2,.65,.31)*smoothstep(.64,1.,flame)*(1.-coal);
+    color = vec4(heat,1);
     return;
   }
   if (surface == 7) {
@@ -118,10 +153,16 @@ void main(){
   vec3 lit = mix(vec3(.43,.34,.31),vec3(.56,.55,.55),sun) + n.z*.094;
   float spots = light(n,vec3(-3.2,2.,2.85)) + light(n,vec3(2.,2.,2.85))
               + light(n,vec3(sign(p.x)*3.95,-2.,2.88)) + light(n,vec3(0.,-2.,2.94));
-  lit += vec3(1.,.78,.53)*spots*(1.1-.31*sun);
+  lit += vec3(1.,.78,.53)*spots*(1.1-.31*sun)*(1.-.39*max(0.,-n.z));
+  if (hospice) {
+    float bar = light(n,vec3(-5.05,2.31,2.26)) + light(n,vec3(-.56,2.31,2.26));
+    lit += vec3(.38,.245,.11)*bar*(1.-smoothstep(2.2,2.46,p.z));
+    lit += vec3(.64,.43,.22)*light(n,vec3(clamp(p.x,2.7,4.87),-3.68,2.36));
+  }
   lit += vec3(.76,.9,1.)*sun*(light(n,vec3(sign(p.x)*5.95, .97,2.1))+
                                 light(n,vec3(sign(p.x)*5.95,-1.6,2.1)))*.95;
-  lit += vec3(1.,.35,.055)*light(n,vec3(-3.95,-2.62,.65))*(1.49+.12*sin(time*4.));
+  float fire = 1.57+.115*sin(time*5.)+.083*sin(time*9.7)+.042*sin(time*13.4);
+  lit += vec3(1.,.39,.082)*light(n,vec3(-3.95,-2.62,.65))*fire;
   // Project the western casements across the aisle, including the sill
   // and mullions. A softer pool of light remains in overcast weather.
   vec2 pane = p.yz + (p.x+5.85)*vec2(.28,.334);
@@ -133,7 +174,10 @@ void main(){
   float table = smoothstep(.76,.81,p.z);
   lit += vec3(.54,.42,.26) * max(0.,n.z) * max(aisle,table) * beam * sun * (1.-storm);
   if (dynamicMesh) lit += vec3(.23,.215,.21) * (.6+.4*dot(n,normalize(eye-p)));
-  color = vec4(base * lit * ambient(),1.);
+  vec3 rgb = base * lit * ambient();
+  // Roll off bright lamps on pale walls and skin.
+  vec3 excess = max(vec3(0.),rgb-.78);
+  color = vec4(min(vec3(.78),rgb) + excess/(1.+excess*4.4),1.);
 }`;
 
 // A single atlas for the hut name, paper map and chalkboard.
@@ -163,54 +207,19 @@ async function resource(name, signal) {
   const response = await fetch("assets/huts/" + name, { signal });
   if (!response.ok) throw Error(name);
   if (name.endsWith(".bin")) return response.arrayBuffer();
-  return createImageBitmap(await response.blob());
-}
-
-function keeper() {
-  const mesh = visitorMesh(npcLook([0,2,0,1,1,1,0], "kiprun-run-900-pluie-h", "chaussures-sentier"));
-  if (mesh.indices) {
-    // Preserve the indexed topology for both ray picking and the GPU.
-    const count = mesh.positions.length / 3;
-    if (count > 65535) throw new RangeError("Maillage du gardien trop grand");
-    const data = new ArrayBuffer(2 + count*10 + mesh.indices.length*2);
-    const bytes = new DataView(data);
-    bytes.setUint16(0, count, true);
-    for (let i=0; i<count; i++) {
-      const o = 2 + i*10;
-      bytes.setInt16(o, 1000*(mesh.positions[3*i]-3.1), true);
-      bytes.setInt16(o+2, 1000*(3.04-mesh.positions[3*i+2]), true);
-      bytes.setInt16(o+4, 1020*mesh.positions[3*i+1], true);
-    }
-    for (let i=0; i<count; i++) bytes.setUint32(8+i*10, mesh.paint[i] << 8);
-    new Uint16Array(data,2+count*10).set(mesh.indices);
-    return data;
-  }
-  const data = new ArrayBuffer(2 + mesh.length * 36);
-  const bytes = new DataView(data);
-  bytes.setUint16(0, mesh.length * 3, true);
-  let i = 0;
-  for (const [a,b,c,hex] of mesh) {
-    for (const [x,y,z] of [a,b,c]) {
-      const offset = 2 + i*10;
-      bytes.setInt16(offset, 1000*(x-3.1), true);
-      bytes.setInt16(offset+2, 1000*(3.04-z), true);
-      bytes.setInt16(offset+4, 1020*y, true);
-      bytes.setUint32(offset+6, parseInt(hex.slice(1),16) << 8);
-      bytes.setUint16(2 + mesh.length*30 + i*2, i, true);
-      i++;
-    }
-  }
-  return data;
+  return createImageBitmap(await response.blob(), { premultiplyAlpha: "none" });
 }
 
 // Use the very same triangles for taps and rendering. Five shorts per vertex
 // cover XYZ in millimetres and the four bytes of paint without copying them.
 export function roomGeometry(common, room) {
-  const meshes = [common, room, keeper()].map(data => {
+  const occupants = roomOccupants();
+  const meshes = [common, room].map(data => {
     const count = new DataView(data).getUint16(0, true);
     return { vertices: new Int16Array(data, 2, count*5), indices: new Uint16Array(data, 2+count*10) };
   });
-  const [furniture, shell, host] = meshes;
+  const [furniture, shell] = meshes;
+  meshes.push(...occupants.meshes);
   function pick([x,y,z], [dx,dy,dz]) {
     const ox = 1000*x, oy = 1000*y, oz = 1000*z;
     let nearest = Infinity, hit;
@@ -236,7 +245,7 @@ export function roomGeometry(common, room) {
         hit = mesh;
       }
     }
-    if (hit === host) return "advice";
+    if (hit?.key) return hit.key;
     const X = ox+dx*nearest, Y = oy+dy*nearest, Z = oz+dz*nearest;
     if (hit === shell) {
       if (Z < 1) return "floor";
@@ -252,14 +261,14 @@ export function roomGeometry(common, room) {
     if (X > -2360) return "shop";
     return Y > 3800 ? "kitchen" : "advice";
   }
-  return { meshes, pick };
+  return { meshes, pick, occupants };
 }
 
 export async function interior(canvas, journal, signal) {
   const [name, accent] = huts[journal.room] || huts["refuge:way/63820853"];
   const [common, room, shade, wood, stone, tile, peaks, atlas] = await Promise.all([
     "common.bin", name + ".bin", "shade.webp", "oak_wood_planks.webp", "rustic_stone_wall.webp",
-    "brown_floor_tiles.webp", "aneto.webp", "map.webp",
+    "brown_floor_tiles.webp", "view-" + name + ".webp", "map.webp",
   ].map(file => resource(file, signal)));
   signal.throwIfAborted();
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
@@ -280,6 +289,7 @@ export async function interior(canvas, journal, signal) {
   gl.enable(gl.DEPTH_TEST);
   const uniform = key => gl.getUniformLocation(program, key);
   gl.uniform3fv(uniform("accent"), accent);
+  gl.uniform1i(uniform("hospice"), name === "hospice");
   const images = { wood, stone, tile, peaks, shade, print: signs(journal.at, atlas) };
   Object.entries(images).forEach(([key, image], i) => {
     const texture = gl.createTexture();
@@ -292,7 +302,8 @@ export async function interior(canvas, journal, signal) {
     image.close?.();
   });
   atlas.close();
-  const { meshes, pick } = roomGeometry(common, room);
+  const { meshes, pick, occupants } = roomGeometry(common, room);
+  signal.addEventListener("abort",occupants.dispose,{once:true});
   // Static Blender meshes, skinned characters and loose objects all use
   // signed XYZ millimetres and four paint bytes. Keep one VAO per stream.
   function meshSlot(indexed) {
@@ -313,11 +324,13 @@ export async function interior(canvas, journal, signal) {
     signal.addEventListener("abort", () => gl.deleteVertexArray(vao));
     return { vao, buffer };
   }
-  const draws = meshes.map(({ vertices, indices }) => {
-    const { vao } = meshSlot(true);
-    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-    return { vao, count: indices.length };
+  const draws = meshes.map(mesh => {
+    const { vao, buffer } = meshSlot(true);
+    if (!mesh.key) {
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+    }
+    return { vao, buffer, mesh };
   });
   const { vao: actors, buffer } = meshSlot(false);
   let bytes = new DataView(new ArrayBuffer(0));
@@ -362,7 +375,7 @@ export async function interior(canvas, journal, signal) {
       gl.drawElements(gl.TRIANGLES, last.length, gl.UNSIGNED_SHORT, 0);
     };
   }
-  function draw({ eye, camera, width, height, focal, door=0, faces, bodies }, light, storm, time, moving) {
+  function draw({ eye, camera, width, height, focal, door=0, faces, bodies, cinematic }, light, storm, time, moving) {
     const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt((moving ? 340000 : 1500000)/(width*height)));
     const w = Math.round(width*ratio), h = Math.round(height*ratio);
     if (canvas.width !== w || canvas.height !== h) {
@@ -375,17 +388,40 @@ export async function interior(canvas, journal, signal) {
     gl.uniform3fv(uniform("eye"), eye);
     gl.uniform2f(uniform("lens"), 2*focal/width, 2*focal/height);
     gl.uniform1f(uniform("daylight"), light);
-    gl.uniform1f(uniform("storm"), storm);
+    gl.uniform1f(uniform("storm"), Math.abs(storm));
+    gl.uniform1i(uniform("snow"), storm < 0);
     gl.uniform1f(uniform("time"), time);
     gl.uniform1f(uniform("door"), door);
     gl.uniform1i(uniform("dynamicMesh"), 0);
-    for (const { vao, count } of draws) {
+    if (!cinematic) occupants.update(time);
+    for (const batch of draws) {
+      const { mesh, vao, buffer } = batch;
+      if (!mesh.indices.length || (mesh.key && cinematic)) continue;
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+      if (mesh.key) {
+        gl.uniform1i(uniform("dynamicMesh"), 1);
+        if (mesh.indices !== batch.indices) {
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
+          batch.indices = mesh.indices;
+        }
+        if (mesh.revision !== batch.revision) {
+          gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+          gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.DYNAMIC_DRAW);
+          batch.revision = mesh.revision;
+        }
+      }
+      gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_SHORT,0);
     }
     if (faces || bodies?.length) gl.uniform1i(uniform("dynamicMesh"), 1);
     if (faces?.length) stream(faces);
     bodies?.forEach((body, i) => (slots[i] ??= bodySlot())(body));
   }
-  return { draw, pick, refugeActors };
+  function gestures(time, inView) {
+    const host = inView([-3.1,3.04,1.56]), friend = inView([3.108,-1.355,1.22]);
+    if (!host && !friend) return false;
+    occupants.update(time);
+    return draws.some(({ mesh, revision }) => mesh.revision !== revision &&
+      ((host && mesh.key === "advice") || (friend && mesh.key === "seat")));
+  }
+  return { draw, pick, refugeActors, guests: occupants.guests, gestures };
 }

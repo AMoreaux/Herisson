@@ -12,11 +12,23 @@ export const nightCamp = Object.freeze({
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
-export function landscapeMix({ indoor, altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, story, walkerDistance = 0, fire = 0, fireDistance = Infinity }) {
-  if (indoor) return {
-    fire: 0.88, wind: 0.04 + 0.12 * clamp((wind || 0) / 48), rain: 0.08 * clamp((rain || 0) / 6),
-    leaves: 0, lake: 0, birds: 0, insects: 0,
-  };
+export function landscapeMix({ indoor, listener, altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, story, walkerDistance = 0, fire = 0, fireDistance = Infinity }) {
+  if (indoor) {
+    // Metres in the Blender plan. Project onto the listener's right axis,
+    // softening the stereo image at close range and away from the glass.
+    const { position: [x, y], yaw } = listener ?? { position: [0, -3.15], yaw: 0 };
+    const side = (dx, dy) => (dx * Math.cos(yaw) - dy * Math.sin(yaw)) / Math.hypot(dx, dy, 1);
+    const dx = -3.95 - x, dy = -2.87 - y;
+    const pane = (x < 0 ? -5.88 : 5.88) - x, row = (y < -.315 ? -1.6 : .97) - y;
+    const glass = clamp(1 - Math.hypot(pane, row) / 4);
+    return {
+      fire: .10 + .74 / (1 + (dx*dx + dy*dy) / 7), firePan: .66 * side(dx, dy),
+      wind: .035 + (.07 + .075 * glass) * clamp((wind || 0) / 48),
+      rain: (.055 + .19 * glass) * clamp(Math.sqrt((rain || 0) / 6)),
+      windowPan: .62 * glass * side(pane, row), glass,
+      leaves: 0, lake: 0, birds: 0, insects: 0,
+    };
+  }
   const high = clamp((altitude - 1900) / 800);
   const exposure = forest ? 0.22 : rock ? 1 : 0.38 + high * 0.62;
   const breeze = clamp(wind / 48);
@@ -50,11 +62,12 @@ function stereoNoise(ctx) {
   return noise;
 }
 
-function background(ctx, master, noise, impulse, story, levels) {
+function background(ctx, master, noise, impulse, story, levels, indoor) {
   const source = ctx.createBufferSource();
   source.buffer = noise;
   const stage = impulse && storyStage(ctx, master, source, impulse, story, levels);
   const output = stage ? stage.outside : master;
+  const hut = indoor && hutSounds(ctx, output, noise, levels);
   const chorus = ctx.createGain(), storm = ctx.createGain();
   chorus.connect(output);
   storm.connect(output);
@@ -66,13 +79,14 @@ function background(ctx, master, noise, impulse, story, levels) {
     ["leaves", 1850, 0.78, 0.085],
     ["lake", 620, 1.15, 0.125],
     ["rain", 3900, 0.5, 0.12],
-  ].map(([name, hz, q, scale]) => {
+  ].filter(([name]) => !indoor || (name !== "leaves" && name !== "lake")).map(([name, hz, q, scale]) => {
     const filter = ctx.createBiquadFilter(), level = ctx.createGain();
     filter.type = "bandpass";
     filter.frequency.value = hz;
     filter.Q.value = q;
     level.gain.value = 0;
-    const pan = name === "fire" || name === "wind" || (stage && name === "leaves") ? ctx.createStereoPanner() : null;
+    const spatial = name === "fire" || name === "wind" || (stage && name === "leaves") || (indoor && name === "rain");
+    const pan = spatial ? ctx.createStereoPanner() : null;
     const input = source.connect(filter);
     if (stage && name === "wind") {
       const soft = ctx.createBiquadFilter();
@@ -100,6 +114,7 @@ function background(ctx, master, noise, impulse, story, levels) {
       source.stop(ctx.currentTime + .45);
     },
     update(mix, t, scene, musicLevel, nature) {
+      if (hut) hut(scene, t);
       if (stage) {
         const view = perspective(scene);
         stage.update(scene, mix, view, musicLevel, nature, t);
@@ -143,19 +158,25 @@ function background(ctx, master, noise, impulse, story, levels) {
           if (playFoley(ctx, level, "embers", 1.7, t)) nextEmbers = t + 3 + Math.random() * 3;
         }
         if (pan && name !== "leaves") {
-          const side = name === "fire" ? scene.firePan : -0.5 * scene.windPan;
+          const side = name === "fire" ? mix.firePan ?? scene.firePan : mix.windowPan ?? -0.5 * scene.windPan;
           pan.pan.setTargetAtTime(side || 0, t, 0.14);
         }
         let motion = name === "rain" ? 1 : name === "lake" ? 0.21 + 0.72 * ripple : 0.35 + gust;
         if (stage && name === "fire") motion = .76 + .2 * Math.sin(t * 3.8) + .13 * Math.sin(t * 1.3);
         if (stage && name === "rain") filter.frequency.setTargetAtTime(2350 + 850 * gust, t, .34);
+        if (indoor && name === "rain") {
+          filter.frequency.setTargetAtTime(890 + 1440 * mix.glass, t, .22);
+          // A few separate impacts on the near pane, only when it rains.
+          if (mix.glass * mix.rain > .01 && Math.random() < 2 * mix.rain)
+            impact(ctx, pan, noise, t + Math.random() * .05, 1650 + 1400 * Math.random(), .42 * mix.rain * mix.glass, .04);
+        }
         if (name === "wind") {
           // A sheltered rustle gives way to a brighter gust above the trees.
           const ridge = scene.indoor || scene.forest ? 0 : clamp(((scene.altitude ?? 0) - 1750) / 1200);
           const lift = ridge * (110 + 240 * clamp((scene.wind ?? 0) / 48)) * gust;
           filter.frequency.setTargetAtTime(115 + 200 * gust + lift, t, 0.4);
         }
-        level.gain.setTargetAtTime(mix[name] * scale * motion, t, name === "lake" ? 0.23 : 0.75);
+        level.gain.setTargetAtTime(mix[name] * scale * motion, t, indoor || name === "lake" ? 0.23 : 0.75);
       }
     },
   };
@@ -225,29 +246,70 @@ export function storyFade(scene) {
   return level;
 }
 
-// Short, filtered tones on the landscape bus. The muted syllables are
-// intentionally unintelligible and never use a player's microphone.
-function lodgeSound(ctx, output, door) {
-  if (door && playFoley(ctx, output, "latch", .23)) {
-    playFoley(ctx, output, "door", .19, ctx.currentTime + .49);
-    return;
+// Short, damped contacts share the noise buffer with the weather.
+function impact(ctx, output, noise, t, hz, strength, length) {
+  const source = ctx.createBufferSource(), body = ctx.createBiquadFilter(), level = ctx.createGain();
+  source.buffer = noise;
+  body.type = "bandpass";
+  body.Q.value = 2.4;
+  body.frequency.value = hz;
+  level.gain.setValueAtTime(0, t);
+  level.gain.linearRampToValueAtTime(strength, t + .005);
+  level.gain.exponentialRampToValueAtTime(.025 * strength, t + length * .65);
+  level.gain.linearRampToValueAtTime(0, t + length);
+  source.connect(body).connect(level).connect(output);
+  source.start(t, Math.random() * 3);
+  source.stop(t + length);
+}
+
+function hutSounds(ctx, output, noise, levels) {
+  // Match the camera's 84 cm stride. Start partway through the first step.
+  const stride = .84, first = .5;
+  let previous, lastPoll = -1, lastStep = -1, distance = first, foot = 1;
+  return ({ listener, hut }, t) => {
+    const position = listener?.position;
+    const from = previous;
+    const moved = position && from ? Math.hypot(position[0] - from[0], position[1] - from[1]) : 0;
+    const elapsed = t - lastPoll;
+    previous = position;
+    lastPoll = t;
+    // Menus, jumps and a slow frame never bank a burst of missed steps.
+    if (!moved || elapsed > .45 || moved > Math.min(1.45, elapsed * 4 + .2) || levels.steps === 0) {
+      if (!position || moved || t - lastStep > .55) distance = first;
+      return;
+    }
+    distance += moved;
+    if (distance < stride || t - lastStep < .28) return;
+    distance %= stride;
+    lastStep = t;
+    // At guided walking speed the camera can already be past the mat.
+    const [x, y] = position.map((end, i) => end + (from[i] - end) * clamp(distance / moved));
+    const mat = Math.abs(x) < .96 && y < -2.61;
+    const wood = hut === "refuge:way/1190012180";
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = (foot *= -1) * .095;
+    pan.connect(output);
+    // Heel then softer sole. The entrance mat absorbs the high frequencies
+    // and the pine floor at Vénasque rings lower and longer than tile.
+    const level = (levels.steps ?? 1) * (.85 + .25 * Math.random());
+    impact(ctx, pan, noise, t, mat ? 142 : wood ? 184 : 255, level * (mat ? .24 : .54), wood ? .22 : .15);
+    impact(ctx, pan, noise, t + .047, mat ? 490 : wood ? 815 : 1390, level * (mat ? .04 : .105), .095);
+  };
+}
+
+// The departure opens the door after packing. Sample the live shot time
+// instead of queuing the closing sound, as either shot can be skipped.
+function hutDoor(ctx, output, noise, scene, before) {
+  if (scene.shot !== "arrival" && scene.shot !== "departure") return;
+  const start = scene.shot === "arrival" ? 0 : 4.4;
+  const crossed = at => before < start + at && scene.shotTime >= start + at && scene.shotTime - start - at < .3;
+  const t = ctx.currentTime;
+  if (crossed(.09) && !playFoley(ctx, output, "latch", .19)) {
+    impact(ctx, output, noise, t, 1220, .19, .08);
+    impact(ctx, output, noise, t + .08, 520, .24, .12);
   }
-  if (!door && playFoley(ctx, output, "table", .058)) return;
-  const count = door ? 3 : 6;
-  for (let i = 0; i < count; i++) {
-    const tone = ctx.createOscillator(), gain = ctx.createGain();
-    const t = ctx.currentTime + i * (door ? 0.105 : 0.16);
-    const hz = door ? [230, 330, 98][i] : 132 + Math.random() * 65;
-    tone.type = "triangle";
-    tone.frequency.setValueAtTime(hz, t);
-    tone.frequency.exponentialRampToValueAtTime(hz * (door ? 0.49 : 0.92), t + 0.12);
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(door ? 0.09 : 0.009, t + (door ? 0.005 : 0.065));
-    gain.gain.exponentialRampToValueAtTime(0.00001, t + 0.19);
-    tone.connect(gain).connect(output);
-    tone.start(t);
-    tone.stop(t + 0.2);
-  }
+  if (crossed(2.7) && !playFoley(ctx, output, "door", .14))
+    impact(ctx, output, noise, t, 155, .88, .29);
 }
 
 // A single call, then a higher answer across the valley. Sample the wake
@@ -298,7 +360,7 @@ export function storageSound(ctx, bus, noise, now, frame, previous) {
 }
 
 export function landscapeAmbience(ctx, levels = {}) {
-  let inside = false;
+  let inside = false, shot, shotTime;
   let bed, output, expiry, next = 0, insect, lastThunder, reply;
   let noise, impulse, story, adventure, lastSeconds, lastPoll;
   let lastWake = -1, lastStorage;
@@ -316,12 +378,16 @@ export function landscapeAmbience(ctx, levels = {}) {
   }
   return (scene, volume, musicLevel = .65, nature = 1) => {
     clearTimeout(expiry);
+    const before = shot === scene?.shot ? shotTime : 0;
+    shot = scene?.shot;
+    shotTime = scene?.shotTime;
     if (!scene || !volume) return stop();
     const t = ctx.currentTime;
     const jump = scene.story && (scene.storySeconds < lastSeconds ||
       Math.abs(scene.storySeconds - lastSeconds - (t - lastPoll)) > .65);
     const trail = !!scene.adventure && !scene.indoor;
-    if (scene.story !== story || jump || trail !== adventure || (scene.wakeSeconds != null) !== (lastWake >= 0)) {
+    if (scene.story !== story || jump || trail !== adventure || !!scene.indoor !== inside ||
+        (scene.wakeSeconds != null) !== (lastWake >= 0)) {
       stopBed();
       if (scene.story !== story || jump) lastThunder = undefined;
     }
@@ -336,12 +402,12 @@ export function landscapeAmbience(ctx, levels = {}) {
       noise ??= stereoNoise(ctx);
       const spatial = story || adventure;
       if (spatial) impulse ??= reflections(ctx);
-      bed = background(ctx, output, noise, spatial ? impulse : null, story, levels);
+      bed = background(ctx, output, noise, spatial ? impulse : null, story, levels, scene.indoor);
       next = t + (scene.campMenu ? .85 : 2);
     }
     const fade = storyFade(scene);
     output.gain.setTargetAtTime(volume * fade, t, 0.12);
-    if (scene.indoor && !inside) lodgeSound(ctx, output, true);
+    if (scene.indoor) hutDoor(ctx, output, noise, scene, before);
     inside = !!scene.indoor;
     shelter(scene, volume * nature, noise);
     const camp = scene.campNight;
@@ -377,8 +443,8 @@ export function landscapeAmbience(ctx, levels = {}) {
       next = t + (scene.campMenu ? .85 : 2);
     }
     if (inside && t >= next) {
-      lodgeSound(ctx, output, false);
-      next = t + 5 + Math.random() * 9;
+      playFoley(ctx, output, "table", .039);
+      next = t + 9 + Math.random() * 12;
     }
     // Forest birds call from opposite sides. Recheck the habitat on the
     // next poll so a pause, a storm or a closed door cancels the answer.

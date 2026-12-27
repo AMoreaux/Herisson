@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { refugeActors } from "./refuge-actors.js";
+import { refugeActors, roomOccupants } from "./refuge-actors.js";
 import { gearColors } from "./gear-models.js";
 
 const shirt = "kiprun-run-900-pluie-h", shoes = "chaussures-sentier", pack = "salomon-adv-skin-5";
@@ -106,4 +106,90 @@ test("the trail rig follows the room contacts and releases its meshes when the l
   assert.equal(freed,1);
   scene.dispose();
   assert.equal(created,freed);
+});
+
+function someVertex({vertices}, matches) {
+  const paint = new DataView(vertices.buffer);
+  for (let i=0; i<vertices.length; i+=5) {
+    const rgb = paint.getUint32(2*i+6) >>> 8;
+    if (matches(vertices[i],vertices[i+1],vertices[i+2],rgb)) return true;
+  }
+  return false;
+}
+
+test("the keeper waves and Maïa drinks without rebuilding idle poses or changing pick targets", () => {
+  const { meshes, update } = roomOccupants();
+  const [host, maia] = meshes;
+  assert.deepEqual(meshes.map(m => m.key), ["advice","seat","people"]);
+  const waving = () => someVertex(host, (x,y,z) => x > -2900 && z > 1650);
+  const drinking = () => someVertex(maia, (x,y,z,rgb) => rgb === 0x37919a && z > 1100);
+  const revisions = () => meshes.map(m => m.revision);
+  const rest = revisions(), initial = meshes.map(m => m.vertices);
+  update(0);
+  assert.deepEqual(revisions(), rest);
+  assert.ok(!waving() && !drinking());
+  update(1.25);
+  assert.ok(waving());
+  const wave = revisions();
+  update(1.31);
+  assert.deepEqual(revisions(), wave);
+  update(4.5);
+  assert.ok(!waving() && drinking());
+  update(6.5);
+  const idle = revisions();
+  update(7.5);
+  assert.deepEqual(revisions(), idle);
+  assert.ok(!waving() && !drinking());
+  for (const [i,mesh] of meshes.entries()) assert.equal(mesh.vertices,initial[i]);
+});
+
+test("only public guest outfits fill the visitor seats, leaving the player's chair free", () => {
+  const { meshes, guests } = roomOccupants();
+  const visitors = meshes.find(m => m.key === "people");
+  const look = { style, models:[shirt] };
+  const paint = parseInt(gearColors(shirt).color.slice(1),16);
+  assert.equal(visitors.indices.length,0);
+  guests([{}, {look}]);
+  assert.ok(someVertex(visitors, (x,y,z,rgb) => x < 0 && rgb === paint));
+  const one = visitors.indices.length;
+  guests([{look},{look},{look},{look}]);
+  assert.equal(visitors.indices.length,3*one);
+  assert.equal(visitors.vertices.length,visitors.indices.length*5);
+  assert.ok(visitors.indices.every((n,i) => n === i));
+  assert.ok(!someVertex(visitors, x => x >= 0));
+  guests([]);
+  assert.equal(visitors.indices.length,0);
+  assert.equal(visitors.vertices.length,0);
+});
+
+test("seated visitors keep indexed bodies pickable after the pose is released", t => {
+  const previous = globalThis.wasmBindings;
+  t.after(() => { globalThis.wasmBindings = previous; });
+  let active = 0;
+  globalThis.wasmBindings = {
+    adventureRoomActor() {
+      active++;
+      return {
+        indices: () => new Uint16Array([0,2,1,1,2,3]),
+        frame: () => new Uint8Array(40),
+        free() { active--; },
+      };
+    },
+  };
+  const room = roomOccupants();
+  const [,maia,visitors] = room.meshes;
+  const topology = maia.indices;
+  assert.equal(active,1);
+  room.update(4);
+  assert.equal(maia.indices,topology);
+  const look = { style, models:[shirt] };
+  room.guests([{look},{look}]);
+  assert.equal(active,1);
+  assert.deepEqual([...visitors.indices],[0,2,1,1,2,3,4,6,5,5,6,7]);
+  assert.equal(visitors.vertices.byteLength,80);
+  room.guests([]);
+  assert.equal(visitors.indices.length,0);
+  assert.equal(visitors.vertices.length,0);
+  room.dispose();
+  assert.equal(active,0);
 });
