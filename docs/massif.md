@@ -274,6 +274,21 @@ expose la source `lidar`, le nombre de triangles supplémentaires `lidarTriangle
 et les pierres ajoutées `lidarStones`. Vérifier le retour à zéro après passage
 à Illustré ou Diorama et l’absence de nouvelles requêtes HD dans ces styles.
 
+### Sentiers en bord de lac
+
+Au Portillon, à l’Estany Cap de Anglios, à la Montagnette et aux Ibones de
+Coronas, six portions de sentier recoupaient la surface de l’eau. Le guidage
+faisait alors nager le personnage. Le jeu ajuste douze sommets des contours
+de ces lacs pour garder les chemins et leurs jonctions sur la terre ferme.
+Ces ajustements représentent la rive dans le jeu. La position réelle de la
+berge peut varier avec le niveau du lac.
+
+Pour vérifier la carte, suivre la HRP du Portillon, le GR 11 à Anglios,
+le sentier de la Montagnette et la rive ouest de l’ibón de Coronas concerné.
+Le personnage doit rester à pied sur le tracé et nager en entrant dans
+l’eau. La [génération des surfaces](vegetation.md#how-to-regenerate-osm-areasgeojson)
+applique ces ajustements à la carte, au rendu et aux déplacements vérifiés.
+
 ### Barrages et passerelles
 
 Le [relevé de la Maladeta](../crates/pyren3d-viewer/assets/crossings.json) compte

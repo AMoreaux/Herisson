@@ -222,6 +222,48 @@ def point_in_ring(p, ring):
     return inside
 
 
+# Reviewed adjustments to the simplified exterior rings. Keep the existing
+# GPS ways and junctions on land without changing swimming near other shores.
+# Match rounded coordinates, not vertex indices or multipolygon ordering.
+SHORE_EDITS = {
+    ("way", 326817153): {  # Portillon, HRP 247913273
+        (0.50712, 42.70410): (0.50710, 42.70409),
+        (0.50710, 42.70411): (0.50708, 42.70410),
+    },
+    ("way", 210041076): {  # Estany Cap de Anglios, GR 11 569594947
+        (0.69460, 42.59351): (0.69460, 42.59353),
+        (0.69478, 42.59346): (0.69478, 42.59347),
+        (0.69552, 42.59307): (0.69554, 42.59307),
+        (0.69576, 42.59256): (0.69576, 42.59258),
+        (0.69594, 42.59248): (0.69594, 42.59251),
+        (0.69624, 42.59243): (0.69624, 42.59244),
+        (0.69653, 42.59244): (0.69653, 42.59246),
+    },
+    ("relation", 1365604): {  # Montagnette, trail 1541207568
+        (0.62421, 42.70153): (0.62421, 42.70150),
+    },
+    ("way", 49179049): {  # Ibones de Coronas, trail 1325490041
+        (0.63834, 42.62412): (0.63838, 42.62412),
+        (0.63821, 42.62368): (0.63836, 42.62368),
+    },
+}
+
+
+def adjust_shore(osm_type, osm_id, polygons):
+    edits = SHORE_EDITS.get((osm_type, osm_id))
+    if not edits:
+        return
+    missing = set(edits)
+    for outer, *_ in polygons:
+        for i, point in enumerate(outer):
+            key = tuple(point)
+            if key in edits:
+                outer[i] = list(edits[key])
+                missing.discard(key)
+    if missing:
+        raise ValueError(f"Review changed shoreline for OSM {osm_type} {osm_id}: {sorted(missing)}")
+
+
 def main():
     if len(sys.argv) != 4:
         print(__doc__)
@@ -279,6 +321,8 @@ def main():
             polys.append([ring])
         if not polys:
             return None
+        if kind == "water":
+            adjust_shore(osm_type, osm_id, polys)
         for inner in inners:
             ring = prepare(inner)
             if ring is None:

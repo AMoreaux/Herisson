@@ -773,6 +773,43 @@ mod tests {
     }
 
     #[test]
+    fn lakeside_paths_stay_on_dry_ground_beside_swimmable_water() {
+        let areas = parse_osm_areas(include_str!(
+            "../../pyren3d-viewer/assets/osm-areas.geojson"
+        ))
+        .unwrap()
+        .project_for_walk(&projection());
+        let trails =
+            crate::trails::parse_trails(include_str!("../../pyren3d-viewer/assets/trails.geojson"))
+                .unwrap();
+        for (id, lake) in [
+            (247_913_273, (0.50710, 42.70403)),   // Portillon
+            (569_594_947, (0.69591, 42.59256)),   // Cap de Anglios
+            (1_541_207_568, (0.62420, 42.70145)), // Montagnette
+            (1_325_490_041, (0.63843, 42.62385)), // Coronas
+        ] {
+            let trail = trails.iter().find(|t| t.osm_id == id).unwrap();
+            // The trail can cut a corner of the lake between two dry vertices.
+            for pair in trail.coords.windows(2) {
+                let (x, y) = at(pair[0].0, pair[0].1);
+                let (u, v) = at(pair[1].0, pair[1].1);
+                let steps = ((u - x).hypot(v - y) / 0.5).ceil().max(1.) as usize;
+                for i in 0..=steps {
+                    let t = i as f64 / steps as f64;
+                    let p = (x + (u - x) * t, y + (v - y) * t);
+                    assert!(!areas.in_water(p.0, p.1), "wet trail {id} at {p:?}");
+                    assert!(
+                        areas.shore_distance_m(p.0, p.1, 1.).is_none(),
+                        "trail {id} at {p:?}"
+                    );
+                }
+            }
+            let (x, y) = at(lake.0, lake.1);
+            assert!(areas.swimming_at(x, y), "lake beside trail {id}");
+        }
+    }
+
+    #[test]
     fn indexed_crossings_match_full_rings_at_boundaries_and_vertices() {
         let areas = parse_osm_areas(include_str!(
             "../../pyren3d-viewer/assets/osm-areas.geojson"
