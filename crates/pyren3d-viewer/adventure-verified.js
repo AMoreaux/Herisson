@@ -83,8 +83,11 @@ export function tracking({
         }
         // Presence and replay arrive independently. Give both peers time
         // to refresh their seats, without restarting or changing the roster.
-        if (op !== "walk" || e.message !== "Cordée en attente. Reprenez ensemble le suivi." ||
-            teamRetries >= 3) throw e;
+        // The Worker can also reject before committing if the players
+        // finished roping up during replay. It rechecks the group on retry.
+        const retryable = e.message === "Cordée en attente. Reprenez ensemble le suivi." ||
+          e.message === "La cordée a changé. Reprends le suivi.";
+        if (op !== "walk" || !retryable || teamRetries >= 3) throw e;
         await delay(800 * ++teamRetries);
         if (!active || !generation()) throw e;
       }

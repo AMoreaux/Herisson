@@ -12,9 +12,13 @@ function fixture(resume, display = {}) {
   let lose = false,
     incident;
   const questions = [], progress = [], anchors = [], delays = [];
-  let unavailable = 0, clock = 0;
+  let unavailable = 0, clock = 0, roping = false;
   const request = async (body) => {
     calls.push(body);
+    if (roping) {
+      roping = false;
+      throw Error("La cordée a changé. Reprends le suivi.");
+    }
     if (unavailable > 0) {
       unavailable--;
       throw Error("Cordée en attente. Reprenez ensemble le suivi.");
@@ -63,6 +67,7 @@ function fixture(resume, display = {}) {
     questions,
     progress, anchors, delays,
     elapse: ms => { clock += ms; },
+    rope: () => { roping = true; },
     unavailable: n => { unavailable = n; },
     interrupt: (value) => (incident = value),
     switchAccount: () => (owner = "other"),
@@ -304,4 +309,20 @@ test("une échéance pendant une requête déclenche la lecture des pas suivants
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(f.calls.slice(2).map(c => c.inputs), [[step], [step, step]]);
   assert.equal(f.t.status().row.revision, 3);
+});
+
+test("encordement pendant le calcul du lot au refuge", async () => {
+  const display = { team: 1 };
+  const f = fixture(null, display);
+  await f.t.read();
+  await f.t.begin(true);
+  f.rope();
+  display.team = 2;
+  f.orders.push({ aim: [0, 0], effort: 60, boost: false });
+  await f.t.flush();
+  assert.deepEqual(f.calls[2], f.calls[3]);
+  assert.deepEqual(f.delays, [800]);
+  assert.equal(f.t.status().row.display.team, 2);
+  assert.equal(f.t.status().row.revision, 2);
+  assert(f.t.status().active);
 });
