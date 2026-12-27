@@ -48,6 +48,12 @@ pub struct Model {
     pub entrance: Option<(Vec3, Vec3)>,
     floors: Vec<(Wing, Vec3, Vec3)>,
     clearance_points: Vec<Vec3>,
+    /// Horizontal allowance for roof and trim beyond the walls.
+    cutaway_margin: f32,
+    /// Walkable structures stay visible when the camera cuts through the hut.
+    pub terrace: Vec<Vertex>,
+    /// Top rail segments, independent of the walls that hide the walker.
+    barriers: Vec<[Vec3; 2]>,
     pub wings: Vec<Wing>,
 }
 
@@ -64,6 +70,9 @@ impl Model {
             entrance: None,
             floors: Vec::new(),
             clearance_points: Vec::new(),
+            cutaway_margin: 0.45,
+            terrace: Vec::new(),
+            barriers: Vec::new(),
             wings: Vec::new(),
         }
     }
@@ -89,6 +98,12 @@ impl Model {
             .max_by(f32::total_cmp)
     }
 
+    /// Only keep a terrace for a walker using it. Seen from below, its
+    /// retaining wall could hide the walker just like the building itself.
+    fn on_terrace(&self, runner: Option<Vec3>) -> bool {
+        runner.is_some_and(|p| self.floor(p.xz()).is_some())
+    }
+
     /// Keep a runner visible if the chase camera passes through a wall.
     /// The ray goes only as far as the runner, never through buildings behind.
     pub fn opacity(&self, eye: Vec3, runner: Option<Vec3>) -> f32 {
@@ -98,12 +113,14 @@ impl Model {
             .map(|w| {
                 let a = w.local(eye);
                 let d = w.local(end) - a;
+                let x = w.x + self.cutaway_margin;
+                let z = w.z + self.cutaway_margin;
                 // Clip the segment against the three pairs of walls.
                 let mut start = 0.0_f32;
                 let mut stop = 1.0_f32;
                 for (p, step, low, high) in [
-                    (a.x, d.x, -w.x - 0.45, w.x + 0.45),
-                    (a.z, d.z, -w.z - 0.45, w.z + 0.45),
+                    (a.x, d.x, -x, x),
+                    (a.z, d.z, -z, z),
                     (a.y, d.y, -12., w.eave + w.rise + 0.4),
                 ] {
                     if step.abs() < 1e-5 {
@@ -466,6 +483,11 @@ impl Wing {
     }
 
     fn door(self, m: &mut Model, side: Vec3, at: f32, finish: Finish) {
+        let sill = self.doorway(m, side, at, finish);
+        self.stepped_landing(m, side, sill, [0.31, 1.55], 12, STONE);
+    }
+
+    fn doorway(self, m: &mut Model, side: Vec3, at: f32, finish: Finish) -> Vec3 {
         self.panel(m, side, at, 0.28, [1.15, 2.1], TRIM);
         let raised = Self {
             center: self.center + self.rotate(side) * 0.035,
@@ -478,26 +500,31 @@ impl Wing {
             self.rotate(side),
         ));
         m.doorstep = Some((self.center + self.rotate(p + side * 1.3)).xz());
-        self.steps(m, side, p + Vec3::Y * 0.24);
+        p + Vec3::Y * 0.24
     }
 
-    fn landing(self, m: &mut Model, center: Vec3, size: Vec3, finish: Finish, detail: bool) {
+    fn landing(self, m: &mut Model, center: Vec3, size: Vec3, finish: Finish) {
         m.floors.push((self, center, size));
-        self.block(
-            if detail { &mut m.detail } else { &mut m.shell },
-            center,
-            size,
-            finish,
-        );
+        self.slab(&mut m.terrace, center, size, finish);
     }
 
-    fn steps(self, m: &mut Model, side: Vec3, start: Vec3) {
-        // The terrain itself clips the lower treads on level sites.
-        let size = side.abs() * 0.31 + side.abs().zyx() * 1.55 + Vec3::Y * 6.;
-        for i in 0..7 {
-            let p = start + side * (0.155 + 0.31 * i as f32) - Vec3::Y * (3. + 0.18 * i as f32);
-            m.floors.push((self, p, size));
-            self.slab(&mut m.detail, p, size, BASE);
+    /// Concentric courses wrap around the jambs and any exposed corners.
+    /// The ground hides the lower courses on flatter sites.
+    fn stepped_landing(
+        self,
+        m: &mut Model,
+        side: Vec3,
+        sill: Vec3,
+        [depth, width]: [f32; 2],
+        count: usize,
+        finish: Finish,
+    ) {
+        for i in 0..count {
+            let run = i as f32 * 0.25;
+            let center = sill + side * (depth * 0.5) - Vec3::Y * (0.09 + 0.18 * i as f32);
+            let size =
+                side.abs() * depth + side.abs().zyx() * width + vec3(2. * run, 0.18, 2. * run);
+            self.landing(m, center, size, if i == 0 { finish } else { BASE });
         }
     }
 
@@ -575,7 +602,12 @@ mod tests {
         let right = outward.cross(Vec3::Y);
         // Follow the centre line from the exterior steps into the recess.
         // Include shell triangles so a closed porch fails this test.
-        for tri in m.detail.chunks_exact(3).chain(m.shell.chunks_exact(3)) {
+        for tri in m
+            .detail
+            .chunks_exact(3)
+            .chain(m.shell.chunks_exact(3))
+            .chain(m.terrace.chunks_exact(3))
+        {
             let outside = |axis: Vec3, limit: f32| {
                 tri.iter()
                     .all(|v| (Vec3::from(v.position) - door).dot(axis) < limit)
@@ -626,8 +658,9 @@ mod tests {
             assert!((4.0..65.).contains(&m.span));
             assert!(m.view.xz().is_normalized() && m.view.y > 0.);
             assert!(!m.wings.is_empty() && m.wings.len() <= 6);
-            for group in [&m.shell, &m.detail] {
-                assert!(!group.is_empty() && group.len() % 3 == 0);
+            assert!(!m.shell.is_empty() && !m.detail.is_empty());
+            for group in [&m.shell, &m.detail, &m.terrace] {
+                assert_eq!(group.len() % 3, 0);
                 for tri in group.chunks_exact(3) {
                     let p = |i: usize| Vec3::from(tri[i].position);
                     let n = (p(1) - p(0)).cross(p(2) - p(0)).normalize();
@@ -638,7 +671,7 @@ mod tests {
                         r.name,
                         tri[0].position
                     );
-                    assert!(p(0).xz().length() < m.span);
+                    assert!(p(0).xz().length() < m.span, "{} at {:?}", r.name, p(0));
                     assert!(Vec2::from(tri[0].uv).is_finite());
                 }
             }
@@ -741,6 +774,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn maupas_cutaway_keeps_the_stairs_but_hides_the_roof() {
+        let m = model("node/11190742937").unwrap();
+        let w = m.wings[0];
+        let eye = w.rotate(vec3(3., 1.8, 4.));
+        let runner = w.rotate(vec3(-1.5, 0.8, 7.7));
+        assert_eq!(m.opacity(eye, Some(runner)), 0.);
+        let floor = m.floor(runner.xz()).unwrap();
+        assert!(m.on_terrace(Some(runner)));
+        let access = &m.terrace;
+        assert!(access.iter().any(|v| (v.position[1] - floor).abs() < 0.001));
+        assert!(access.iter().all(|v| v.position[1] < w.eave));
+        assert!(!m.on_terrace(Some(w.rotate(vec3(3., -2., 12.)))));
+        assert!(!m.on_terrace(None));
+    }
+
+    #[test]
+    fn maupas_stairs_stay_visible_when_the_camera_skims_the_gable() {
+        let m = model("node/11190742937").unwrap();
+        let w = m.wings[0];
+        // Chase view as the walker turns onto the steps. The sightline
+        // clears the roof edge by a few centimetres at the near corner.
+        let runner = w.rotate(vec3(5.12, -0.3, -4.11));
+        let eye = w.rotate(vec3(4.13, 1.6, -9.57));
+        assert_eq!(m.opacity(eye, Some(runner)), 1.);
+        let behind_wall = w.rotate(vec3(0., 1.6, -9.57));
+        assert!(m.opacity(behind_wall, Some(runner)) < 0.25);
     }
 
     #[test]

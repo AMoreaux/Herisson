@@ -102,14 +102,8 @@ fn renclusa_porch(m: &mut Model, w: Wing, main: Wing) {
     let threshold = vec3(-4.15, 0.24, 4.625);
     m.entrance = Some((w.rotate(threshold + vec3(0., 1.31, 0.09)), w.rotate(Z)));
     m.doorstep = Some(w.rotate(threshold + Z * 1.3).xz());
-    w.steps(m, Z, threshold);
-    w.landing(
-        m,
-        vec3(-4.15, -0.26, 3.5),
-        vec3(2.94, 1., 2.25),
-        BASE,
-        false,
-    );
+    w.stepped_landing(m, Z, threshold, [0.31, 1.55], 4, BASE);
+    w.landing(m, vec3(-4.15, -0.26, 3.5), vec3(2.94, 1., 2.25), BASE);
     // Clear the 6 cm projecting plinth down to the actual porch floor.
     Wing {
         z: main.z + 0.04,
@@ -156,16 +150,36 @@ fn renclusa_porch(m: &mut Model, w: Wing, main: Wing) {
 
 fn renclusa_court(m: &mut Model, w: Wing) {
     // Level stone forecourt between the porch and the return wing.
-    w.landing(m, vec3(-6., -3.32, 5.), vec3(15., 6., 5.4), BASE, false);
+    w.landing(m, vec3(-6., -3.32, 5.), vec3(15., 6., 5.4), BASE);
     // Sample the perimeter and centre, leaving 8 cm below the deck.
     for x in [-13.4, -6., 1.4] {
         for z in [2.4, 5., 7.6] {
             m.clearance_points.push(w.rotate(vec3(x, -0.4, z)));
         }
     }
-    w.steps(m, Z, vec3(-4.15, -0.5, 7.7));
-    // Continue below the seventh tread when the uphill edge lifts the site.
-    w.steps(m, Z, vec3(-4.15, -1.76, 9.87));
+    // Keep the full width of the stairs open between the guardrails.
+    railing(
+        w,
+        m,
+        &[
+            vec3(-13.4, -0.32, 2.4),
+            vec3(-13.4, -0.32, 7.6),
+            vec3(-5.3, -0.32, 7.6),
+        ],
+        IRON,
+    );
+    railing(
+        w,
+        m,
+        &[
+            vec3(-3., -0.32, 7.6),
+            vec3(1., -0.32, 7.6),
+            vec3(1., -0.32, 11.),
+            vec3(2., -0.32, 11.),
+        ],
+        IRON,
+    );
+    w.stepped_landing(m, Z, vec3(-4.15, -0.5, 7.7), [0.31, 2.4], 23, BASE);
     w.furnish(m, vec3(-0.15, -0.32, 2.95), crate::blender::BENCH);
     w.furnish(m, vec3(-8.27, -0.32, 6.25), crate::blender::GARDEN);
 }
@@ -222,13 +236,7 @@ fn renclusa_annexes(m: &mut Model, w: Wing) {
         north.panel(m, X, z, -0.32, [1.18, 1.88], TRIM);
     }
     // Extend the paving beneath the long bench along the return wall.
-    w.landing(
-        m,
-        vec3(1.48, -3.325, 7.30),
-        vec3(1.12, 6., 7.62),
-        BASE,
-        false,
-    );
+    w.landing(m, vec3(1.48, -3.325, 7.30), vec3(1.12, 6., 7.62), BASE);
     for x in [-3.02, 0.43] {
         north.furnish(m, vec3(x, 1.13, 4.01), crate::blender::BENCH);
     }

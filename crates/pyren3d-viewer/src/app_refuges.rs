@@ -84,6 +84,7 @@ impl RefugeState {
                     .map(|r| {
                         let mut model = crate::buildings::model(&r.id)?;
                         model.shell = Vec::new();
+                        model.terrace = Vec::new();
                         model.detail = Vec::new();
                         Some(model)
                     })
@@ -192,37 +193,10 @@ impl App {
             .collect();
         state.refuges = list;
         state.fallback_models = OnceCell::new();
-        let mut walls = Walls::default();
-        if state.refuges.iter().any(|r| r.id == "way/63820853") {
-            walls.0.extend(
-                parking::vehicles().map(|(wing, _)| Wall::new(parking::origin().as_dvec2(), wing)),
-            );
-        }
-        let sites = sites(self.gpu.as_ref());
-        for (i, anchor) in state.world.iter().enumerate() {
-            if let Some(model) = state.model(sites, i) {
-                walls.0.extend(
-                    model
-                        .wings
-                        .iter()
-                        .map(|&wing| Wall::new(anchor.xz().as_dvec2(), wing)),
-                );
-            }
-        }
-        state.walls = walls;
         state.occluded = vec![None; state.refuges.len()];
         state.markers = vec![MarkerInfo::default(); state.refuges.len()];
         state.occlusion_eye = Vec3::splat(f32::NAN);
         state.loaded = true;
-        // A saved GPS can resume before the refuge catalogue arrives.
-        if let Some(line) = self.trail.walk.resume_line(&self.trail.free) {
-            let route = state.walls.route(line.clone());
-            if route != line {
-                let paused = self.nav.exploration.paused;
-                self.nav_start(route, self.nav.name.clone());
-                self.nav.exploration.paused = paused;
-            }
-        }
     }
 
     /// Use the actual triangles under the site, including the coarser tile
@@ -241,6 +215,7 @@ impl App {
         };
         let sites = sites(self.gpu.as_ref());
         let state = &mut self.refuge_state;
+        let mut refresh_walls = state.walls.0.is_empty() && !state.world.is_empty();
         for i in 0..state.world.len() {
             let at = state.world[i].xz();
             if let Some(ground) = sample(at) {
@@ -250,8 +225,40 @@ impl App {
                 let height = roof + MARKER_LIFT_M;
                 if state.world[i].y != height {
                     state.world[i].y = height;
+                    refresh_walls = true;
                     state.occluded[i] = None;
                 }
+            }
+        }
+        if !refresh_walls {
+            return;
+        }
+
+        let mut walls = Walls::default();
+        if state.refuges.iter().any(|r| r.id == "way/63820853") {
+            walls.0.extend(
+                parking::vehicles().map(|(wing, _)| Wall::new(parking::origin().as_dvec2(), wing)),
+            );
+        }
+        for (i, anchor) in state.world.iter().enumerate() {
+            if let Some(model) = state.model(sites, i) {
+                let base = anchor.y - MARKER_LIFT_M - model.top;
+                walls.0.extend(model.walls(anchor.xz().as_dvec2(), |p| {
+                    sample(anchor.xz() + p).map(|height| height - base)
+                }));
+            }
+        }
+        if state.walls.0 == walls.0 {
+            return;
+        }
+        state.walls = walls;
+        // Cover both a restored GPS and a rail newly exposed by a tile change.
+        if let Some(line) = self.trail.walk.resume_line(&self.trail.free) {
+            let route = state.walls.route(line.clone());
+            if route != line {
+                let paused = self.nav.exploration.paused;
+                self.nav_start(route, self.nav.name.clone());
+                self.nav.exploration.paused = paused;
             }
         }
     }

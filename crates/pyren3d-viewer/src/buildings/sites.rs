@@ -31,6 +31,7 @@ pub fn model(id: &str) -> Option<Model> {
         .shell
         .iter()
         .chain(&m.detail)
+        .chain(&m.terrace)
         .map(|p| p.position[1])
         .fold(0., f32::max);
     Some(m)
@@ -200,6 +201,15 @@ fn venasque() -> Model {
 fn portillon() -> Model {
     let mut m = Model::new(21., 69.);
     let w = Wing::new(Vec3::ZERO, -30.9, [19.1, 11.34], 4.35, 5.);
+    side_stairs(
+        w,
+        &mut m,
+        Z,
+        vec3(0., 0.24, w.z),
+        [1.95, 2.2],
+        [25, 27],
+        STONE,
+    );
     w.house(&mut m, STONE, [87, 103, 103, 4], 0.27, 0.);
     for s in [-1., 1.] {
         w.row(&mut m, s * X, 1., 4, [1.25, 1.94], None);
@@ -227,7 +237,7 @@ fn portillon() -> Model {
         // Space the three panes across the dormer, inside its rounded lip.
         Wing { x: 6., z: 4.6, ..w }.row(&mut m, s * Z, 5.29, 3, [1.5, 1.1], None);
     }
-    w.door(&mut m, Z, 0., TIMBER);
+    w.doorway(&mut m, Z, 0., TIMBER);
     // Sheet-metal cladding on the stair gable, with two steel landings.
     let gable = w.x + 0.021;
     w.face(
@@ -362,14 +372,11 @@ fn artiga() -> Model {
             w.panel(&mut m, X, z, 1.37, [0.84, 1.21], WINDOW);
         }
     }
+    for z in [-6.6, 0., 6.6] {
+        m.clearance_points.push(w.rotate(vec3(-9.45, 0.17, z)));
+    }
+    w.stepped_landing(&mut m, -X, vec3(-w.x, 0.25, 0.), [2.9, 13.6], 12, TIMBER);
     w.door(&mut m, -Z, 0., TRIM);
-    w.landing(
-        &mut m,
-        vec3(-8., -0.55, 0.),
-        vec3(3., 1.6, 13.6),
-        TIMBER,
-        true,
-    );
     m
 }
 
@@ -515,7 +522,12 @@ fn maupas() -> Model {
         center: w.rotate(vec3(-0.2, 0.25, 0.35)),
         ..w
     };
-    main.house(&mut m, STONE, SLATE, 0.26, 0.);
+    maupas_terrace(w, &mut m);
+    // The chase camera skims this gable when turning onto the stairs.
+    // Only cut away the refuge inside its actual roof outline.
+    let overhang = 0.26;
+    m.cutaway_margin = overhang;
+    main.house(&mut m, STONE, SLATE, overhang, 0.);
     // Three shutters in a continuous recess over the terrace wall.
     main.panel(&mut m, X, 0., 1.36, [6.36, 1.29], TRIM);
     main.frame(&mut m, X, 0., 1.36, [6.36, 1.29], STONE);
@@ -527,7 +539,16 @@ fn maupas() -> Model {
         inset.panel(&mut m, X, z - 0.40, 1.45, [1.10, 1.11], WINDOW);
         inset.panel(&mut m, X, z + 0.58, 1.45, [0.78, 1.11], RED);
     }
-    main.door(&mut m, Z, 0., RED);
+    let sill = main.doorway(&mut m, Z, 0., RED);
+    // Keep both treads within the narrow end of the terrace.
+    for (depth, drop) in [(0.155, 0.), (0.465, 0.18)] {
+        main.landing(
+            &mut m,
+            sill + vec3(0., -0.09 - drop, depth),
+            vec3(1.55, 0.18, 0.31),
+            STONE,
+        );
+    }
     main.frame(&mut m, Z, 0., 0.28, [1.15, 2.1], STONE);
     Wing {
         z: main.z + 0.07,
@@ -542,39 +563,143 @@ fn maupas() -> Model {
             SLATE,
         );
     }
-    w.landing(
-        &mut m,
-        vec3(5.8, -4., 2.5),
-        vec3(2.45, 8.3, 7.9),
-        BASE,
-        false,
-    );
-    railing(w, &mut m, 7., 2.5, 7.9, TIMBER);
     m
 }
 
-fn railing(w: Wing, m: &mut Model, x: f32, z: f32, length: f32, finish: Finish) {
-    for h in [0.75, 1.34] {
+fn maupas_terrace(w: Wing, m: &mut Model) {
+    // The trail arrives on -Z. Turn around the window gable (+X) to
+    // reach the existing doorstep on +Z, two risers below the sill.
+    let deck = 0.15;
+    let front = -1.45;
+    let back = 8.2;
+    let end = -1.05;
+    let gable = [4.6, 7.];
+    let entrance = [5.45, back];
+    let mut paving = |[left, right]: [f32; 2], [near, far]: [f32; 2], height: f32| {
+        let cap = vec3(right - left, 0.08, far - near);
+        let center = vec3((left + right) * 0.5, height - 0.04, (near + far) * 0.5);
+        w.landing(m, center, cap, STONE);
         w.slab(
-            &mut m.detail,
-            vec3(x, h, z),
-            vec3(0.1, 0.09, length),
-            finish,
+            &mut m.terrace,
+            center - Vec3::Y * 4.04,
+            vec3(cap.x, 8., cap.z),
+            BASE,
         );
+    };
+    paving(gable, [front, back], deck);
+    paving([end, gable[0]], entrance, deck);
+
+    // Continue below the slope so even the downhill edge meets the ground.
+    let run = 0.31;
+    let rise = 0.18;
+    for i in 1..=14 {
+        let z = front - run * i as f32;
+        paving(gable, [z, z + run], deck - rise * i as f32);
     }
-    let n = length.ceil() as usize;
-    for i in 0..=n {
+    // The uphill path approaches the other end diagonally. Flare the lower
+    // treads towards it so walkers meet the first riser, not the side wall.
+    let flare = 0.24;
+    for i in 1..=7 {
+        let x = end - run * i as f32;
+        let edge = back + flare * i as f32;
+        paving([x, x + run], [entrance[0], edge], deck - rise * i as f32);
+    }
+
+    // Both ends are open at ground level. Follow the outside edge of each
+    // flight so a diagonal approach cannot cut across the retaining wall.
+    let outer = gable[1] - 0.1;
+    let corner = back - 0.1;
+    let first = vec3(outer, deck, front);
+    let last = vec3(end, deck, corner);
+    let rail = [
+        first - vec3(0., rise, run) * 12.,
+        first,
+        vec3(outer, deck, corner),
+        last,
+        last + vec3(-run, -rise, flare) * 6.,
+    ];
+    railing(w, m, &rail, TIMBER);
+}
+
+fn railing(w: Wing, m: &mut Model, rail: &[Vec3], finish: Finish) {
+    let post = |m: &mut Model, foot| {
         w.slab(
-            &mut m.detail,
-            vec3(x, 0.72, z + length * (i as f32 / n as f32 - 0.5)),
-            vec3(0.08, 1.27, 0.08),
+            &mut m.terrace,
+            foot + Vec3::Y * 0.57,
+            vec3(0.1, 1.27, 0.1),
             finish,
         );
+    };
+    post(m, rail[0]);
+    for pair in rail.windows(2) {
+        let [a, b] = [pair[0], pair[1]];
+        let delta = b - a;
+        let top = 1.19;
+        m.barriers
+            .push([a, b].map(|p| w.center + w.rotate(p + Vec3::Y * top)));
+        let spans = delta.xz().length().ceil() as usize;
+        for i in 1..=spans {
+            post(m, a.lerp(b, i as f32 / spans as f32));
+        }
+        let side = delta.cross(Vec3::Y).normalize() * 0.05;
+        let up = Vec3::Y * 0.045;
+        for h in [0.6, top] {
+            let a = a + Vec3::Y * h;
+            let b = b + Vec3::Y * h;
+            for (u, v) in [(side, up), (up, side), (-side, up), (-up, side)] {
+                w.face(
+                    &mut m.terrace,
+                    &[a + u - v, a + u + v, b + u + v, b + u - v],
+                    u,
+                    finish,
+                );
+            }
+        }
     }
 }
 
+// On a steep downhill face, run the flights along the contour. The deck
+// stays level with the door and the outer rail guides both approaches.
+fn side_stairs(
+    w: Wing,
+    m: &mut Model,
+    side: Vec3,
+    sill: Vec3,
+    [depth, width]: [f32; 2],
+    counts: [usize; 2],
+    finish: Finish,
+) {
+    let along = side.abs().zyx();
+    let center = sill + side * (depth * 0.5);
+    let mut tread = |top: Vec3, length: f32| {
+        let cap = side.abs() * depth + along * length + Vec3::Y * 0.12;
+        let p = top - Vec3::Y * 0.06;
+        w.landing(m, p, cap, finish);
+        w.slab(
+            &mut m.terrace,
+            top - Vec3::Y * 3.12,
+            side.abs() * depth + along * length + Vec3::Y * 6.,
+            BASE,
+        );
+    };
+    tread(center, width);
+    let edge = sill + side * (depth - 0.07);
+    let mut rail = [edge; 4];
+    for (index, sign) in [-1., 1.].into_iter().enumerate() {
+        let dir = along * sign;
+        let start = center + dir * (width * 0.5);
+        let delta = dir * 0.26 - Vec3::Y * 0.18;
+        for i in 1..=counts[index] {
+            tread(start + delta * i as f32 - dir * 0.13, 0.26);
+        }
+        rail[1 + index] = edge + dir * (width * 0.5);
+        rail[index * 3] = rail[1 + index] + delta * (counts[index] - 1) as f32;
+    }
+    railing(w, m, &rail, IRON);
+}
+
 fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
-    let mut m = Model::new(7., bearing);
+    let mut m = Model::new(8., bearing);
     let w = Wing::new(Vec3::ZERO, angle, [6.48, width], 0.86, 2.38);
     w.walls(&mut m, [STONE; 2], |_| w.eave);
     let skin = if door == GREEN { ZINC } else { IRON };
@@ -637,6 +762,10 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
         }
     }
     w.chimney(&mut m, 2.);
+    if door == GREEN {
+        // The uphill ground at Ardonés used to cover the bottom of the door.
+        m.clearance_points.push(w.rotate(vec3(w.x, 0.06, -0.43)));
+    }
     w.door(&mut m, X, -0.43, door);
     w.frame(&mut m, X, -0.43, 0.28, [1.15, 2.1], STONE);
     if door == GREEN {
@@ -673,9 +802,21 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
 }
 
 fn molieres() -> Model {
-    let mut m = Model::new(7., 101.);
+    let mut m = Model::new(8., 101.);
     let w = Wing::new(Vec3::ZERO, 21.5, [5.47, 3.7], 2.65, 0.42);
     let white = [227, 230, 225, 0];
+    let sill = vec3(w.x, 0.30, 0.);
+    m.doorstep = Some(w.rotate(sill + X * 0.78).xz());
+    m.entrance = Some((w.rotate(sill + vec3(0.09, 1.25, 0.)), w.rotate(X)));
+    m.clearance_points.push(w.rotate(vec3(w.x, 0.22, 1.75)));
+    side_stairs(w, &mut m, X, sill, [1.55, 3.5], [16, 5], IRON);
+    // The lower flight continues past the corner of the hut.
+    railing(
+        w,
+        &mut m,
+        &[sill - Z * 1.75, sill - Z * 5.65 - Vec3::Y * 2.7],
+        IRON,
+    );
     w.walls(&mut m, [white; 2], |_| w.eave);
     let stripe = w.outline(0.015);
     w.band(
@@ -693,13 +834,6 @@ fn molieres() -> Model {
     w.panel(&mut m, -X, 0., 1.24, [0.9, 0.84], WINDOW);
     w.panel(&mut m, X, 0., 0.3, [1.05, 2.18], IRON);
     Wing { x: w.x + 0.04, ..w }.panel(&mut m, X, 0., 1.26, [0.76, 0.88], WINDOW);
-    w.slab(
-        &mut m.detail,
-        vec3(3.28, 0.22, 0.),
-        vec3(1.2, 0.16, 3.5),
-        IRON,
-    );
-    railing(w, &mut m, 3.84, 0., 3.45, IRON);
     // The prefabricated sections have visible joints over the curved edge.
     for i in -2..=2 {
         let x = i as f32 * 1.04;
@@ -790,7 +924,7 @@ fn cabin(id: &str) -> Option<Model> {
         ), // Cap de la Vall
         _ => return None,
     };
-    let mut m = Model::new(size[0], bearing);
+    let mut m = Model::new(f32::max(size[0], 8.), bearing);
     let w = Wing::new(Vec3::ZERO, angle, size, eave, rise);
     w.house(
         &mut m,
@@ -802,7 +936,9 @@ fn cabin(id: &str) -> Option<Model> {
     match id {
         "way/390798950" => {
             w.chimney(&mut m, -1.5);
-            w.door(&mut m, -Z, 0.65, IRON);
+            m.span = 11.;
+            let sill = w.doorway(&mut m, -Z, 0.65, IRON);
+            w.stepped_landing(&mut m, -Z, sill, [0.31, 1.55], 23, STONE);
             w.panel(&mut m, X, 0., 1.45, [0.6, 0.55], TRIM);
             w.frame(&mut m, X, 0., 1.45, [0.6, 0.55], STONE);
             w.frame(&mut m, -Z, 0.65, 0.28, [1.15, 2.1], STONE);
@@ -870,7 +1006,8 @@ fn cabin(id: &str) -> Option<Model> {
         }
         "way/983797423" => {
             w.chimney(&mut m, -1.73);
-            w.door(&mut m, X, 0.72, RED);
+            m.span = 16.;
+            w.doorway(&mut m, X, 0.72, RED);
             w.frame(&mut m, X, 0.72, 0.28, [1.15, 2.1], STONE);
             for h in [0.62, 1.95] {
                 w.slab(
@@ -880,23 +1017,17 @@ fn cabin(id: &str) -> Option<Model> {
                     TRIM,
                 );
             }
-            w.landing(
+            w.stepped_landing(&mut m, X, vec3(w.x, 0.24, 0.), [1.33, 4.], 31, STONE);
+            railing(
+                w,
                 &mut m,
-                vec3(w.x + 0.65, -2.39, 0.),
-                vec3(1.33, 5.25, 4.),
-                BASE,
-                true,
+                &[
+                    vec3(w.x, 0.24, -1.94),
+                    vec3(w.x + 1.23, 0.24, -1.94),
+                    vec3(w.x + 1.23, 0.24, -0.095),
+                ],
+                ZINC,
             );
-            // The silver barrier stops short of the landing in front of the red door.
-            railing(w, &mut m, w.x + 1.23, -1.02, 1.85, ZINC);
-            for h in [0.75, 1.34] {
-                w.slab(
-                    &mut m.detail,
-                    vec3(w.x + 0.63, h, -1.94),
-                    vec3(1.27, 0.085, 0.085),
-                    ZINC,
-                );
-            }
         }
         _ => {
             // Cap de la Vall. Keep the existing gable openings. Only the

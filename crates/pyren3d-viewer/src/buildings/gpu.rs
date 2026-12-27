@@ -32,6 +32,7 @@ pub struct Site {
     vertices: wgpu::Buffer,
     placement: wgpu::Buffer,
     last: [f32; 4],
+    terrace: u32,
     shell: u32,
     full: u32,
     count: u32,
@@ -40,7 +41,9 @@ pub struct Site {
 impl Site {
     pub fn new(device: &wgpu::Device, mut model: Model) -> Self {
         let panes = super::night::window_lights(&mut model.detail);
-        let mut v = std::mem::take(&mut model.shell);
+        let mut v = std::mem::take(&mut model.terrace);
+        let terrace = v.len() as u32;
+        v.append(&mut std::mem::take(&mut model.shell));
         let shell = v.len() as u32;
         v.append(&mut std::mem::take(&mut model.detail));
         let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -60,6 +63,7 @@ impl Site {
             vertices,
             placement,
             last: [0.; 4],
+            terrace,
             shell,
             full: v.len() as u32,
             count: 0,
@@ -396,8 +400,19 @@ impl Buildings {
             if d > 3200. {
                 continue;
             }
-            let alpha = m.opacity(eye - base, runner.map(|p| p - base));
-            if alpha == 0. {
+            let walker = runner.map(|p| p - base);
+            let alpha = m.opacity(eye - base, walker);
+            let count = if alpha == 0. {
+                if !m.on_terrace(walker) {
+                    continue;
+                }
+                site.terrace
+            } else if d < 380. {
+                site.full
+            } else {
+                site.shell
+            };
+            if count == 0 {
                 continue;
             }
             // The terrain shadow map spans kilometres. Project nearby
@@ -423,12 +438,12 @@ impl Buildings {
             ) {
                 continue;
             }
-            let placement = [base.x, base.y, base.z, alpha];
+            let placement = [base.x, base.y, base.z, if alpha == 0. { 1. } else { alpha }];
             if site.last != placement {
                 queue.write_buffer(&site.placement, 0, bytemuck::cast_slice(&placement));
                 site.last = placement;
             }
-            site.count = if d < 380. { site.full } else { site.shell };
+            site.count = count;
         }
     }
 
