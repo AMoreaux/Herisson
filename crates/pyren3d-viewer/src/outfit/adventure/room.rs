@@ -2,6 +2,7 @@
 //! positions into the same signed-millimetre format as the room furniture.
 //! The mesh, indices and colours are reused until the outfit changes.
 use super::*;
+use crate::blender;
 
 pub(crate) struct RoomActor {
     look: Outfit,
@@ -39,6 +40,33 @@ impl Wardrobe {
         };
         let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
         let mut mesh = self.for_slot(&mut Outfit::default(), look, &mut joints)?;
+        // The extra silhouette is only needed at conversational distances.
+        // Match the trail palette, cap choice and optional diorama head scale.
+        let mut kit = Kit {
+            mesh: &mut mesh,
+            joint: self.head,
+        };
+        if style[3] != 0 && style[6] == 0 {
+            let hair = a.hair_tone();
+            let shadow = hair.map(|c| c * 0.62);
+            let sheen = hair.map(|c| (c * 1.32 + 0.008).min(1.));
+            kit.shaped_part(blender::ROOM_HAIR, [hair, shadow, sheen], |p| {
+                look.on_head(p)
+            });
+        }
+        if matches!(
+            look.top,
+            Some(TypeCouche::Veste | TypeCouche::VesteIsolante | TypeCouche::Polaire)
+        ) {
+            kit.joint = self.back;
+            let fabric = cloth(a.shirt);
+            kit.part(
+                blender::ROOM_COLLAR,
+                Vec3::ZERO,
+                Vec3::ONE,
+                [fabric, trim(a.shirt), fabric.map(|c| c * 0.55)],
+            );
+        }
         let indices = std::mem::take(&mut mesh.indices)
             .into_iter()
             .map(u16::try_from)
@@ -132,6 +160,24 @@ mod tests {
             ..Default::default()
         };
         let mut body = wardrobe.room_actor(look, false).unwrap();
+        let has_part = |actor: &RoomActor, data: &[u8]| {
+            let ([first, _, _], _) = blender::triangles(data).next().unwrap();
+            actor.mesh.positions.contains(&first.to_array())
+        };
+        assert!(has_part(&body, blender::ROOM_COLLAR));
+        assert!(!has_part(&body, blender::ROOM_HAIR));
+        let uncovered = wardrobe.room_actor(look, true).unwrap();
+        assert!(has_part(&uncovered, blender::ROOM_HAIR));
+        let bare = Outfit {
+            top: None,
+            adventure: Some(Appearance::default()),
+            ..look
+        };
+        let bare = wardrobe.room_actor(bare, false).unwrap();
+        assert!(!has_part(&bare, blender::ROOM_COLLAR));
+        assert!(!has_part(&bare, blender::ROOM_HAIR));
+        // Three visitors can share a single 16-bit index buffer.
+        assert!(3 * uncovered.vertices.len() <= usize::from(u16::MAX));
         let mut controls = [
             3.108,
             0.025,

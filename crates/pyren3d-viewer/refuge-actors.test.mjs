@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { maiaSeat, refugeActors, roomOccupants } from "./refuge-actors.js";
+import { previewHead } from "./adventure-avatar.js";
 import { gearColors } from "./gear-models.js";
 
 const shirt = "kiprun-run-900-pluie-h", shoes = "chaussures-sentier", pack = "salomon-adv-skin-5";
@@ -117,8 +119,44 @@ function someVertex({vertices}, matches) {
   return false;
 }
 
+test("le portrait de secours ferme les yeux et retire la casquette pour dormir", () => {
+  const avatar = { skin:2, hair:1, style:1, cap:1 };
+  const awake = colors(previewHead(avatar));
+  const resting = colors(previewHead(avatar,true));
+  for (const paint of ["#fff4e8","#ff9346"]) {
+    assert.ok(awake.has(paint));
+    assert.ok(!resting.has(paint));
+  }
+  for (const paint of ["#c9885a","#5d3925"]) {
+    assert.ok(awake.has(paint) && resting.has(paint));
+  }
+});
+
+const keeper = new Uint8Array(readFileSync(new URL("./assets/huts/keeper.bin",import.meta.url))).buffer;
+
+test("le buste Blender suit le service et garde ses matières et son maillage indexé", () => {
+  const view = refugeActors({ style, models:[] },"hospice",keeper);
+  const at = t => view.shot("service",t,960,640);
+  const first = at(0).bodies[0];
+  const count = first.vertices.byteLength/10;
+  assert.ok(count > 0 && count < 9000);
+  assert.ok(first.indices.length % 3 === 0 && first.indices.every(i => i < count));
+  const surfaces = new Set();
+  for (let i=9; i<first.vertices.length; i+=10) surfaces.add(first.vertices[i]);
+  assert.deepEqual(surfaces,new Set([0,17,18]));
+  const before = first.vertices.slice();
+  const served = at(3.9).bodies[0];
+  assert.equal(first.indices,served.indices);
+  assert.equal(first.vertices,served.vertices);
+  assert.notDeepEqual(before,served.vertices);
+  assert.deepEqual(before,at(0).bodies[0].vertices);
+  assert.equal(at(0).bodies.length,1);
+  assert.equal(view.shot("meal",1,960,640).bodies.length,0);
+  view.dispose();
+});
+
 test("the keeper waves and Maïa drinks without rebuilding idle poses or changing pick targets", () => {
-  const { meshes, update } = roomOccupants();
+  const { meshes, update } = roomOccupants("hospice",keeper);
   const [host, maia] = meshes;
   assert.deepEqual(meshes.map(m => m.key), ["advice","seat","people"]);
   const waving = () => someVertex(host, (x,y,z) => x > -2900 && z > 1650);

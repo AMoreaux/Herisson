@@ -2,7 +2,7 @@
 
 from math import atan2, cos, hypot, pi, sin, tau
 
-COPPER, STEEL, INK = "#bf6c3e", "#c5c6bf", "#202933"
+COPPER, STEEL, INK = "copper", "steel", "#202933"
 MUSTARD, FIR, BLUE = "#efa83c", "#25594c", "#487494"
 FACING = (pi / 2, 0, 0)
 ALONG = (0, pi / 2, 0)
@@ -25,7 +25,9 @@ def furnish(box, cylinder):
         cylinder("Bocal", (x, y, z + h / 2), .065, h, color, sides=8)
         cylinder("Couvercle", (x, y, z + h), .069, .026, "brass", sides=8)
         box("Étiquette", (x, y - .065, z + h / 2), (.075, .005, .068), "cream")
-        box("Cachet", (x, y - .069, z + h / 2), (.029, .005, .026), "red")
+        cylinder("Sceau", (x, y - .069, z + h / 2), .021, .006, "red", FACING, 8)
+        cylinder("Fruit", (x, y - .074, z + h / 2), .011, .005, MUSTARD, FACING, 8)
+        cylinder("Filet", (x, y, z + h*.84), .067, .009, "cream", sides=8)
 
     # Three matching bays, with a continuous slab above the separate cabinets.
     box("Comptoir", (-3.175, 2.45, .485), (4.88, .53, .97), "beam")
@@ -33,7 +35,7 @@ def furnish(box, cylinder):
     box("Chant", (-3.175, 2.055, 1.01), (5.04, .01, .014), "pine")
     for x in (-4.795, -3.175, -1.555):
         for i in range(-5, 6):
-            box("Lambris", (x + i * .135, 2.175, .516), (.131, .04, .801), timber)
+            box("Lambris", (x + i * .135, 2.175, .516), (.131, .04, .801), "vertical")
         for z in (.133, .905):
             box("Traverse", (x, 2.148, z), (1.51, .056, .094), "beam")
         for z in (.193, .845):
@@ -91,7 +93,7 @@ def furnish(box, cylinder):
     box("Registre", (-3.347, 2.363, 1.069), (.456, .312, .038), FIR)
     for side in (-1, 1):
         box("Pages", (-3.347 + side * .107, 2.363, 1.094), (.214, .293, .021),
-            "cream", (0, side * .062, 0))
+            "register", (0, side * .062, 0))
     cylinder("Crayon", (-3.151, 2.363, 1.112), .006, .171, MUSTARD, FACING, 6)
     for h, z, r, top, color in ((.031, .0155, .091, .09, "beam"),
                                  (.028, .045, .081, .079, "brass"),
@@ -112,17 +114,22 @@ def furnish(box, cylinder):
         for j in range(8):
             x = -2.13 + j * .176
             color = (cloth, MUSTARD, "red", BLUE, FIR, COPPER)[(j // 2 + i) % 6]
-            h = (.212, .246, .195, .226)[(i + j // 2) % 4]
+            h = (.212, .246, .195, .226)[(i + j // 2) % 4] + .013*sin(j*8+i*3)
             if i == 1:
                 jar(x, 3.677, z, h, color)
             elif i == 2:
                 cylinder("Gourde", (x, 3.677, z + .109), .057, .218, color, sides=8)
                 cylinder("Col", (x, 3.677, z + .239), .057, .042, color, sides=8, top=.03)
+                cylinder("Ceinture", (x, 3.677, z + .119), .058, .042, "cream", sides=8)
+                cylinder("Filet", (x, 3.677, z + .066), .058, .009, "brass", sides=8)
                 cylinder("Bouchon", (x, 3.677, z + .278), .034, .036, INK, sides=8)
             else:
                 box("Provision", (x, 3.684, z + h / 2), (.151, .146, h), color)
                 box("Bande", (x, 3.61, z + h * .62), (.153, .005, .062), "cream")
-                box("Pli", (x, 3.684, z + h), (.157, .085, .024), "pine")
+                box("Sachet", (x, 3.684, z + h+.009), (.136, .074, .034), color)
+                box("Pli", (x, 3.684, z + h+.032), (.142, .023, .017), "pine")
+                for side in (-1, 1):
+                    box("Sommet", (x+.014*side, 3.604, z+h*.625), (.042,.008,.01), color, (0,side*.73,0))
     for i in range(3):
         jar(-1.342 + .219 * i, 2.408, 1.05, (.251, .211, .156)[i], (FIR, COPPER, MUSTARD)[i])
     box("Caissette", (-1.93, 2.428, 1.112), (.582, .32, .124), "wood")

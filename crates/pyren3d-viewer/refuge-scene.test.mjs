@@ -4,11 +4,24 @@ import test from "node:test";
 import { roomGeometry } from "./refuge-scene.js";
 
 const mesh = name => new Uint8Array(readFileSync(new URL("./assets/huts/"+name+".bin", import.meta.url))).buffer;
-const common = mesh("common");
+const common = mesh("common"), keeper = mesh("keeper");
+
+test("les décors Blender gardent les matériaux et des indices valides", () => {
+  const count = new DataView(common).getUint16(0,true);
+  const surfaces = new Set(), data = new Uint8Array(common);
+  for (let i=0; i<count; i++) surfaces.add(data[2+10*i+9]);
+  for (const id of [4,5,6,17,18,19,20,23,24]) assert.ok(surfaces.has(id), "surface "+id);
+  for (const name of ["common","hospice","llauset","maupas","portillon","renclusa","venasque"]) {
+    const data = mesh(name), size = new DataView(data).getUint16(0,true);
+    const indices = new Uint16Array(data,2+size*10);
+    assert.ok(indices.length && indices.length%3===0);
+    assert.ok(indices.every(i => i<size),name);
+  }
+});
 
 for (const name of ["hospice", "llauset", "maupas", "portillon", "renclusa", "venasque"]) {
   test(name + " identifies visible furniture from the entrance, counter and night area", () => {
-    const { pick, occupants } = roomGeometry(common, mesh(name), name);
+    const { pick, occupants } = roomGeometry(common, mesh(name), name, keeper);
     const tall = ["hospice","renclusa","llauset","portillon"].includes(name);
     const lockers = name === "renclusa" || name === "llauset";
     const from = (x,y) => (a,b,c) => pick([x,y,1.58], [a-x,b-y,c-1.58]);
@@ -62,6 +75,7 @@ for (const name of ["hospice", "llauset", "maupas", "portillon", "renclusa", "ve
       assert.equal(from(9.4,.16)(6.7,1.76,1.66),"dorm");
       assert.equal(from(4,1.22)(9.805,-2.76,1.64),null);
     }
+    assert.equal(from(-1.82,-2.14)(-1.6,-3.84,1.76), null); // Window over the bench.
     assert.equal(night(-2.2,-3.29,.53), "bench");
     assert.equal(from(-2.7,-2.13)(-3.95,-2.84,.6), "bench"); // Stove.
 

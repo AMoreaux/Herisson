@@ -125,10 +125,10 @@ def _dormitory(box,cylinder,patch):
 
 
 def maupas(box,cylinder,dining,patch):
-    box('Sol minéral',(4.5,0,-.07),(21,8,.14),'#625e60')
+    box('Sol minéral',(4.5,0,-.07),(21,8,.14),'slate')
     box('Plafond',(4.5,0,3.563),(21,8,.126),CLOTH)
     for y in (-4.06,4.06):
-        box('Mur enduit',(4.5,y,1.75),(21,.12,3.5),CLOTH)
+        box('Mur enduit',(4.5,y,1.75),(21,.12,3.5),'plaster')
         box('Peinture moutarde',(0,y*.981,.508),(12,.062,1.016),HONEY)
     for x in (-6.06,15.06):
         box('Pignon',(x,0,1.75),(.12,8,3.5),CLOTH)

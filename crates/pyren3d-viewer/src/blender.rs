@@ -8,6 +8,8 @@ pub const BENCH: &[u8] = include_bytes!("blender/bench.mesh");
 pub const GARDEN: &[u8] = include_bytes!("blender/garden.mesh");
 pub const PACK: &[u8] = include_bytes!("blender/pack.mesh");
 
+pub const ROOM_HAIR: &[u8] = include_bytes!("blender/room_hair.mesh");
+pub const ROOM_COLLAR: &[u8] = include_bytes!("blender/room_collar.mesh");
 pub const PORTRAIT: &[u8] = include_bytes!("blender/portrait.mesh");
 pub const EYES: &[u8] = include_bytes!("blender/eyes.mesh");
 pub const BROWS: &[u8] = include_bytes!("blender/brows.mesh");
@@ -54,6 +56,8 @@ fn baked_parts_have_complete_faces_and_fit_their_budgets() {
         BENCH,
         GARDEN,
         PACK,
+        ROOM_HAIR,
+        ROOM_COLLAR,
         PORTRAIT,
         EYES,
         BROWS,

@@ -11,7 +11,7 @@ def lockers(box, cylinder):
         y = -1.216 + col*.448
         for row in range(3):
             z = .411 + row*.68
-            box('Casier', (1.692,y,z), (.04,.437,.668), ('#a7d831','#98ca25','#b7dc34')[(col+row)%3])
+            box('Casier', (1.692,y,z), (.04,.437,.668), ('#81a169','#688658','#8faa6e')[(col+row)%3])
             box('Platine', (1.667,y-.173,z+.031), (.019,.067,.11), '#bdbead')
             cylinder('Serrure', (1.651,y-.173,z+.03), .023,.023,'iron',(0,pi/2,0),10)
             if (row+col*2)%3:
@@ -37,7 +37,7 @@ def lockers(box, cylinder):
 
 
 def hall(style, box, cylinder):
-    plaster = 'cream' if style == 0 else 'mural'
+    plaster = 'plaster' if style == 0 else 'mural'
     timber = 'cream' if style == 0 else 'wood'
     box('Sol', (0,0,-.07), (12,8,.14), 'tiles' if style == 0 else 'taupe')
     for i in (-1,1):
@@ -57,6 +57,11 @@ def hall(style, box, cylinder):
                 continue
             cylinder('Collerette',(x,y,3.334),.144,.032,'iron')
             cylinder('Spot',(x,y,3.311),.121,.019,'lamp',sides=18)
+    for x in (-2.84, .1, 3.42):
+        east = x > 1.6
+        box('Poutre', (x, 1.2 if east else 0, 3.245), (.17, 5.6 if east else 8, .21), 'beam')
+        for y in (-1.32 if east else -3.68, 3.41):
+            box('Frette', (x, y, 3.236), (.18, .085, .228), 'iron')
     # East-facing window, visible through the information area.
     box('Châssis', (5.949,.97,1.808), (.112,2.31,1.87), 'beam')
     box('Baie', (5.881,.97,1.808), (.032,2.14,1.72), 'glass')

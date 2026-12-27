@@ -124,6 +124,80 @@ function dressed(items, trial) {
   return worn;
 }
 
+// Use the same face in the turntable and in a room without a loaded trail rig.
+// The neck belongs to the torso, which moves independently of the portrait.
+export function previewHead(a, asleep = false, helmet = false) {
+  const triangles = [], g = geometry(triangles);
+  const { profile: shape, body } = g;
+  const skinTone = skin[a.skin] ?? skin[1], hairTone = hair[a.hair] ?? hair[0];
+  const cap = a.cap && !asleep;
+  // The chin projects forwards, the skull curves back under the lamp band.
+  shape(0, 0, 0, [
+    [1.488, 0, 0, 0, 0.066],
+    [1.501, 0.048, 0.056, 0, 0.044],
+    [1.532, 0.082, 0.087, 0, 0.023],
+    [1.583, 0.105, 0.117],
+    [1.618, 0.106, 0.116, 0, -0.004],
+    [1.652, 0.11, 0.123],
+    [1.698, 0.103, 0.115],
+    [1.735, 0.076, 0.088],
+    [1.752, 0, 0],
+  ], skinTone);
+  shape(0, 1.566, 0.114, [[0, 0.014], [0.012, 0.017, 0.023], [0.055, 0.006]], skinTone, 8);
+  if (a.beard) shape(0, 0, 0, [
+    [1.47, 0, 0, 0, 0.065], [1.489, 0.056, 0.068, 0, 0.043],
+    [1.529, 0.089, 0.096, 0, 0.019], [1.574, 0.107, 0.089],
+  ], hairTone, 12);
+  for (const s of [-1,1]) {
+    shape(.104*s,1.596,0,[[-.03,0],[-.016,.014,.021],[.019,.016,.023],[.03,0]],skinTone,8);
+    const brow = [[s*.02,1.635,.117],[s*.046,1.64,.11],[s*.071,1.632,.092]];
+    g.rod(brow[0],brow[1],.004,hairTone,5,.006);
+    g.rod(brow[1],brow[2],.006,hairTone,5,.001);
+    if (asleep) g.rod([s*.023,1.597,.116],[s*.061,1.599,.1],.003,ink,5);
+    else {
+      const eye = (x,y,z,w,h,d,paint) => shape(s*x,y,z,
+        [[-h,0],[-.68*h,w*.78,d*.7],[.52*h,w,d],[h,0]],paint,7);
+      eye(.039,1.605,.106,.024,.013,.01,"#fff4e8");
+      eye(.038,1.605,.114,.011,.012,.007,ink);
+      eye(.034,1.609,.121,.003,.003,.002,"#fff4e8");
+      g.rod([s*.017,1.611,.118],[s*.043,1.617,.115],.002,ink,5,.003);
+      g.rod([s*.043,1.617,.115],[s*.067,1.612,.093],.003,ink,5,.001);
+    }
+    g.rod([0,1.545,.115],[s*.029,1.553,.108],.004,"#823d33",5,.002);
+    if (a.style) shape(s*.092,1.607,.034,
+      [[0,.006,.007],[.055,.019,.032],[.095,.015,.029],[.111,0]],hairTone,8);
+  }
+  if (a.style) {
+    const covered = cap || helmet;
+    shape(0, 0, -.004, [
+      [1.579,.089,.061,0,-.062],
+      [1.651,.114,.128],
+      [1.69,.119,.134],
+      [1.736,.104,.116,covered ? 0 : -.01,covered ? 0 : .015],
+      [1.752,.069,.079,covered ? 0 : -.023,covered ? 0 : .02],
+      [covered ? 1.76 : 1.77,0,0,-.031,.034],
+    ],hairTone);
+    if (!covered) {
+      shape(0,0,.085,[[1.642,.006,.008,-.076],[1.68,.046,.039,-.056],
+        [1.717,.073,.051,-.017],[1.759,.054,.03,.004],[1.776,0,0,.037]],hairTone,10);
+      shape(.074,0,.056,[[1.633,.004,.006,.012],[1.675,.029,.045],
+        [1.716,.04,.045,-.012],[1.757,0,0,-.05]],hairTone,8);
+    }
+  }
+  if (a.style === 2) {
+    shape(0,0,-.146,[[1.362,.008,.01,.024,.041],[1.461,.04,.039,.018,.02],
+      [1.568,.052,.054,.004],[1.645,.046,.048,0,.009]],hairTone,10);
+    g.rod([0,1.658,-.115],[0,1.619,-.143],.052,ink,10);
+    g.rod([0,1.63,-.136],[0,1.621,-.144],.053,sun,10);
+  }
+  if (a.style === 3) for (const side of [-1,1]) body(.092*side,1.452,-.044,.045,.275,.093,hairTone);
+  if (cap) {
+    shape(0,1.677,0,[[0,.121,.137],[.024,.125,.139],[.074,.095,.102],[.096,0]],sun);
+    body(0,1.673,.125,.11,.022,.09,ink);
+  }
+  return triangles;
+}
+
 export function previewMesh(avatar, items = []) {
   const triangles = [];
   const mesh = geometry(triangles);
@@ -133,7 +207,6 @@ export function previewMesh(avatar, items = []) {
     const a = avatar,
       f = a.female,
       skinTone = skin[a.skin] ?? skin[1],
-      hairTone = hair[a.hair] ?? hair[0],
       fabric = shorts[a.shorts] ?? shorts[0];
     const worn = new Set(items.filter(item => !item.slot || item.slot === "worn").map(item => item.kind));
     const shod = worn.has("shoes") || worn.has("climbingShoes");
@@ -201,46 +274,7 @@ export function previewMesh(avatar, items = []) {
       for (const side of both) body(0.109 * side, 1.331, 0.037, 0.026, 0.109, 0.065, fabric);
     }
     body(0, 1.413, 0, 0.061, 0.14, 0.064, skinTone);
-    // The chin projects forwards, the skull curves back under the lamp band.
-    shape(0, 0, 0, [
-      [1.488, 0, 0, 0, 0.066],
-      [1.501, 0.048, 0.056, 0, 0.044],
-      [1.532, 0.082, 0.087, 0, 0.023],
-      [1.583, 0.105, 0.117],
-      [1.618, 0.106, 0.116, 0, -0.004],
-      [1.652, 0.11, 0.123],
-      [1.698, 0.103, 0.115],
-      [1.735, 0.076, 0.088],
-      [1.752, 0, 0],
-    ], skinTone);
-    for (const side of both) {
-      body(0.103 * side, 1.565, -0.003, 0.016, 0.058, 0.023, skinTone);
-      body(0.043 * side, 1.596, 0.104, 0.011, 0.023, 0.01, ink);
-      mesh.rod([0.024 * side, 1.628, 0.116], [0.066 * side, 1.631, 0.094], 0.006, hairTone);
-      mesh.rod([0, 1.543, 0.113], [0.028 * side, 1.55, 0.109], 0.004, "#8a483b");
-    }
-    shape(0, 1.566, 0.114, [[0, 0.014], [0.012, 0.017, 0.023], [0.055, 0.006]], skinTone, 8);
-    if (a.beard) shape(0, 0, 0, [
-      [1.47, 0, 0, 0, 0.065], [1.489, 0.056, 0.068, 0, 0.043],
-      [1.529, 0.089, 0.096, 0, 0.019], [1.574, 0.107, 0.089],
-    ], hairTone, 12);
-    if (a.style) {
-      const covered = a.cap || worn.has("helmet");
-      shape(0, 0, -0.004, [
-        [1.602, 0.097, 0.071, 0, -0.045],
-        [1.648, 0.114, 0.128],
-        [1.69, 0.119, 0.134],
-        [1.736, 0.104, 0.116, covered ? 0 : -0.01, covered ? 0 : 0.015],
-        [1.752, 0.069, 0.079, covered ? 0 : -0.023, covered ? 0 : 0.02],
-        [covered ? 1.76 : 1.77, 0, 0, -0.031, 0.034],
-      ], hairTone);
-    }
-    if (a.style === 2) body(0, 1.371, -0.132, 0.058, 0.326, 0.047, hairTone, 0, 0.035);
-    if (a.style === 3) for (const side of both) body(0.092 * side, 1.452, -0.044, 0.045, 0.275, 0.093, hairTone);
-    if (a.cap) {
-      body(0, 1.682, 0, 0.124, 0.087, 0.134, sun);
-      body(0, 1.676, 0.125, 0.11, 0.022, 0.09, ink);
-    }
+    triangles.push(...previewHead(a, false, worn.has("helmet")));
   }
   const occupied = new Set();
   for (const item of items) {
