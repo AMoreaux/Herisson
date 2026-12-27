@@ -1,10 +1,11 @@
 """Offline checks for the local data pack and streaming server."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
-
 from imagery import DATA, best_photo
 
 
@@ -30,6 +31,21 @@ class Terrain(unittest.TestCase):
                 self.server.resolve(key)
         for x, z in [(9400, 10000), (-9400, -10000)]:
             self.assertEqual(len(self.server.medium(x, z)), 401**2 * 2)
+
+    def test_crown_cache_is_not_terrain(self):
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(self.server, "HD", Path(folder)),
+        ):
+            terrain = ["MDT50CM-1.tif", "scan-2.tif", "icgc-3.tif"]
+            for name in terrain + [
+                "120222200.tif",
+                "120222201.tif",
+                "worldcover.tif",
+                "canopy-sources.tif",
+            ]:
+                (Path(folder) / name).touch()
+            self.assertEqual([path.name for path in self.server.rasters()], terrain)
 
     def test_adjacent_windows(self):
         def read(x):

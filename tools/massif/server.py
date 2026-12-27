@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 import numpy as np
 import rasterio
 import requests
+from imagery import CACHE, CENTER, DATA, ROOT, SCALE, mosaic, pixel
+from prepare import HD, REPO
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
@@ -21,9 +23,6 @@ from scipy import ndimage as ndi
 from shapely import STRtree, box
 from shapely.affinity import affine_transform
 from shapely.geometry import shape
-
-from imagery import CACHE, CENTER, DATA, ROOT, SCALE, mosaic, pixel
-from prepare import HD, REPO
 
 # Only burn polygons intersecting the requested window. The upper bits of
 # each provenance byte carry the land cover for the close-range mesh.
@@ -129,8 +128,11 @@ def provider(file):
 
 
 def rasters():
+    # The offline crown generator shares this directory with terrain.
+    canopy = {"120222200.tif", "120222201.tif", "worldcover.tif", "canopy-sources.tif"}
+    terrain = (file for file in HD.glob("*.tif") if file.name not in canopy)
     # Keep the PNOA corridor unchanged where ICGC also has measurements.
-    return sorted(HD.glob("*.tif"), key=lambda file: (provider(file), file.name))
+    return sorted(terrain, key=lambda file: (provider(file), file.name))
 
 
 def local_tile(cx, cz):
