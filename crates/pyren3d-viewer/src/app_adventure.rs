@@ -920,6 +920,7 @@ impl App {
                 0
             };
             let first = !a.journey.visited(&site.id);
+            let previous_return = a.journey.pending_return();
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -967,6 +968,13 @@ impl App {
                     &label,
                     prize - paid_bonus,
                 );
+            }
+            if tracked && a.journey.objective().is_empty() {
+                publish_feed(json!({
+                    "kind":"expedition", "name":site.name, "category":"site",
+                    "reward":prize - paid_bonus, "premium":paid_bonus, "party":bonus,
+                    "pending":a.journey.pending_return().saturating_sub(previous_return)
+                }));
             }
             if paid_bonus > 0 {
                 feed(
@@ -1024,6 +1032,7 @@ impl App {
         {
             return;
         }
+        let tracked = a.journey.objective() == id;
         let prize = a.journey.observe(&a.physio.run, id, name);
         a.book
             .mark_sector(&a.atlas, id, [self.trail.free.x, self.trail.free.y]);
@@ -1033,6 +1042,11 @@ impl App {
             format!("{name} observé")
         };
         feed("animal", name, prize);
+        if tracked && a.journey.objective().is_empty() {
+            publish_feed(
+                json!({"kind":"expedition","name":name,"category":"animal","reward":prize}),
+            );
+        }
         self.adventure_checkpoint();
     }
 
@@ -1404,6 +1418,10 @@ impl App {
                 }
                 if bonus > 0 {
                     feed("goal", "Défi · 1 500 m D+", bonus);
+                    publish_feed(
+                        json!({"kind":"expedition","name":"1 500 m de dénivelé positif",
+                        "category":"ascent","reward":bonus}),
+                    );
                 }
                 if serving {
                     a.wake = None;
