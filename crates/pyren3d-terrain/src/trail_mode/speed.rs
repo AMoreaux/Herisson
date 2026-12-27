@@ -361,6 +361,44 @@ impl WalkPath {
         runner.target.map(|_| self.remaining)
     }
 
+    /// Signed distance along the active route to a nearby walker. Split at
+    /// the current bend cursor so a switchback cannot move our own projection
+    /// onto a neighbouring leg. Scan only the local portion in either direction.
+    pub fn route_gap(
+        &self,
+        route: &[[f64; 2]],
+        from: [f64; 2],
+        peer: [f64; 2],
+        radius: f64,
+    ) -> Option<f64> {
+        let next = route.len().checked_sub(self.bends.len() + 1)?;
+        if next == 0 {
+            return None;
+        }
+        let (past, ahead) = route.split_at(next);
+        let mut best = (f64::INFINITY, 0.);
+        let mut scan = |points: &mut dyn Iterator<Item = &[f64; 2]>, sign: f64| {
+            let mut start = from;
+            let mut travelled = 0.;
+            for &end in points {
+                let (q, offset) = super::snap::nearest_on_segment(peer, start, end);
+                let along = travelled + (q[0] - start[0]).hypot(q[1] - start[1]);
+                if offset < best.0 && along <= radius {
+                    best = (offset, sign * along);
+                }
+                travelled += (end[0] - start[0]).hypot(end[1] - start[1]);
+                if travelled >= radius {
+                    break;
+                }
+                start = end;
+            }
+        };
+        scan(&mut ahead.iter(), 1.);
+        scan(&mut past.iter().rev(), -1.);
+        // Off-route partners remain subject to the physical rope alone.
+        (best.0 <= 3.).then_some(best.1)
+    }
+
     /// Remaining GPS polyline, starting exactly at the current position.
     pub fn resume_line(&self, runner: &FreeRunner) -> Option<Vec<[f64; 2]>> {
         let goal = runner.target?;

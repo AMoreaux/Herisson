@@ -126,6 +126,24 @@ impl Party {
         self.rope / (self.size().max(2) - 1) as f64
     }
 
+    /// Hold the front walker before a bend can consume all the slack.
+    /// Use the same adjacent pairs as the physical rope, regardless of who leads.
+    pub fn guided_scale(
+        &self,
+        walk: &crate::trail_mode::speed::WalkPath,
+        route: &[XY],
+        from: XY,
+    ) -> f64 {
+        if self.size() == 1 {
+            return 1.;
+        }
+        let limit = (self.length() * 0.5).min(18.);
+        self.neighbors()
+            .filter_map(|peer| walk.route_gap(route, from, peer, self.length() * 2.))
+            .map(|gap| ((limit + gap) / (limit * 0.5)).clamp(0., 1.))
+            .fold(1., f64::min)
+    }
+
     /// The closer player can always take up slack. Only slow an outward
     /// step, even if a recent packet already placed the neighbour too far.
     pub fn scale(&self, from: XY, delta: XY) -> f64 {
@@ -273,6 +291,99 @@ mod tests {
             .collect::<Vec<_>>();
         json!({"self":"1","members":members,"rope":30.,"confirmed":true,"approved":LOCKED[0],"receipt":"stamp1"})
     }
+    #[test]
+    fn venasque_hairpin_keeps_slack_until_both_arrive() {
+        use crate::trail_mode::speed::{FreeRunner, WalkPath};
+        // The second player must briefly walk away from the first to turn.
+        let route = [
+            [2715., 5199.],
+            [2726., 5210.],
+            [2730., 5211.],
+            [2728., 5202.],
+            [2729., 5181.],
+            [2726., 5178.],
+            [2707., 5177.],
+            [2697., 5173.],
+            [2691., 5163.],
+            [2691., 5160.],
+            [2699., 5155.],
+            [2710., 5145.],
+        ];
+        let mut runners = [FreeRunner::new(2715., 5199., 0.); 2];
+        let mut paths = runners.each_mut().map(|r| {
+            let mut walk = WalkPath::default();
+            walk.start(r, route.to_vec());
+            walk
+        });
+        let mut parties = [Party::default(), Party::default()];
+        for frame in 0..3000 {
+            if frame % 5 == 0 {
+                let mut group = state(2);
+                group["rope"] = json!(60.);
+                for (m, r) in group["members"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .zip(runners)
+                {
+                    m["x"] = json!(r.x);
+                    m["y"] = json!(r.y);
+                }
+                for (i, p) in parties.iter_mut().enumerate() {
+                    group["self"] = json!(i.to_string());
+                    p.update(&group);
+                }
+            }
+            for i in 0..2 {
+                let r = &mut runners[i];
+                let walk = &mut paths[i];
+                let Some((heading, left)) = walk.steering(r) else {
+                    continue;
+                };
+                let start = [r.x, r.y];
+                let p = &parties[i];
+                let step = left.min(if i == 0 { 0.5 } else { 0.06 });
+                let (dx, dy) = heading.to_radians().sin_cos();
+                let delta = [dx * step, dy * step];
+                let factor = p
+                    .scale(start, delta)
+                    .min(p.guided_scale(walk, &route, start));
+                r.x += delta[0] * factor;
+                r.y += delta[1] * factor;
+                assert!(p.blocked(start, [r.x, r.y]).is_none());
+                walk.commit_step(r, step * factor);
+            }
+            let [a, b] = runners;
+            assert!(distance([a.x, a.y], [b.x, b.y]) < 19.);
+            if runners.iter().all(|r| r.target.is_none()) {
+                return;
+            }
+        }
+        panic!("rope jam at the Vénasque hairpin");
+    }
+
+    #[test]
+    fn guided_spacing_only_paces_ahead_of_adjacent_walkers() {
+        use crate::trail_mode::speed::{FreeRunner, WalkPath};
+        let route = [[0., 0.], [50., 0.]];
+        let mut walk = WalkPath::default();
+        walk.start(&mut FreeRunner::new(0., 0., 0.), route.to_vec());
+        let mut p = Party::default();
+        let mut group = state(4);
+        group["members"][0]["x"] = json!(21.);
+        group["members"][3]["x"] = json!(12.);
+        p.update(&group);
+        assert_eq!(p.guided_scale(&walk, &route, [15., 0.]), 1.);
+        assert_eq!(p.guided_scale(&walk, &route, [22., 0.]), 0.4);
+        assert_eq!(p.guided_scale(&walk, &route, [24., 0.]), 0.);
+        group["members"][2]["y"] = json!(8.);
+        p.update(&group);
+        assert_eq!(p.guided_scale(&walk, &route, [23., 0.]), 1.);
+        group["confirmed"] = json!(false);
+        p.update(&group);
+        assert_eq!(p.guided_scale(&walk, &route, [35., 0.]), 1.);
+    }
+
     #[test]
     fn belay_is_not_restored_after_disconnect() {
         let mut p = Party::default();
