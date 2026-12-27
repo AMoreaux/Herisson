@@ -2,7 +2,8 @@ import { adventureIcon } from "./adventure-icons.js";
 import { mountRest } from "./refuge-rest.js";
 import { adventureClock } from "./adventure-hud.js";
 import { clock, drop } from "./adventure-ui.js";
-import { stations, walk } from "./refuge-walk.js";
+import { walk } from "./refuge-walk.js";
+import { stations } from "./refuge-layout.js";
 
 // Line icons stay readable over both bright windows and shaded walls.
 const icons = {
@@ -50,6 +51,7 @@ export function refugeRoom(action, party, readLook) {
         <div class="hut-stick" aria-hidden="true"><i></i></div>
         <span class="hut-loading" role="status">Entrée au refuge…</span>
       </div>
+      <button data-dining hidden>${icon("kitchen")}<span></span></button>
       <button data-seat hidden>À table</button>
       <div class="hut-life">
         <span role="status"></span>

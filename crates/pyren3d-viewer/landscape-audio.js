@@ -9,6 +9,13 @@ export const nightCamp = Object.freeze({
   fire: 1, fireDistance: 2, firePan: .24, windPan: 0,
 });
 
+// Only glazing on the listener's level contributes to nearby weather.
+const panes = {
+  hospice: [[5.88,.97],[-8.25,-3.9],[-11.45,-3.9],[-14.65,-3.9]],
+  renclusa: [[5.88,.97],[-7.6,-3.9],[-10.45,-3.9]],
+  landing: [[7,3.8],[12.8,.14]],
+};
+
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -19,10 +26,23 @@ export function landscapeMix({ indoor, listener, altitude, forest, rock, shore, 
     const { position: [x, y], yaw } = listener ?? { position: [0, -3.15], yaw: 0 };
     const side = (dx, dy) => (dx * Math.cos(yaw) - dy * Math.sin(yaw)) / Math.hypot(dx, dy, 1);
     const dx = -3.95 - x, dy = -2.87 - y;
-    const pane = (x < 0 ? -5.88 : 5.88) - x, row = (y < -.315 ? -1.6 : .97) - y;
+    const { house, z = 0 } = listener ?? {};
+    const windows = z > 1.45 ? panes.landing : panes[house];
+    let pane = (x < 0 ? -5.88 : 5.88) - x, row = (y < -.315 ? -1.6 : .97) - y;
+    if (windows) {
+      let nearest = Infinity;
+      for (const [a,b] of windows) {
+        const d = (a-x)**2 + (b-y)**2;
+        if (d < nearest) {
+          pane = a-x;
+          row = b-y;
+          nearest = d;
+        }
+      }
+    }
     const glass = clamp(1 - Math.hypot(pane, row) / 4);
     return {
-      fire: .10 + .74 / (1 + (dx*dx + dy*dy) / 7), firePan: .66 * side(dx, dy),
+      fire: (.10 + .74 / (1 + (dx*dx + dy*dy) / 7)) * (1-.85*clamp(z/2.9)), firePan: .66 * side(dx, dy),
       wind: .035 + (.07 + .075 * glass) * clamp((wind || 0) / 48),
       rain: (.055 + .19 * glass) * clamp(Math.sqrt((rain || 0) / 6)),
       windowPan: .62 * glass * side(pane, row), glass,
@@ -284,13 +304,17 @@ function hutSounds(ctx, output, noise, levels) {
     lastStep = t;
     // At guided walking speed the camera can already be past the mat.
     const [x, y] = position.map((end, i) => end + (from[i] - end) * clamp(distance / moved));
-    const mat = Math.abs(x) < .96 && y < -2.61;
-    const wood = hut === "refuge:way/1190012180";
+    const upstairs = x >= 6;
+    const runner = upstairs && y > -.90 && y < 2.26 &&
+      (Math.abs(x-7) < .72 || Math.abs(x-10.51) < 1.86);
+    const mat = runner || Math.abs(x) < .96 && y < -2.61;
+    const wood = hut === "refuge:way/1190012180" ||
+      hut === "refuge:way/220270171" && (upstairs || x >= 1.6 && y < -1.6);
     const pan = ctx.createStereoPanner();
     pan.pan.value = (foot *= -1) * .095;
     pan.connect(output);
     // Heel then softer sole. The entrance mat absorbs the high frequencies
-    // and the pine floor at Vénasque rings lower and longer than tile.
+    // and a timber stair rings lower and longer than tile.
     const level = (levels.steps ?? 1) * (.85 + .25 * Math.random());
     impact(ctx, pan, noise, t, mat ? 142 : wood ? 184 : 255, level * (mat ? .24 : .54), wood ? .22 : .15);
     impact(ctx, pan, noise, t + .047, mat ? 490 : wood ? 815 : 1390, level * (mat ? .04 : .105), .095);

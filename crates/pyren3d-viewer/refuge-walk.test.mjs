@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { floor, viewpoint, stations } from "./refuge-walk.js";
+import { floor, stations, layoutFor } from "./refuge-layout.js";
+import { viewpoint } from "./refuge-walk.js";
 
 test("the entrance and all nine services are mutually accessible around the tables", () => {
   const points = [[0,-3.15], ...stations.map(s => s[3])];
@@ -32,3 +33,36 @@ test("tapping the floor uses the same camera as the markers, including in portra
     }
   }
 });
+
+for (const name of ["hospice","renclusa"]) {
+  test(name + " connects all services, the landing and the meals on foot", () => {
+    const { floor, stations, bedroom, restaurant, height, visible, meal, locker } = layoutFor(name);
+    const points = [[0,-3.15], ...stations.map(s => s[3]), [-9.98,-.61],
+      bedroom.point, restaurant.point, meal.point, ...(locker ? [locker.point] : [])];
+    for (const from of points) for (const to of points) {
+      let last = from;
+      const path = floor.route(from, to);
+      assert.deepEqual(path.at(-1), to);
+      for (const next of path) {
+        const d = Math.hypot(next[0]-last[0],next[1]-last[1]);
+        let z = height(last);
+        for (let i=1; i<=100; i++) {
+          const at = last.map((n,j) => n+(next[j]-n)*(i/100));
+          assert.ok(floor.free(at.map(v=>Math.round(v*1e8)/1e8)));
+          // No ledge can be crossed from the side in a single step.
+          assert.ok(Math.abs(height(at)-z) <= .67*d/100 + 1e-8);
+          z = height(at);
+        }
+        last = next;
+      }
+    }
+    assert.equal(height([0,-3]),0);
+    assert.ok(Math.abs(height([3.8,-2.8])-1.45)<1e-6);
+    assert.equal(height(bedroom.point),2.9);
+    assert.ok(!visible([0,0],bedroom.point));
+    assert.ok(!floor.free([8,1]));
+    assert.ok(floor.free([8,-1.5]));
+    assert.equal(floor.free([2,-.4]),name !== "renclusa");
+    assert.equal(floor.free([-7.65,1.15]),name !== "hospice");
+  });
+}

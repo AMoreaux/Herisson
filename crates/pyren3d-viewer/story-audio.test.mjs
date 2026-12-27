@@ -476,11 +476,11 @@ test("indoor contacts use actual travel, suppress jumps and reset on pause, menu
 });
 
 test("guided steps land on the entrance mat before pine or hard floor", () => {
-  function footfalls(hut) {
+  function footfalls(hut,x=0) {
     const ctx = context(), mix = landscapeAmbience(ctx);
     const step = (t, y) => {
       ctx.currentTime = t;
-      mix({ indoor: true, hut, listener: { position: [0, y], yaw: 0 } }, .45);
+      mix({ indoor: true, hut, listener: { position: [x, y], yaw: 0 } }, .45);
       return ctx.filters.at(-1).frequency.value;
     };
     step(0, -3.15);
@@ -491,6 +491,8 @@ test("guided steps land on the entrance mat before pine or hard floor", () => {
     return { mat, floor };
   }
   const wood = footfalls("refuge:way/1190012180"), tile = footfalls("refuge:way/390374444");
+  assert.equal(footfalls("refuge:way/220270171",3).mat,wood.floor);
+  assert.equal(footfalls("refuge:way/63820853",3).mat,tile.floor);
   assert.equal(wood.mat, tile.mat);
   assert.ok(wood.mat < wood.floor && wood.floor < tile.floor);
 });

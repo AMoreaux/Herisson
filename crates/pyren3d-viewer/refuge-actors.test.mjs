@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { refugeActors, roomOccupants } from "./refuge-actors.js";
+import { maiaSeat, refugeActors, roomOccupants } from "./refuge-actors.js";
 import { gearColors } from "./gear-models.js";
 
 const shirt = "kiprun-run-900-pluie-h", shoes = "chaussures-sentier", pack = "salomon-adv-skin-5";
@@ -274,4 +274,123 @@ test("le linge sèche à l’heure du jeu et les voisins restent au dortoir jusq
   hut.update(15);
   assert.equal(dorm.indices.length,0);
   hut.dispose();
+});
+
+test("the camera, blanket and crockery move together to the dining room and upper berth", () => {
+  for (const house of ["hospice","renclusa"]) {
+    const scene = refugeActors({ style, models:[shirt] },house);
+    const take = kind => scene.shot(kind,2.1,390,575);
+    assert.deepEqual(take("arrival").eye,shot("arrival",2.1,390,575).eye);
+    assert.deepEqual(take("nap").eye,shot("nap",2.1,390,575).eye);
+    for (const kind of ["table","meal","cup","sleep","wake"]) {
+      const night = kind === "sleep" || kind === "wake";
+      const inRoom = ([x,y,z]) => night ? x > 8 && x < 13 && z >= 2.9 : x < -6 && x > -12 && z >= 0;
+      const { eye,faces } = take(kind);
+      assert.ok(inRoom(eye),house + " " + kind);
+      assert.ok(faces.length && faces.every(f => f.slice(0,3).every(inRoom)),house + " " + kind);
+    }
+    scene.dispose();
+  }
+});
+
+test("both dining companions and the sleeping player use world coordinates in the trail rig", t => {
+  const calls = [];
+  const previous = globalThis.wasmBindings;
+  t.after(() => { globalThis.wasmBindings = previous; });
+  globalThis.wasmBindings = {
+    adventureRoomActor: () => ({
+      indices: () => new Uint16Array([0,1,2]),
+      frame(points) { calls.push(points); return new Uint8Array(30); },
+      free() {},
+    }),
+  };
+  const scene = refugeActors({ style, models:[shirt] },"hospice");
+  scene.shot("meal",1.56,390,575);
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(p => [0,6,9,12,15].every(i => p[i] < -8 && p[i] > -10)));
+  scene.shot("sleep",2.1,390,575);
+  assert.ok([0,6,9,12,15].every(i => calls.at(-1)[i] > 8 && calls.at(-1)[i+2] > 2.9));
+  scene.dispose();
+});
+
+test("local time changes the greeting and Maïa's preparations even in a still frame", () => {
+  for (const house of ["hospice","renclusa","venasque"]) {
+    const hut = roomOccupants(house);
+    const { meshes, dispose } = hut;
+    const update = (t,hour) => {
+      hut.conditions(0,hour,0);
+      hut.update(t);
+    };
+    const [keeper,guest] = meshes;
+    const soup = () => someVertex(keeper,(x,y,z,rgb) => rgb === 0xf7a43a && z > 1200);
+    const key = () => someVertex(keeper,(x,y,z,rgb) => rgb === 0xbd4030 && z > 1100);
+    const map = () => someVertex(guest,(x,y,z,rgb) => rgb === 0xcf442a && z > 800 && z < 840);
+    const [x,y] = maiaSeat(house);
+    assert.ok(someVertex(guest,(a,b) => Math.abs(a-x*1000) < 70 && Math.abs(b-y*1000) < 100));
+    update(0,5.5);
+    assert.equal(map(),house === "renclusa");
+    const revision = guest.revision;
+    update(0,6.5);
+    assert.equal(guest.revision,revision);
+    update(0,7);
+    assert.ok(!map());
+    assert.equal(soup(),house === "hospice");
+    update(0,9);
+    assert.ok(!soup());
+    update(0,13.5);
+    assert.equal(soup(),house === "hospice");
+    update(0,15);
+    assert.equal(key(),house === "hospice");
+    update(0,16);
+    assert.equal(key(),house !== "venasque");
+    update(0,19);
+    assert.ok(!key());
+    assert.equal(soup(),house !== "venasque");
+    update(4.5,19);
+    assert.equal(someVertex(keeper,(x,y,z,rgb) => rgb === 0xf7a43a && x < -3700),house !== "venasque");
+    update(4.5,20);
+    assert.ok(!soup() && !key() && !map());
+    dispose();
+  }
+});
+
+test("Noé contourne la colonne puis s’assoit à la table de Maïa", () => {
+  for (const house of ["hospice","renclusa"]) {
+    const hut = roomOccupants(house);
+    const visitor = hut.scenery.find(m => m.key === "seat");
+    hut.conditions(0,12,0);
+    hut.update(7);
+    assert.ok(hut.door > 1.3);
+    hut.update(14.75);
+    assert.ok(someVertex(visitor,(x,y) => x < -7400 && y > 1800));
+    assert.ok(!someVertex(visitor,(x,y) => x > -8110 && x < -7190 && y < 1610));
+    hut.update(18);
+    assert.match(hut.dialogue,/^Noé/);
+    assert.ok(someVertex(visitor,(x,y,z) => x < -8000 && x > -8250 && y > -100 && z > 1000));
+    hut.update(21);
+    assert.match(hut.dialogue,/^Maïa/);
+    hut.update(38);
+    assert.ok(hut.door > 1.3);
+    hut.update(40);
+    assert.equal(visitor.indices.length,0);
+    hut.dispose();
+  }
+});
+
+test("les voisins dorment à l’étage et celui du bas pose les pieds sur le palier du dortoir", () => {
+  for (const house of ["hospice","renclusa"]) {
+    const hut = roomOccupants(house);
+    const dorm = hut.scenery.find(m => m.key === "dorm");
+    hut.conditions(0,23,0);
+    hut.update(0);
+    assert.ok(!someVertex(dorm,(x,y,z) => x < 10300 || z < 2900));
+    assert.ok(someVertex(dorm,(x,y,z) => z > 4810));
+    hut.beds("sleep",10);
+    hut.conditions(3600,8,0);
+    hut.beds("wake",2);
+    assert.ok(someVertex(dorm,(x,y,z) => x > 11000 && y > -2700 && z > 2900 && z < 3100));
+    hut.update(0);
+    assert.equal(dorm.indices.length,0);
+    hut.dispose();
+  }
 });

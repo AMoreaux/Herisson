@@ -8,7 +8,8 @@ const common = mesh("common");
 
 for (const name of ["hospice", "llauset", "maupas", "portillon", "renclusa", "venasque"]) {
   test(name + " identifies visible furniture from the entrance, counter and night area", () => {
-    const { pick, occupants } = roomGeometry(common, mesh(name));
+    const { pick, occupants } = roomGeometry(common, mesh(name), name);
+    const tall = name === "hospice" || name === "renclusa";
     const from = (x,y) => (a,b,c) => pick([x,y,1.58], [a-x,b-y,c-1.58]);
     const entry = from(0,-3.15);
     assert.equal(entry(-3.1,3.04,1.64), "advice"); // Keeper in front of the chalkboard.
@@ -16,10 +17,11 @@ for (const name of ["hospice", "llauset", "maupas", "portillon", "renclusa", "ve
     assert.equal(entry(-1.4,3.67,1.6), "shop");
     assert.equal(entry(.53,3.8,1.55), "board");
     assert.equal(entry(2.43,3.83,1.4), "map");
-    assert.equal(entry(4.43,3.55,1.55), "pack");
+    assert.equal(entry(4.43,3.55,1.55), name === "renclusa" ? "locker" : "pack");
+    if (tall) assert.equal(from(4,.3)(4.43,3.55,1.55), "pack");
     assert.equal(entry(0,0,0), "floor");
     assert.equal(entry(-3.12,3.68,2.66), null); // Hut name.
-    assert.equal(entry(6,0,1.4), null); // Window.
+    assert.equal(entry(6,0,1.4), null); // Window or stairwell.
 
     const desk = from(-3.1,1.15);
     assert.equal(desk(-3.35,2.34,1.09), "advice"); // Guest book.
@@ -27,15 +29,31 @@ for (const name of ["hospice", "llauset", "maupas", "portillon", "renclusa", "ve
     const night = from(0,2.95);
     assert.equal(night(0,-3.68,1.4), "exit");
     assert.equal(night(0,-3.12,0), "floor"); // Door mat.
-    assert.equal(night(2.9,-3.37,1.85), "dorm");
+    if (tall) {
+      assert.equal(entry(-.48,1.825,2.574),"restaurant");
+      assert.equal(entry(1.05,1.825,2.574),"bedroom");
+      // Only the upstairs bunks select Dormir, never through the wall.
+      assert.equal(night(2.9,-3.37,1.85), name === "renclusa" ? "locker" : null);
+      assert.equal(pick([10,.18,4.48],[-.42,-3.07,.1]),"dorm");
+      assert.equal(pick([11,1,4.48],[.5,2,.12]),"dorm");
+      assert.equal(pick([10,.18,4.48],[0,-.8,-1.58]),"floor");
+      assert.equal(pick([10,.18,4.48],[-5,0,0]),null);
+      const tread = [];
+      assert.equal(pick([0,-2.8,1.58],[2.5,0,-.92],tread),"floor");
+      assert.ok(tread[0]>2.3 && tread[0]<2.7 && tread[1]===-2.8);
+      assert.equal(from(-9,2)(-9,3.42,.84),"buffet");
+      if (name === "renclusa") assert.equal(entry(1.67,-.32,1.3),"locker");
+    } else assert.equal(night(2.9,-3.37,1.85), "dorm");
     assert.equal(night(-2.2,-3.29,.53), "bench");
     assert.equal(from(-2.7,-2.13)(-3.95,-2.84,.6), "bench"); // Stove.
 
-    // The dining table hides the lower rack and the aisle, but not the backpack.
-    const table = from(3.89,-2.06);
-    assert.equal(table(3.89,2.98,.23), null);
-    assert.equal(table(3.89,1.67,0), null);
-    assert.equal(table(3.89,3.6,1.56), "pack");
+    if (!tall) {
+      // The dining table hides the lower rack and the aisle, but not the backpack.
+      const table = from(3.89,-2.06);
+      assert.equal(table(3.89,2.98,.23), null);
+      assert.equal(table(3.89,1.67,0), null);
+      assert.equal(table(3.89,3.6,1.56), "pack");
+    }
     // A real visitor can be selected while present. Removing them also
     // removes the hit target without affecting the keeper or Maïa.
     const visitor = () => entry(-3.108,.025,1.2);
@@ -47,7 +65,7 @@ for (const name of ["hospice", "llauset", "maupas", "portillon", "renclusa", "ve
     for (const t of [0,1.1,4.4,9.5]) {
       occupants.update(t);
       assert.equal(entry(-3.1,3.04,1.64), "advice");
-      assert.equal(night(3.108,-1.355,1.22), "seat");
+      assert.equal(tall ? from(-6.02,-2.56)(-8.892,-1.26,1.22) : night(3.108,-1.355,1.22), "seat");
     }
   });
 }

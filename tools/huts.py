@@ -13,6 +13,9 @@ from mathutils.bvhtree import BVHTree
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 from hut_furniture import furnish
+from hut_dining import restaurant
+from hut_hall import hall
+from hut_upper import upstairs
 
 OUT = Path(__file__).resolve().parents[1] / 'crates/pyren3d-viewer/assets/huts'
 HUTS = ('hospice', 'renclusa', 'llauset', 'venasque', 'portillon', 'maupas')
@@ -23,6 +26,7 @@ MATERIALS = {
     'glass': ('#9acbd9', 4), 'lamp': ('#ffe5ae', 5), 'fire': ('#ff7b32', 6),
     'gingham': ('#a32122', 7), 'dots': ('#c42a39', 8), 'mural': ('#f8f3ec', 9),
     'map': ('#f6edd1', 10), 'sign': ('#273236', 11), 'menu': ('#293336', 12),
+    'wayfinding': ('#245d51', 14), 'locker-sign': ('#293336', 15),
     'accent': ('#3d716d', 13), 'brass': ('#da9847', 0), 'iron': ('#283038', 0),
     'cream': ('#fff2dc', 0), 'red': ('#b42e1e', 0),
 }
@@ -233,10 +237,10 @@ def place_setting(x, y, side, style):
     cylinder('Infusion', (cx,cy,z+.117), .047, .003, '#69361a', sides=10)
 
 
-def dining(style):
+def dining(style, center=None):
     timber = ('wood', 'wood', 'pine', 'pine', 'wood', 'pine')[style]
-    for x in (-3.89, 3.89):
-        y = -.665
+    tables = [center] if center else [(-3.89,-.665), (-8.11 if style < 2 else 3.89,-.665)]
+    for x,y in tables:
         box('Table', (x, y, .76), (2.49, .85, .082), timber)
         for i in (-1, 1):
             for j in (-1, 1):
@@ -275,7 +279,7 @@ def dining(style):
             cylinder('Fleur', (x+.055*i, y, 1.235), .017, .102, '#f4d188', (0, i*.18, 0), 7)
         for j in (-1,1):
             place_setting(x+.782,y+j*.205,j,style)
-            if x < 0:
+            if x < 0 and x != -8.11:
                 place_setting(x-.782,y+j*.205,j,style)
 
 
@@ -302,32 +306,7 @@ def panorama(x, y, z, width, north):
 
 
 def hospice():
-    """Restaurant and dormitory details from the Hospice de France references."""
-    # Cream plaster and a timber frame, with a row of glazed lights on the bar.
-    for side in (-1, 1):
-        for y in (-3.81,3.8):
-            box('Montant',(side*5.81,y,1.655),(.228,.21,3.31),'beam')
-        box('Panne',(side*5.79,0,3.154),(.217,8,.198),'wood')
-        box('Lambris',(side*5.978,0,.402),(.073,8,.8),'wood')
-        box('Lisse',(side*5.927,0,.774),(.081,8,.074),'beam')
-        for j in range(19):
-            box('Joint',(side*5.937,-3.78+j*.42,.38),(.013,.014,.714),'beam')
-        # Gathered red-and-white café curtains above the casements.
-        for center in (-1.6,.97):
-            cylinder('Tringle',(side*5.73,center,2.668),.018,1.989,'iron',(PI/2,0,0),8)
-            for i in (-1,1):
-                cylinder('Embout',(side*5.73,center+i*.982,2.668),.041,.051,'brass',(PI/2,0,0),8)
-                for k,cloth in enumerate(('gingham','cream','red')):
-                    rows = []
-                    for j in (k,k+1):
-                        row = []
-                        for n in range(25):
-                            sag = .024*math.cos(n*PI/12)
-                            hem = (0,.25,.286,.319)[j]
-                            row.append((side*(5.73+.035*math.cos(n*PI/2)),
-                                        i*(.01+n*.035),2.68-hem+sag*min(j,1)))
-                        rows.append(row)
-                    patch('Cantonnière',(0,center,0),rows,cloth)
+    """Library, glazed lamps and framed panoramas above the reception desk."""
     box('Bandeau',(0,3.826,3.083),(11.8,.288,.22),'beam')
     box('Corniche',(0,3.68,3.174),(11.8,.115,.05),'wood')
     for x in (-5.05,-.56):
@@ -352,20 +331,6 @@ def hospice():
         x = 4.941+i*.494
         box('Caissette',(x,3.711,2.452),(.452,.396,.252),'pine')
         box('Poignée',(x,3.507,2.487),(.182,.022,.041),'beam')
-    # A lamp over the vestibule and a sage-green niche for the beds.
-    box('Alcôve',(3.835,-3.985,1.614),(4.33,.047,3.226),'#adc1ab')
-    box('Encadrement',(3.787,-3.237,2.943),(4.27,1.507,.141),'wood')
-    box('Boiserie',(3.783,-2.523,2.861),(4.29,.135,.134),'beam')
-    for x in (2.77,4.84):
-        box('Semelle',(x,-3.866,2.45),(.645,.172,.07),'beam')
-        box('Liseuse',(x,-3.857,2.49),(.569,.173,.058),'lamp')
-        for i in (-1,1):
-            # Two wooden hangers clipped to the upper rail.
-            a=x+.23+i*.261
-            cylinder('Crochet',(a,-2.823,1.978),.007,.145,'brass',sides=6)
-            for j in (-1,1):
-                box('Cintre',(a+j*.09,-2.812,1.865),(.21,.02,.025),'wood',(0,j*.45,0))
-            box('Tringle',(a,-2.812,1.825),(.36,.02,.019),'wood')
     box('Applique',(0,-3.836,2.702),(.579,.183,.217),'beam')
     box('Verre opalin',(0,-3.736,2.702),(.508,.073,.135),'lamp')
     for side in (-1,1):
@@ -373,6 +338,20 @@ def hospice():
 
 
 def architecture(style):
+    if style < 2:
+        hall(style, box, cylinder)
+        if style == 0:
+            hospice()
+        restaurant(style, box, cylinder, dining)
+
+        def upper_bunks(index):
+            start = len(collection.objects)
+            dorm(index)
+            for obj in list(collection.objects)[start:]:
+                obj.location += Vector((6.55,0,2.90))
+
+        upstairs(style, box, cylinder, upper_bunks)
+        return
     wall = ('cream', 'mural', 'pine', 'pine', 'wood', 'cream')[style]
     roof = ('cream', 'wood', 'pine', 'pine', 'wood', 'cream')[style]
     floor = ('tiles', 'taupe', '#49505b', 'pine', 'tiles', 'tiles')[style]
@@ -398,22 +377,13 @@ def architecture(style):
             box('Traverse', (side*5.836, center, 2.246), (.075, width, .057), 'wood')
         if style == 2:
             box('Pan coupé', (side*5.606, 0, 3.003), (1.4, 8, .175), 'pine', (0, side*.781, 0))
-        if style == 0:
-            box('Poteau', (side*5.79, -.315, 1.68), (.21, .183, 3.36), 'wood')
-            for i in (-1, 1):
-                box('Jambe de force', (side*5.79, -.315+i*.32, 2.96), (.168, .143, .94), 'wood', (-i*.74,0,0))
     if not gable:
         box('Plafond', (0,0,3.43), (12,8,.16), roof)
-    if style == 0:
-        hospice()
     for y in (-3.78, -2.186, .8, 3.066):
         if not gable:
             box('Poutre', (0,y,3.247), (12,.182,.218), 'beam' if style in (0, 4) else roof)
         for x in (-3.95, 0, 3.95):
-            if style == 0:
-                cylinder('Culot',(x,y,3.121),.087,.041,'brass')
-                cylinder('Spot',(x,y,3.1),.072,.017,'lamp')
-            elif style in (2, 5):
+            if style in (2, 5):
                 box('Spot', (x,y,3.129), (1.88 if style == 2 else .165,.119,.024), 'lamp')
             elif y in (-2.186, .8):
                 cylinder('Câble', (x,y,3.63), .011, 1.92, 'iron', sides=6)
@@ -470,18 +440,30 @@ def scene_tree(groups):
     return BVHTree.FromPolygons(vertices, faces, all_triangles=True)
 
 
-def bake_shade(tree):
-    """Ambient occlusion in a shared 24 × 16 m atlas. No ray tracing at runtime."""
-    pixels = bytearray([255] * (768*512))
+def bake_shade(tree, name=None):
+    """Two 24 m strips for the large houses, a single floor for the others."""
+    width, height = (768, 640) if name else (768, 512)
+    pixels = bytearray([255] * (width*height))
     # Offset from atlas top left, dimensions, origin, U, V, inward normal
-    for u, v, w, h, start, du, dv, n in (
+    plates = (
         (0,0,12,8, (-6,-4,0), (1,0,0), (0,1,0), (0,0,1)),
         (12,0,12,8, (-6,-4,3.35), (1,0,0), (0,1,0), (0,0,-1)),
         (0,8,12,4, (-6,4,0), (1,0,0), (0,0,1), (0,-1,0)),
         (12,8,12,4, (-6,-4,0), (1,0,0), (0,0,1), (0,1,0)),
         (0,12,8,4, (-6,-4,0), (0,1,0), (0,0,1), (1,0,0)),
         (8,12,8,4, (6,-4,0), (0,1,0), (0,0,1), (-1,0,0)),
-    ):
+    )
+    if name:
+        plates = (
+            (0,0,23,8, (-17,-4,0), (1,0,0), (0,1,0), (0,0,1)),
+            (0,8,23,4, (-17,4,0), (1,0,0), (0,0,1), (0,-1,0)),
+            (0,12,7,8, (6,-4,2.9), (1,0,0), (0,1,0), (0,0,1)),
+            (7,12,7,4, (6,4,2.9), (1,0,0), (0,0,1), (0,-1,0)),
+            (7,16,7,4, (6,-4,2.9), (1,0,0), (0,0,1), (0,1,0)),
+            (14,12,8,4, (6,-4,0), (0,1,0), (0,0,1), (-1,0,0)),
+            (14,16,8,4, (13,-4,2.9), (0,1,0), (0,0,1), (-1,0,0)),
+        )
+    for u, v, w, h, start, du, dv, n in plates:
         du, dv, n = Vector(du), Vector(dv), Vector(n)
         origin = Vector(start) + n * .016
         rays = []
@@ -496,13 +478,14 @@ def bake_shade(tree):
                 hits = (tree.ray_cast(p, ray, 1.65)[3] for ray in rays)
                 occlusion = sum(1 - distance / 1.65 for distance in hits if distance is not None)
                 pixels[(v*32+j)*768+u*32+i] = round(255 - occlusion * 7.5)
-    image = bpy.data.images.new("shade", width=768, height=512, alpha=False)
+    key = 'shade-' + name if name else 'shade'
+    image = bpy.data.images.new(key, width=width, height=height, alpha=False)
     image.colorspace_settings.name = 'Non-Color'
-    rgba = np.ones((512, 768, 4), dtype=np.float32)
-    rgba[:,:,:3] = np.frombuffer(pixels, dtype=np.uint8).reshape(512, 768, 1)[::-1] / 255.
+    rgba = np.ones((height, width, 4), dtype=np.float32)
+    rgba[:,:,:3] = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 1)[::-1] / 255.
     image.pixels.foreach_set(rgba.ravel())
     image.file_format = 'WEBP'
-    image.filepath_raw = str((OUT / 'shade.webp').resolve())
+    image.filepath_raw = str((OUT / (key+'.webp')).resolve())
     image.save()
 
 
@@ -537,6 +520,8 @@ def preview():
     scene.render.resolution_x = 1440
     scene.render.resolution_y = 840
     for x, y, z, watts, color in (
+        (-8,0,3,205,(1,.85,.66)), (-14,0,3,235,(1,.85,.66)),
+        (7,-2,5.35,100,(1,.82,.62)), (10,0,5.45,175,(1,.78,.62)),
         (-3,1,3,155,(1,.75,.49)), (3,1,3,155,(1,.75,.49)),
         (0,-2,3,210,(1,.81,.56)), (-5.6,-.4,2,146,(.79,.9,1)),
         (5.6,-.4,2,146,(.79,.9,1)), (-3.95,-2.62,.65,40,(1,.24,.05)),
@@ -609,12 +594,15 @@ notices()
 for style, name in enumerate(HUTS):
     collection = new_group(name)
     architecture(style)
-    dining(style)
-    dorm(style)
+    if style >= 2:
+        dining(style)
+        dorm(style)
     bpy.context.view_layer.update()
     tree = scene_tree([common, collection])
     export(collection, tree)
-    if style == 0:
+    if style < 2:
+        bake_shade(tree, name)
+    if style == 4:
         export(common, tree)
         bake_shade(tree)
     collection.hide_viewport = collection.hide_render = style != 0
