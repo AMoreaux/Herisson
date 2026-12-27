@@ -45,6 +45,7 @@ export function tracking({
   command,
   notify,
   request = order,
+  now = () => performance.now(),
   delay = ms => new Promise(resolve => setTimeout(resolve, ms)),
   identity = accountId,
   changed = () => {},
@@ -120,7 +121,7 @@ export function tracking({
   }
   // The host may stop in the middle of a batch. Keep its tail in order
   // until the answer arrives, including inputs produced during the request.
-  let waiting = false;
+  let waiting = false, paidThrough = null;
   function follow(incident) {
     waiting = !!incident;
     if (!waiting) return;
@@ -146,7 +147,6 @@ export function tracking({
     // Confirm the approach before crossing. While the verified walker is
     // outside, spend only real walking ticks recorded at the doorway. Keep
     // purchases, rest and departure queued behind the entry.
-    let split = false;
     while (pending.length && active && generation()) {
       const door = pending[0].door;
       if (door && gap(row.display.position, door) > 1.65) {
@@ -170,20 +170,20 @@ export function tracking({
         (input.door || pending[i - 1].rest != null));
       const inputs = pending.slice(0, next < 0 ? pending.length : next);
       if (inputs[0].door) inputs[0] = { action: inputs[0].action };
-      // The server carries at most 1 s of unused time between requests.
-      // After a split, let the suffix earn its own time on the same clock.
-      if (split) {
-        const seconds = inputs.reduce((sum, input) =>
-          sum + (input.rest ?? (input.action ? 0 : 1 / 3.25)), 0);
-        if (seconds > 0) await delay(Math.ceil(seconds * 1000));
-        if (!active || !generation()) return;
-      }
       await commit(inputs);
-      split = true;
       if (waiting || row.display.incident) return;
     }
   };
   async function commit(inputs) {
+    // A split can outlast the next timer boundary. Pace all sends against
+    // the same monotonic clock, retaining less than the server's 1 s credit.
+    const cost = inputs.reduce((sum, input) =>
+      sum + (input.rest ?? (input.action ? 0 : 1 / 3.25)), 0) * 1000;
+    const due = paidThrough === null ? now() : paidThrough + cost;
+    const wait = due - now();
+    if (wait > 0) await delay(Math.ceil(wait));
+    if (!active || !generation()) return;
+    paidThrough = Math.max(due, now() - 750);
     const reply = await send("walk", { inputs });
     if (!generation() || !active) return;
     const { incident, consumed } = reply.display;
@@ -229,6 +229,7 @@ export function tracking({
         }
         if (!row.display || gap(local("check").position, row.display.position) > 35)
           throw Error("Rejoins la dernière position vérifiée.");
+        paidThrough = null;
         local("begin", row.display.incident);
         active = true;
         refreshShop();

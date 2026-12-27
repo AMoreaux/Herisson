@@ -12,7 +12,7 @@ function fixture(resume, display = {}) {
   let lose = false,
     incident;
   const questions = [], progress = [], anchors = [], delays = [];
-  let unavailable = 0;
+  let unavailable = 0, clock = 0;
   const request = async (body) => {
     calls.push(body);
     if (unavailable > 0) {
@@ -50,7 +50,8 @@ function fixture(resume, display = {}) {
     command,
     notify: (m) => messages.push(m),
     request,
-    delay: async ms => delays.push(ms),
+    now: () => clock,
+    delay: async ms => { delays.push(ms); clock += ms; },
     identity: () => owner,
   });
   return {
@@ -61,6 +62,7 @@ function fixture(resume, display = {}) {
     messages,
     questions,
     progress, anchors, delays,
+    elapse: ms => { clock += ms; },
     unavailable: n => { unavailable = n; },
     interrupt: (value) => (incident = value),
     switchAccount: () => (owner = "other"),
@@ -238,6 +240,16 @@ test("à la porte, huit pas après le dernier lot attendent leur budget serveur"
   assert.deepEqual(f.delays, [2462]);
   assert.deepEqual(f.anchors, [[0, 0], door, door]);
   assert.equal(f.calls[3].inputs.length, 9);
+  // The next periodic send follows the door confirmation by only 550 ms.
+  f.elapse(550);
+  f.orders.push(...Array(11).fill(step));
+  await f.t.flush();
+  assert.deepEqual(f.delays, [2462, 2835]);
+  assert.equal(f.calls[4].inputs.length, 11);
+  f.elapse(4200);
+  f.orders.push(...Array(11).fill(step));
+  await f.t.flush();
+  assert.equal(f.delays.length, 2);
   assert(f.t.status().active);
 });
 
