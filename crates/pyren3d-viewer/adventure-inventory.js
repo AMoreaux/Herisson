@@ -81,9 +81,11 @@ function variants(list) {
   return [...groups.values()];
 }
 
+const routeGear = { crampons: "Crampons", axe: "Piolets", lamp: "Frontales", harness: "Baudriers", rope: "Cordes communes" };
+
 // The guardian, GPS and purchase preview share one reading of the loadout.
 // Only the local inventory is known. A teammate can carry the common rope.
-export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel conseillé", checks) {
+export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel conseillé", checks, atHut = false) {
   if (!gate) return "";
   const gear = gate.gear;
   const pack = gear || fallback;
@@ -103,10 +105,12 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
       if (kind === "rope") status = "À vérifier avec la cordée";
       else if (usable.some(i => i.qty)) status = equip;
       else if (usable.some(i => i.reserve)) status = "À reprendre dans le coffre";
-      else status = owned.length ? "Modèle incompatible" : "À chercher en boutique";
+      else status = owned.length ? "Modèle incompatible" : "À chercher dans le coffre";
     }
     if (status !== ready && !(kind === "crampons" && gear?.optional)) checks?.push(label);
     rows.push(row(label, status, status === ready ? "av-enough" : "av-short"));
+    if (atHut && !usable.some(i => i.qty))
+      rows.push(button("route-gear", "Coffre · " + routeGear[kind], kind));
   }
   if (gate.crampons || gear?.crampons) item("crampons", "Crampons", "worn", "À chausser", "Chaussés");
   if (gate.axe || gear?.axe) item("axe", "Piolet", "hand", "À prendre en main", "En main");
@@ -753,7 +757,13 @@ function fullName(i) {
   const article = i.name?.endsWith("…") && product(i.id);
   return article ? [productName(article), article.variante].filter(Boolean).join(" · ") : i.name;
 }
-const matches = (i, key) => !key || departments[key]?.includes(i.kind);
+const matches = (i, key) => !key || departments[key]?.includes(i.kind) || (Object.hasOwn(routeGear, key) && i.kind === key);
+function matchesSearch(i, words) {
+  const article = product(i.id);
+  const label = routeGear[i.kind] || climbingLabels[i.kind] || wornLabels[i.kind] || strapLabels[i.kind];
+  const text = fold([fullName(i), label, ...(article?.alias || [])].join(" "));
+  return words.every(word => text.includes(word));
+}
 const soldInShop = i => i.price > 0 || i.sponsored;
 function inventoryRows(s, section) {
   const { items = [], shop = [] } = s.pack;
@@ -777,9 +787,11 @@ function inventoryRows(s, section) {
 
 function groups(ui, stock) {
   const query = fold(ui.query || "").trim();
+  const words = query.split(/\s+/);
   const shopping = ui.section === "shop";
+  const compatible = (ui.category === "axe" || ui.category === "crampons") && ui.compatibleTools;
   const list = stock.filter(i =>
-    matches(i, ui.category) && (!query || fold(fullName(i)).includes(query)));
+    matches(i, ui.category) && (!compatible || compatible.includes(i.id)) && (!query || matchesSearch(i, words)));
   if (!shopping) return list.map(i => [i]);
   list.sort((a, b) => {
     if (ui.sort === "mass") return a.massG - b.massG;
@@ -819,7 +831,7 @@ function tile(group, selected, section, sort, balance) {
   const short = i.price > balance;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" ${short ? "data-short" : ""} aria-label="${drops(i.price)}${short ? ", solde insuffisant" : ""}">${drop}${num(i.price)}</span>`;
-  return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} ${section === "reserve" && i.reserve ? "data-stored" : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
+  return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true"' : ""} ${section === "reserve" && i.reserve ? "data-stored" : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
     <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(location)}</span>`}
       <span>${unit}</span></span>
@@ -982,6 +994,10 @@ function describe(i, s, ui, group) {
     ? button("manage", stock.qty ? "Voir dans l’équipement" : "Voir dans le coffre", i.id,
       'data-stock="' + (stock.qty ? "pack" : "reserve") + '"') : "";
   const canTry = !["meal", "camp"].includes(i.kind) && !i.consumable && i.slots?.some(slot => ["worn", "hand", "strap", "pocket"].includes(slot));
+  const worn = !shop && !reserve && i.qty && i.slot === "worn";
+  const shortcut = worn && s.pack.storage?.some(model => model.id === i.id)
+    ? button("storage", "Voir les compartiments", i.id)
+    : worn && s.here?.guarded && i.kind === "shoes" ? button("browse", "Chaussures du coffre", "shoes") : "";
   const visual =
     `<canvas width="800" height="480" tabindex="0" aria-label="${esc(fullName(i))} en 3D. Glisse ou utilise les flèches pour tourner."></canvas>
      <button type="button" class="av-zoom-item" aria-label="Agrandir la vue 3D" aria-expanded="false">
@@ -1002,7 +1018,7 @@ function describe(i, s, ui, group) {
   const lamp = !shop && i.kind === "lamp"
     ? row(i.low ? "Batterie faible" : "Charge", num(i.chargePct) + " %" +
       (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : "")) : "";
-  const pay = shop && !s.store && s.here?.guarded && !i.owned;
+  const pay = shop && !s.store && s.here?.guarded && !i.owned && !i.reason;
   return `<section class="av-detail" ${shop ? "data-offer" : ""} data-item="${esc(i.id)}" aria-label="Fiche objet">
     <button class="av-sheet-close" data-av="item-close" aria-label="Retour à la liste">⌄</button>
     <div class="av-info" tabindex="-1" aria-label="${esc(fullName(i))}">
@@ -1011,8 +1027,10 @@ function describe(i, s, ui, group) {
       ${shop && i.replace ? replacement(i) : ""}
       ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.verified ? (i.unlocked ? "Succès vérifié" : "À valider en suivi vérifié") : (i.unlocked ? "Succès obtenu" : "Succès à obtenir")} · <strong>${esc(i.requirement)}</strong></p>` : ""}
       ${shop && i.seller ? note("Exclusivité · " + i.seller) : ""}
+      ${i.reason && !i.seller && (!i.requirement || i.unlocked) ? note(i.reason) : ""}
       ${owned && !(pay && i.consumable && !i.sponsored && i.price && i.kind !== "meal") ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
       ${!shop && i.kind === "bottle" ? row("Contenu", contentsLabel(i)) : ""}${lamp}
+      ${shortcut}
       ${!shop && i.lanternS ? lanternRow("Autonomie", i, s.status?.camp?.lantern?.id === i.id ? s.status.camp.lantern : null) : ""}
       ${!shop && i.unit ? row(reserve ? "Restant dans le coffre" : "Restant dans le sac",
         num(reserve ? i.unitsReserve : i.unitsLeft) + " " + i.unit) : ""}
@@ -1028,8 +1046,35 @@ function describe(i, s, ui, group) {
   </section>`;
 }
 
+// A layer worn on its own still covers the torso. A garment stowed in a
+// pocket does not. Prefer clothes already carried over a trip to the chest.
+export function departureOutfit(items) {
+  const worn = new Set(items.filter(i => i.qty && i.slot === "worn").map(i => i.kind));
+  const missing = [], add = [];
+  for (const [label, kinds] of [
+    ["chaussures", ["shoes"]], ["haut", ["top", "middle", "jacket"]], ["short", ["shorts"]],
+  ]) {
+    if (kinds.some(kind => worn.has(kind))) continue;
+    missing.push(label);
+    const choices = items.filter(i => kinds.includes(i.kind) && (i.qty || i.reserve));
+    const choice = choices.find(i => i.qty) || choices.find(i => i.kind === kinds[0]) || choices[0];
+    if (choice) add.push(choice);
+  }
+  const ready = ["shoes", "shorts", "top", "jacket", "lamp", "bag"].every(kind => worn.has(kind)) &&
+    ["bottle", "food"].every(kind => items.some(i => i.kind === kind && i.qty));
+  return { missing, add, ready };
+}
+
+export function currentLayout(items) {
+  return Object.fromEntries(items.filter(i => i.qty).map(i => {
+    const placement = [i.slot, i.qty];
+    if (i.portions?.length > 1) placement.push(i.portions.slice(1).map(p => [p.slot, p.qty]));
+    return [i.id, placement];
+  }));
+}
+
 function kitEditor(items, kit, plan) {
-  const layout = kit.layout ?? plan?.items ?? {};
+  const layout = kit.layout ?? plan?.items ?? currentLayout(items);
   const rows = items.map(i => {
     const chosen = layout[i.id];
     const total = (i.qty || 0) + (i.reserve || 0);
@@ -1057,10 +1102,49 @@ function kitEditor(items, kit, plan) {
       '<input id="av-config" maxlength="40" placeholder="Nom du kit" aria-label="Nom du kit" autocomplete="off">'}
       <output aria-label="Objets sélectionnés">${count} / ${items.length}</output></div>
     ${absent.length ? note("Retirés du kit à l’enregistrement faute de stock · " + absent.map(i => i.name).join(", ")) : ""}
-    <div class="av-info" tabindex="-1">${rows || note("Aucun objet disponible.")}</div>
+    <div class="av-info" tabindex="-1">
+      ${!plan && items.some(i => i.qty) ? `<div class="av-kit-base">
+        ${note("Le kit reprend ta tenue et ton sac. Créer le kit ne change rien à ton équipement.")}
+        ${button("kit-base", kit.empty ? "Reprendre ma tenue" : "Tout décocher")}
+      </div>` : ""}
+      ${rows || note("Aucun objet disponible.")}</div>
     <div class="av-kit-actions">${button("kit-cancel", "Annuler")}
       ${main("save", plan ? "Enregistrer" : "Créer le kit")}</div>
   </section>`;
+}
+
+// A kit replaces the complete layout. Repacking the same quantity in
+// another pocket is not a transfer to the chest.
+function kitTransfers(items, plan) {
+  const deposits = [], withdrawals = [];
+  for (const i of items) {
+    const delta = (i.qty || 0) - (plan.items[i.id]?.[1] || 0);
+    if (!delta) continue;
+    (delta > 0 ? deposits : withdrawals).push(num(Math.abs(delta)) + " × " + fullName(i));
+  }
+  const list = (title, names) => names.length ? `<div class="av-kit-transfer"><b>${title}</b>
+    <ul>${names.map(name => `<li>${esc(name)}</li>`).join("")}</ul></div>` : "";
+  return {
+    removes: deposits.length > 0,
+    html: list("Au coffre", deposits) + list("Depuis le coffre", withdrawals),
+  };
+}
+
+const kitLoad = (plan, label = "Charge prévue") =>
+  row(label, num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl));
+
+export function kitConfirmation(items, plan) {
+  const transfers = kitTransfers(items, plan);
+  if (!transfers.removes) return "";
+  return `<div class="av-scroll" tabindex="0">
+    <h3 id="av-kit-question">Équiper « ${esc(plan.name)} » ?</h3>
+    ${kitLoad(plan)}${transfers.html}
+    ${note("Les objets déposés restent disponibles au coffre.")}
+  </div>
+  <form method="dialog" class="av-kit-actions">
+    <button value="cancel" autofocus>Annuler</button>
+    <button value="apply" class="av-primary">Confirmer le kit</button>
+  </form>`;
 }
 
 function kitPanel(s, plan) {
@@ -1093,7 +1177,7 @@ function kitPanel(s, plan) {
   }
   const missing = plan.missing.map(i => note("Il manque " + i.qty + " × " + i.name)).join("");
   const summary = missing || (plan.error ? note(plan.error)
-    : row(same ? "Équipé" : "Charge prévue", num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl)));
+    : kitLoad(plan, same ? "Équipé" : "Charge prévue") + kitTransfers(items, plan).html);
   return `<section class="av-detail av-kits" aria-label="Mes kits">
     <div class="av-info" tabindex="-1">
       <div class="av-kit-heading"><h3>Mes kits</h3>${button("kit-close", "Retour")}</div>
@@ -1153,9 +1237,12 @@ function departmentsBar(ui, stock) {
 
 function filters(ui, stock, sellsTablets) {
   const shop = ui.section === "shop";
+  const categories = { "": "Tout", ...captions };
+  if (Object.hasOwn(routeGear, ui.category))
+    categories[ui.category] = routeGear[ui.category] + (ui.compatibleTools ? " adaptés au trajet" : "");
   return `<div class="av-filters">
     <input type="search" data-field="query" aria-label="Rechercher un objet" placeholder="Rechercher…" value="${esc(ui.query || "")}">
-    <select aria-label="Catégorie" data-field="category">${Object.entries({ "": "Tout", ...captions }).filter(([key]) => !key || key === ui.category || (key === "water" && sellsTablets) || stock.some(i => matches(i, key))).map(
+    <select aria-label="Catégorie" data-field="category">${Object.entries(categories).filter(([key]) => !key || key === ui.category || (key === "water" && sellsTablets) || stock.some(i => matches(i, key))).map(
       ([key, label]) => `<option value="${key}" ${key === ui.category ? "selected" : ""}>${label}</option>`).join("")}</select>
     ${shop ? `<select data-field="sort" aria-label="Trier les articles">
       <option value="">Suggestions</option><option value="price" ${ui.sort === "price" ? "selected" : ""}>Prix croissant</option>
@@ -1179,12 +1266,9 @@ function character(s) {
   ];
   const slots = anchors.map(([kind, label, category]) => {
     const item = s.pack.items?.find(i => i.kind === kind && i.qty && !["bag", "strap"].includes(i.slot));
-    const pockets = item && s.pack.storage?.some(model => model.id === item.id);
-    const alternatives = kind === "shoes" && s.here?.guarded;
-    const action = s.store ? "disabled" : pockets ? 'data-av="storage" data-id="' + esc(item.id) + '"' :
-      alternatives ? 'data-av="browse" data-id="shoes"' : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
+    const action = s.store ? "disabled" : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
       s.here?.guarded ? 'data-av="browse" data-id="' + category + '"' : "disabled";
-    const hint = pockets ? "Compartiments · " + item.name : alternatives ? "Chaussures du coffre" : item ? item.name : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
+    const hint = item ? "Fiche · " + fullName(item) : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
     return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor" data-kind="${kind}" ${item ? `data-equipped="${esc(item.id)}"` : ""} ${item && kind === "bottle" ? "data-tutorial-bottle" : ""}>
       ${art(item || { kind })}<span>${label}</span></button>`;
   });
@@ -1326,7 +1410,7 @@ export function inventory(s, view, ui = {}) {
   const list = groups({ ...ui, section }, stock);
   if (shop && ui.category === "food" && !ui.sort && !ui.query)
     list.sort(([a], [b]) => Number(a.kind === "meal") - Number(b.kind === "meal"));
-  const selected = ui.selected && list.find(group => group.some(i => i.id === ui.selected && !i.reason));
+  const selected = ui.selected && list.find(group => group.some(i => i.id === ui.selected));
   const group = selected || (shop && !compact && !ui.selected ? list[0] : null);
   const item = group && (group.find(i => i.id === ui.selected) || group[0]);
   const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);

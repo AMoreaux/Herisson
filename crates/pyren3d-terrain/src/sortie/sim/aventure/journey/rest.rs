@@ -109,6 +109,29 @@ pub(super) struct Report {
     camp: Option<Summary>,
 }
 
+impl Report {
+    // Derive the marker for old saves too, without changing replay payloads.
+    // Stationary training can earn XP, and camps have their own rules.
+    fn rest_only(&self) -> bool {
+        !self.died
+            && !self.assisted
+            && self.camp.is_none()
+            && self.active_s == 0
+            && self.distance_m == 0.
+            && self.xp.empty()
+            && self.return_paid == 0
+            && self.incidents.is_empty()
+    }
+
+    pub(super) fn view(&self) -> Value {
+        let mut row = json!(self);
+        if self.rest_only() {
+            row["restOnly"] = json!(true);
+        }
+        row
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Progress {
@@ -229,6 +252,11 @@ impl Journey {
             );
         }
         Self::replenish(run, extra);
+    }
+
+    pub(super) fn completed_outings(&self) -> u32 {
+        let rests = self.history.iter().filter(|r| r.rest_only()).count();
+        self.completed.saturating_sub(rests as u32)
     }
 
     /// Full bivouac nights only. The viewer can sample the current stage

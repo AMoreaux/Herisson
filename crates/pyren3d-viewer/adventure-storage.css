@@ -101,9 +101,10 @@
   overflow-wrap: anywhere;
 }
 .av-storage:not([data-dragging]) .av-storage-turn button[aria-pressed=true] {
-  background: #743311f5;
-  border-color: var(--warm);
-  box-shadow: 0 0 14px #ff7b0040;
+  background: #073631;
+  color: #fff;
+  border-color: var(--mint);
+  box-shadow: inset 0 0 0 1px var(--mint), 0 2px 6px #040b1580;
 }
 .av-storage-turn button[aria-disabled=true] {
   border-style: dashed;
@@ -290,6 +291,7 @@
   color: var(--quiet);
   font-size: clamp(12px, .94cqw, 16px);
 }
+.av-store-item small b { color: #ffbf87; }
 .av-store-item button {
   padding: 7px 12px;
   border: 1px solid #8494a2;
@@ -366,9 +368,9 @@
   white-space: nowrap;
 }
 .av-zones [data-quick=true] b { color: var(--mint); }
-.av-zones [data-quick=true][aria-pressed=true] b { background: var(--mint); color: #082524; }
+.av-store .av-zones [data-quick=true][aria-pressed=true] b { background: var(--mint); color: #082524; }
 .av-store-detail button[data-transfer] {
-  font-size: clamp(18px, 1.72cqw, 32px);
+  font-size: clamp(15px, 1.38cqw, 24px);
   line-height: 1.2;
   color: #100f0a;
   background: linear-gradient(#ff9a35, #ff7810);

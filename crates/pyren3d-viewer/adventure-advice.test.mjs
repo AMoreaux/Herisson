@@ -179,10 +179,46 @@ test("the guardian distinguishes equipment in storage, missing items and carried
   s.pack.waterMl = 330;
   const html = consult(s, { peak: route(90, { crampons: true, axe: true, minimum: 2 }) });
   assert.match(html, /Crampons<\/span><b class="av-short">À reprendre dans le coffre/);
-  assert.match(html, /Piolet<\/span><b class="av-short">À chercher en boutique/);
+  assert.match(html, /Piolet<\/span><b class="av-short">À chercher dans le coffre/);
+  assert.doesNotMatch(html, /route-gear/);
   assert.match(html, /Baudrier<\/span><b class="av-short">À enfiler/);
   assert.match(html, /Vérifie ta réserve d’eau/);
   assert.doesNotMatch(html, /data-av="gps"|flasque est dans le coffre/);
+});
+
+test("au refuge, la fiche du trajet propose le coffre uniquement pour le matériel à retirer", () => {
+  const s = fresh();
+  s.status.room = s.here.id;
+  s.offers = [summit];
+  const gear = {
+    crampons: true, axe: true, compatibleTools: ["makalu", "ride"],
+    items: [{ kind: "crampons", reserve: 1 }, { kind: "axe", qty: 1, compatible: false },
+      { kind: "harness", qty: 1, slot: "bag" }],
+  };
+  const routes = { peak: route(90, { gear, minimum: 2, light: 1 }) };
+  const page = consult(s, routes);
+  for (const kind of ["crampons", "axe", "rope", "lamp"])
+    assert.ok(page.includes(`data-av="route-gear" data-id="${kind}"`), kind);
+  assert.doesNotMatch(page, /route-gear" data-id="harness"|À chercher en boutique/);
+  gear.items[1].compatible = true;
+  assert.doesNotMatch(consult(s, routes), /route-gear" data-id="axe"/);
+  s.status.rest = { kind: "nap" };
+  assert.doesNotMatch(consult(s, routes), /route-gear/);
+});
+
+test("le gardien signale les provisions manquantes avant de proposer la boucle", () => {
+  const s = fresh();
+  s.status.room = s.here.id;
+  s.offers = [{ id: "hospice-loop", name: "Boucle de l’Hospice", kind: "loop", prize: 0 }];
+  const supplies = { waterMl: 250, needMl: 500, carbsG: 15, needG: 45 };
+  const routes = { "hospice-loop": { ...route(260), supplies } };
+  const page = consult(s, routes);
+  assert.match(page, /Il te manque 250 ml d’eau et 30 g de glucides.*data-av="quest-pack" data-id="hospice-loop"[^>]*>Compléter les provisions.*Destination/s);
+  assert.doesNotMatch(page, /Commence par une boucle/);
+  supplies.waterMl = 500;
+  assert.match(consult(s, routes), /Il te manque 30 g de glucides/);
+  supplies.carbsG = 45;
+  assert.match(consult(s, routes), /Commence par une boucle/);
 });
 
 test("the locally calculated route outranks straight-line distance and is recomputed at consultation", () => {
@@ -658,13 +694,13 @@ test("les repères du profil distinguent les sens, le matériel, la nuit et les 
   assert.doesNotMatch(page(), /av-return-leg|Départ de nuit|Nuit vers|Eau à filtrer/);
 });
 
-test("la fatigue mène au dortoir et une voie fermée propose une autre fiche sans lancer le GPS", () => {
+test("la fatigue mène au coin du feu et une voie fermée propose une autre fiche sans lancer le GPS", () => {
   const s = fresh();
   s.status.room = "hut";
   s.fatigue.legs = .75;
   const show = quest => renderBook("board", s, { quest }, (_, { id }) =>
     route(id === "hut" ? 300 : 500, id === "peak" ? { closed: true } : {}));
-  assert.match(show("lake"), /data-av="dorm".*Se reposer.*GPS seul/s);
+  assert.match(show("lake"), /data-av="bench".*Se reposer.*GPS seul/s);
   s.fatigue.legs = .1;
   assert.match(show("peak"), /av-depart.*data-av="quest" data-id="hut".*>Voir Refuge/s);
   assert.doesNotMatch(show("peak"), /data-av="(gps|quest-start)"/);

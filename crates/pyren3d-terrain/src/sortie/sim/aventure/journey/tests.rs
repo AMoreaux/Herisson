@@ -218,6 +218,43 @@ fn abandon_carries_its_cause_and_never_credits_the_transfer() {
 }
 
 #[test]
+fn another_night_at_the_hut_only_records_recovery() {
+    let mut j = Journey::default();
+    let mut run = new();
+    j.step(
+        &mut run,
+        ManualInput {
+            pos: [1., 0., 1900.],
+            moved_m: 1.,
+            slope: 0.,
+            difficulty: None,
+            surface: Surface::Normal,
+            boost: false,
+        },
+    );
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    let (mut j, mut run) = reload(&j, &run);
+    assert_eq!(j.completed, 1);
+    assert_eq!(j.history()[0]["activeS"], 1);
+    assert!(j.history()[0]["elapsedS"].as_u64().unwrap() > 1);
+    assert!(j.history()[0].get("restOnly").is_none());
+    assert!(j.record("start", run.scene_unix_s()));
+    j.activity.tick(0., 0., 0., 1900.);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    let (j, run) = reload(&j, &run);
+    assert_eq!(j.ui(&run)["completed"], 1);
+    assert_eq!(j.camp_rest_options()["stage"], 3);
+    assert!(j.recording().is_null());
+    assert_eq!(j.recordings()[0]["end"], "Nuit");
+    assert_eq!(j.recordings()[0]["at"], j.history()[1]["at"]);
+    assert_eq!(j.history()[1]["activeS"], 0);
+    assert_eq!(j.history()[1]["restOnly"], true);
+    assert_eq!(j.longest_m, 1.);
+}
+
+#[test]
 fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     let mut j = Journey::default();
     let mut run = new();

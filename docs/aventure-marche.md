@@ -681,12 +681,18 @@ Dans les six refuges gardés, tu vois la salle à hauteur des yeux. Touche le ga
 Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans la distance de l’expédition. Le son des pas dépend du sol. Le feu s’entend davantage près du poêle et la pluie près des fenêtres de ton étage. À la Renclusa, les marches en bois résonnent et le tapis devant les lits amortit les pas. Les [salles modélisées dans Blender](refuges.md#intérieurs-du-mode-aventure) s’inspirent de photos des refuges.
 
 - Le **Gardien** conseille une sortie et prête le kit d’initiation à l’escalade. Le **Coffre** contient tes réserves et le matériel à débloquer. La **Boutique** vend les consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
+- Si le gardien signale un manque, utilise **Compléter les provisions** ou le raccourci du matériel concerné. **Coffre · Crampons** ouvre les modèles adaptés au passage. Tu peux consulter les fiches verrouillées et leur condition de retrait. La recherche reconnaît aussi les noms courants comme « crampons » et « piolet ». **Retour à l’expédition** retrouve la destination choisie.
+- Sur le personnage, touche une pièce portée pour consulter sa fiche. **Voir les compartiments** donne accès aux poches d’un vêtement ou d’un sac. Sélectionne un objet, puis une poche. Le bouton **Déplacer vers…** indique la destination avant le transfert.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Si aucun plat n’est à ta portée, **Manger sur place** reste grisé et chaque plat indique les gouttes manquantes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. Si tu portes des flasques, **Remplir les flasques** devient **Flasques pleines** quand elles sont toutes remplies.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
+- Compare les deux repos au banc et au dortoir. Le choix de 4 à 8 h de sommeil, soit 1 à 2 minutes réelles, est conservé quand tu passes de l’un à l’autre. Si tu manques de gouttes, **Voir la sieste gratuite** reste accessible. Le repos lancé se poursuit jusqu’au réveil.
 - Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. En refuge gardé, la nuit coûte 50 gouttes quelle que soit sa durée. Pendant le service chaud, la demi-pension à 100 gouttes inclut le menu montagnard, la nuit et le petit-déjeuner au réveil. Chaque formule indisponible reste visible avec le motif sous son bouton. Le curseur reste grisé tant que tu ne peux pas payer la nuit. En abri non gardé, passe par le carnet pour dormir gratuitement. Le bilan s’ouvre au réveil.
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
 - **Sortir** ramène sur les marches. Échap ferme d’abord la liste ou interrompt la marche en cours, puis permet de sortir. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
+- Si tu n’as pas de chaussures, de short ou de couche sur le torse, le jeu t’avertit avant de sortir ou de suivre un trajet. **Remettre ma tenue** complète uniquement les pièces manquantes disponibles et te laisse vérifier le résultat. Tu peux aussi **Partir quand même**.
+
+Au réveil, **Effort actif** indique le temps d’activité de l’étape. **Temps écoulé** inclut les pauses et le repos simulé. Une nuit au refuge sans déplacement ni activité donne un bilan de récupération sans augmenter le nombre de sorties **Sans secours**. La nuit reste prise en compte pour le délai avant un bivouac.
 
 Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Franchir la porte d’un refuge gardé ramène automatiquement le froid et la surchauffe à l’équilibre, même sans commander de repas ni dormir. Cet effet dure pendant le séjour. Les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
 
@@ -1078,9 +1084,9 @@ Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascensio
 
 ## Gérer ses kits
 
-Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le kit, coche les objets portés ou stockés et choisis leur emplacement et leur quantité. **Créer le kit** laisse ta tenue et ton sac intacts.
+Au refuge gardé, ouvre **Équipement > Mes kits**. Si tu as déjà un kit, choisis **Nouveau**. La sélection reprend ta tenue, tes objets et leur rangement. Pour partir de zéro, choisis **Tout décocher**. Nomme le kit, puis ajuste les objets, leur emplacement et leur quantité. **Créer le kit** laisse ta tenue et ton sac intacts.
 
-**Modifier** repart du kit enregistré. **Équiper** reprend les objets nécessaires dans le coffre et y dépose le surplus. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
+**Modifier** repart du kit enregistré. La fiche du kit affiche la charge prévue et les échanges avec le coffre. **Équiper** remplace l’ensemble de la tenue et du sac. Si des objets vont au coffre, vérifie la liste puis confirme ou annule, y compris depuis la fiche d’expédition. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
 
 ## Comparer avant de s’équiper
 

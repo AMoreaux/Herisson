@@ -1,3 +1,4 @@
+import { departureOutfit } from "./adventure-inventory.js";
 import { adventureIcon } from "./adventure-icons.js";
 import { mountRest } from "./refuge-rest.js";
 import { adventureClock } from "./adventure-hud.js";
@@ -23,7 +24,7 @@ const icons = {
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 
-export function refugeRoom(action, party, readLook) {
+export function refugeRoom(action, party, readLook, readItems) {
   const rest = mountRest(() => document.getElementById("rh-pause").click(), () => walker?.life.stop());
   const room = document.createElement("dialog");
   room.id = "av-room";
@@ -147,7 +148,7 @@ export function refugeRoom(action, party, readLook) {
   const visitors = el(".hut-visitors");
   const exit = el('[data-av="exit"]');
   const label = el(".hut-state span");
-  let modules, lastRoom, lastGuests;
+  let modules, lastRoom, lastGuests, outfitRevision;
   function show(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
@@ -216,7 +217,8 @@ export function refugeRoom(action, party, readLook) {
       }
       return;
     }
-    if (lastRoom !== j.room) {
+    const entering = lastRoom !== j.room;
+    if (entering) {
       lastRoom = j.room;
       show(el("h2"), j.at);
       room.toggleAttribute("data-starter", starter);
@@ -225,6 +227,19 @@ export function refugeRoom(action, party, readLook) {
       for (const station of room.querySelectorAll("nav button"))
         station.toggleAttribute("data-new", starter && ["advice", "board", "pack"].includes(station.dataset.av));
       enter(s);
+    }
+    if (readItems && (entering || outfitRevision !== j.rev)) {
+      outfitRevision = j.rev;
+      const { missing, ready } = departureOutfit(readItems());
+      const first = room.hasAttribute("data-starter");
+      const banner = el(".hut-gift");
+      banner.hidden = !first && !missing.length;
+      banner.toggleAttribute("data-missing", !!missing.length);
+      show(el(".hut-gift b"), missing.length ? "Tenue incomplète" : ready ? "Kit de départ équipé" : "Tenue équipée");
+      show(el(".hut-gift small"), missing.length ? "À enfiler · " + missing.join(", ")
+        : ready ? "Tenue, sac, flasque et encas" : "Vérifie ton sac et tes provisions");
+      show(el('.hut-gift [data-av="pack"]'), missing.length ? "Voir ma tenue" : "Voir mon kit");
+      el('[data-av="first-loop"]').hidden = !first;
     }
     show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
     show(el("strong span"), j.guide ? "∞" : String(j.drops));

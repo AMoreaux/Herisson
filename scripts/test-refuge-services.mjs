@@ -66,13 +66,31 @@ try {
       assert.equal(await back.getAttribute("aria-label"), "Retour au coin du feu");
       await back.tap();
     }
+    if (key === "dorm") {
+      await dialog.locator("#sleep-hours").press("Home");
+      await dialog.locator("#sleep-hours").press("ArrowRight");
+      await dialog.locator('[data-av="bench"]').tap();
+      await dialog.locator('[data-av="dorm"]').tap();
+      assert.equal(await dialog.locator("#sleep-hours").inputValue(), "5");
+      assert.match(await dialog.innerText(), /1 min 15 s/);
+    }
     assert.equal(await back.getAttribute("aria-label"), "Retour au refuge", key);
     await back.tap();
     assert.ok(await dialog.isHidden(), key);
     assert.ok(await room.isVisible(), key);
   }
   await service("exit");
-  await page.evaluate(() => tick());
+  const check = page.getByRole("dialog", { name: "Tenue incomplète" });
+  await check.getByRole("button", { name: "Annuler" }).tap();
+  await check.waitFor({ state: "hidden" });
+  assert.ok(await room.isVisible());
+  await service("exit");
+  await check.getByRole("button", { name: "Partir quand même" }).tap();
+  await check.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => {
+    tick();
+    return !document.querySelector("#av-room[open]");
+  });
   assert.ok(await room.isHidden());
   assert.ok(await page.locator("#av-goal").isVisible());
   // The headlamp warning outside the hut still leads back to the journal.

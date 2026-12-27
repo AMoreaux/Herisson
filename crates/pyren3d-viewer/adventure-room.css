@@ -302,6 +302,8 @@
 }
 .hut-gift b, .hut-gift small { display: block; }
 .hut-gift small { color: #cfdae6; }
+#av-room .hut-gift[data-missing] b { color: #ffc286; }
+#av-room .hut-gift[data-missing] button[data-av="pack"] { border-color: #ff9a57; }
 #av-room .hut-gift button[data-lesson-target],
 #av-room .hut-gift:not(:has([data-lesson-target])) button:last-child { background: #ff9a57; color: #112233; }
 @media (max-width: 620px) {

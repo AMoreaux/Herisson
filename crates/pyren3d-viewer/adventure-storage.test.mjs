@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inventory } from "./adventure-inventory.js";
+import { fieldCharacter, inventory } from "./adventure-inventory.js";
 import { mountStorage, storagePanel, storageChoices } from "./adventure-storage.js";
 import { dropChoices, nearbyPocket, storageItems } from "./adventure-drag.js";
 
@@ -44,7 +44,8 @@ test("une poche rapide peut demander un arrêt pour sortir une portion du fond d
   const ui = {storage:"short", stow:{id:"fruit", fromSlot:"bag"}};
   const html = storagePanel(pack, shorts, () => "", "", ui);
   assert.match(html, /En marche/);
-  assert.match(html, /Déplacer.*12 s/);
+  assert.match(html, /Actuel · <b>Compartiment principal<\/b>/);
+  assert.match(html, /Déplacer vers Short gauche · 12 s/);
   const source = {...pack.items[1], ...pack.items[1].portions[1], fromSlot:"bag"};
   const [choice] = storageChoices(source, shorts);
   assert.deepEqual(choice.action.data, {id:"fruit", fromSlot:"bag", slot:"shortleft"});
@@ -156,6 +157,21 @@ test("le glisser vise la poche sur le modèle, même si sa légende est décalé
   assert.equal(nearbyPocket(view,76,57),undefined);
 });
 
+test("sur les deux mannequins chaque pièce ouvre sa fiche, avec des actions de rangement et de comparaison distinctes", () => {
+  const { pack } = fixture();
+  pack.items.push({ id:"trail", name:"Chaussures", kind:"shoes", qty:1, slot:"worn" });
+  const view = selected => inventory({pack, here:{guarded:true}}, "pack", { selected });
+  const mannequin = view().split('class="av-doll"')[1];
+  for (const html of [mannequin, fieldCharacter(pack.items, 2, true)]) {
+    assert.match(html, /data-av="pick" data-id="sac"/);
+    assert.match(html, /data-av="pick" data-id="trail"/);
+    assert.doesNotMatch(html, /data-av="storage"|data-av="browse" data-id="shoes"/);
+  }
+  assert.match(view("sac"), /data-av="storage" data-id="sac"[^>]*>Voir les compartiments/);
+  assert.match(view("trail"), /data-av="browse" data-id="shoes"[^>]*>Chaussures du coffre/);
+  assert.doesNotMatch(inventory({pack}, "pack", { selected:"trail" }), /Chaussures du coffre/);
+});
+
 test("choisir une ligne prévisualise, le bouton et les repères déplacent une seule fois", async () => {
   const { pack, bag } = fixture();
   const moves = pack.items[2].moves;
@@ -169,21 +185,25 @@ test("choisir une ligne prévisualise, le bouton et les repères déplacent une 
     hasAttribute(name) { return !zone && name === "data-transfer"; },
   });
   const pins = bag.zones.map(z => button(z.slot));
+  pins[1].hidden = true;
+  let turns = 0;
+  const turn = { click: () => { turns++; } };
   const rows = bag.zones.map(z => button(z.slot, true));
   const submit = button();
   const detail = {querySelector:() => rows.find(b => b["aria-pressed"] === "true")};
   // Skip the WebGL-independent drawing pass. All controls must be live before it runs.
   const root = {
     isConnected:false,
-    querySelector:selector => selector === ".av-store-detail" ? detail : submit,
+    querySelector:selector => selector === ".av-store-detail" ? detail : selector.startsWith(".av-face") ? turn : submit,
     querySelectorAll:selector => selector === "[data-zone]" ? [...pins,...rows] : pins,
     addEventListener(name, fn) { this[name] = fn; },
   };
   await mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),msg => notices.push(msg));
   root.click({target:rows[1]});
   assert.equal(requests.length,0);
+  assert.equal(turns,1);
   assert.equal(pins[1]["aria-pressed"],"true");
-  assert.doesNotMatch(submit.textContent,/12 s/);
+  assert.equal(submit.textContent,"Déplacer vers Ceinture avant");
   root.click({target:submit});
   assert.deepEqual(requests,[["move",{id:"flasque",slot:"waist"}]]);
   root.click({target:pins[2]});

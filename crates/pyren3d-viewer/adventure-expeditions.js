@@ -1,7 +1,7 @@
 import { esc } from "./course.js";
 import { accessText, iceDistance, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
-import { art as productArt, daylightMargin, routeKit, supplies, slotNames } from "./adventure-inventory.js";
+import { art as productArt, daylightMargin, departureOutfit, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
 const specialties = {
   "refuge:way/220270171": [
@@ -128,15 +128,19 @@ function requirements(s, item) {
   const group = minParty(item);
   const checks = [];
   const closed = gate?.closed || site.access?.closed;
+  const atHut = s.here?.guarded && s.status.room && !held(s) && !s.status.waiting;
   const kit = gate && !closed
-    ? routeKit({ ...gate, minimum: group }, route?.seconds, afterDark ? 0 : s.daylightS, s.pack, "Matériel conseillé", checks) : "";
+    ? routeKit({ ...gate, minimum: group }, route?.seconds, afterDark ? 0 : s.daylightS, s.pack, "Matériel conseillé", checks, atHut) : "";
   const plan = route?.supplies;
-  const short = !!(checks.length || plan?.needMl > plan?.waterMl || plan?.needG > plan?.carbsG || plan?.mixMl > plan?.waterMl);
+  const needs = [];
+  if (plan?.needMl > plan?.waterMl) needs.push(num(plan.needMl - plan.waterMl) + " ml d’eau");
+  if (plan?.needG > plan?.carbsG) needs.push(num(plan.needG - plan.carbsG) + " g de glucides");
+  const short = !!(checks.length || needs.length || plan?.mixMl > plan?.waterMl);
   const blocked = !route || closed || (reason && !item.advisory);
   const hint = !route ? "Non vérifié" : closed ? "Voie fermée" : group > s.status.size ? "Cordée requise"
     : gate.firstBlock ? "Passage bloqué" : checks.length ? "Matériel à compléter"
     : short ? "Sac incomplet" : reason || !plan ? "À vérifier" : "Sac prêt";
-  return { checks, kit, short, hint, priority: blocked ? 2 : short || reason || !plan ? 1 : 0 };
+  return { checks, needs, kit, short, hint, priority: blocked ? 2 : short || reason || !plan ? 1 : 0 };
 }
 
 // Compute each player's own estimate at the refuge. Only the goal id is
@@ -148,11 +152,8 @@ export function groupBriefing(s, id, command) {
   if (!site) return null;
   const item = assessTrip(s, site, command);
   const { route } = item;
-  const { checks, hint } = requirements(s, item);
+  const { checks, hint, needs } = requirements(s, item);
   const plan = route?.supplies;
-  const needs = [];
-  if (plan?.needMl > plan?.waterMl) needs.push(num(plan.needMl - plan.waterMl) + " ml d’eau");
-  if (plan?.needG > plan?.carbsG) needs.push(num(plan.needG - plan.carbsG) + " g de glucides");
   if (plan?.mixMl > plan?.waterMl) needs.push("eau pour la dilution");
   if (checks.length) needs.push(...checks);
   return {
@@ -532,14 +533,14 @@ function packing(s, stock, item, controls) {
   </section>`;
 }
 
-function checklist(item, s, missing, group, checks) {
+function checklist(item, s, group) {
   const plan = item.route.supplies;
-  const needs = [];
-  if (missing.water) needs.push(num(plan.needMl - plan.waterMl) + " ml d’eau");
-  if (missing.food) needs.push(num(plan.needG - plan.carbsG) + " g de glucides");
+  const { needs, checks } = item.readiness;
   const dilute = plan?.mixMl > plan?.waterMl;
   const party = group > s.status.size;
-  const warn = needs.length || dilute || item.reason || checks.length;
+  const outfit = s.pack?.items && departureOutfit(s.pack.items);
+  const missing = outfit?.missing.length;
+  const warn = needs.length || dilute || item.reason || checks.length || missing;
   const thermal = item.route.forecast;
   const exposure = [thermal?.cold && "Froid", thermal?.hot && "Chaleur"].filter(Boolean).join(" et ");
   if (!plan && !warn && !exposure && group <= 1) return "";
@@ -549,9 +550,11 @@ function checklist(item, s, missing, group, checks) {
     ${needs.length ? "<span>Manque " + needs.join(" et ") + "</span>" : ""}
     ${dilute ? "<span>Dilution · prévoir " + num(plan.mixMl) + " ml d’eau</span>" : ""}
     ${checks.length ? "<span>Matériel · " + esc(checks.join(", ")) + "</span>" : ""}
+    ${missing ? "<span>À enfiler · " + outfit.missing.join(", ") + "</span>" : ""}
     ${exposure ? "<span>Exposition · " + exposure + "</span>" : ""}
     ${group > 1 && !party ? "<span>Cordée · " + s.status.size + " sur " + group + " minimum</span>" : ""}
     ${item.reason ? "<span>" + esc(item.reason) + "</span>" : ""}
+    ${missing ? button("check-outfit", "Vérifier ma tenue") : ""}
   </section>`;
 }
 
@@ -621,7 +624,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   const active = s.journey.pin === site.id;
   const stop = pause(s);
   const canStart = !held(s) && !s.status.waiting && route && !gate.closed && !site.access?.closed;
-  const { checks, kit, short } = item.readiness;
+  const { kit, short } = item.readiness;
   const altitude = siteAltitude(site);
   const label = [kinds[site.kind], altitude, item.difficulty?.label, route?.forecast?.grade, active && "Objectif actif"].filter(Boolean).join(" · ");
   const fallback = advice && alternative && !stop ? `<section class="av-fallback">
@@ -643,7 +646,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   let footer = "";
   if (suggest || (resting && !editing && group <= s.status.size)) {
     const primary = suggest ? (alternative ? main("quest", "Voir " + alternative.site.name, alternative.site.id)
-      : main("passages", "Comparer les voies")) : main("dorm", "Se reposer");
+      : main("passages", "Comparer les voies")) : main("bench", "Se reposer");
     const secondary = canStart && !advice ? button("gps", gpsLabel(s, site, gate.firstBlock), site.id) : "";
     footer = `<div class="av-depart">${launch(s, site, primary, secondary, !!secondary)}</div>`;
   } else if (atHut && (free || approach || editing)) footer = departure(s, item, editing, short, light);
@@ -660,7 +663,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${!advice && !editing && s.here?.guarded && ["sommet", "col", "refuge"].includes(site.kind) ? button("quest-scores", "Records", site.id) : ""}
     ${route?.forecast?.round ? note("Guidage à l’aller uniquement") : ""}
     ${stop && !advice ? note(stop) : ""}
-    ${atHut && !editing ? checklist(item, s, prepare, group, checks) : reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
+    ${atHut && !editing ? checklist(item, s, group) : reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
     `;
   const gearLinks = `<div class="av-gear-links">${button("pack", "Équipement")}${button("autonomy", "Mon itinéraire")}</div>`;
   if (editing) return `${heading}
@@ -722,15 +725,17 @@ function climbingLoan(reserved) {
   </details>`;
 }
 
-function guardian(s, trips, choice, easy, detail) {
+function guardian(s, trips, choice, easy, detail, editing) {
   const step = nextStep(s);
   const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement pour éviter un demi-tour en chemin."];
-  const suggestion = pause(s) || (choice?.site.kind === "loop" ? "Commence par une boucle autour de l’Hospice. Je te guide, même sans GPS."
+  const stop = pause(s);
+  const shortage = !stop && choice?.readiness.needs.length && (!choice.reason || choice.advisory);
+  const suggestion = stop || (shortage ? `Il te manque ${choice.readiness.needs.join(" et ")} pour ce trajet.`
+    : choice?.site.kind === "loop" ? "Commence par une boucle autour de l’Hospice. Je te guide, même sans GPS."
     : !easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
     : !easy ? "Aucun trajet vérifié ne convient pour le moment."
     : choice.reason ? `Rejoins plutôt ${easy.site.name} pour éviter la difficulté signalée.`
     : s.journey.pin === choice.site.id ? `Tu peux rejoindre ${choice.site.name}.`
-    : choice.route.supplies?.needMl > choice.route.supplies?.waterMl ? "Complète ta réserve d’eau, elle ne couvre pas le trajet prévu."
     : `Je te propose ${choice.site.name}.`);
   const last = s.journey.last;
   const needParty = choice && minParty(choice) > s.status.size;
@@ -739,7 +744,8 @@ function guardian(s, trips, choice, easy, detail) {
     <div class="av-greeting">${art("gardien")}<div>
       <h3>${esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where)}</h3>
       <p>${esc(suggestion)}</p></div></div>
-    ${step ? note(step) : ""}
+    ${shortage && s.status.room && !editing ? actions(button("quest-pack", "Compléter les provisions", choice.site.id)) : ""}
+    ${step && !shortage ? note(step) : ""}
     ${note(daylight(s))}
     ${s.ambition ? actions(button("summit", (s.ambition.done ? "Sommet atteint · " : "Mon sommet · ") + s.ambition.name)) : ""}
     ${s.status.size > 1 ? note("Vérifiez le matériel de chacun pour que toute la cordée puisse passer.") : ""}
@@ -879,6 +885,6 @@ export function expeditions(view, s, ui, command) {
     : choice.site.goal ? challengeDetail(s, choice.site)
     : routeDetail(s, choice, advice, choice.reason ? alternative : null, ui.stock);
   return `<div class="av-quests" ${advice ? "data-guardian" : trek || selected ? "data-chosen" : ""}>
-    ${advice ? guardian(s, trips, choice, easy, detail) : list + detail}
+    ${advice ? guardian(s, trips, choice, easy, detail, ui.stock) : list + detail}
   </div>`;
 }

@@ -165,6 +165,8 @@ pub struct Journey {
     rest_ticks: u32,
     history: Vec<Report>,
     rescues: u32,
+    // Historical save field. Counts nights, also used to number camp stages
+    // and visits. A night without an outing still advances those counters.
     completed: u32,
     longest_m: f64,
 }
@@ -527,13 +529,13 @@ impl Journey {
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,"ascentPaid":self.ascent_paid,
             "solidarity":self.can_request_meal(run), "rest":self.rest_info(), "rescueCost":self.rescue_cost(run),
             "destination":destination,
-            "rescues":self.rescues,"deaths":self.deaths,"completed":self.completed,"longestM":self.longest_m,
+            "rescues":self.rescues,"deaths":self.deaths,"completed":self.completed_outings(),"longestM":self.longest_m,
             "incident":self.incident(),"effect":self.effect(run),
-            "last":self.history.last()
+            "last":self.history.last().map(Report::view)
         })
     }
 
     pub fn history(&self) -> Value {
-        json!(self.history)
+        Value::Array(self.history.iter().map(Report::view).collect())
     }
 }

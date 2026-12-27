@@ -78,7 +78,8 @@ test("une descente indique le risque local et distingue les objets emportés de 
     supplies: { waterMl: 400, needMl: 500, carbsG: 45, needG: 40 },
   });
   const crampons = { kind: "crampons", slot: "worn", qty: 1 };
-  assert.match(view([]), /Matériel conseillé.*Risque de glissade vers 92 m sur verglas.*Crampons.*À chercher en boutique.*Provisions pour l’aller/s);
+  assert.match(view([]), /Matériel conseillé.*Risque de glissade vers 92 m sur verglas.*Crampons.*À chercher dans le coffre.*Provisions pour l’aller/s);
+  assert.doesNotMatch(view([]), /route-gear/);
   assert.match(view([{ ...crampons, compatible: false }]), /Modèle incompatible/);
   assert.match(view([{ ...crampons, qty: 0, reserve: 1 }]), /À reprendre dans le coffre/);
   assert.match(view([{ ...crampons, slot: "strap" }]), /À chausser/);
@@ -95,8 +96,8 @@ test("l’aperçu conserve les contrôles de cordée, du piolet et de la frontal
   const html = routePreview(route);
   assert.match(html, /Crampons et piolet conseillés.*glacier et aux pentes raides/);
   assert.match(html, /Piolet.*À prendre en main/);
-  assert.match(html, /Frontale.*À chercher en boutique/);
-  assert.match(html, /Baudrier.*À chercher en boutique/);
+  assert.match(html, /Frontale.*À chercher dans le coffre/);
+  assert.match(html, /Baudrier.*À chercher dans le coffre/);
   assert.match(html, /Corde commune.*À vérifier avec la cordée/);
   gear.light = 1;
   gear.items.push({ kind: "lamp", slot: "worn", qty: 1, remainingRealS: 80 });

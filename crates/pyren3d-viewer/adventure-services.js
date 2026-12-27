@@ -17,6 +17,14 @@ function blocked(s) {
   return busy ? `<p data-gear-time>${esc(gearTime(s.pack.busyLabel, busy))}</p>` : "";
 }
 
+// The engine halves the fatigue remaining at the end of the nap. The live
+// reading can still change while the player rests, so this is an estimate.
+function napEffect(mental) {
+  if (!Number.isFinite(mental)) return "Fatigue mentale réduite de moitié.";
+  if (mental < .005) return "Fatigue mentale à 0 % · aucun gain mental attendu.";
+  return "Fatigue mentale de " + num(mental * 100) + " % à environ " + num(mental * 50) + " %.";
+}
+
 // Use the HUD's readings so absorption never interrupts keyboard focus or a meal selection.
 export function serviceReadings(vitals, view) {
   const c = vitals?.current;
@@ -32,12 +40,14 @@ export function serviceReadings(vitals, view) {
   };
   if (view === "bench") values.condition = num((1000 - c.mental) / 10) + " %";
   if (view === "dorm") values.condition = num(formReading(vitals).value / 10) + " %";
+  if (view === "bench" || view === "dorm") values.nap = napEffect((1000 - c.mental) / 1000);
   return values;
 }
 
 export function refreshReadings(root, vitals, view) {
   const values = serviceReadings(vitals, view);
   for (const field of root.querySelectorAll("[data-hut-value]")) {
+    if (field.dataset.hutValue === "nap" && !values.nap) continue;
     const value = values[field.dataset.hutValue] ?? "…";
     if (field.textContent !== value) field.textContent = value;
   }
@@ -105,51 +115,67 @@ function sleepPicker(hours, locked) {
   const label = sleepLabel(hours);
   return `<div class="av-sleep">
     <label for="sleep-hours">Durée du sommeil</label>
-    <output for="sleep-hours">${label}</output>
+    <output id="sleep-estimate" for="sleep-hours">${label}</output>
     <input id="sleep-hours" type="range" min="4" max="8" step="1" value="${hours}" aria-valuetext="${label}" ${locked ? 'disabled aria-describedby="sleep-reason"' : ""}>
     <div aria-hidden="true"><span>4 h</span><span>6 h</span><span>8 h</span></div>
   </div>`;
 }
 
 function nightButton(key, label, reason) {
-  const attrs = reason ? `disabled aria-describedby="${key}-reason"` : key === "sleep" ? 'class="av-primary"' : "";
+  const details = key === "sleep" ? 'class="av-primary"' : "";
+  const meals = key === "half-board" ? " board-meals" : "";
+  const attrs = reason ? `disabled aria-describedby="${key}-reason"`
+    : `${details} aria-describedby="rest-lock sleep-estimate night-effects${meals}"`;
   return button(key, label, "", attrs) +
     (reason ? `<p class="av-short" id="${key}-reason">${esc(reason)}</p>` : "");
 }
 
-function nightOptions(s, hours = 8) {
+function nightOptions(s, bench, hours = 8) {
   const paid = s.here.guarded && !s.journey?.guide;
   const balance = s.journey?.drops ?? 0;
   const shortage = price => paid && balance < price ? "Il te manque " + drops(price - balance) : "";
   const night = shortage(50);
   const board = s.here.meal ? shortage(100) : "Service chaud fermé";
   const recording = s.status?.recording;
-  const nightLabel = recording ? "Terminer la sortie et dormir" : "Dormir";
-  const boardLabel = recording ? "Terminer la sortie en demi-pension" : "Demi-pension";
-  const sleep = nightButton("sleep", nightLabel + " · " + (paid ? drops(50) : "Gratuit"), night);
-  const dinner = s.here.guarded ? nightButton("half-board", boardLabel + " · " + (paid ? drops(100) : "Offerte"), board) +
-    (board ? "" : note("Dîner et petit-déjeuner inclus.")) : "";
-  return { picker: sleepPicker(hours, night), buttons: sleep + dinner };
+  const bed = paid ? drops(50) : "Gratuit";
+  const pension = paid ? drops(100) : "Offerte";
+  const meals = '<small id="board-meals">Dîner et petit-déjeuner inclus.</small>';
+  if (bench) return {
+    buttons: `<div class="av-night-rates">
+      <span>Dortoir · ${bed}</span>${night ? `<small class="av-short">${night}</small>` : ""}
+      <span>Demi-pension · ${pension}</span>${board ? `<small class="av-short">${board}</small>` : ""}
+      ${meals}
+    </div>${button("dorm", "Voir le dortoir")}`,
+  };
+  const sleep = nightButton("sleep", (recording ? "Terminer la sortie et dormir" : "Dormir") + " · " + bed, night);
+  const dinner = nightButton("half-board", (recording ? "Terminer la sortie en demi-pension" : "Demi-pension") + " · " + pension, board);
+  return { picker: sleepPicker(hours, night), unavailable: !!night, buttons: sleep + (s.here.guarded ? dinner + meals : "") };
 }
 
 function rest(s, view, wait, ui) {
-  const nap = view === "bench";
-  const night = !nap && !wait ? nightOptions(s, ui.sleepHours) : null;
+  const bench = view === "bench";
+  const night = nightOptions(s, bench, ui.sleepHours);
   const recording = s.status?.recording;
-  const effects = nap
-    ? "Au réveil, ta fatigue mentale est réduite de moitié." + (recording ? " Ta sortie continue." : "")
-    : "Plus tu dors, mieux tu récupères. Tes progrès s’appliquent au réveil.";
-  const outing = nap ? "" : `<p class="av-hut-trip">Étape · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
+  const current = recording?.paused ? "Ta sortie reste en pause." : recording ? "Ta sortie continue." : "Même étape.";
+  const nap = !s.here.guarded ? "" : `<section class="av-rest-option">
+    <p id="nap-effects"><span data-hut-value="nap">${napEffect(s.fatigue?.mental)}</span> ${current}</p>
+    ${bench ? button("nap", "Faire une sieste · 30 s · Gratuit", "", 'class="av-primary" aria-describedby="rest-lock nap-effects"')
+      : button("bench", "Voir la sieste gratuite · 30 s", "", night.unavailable ? 'class="av-primary"' : "")}
+  </section>`;
+  const sleep = `<section class="av-rest-option">
+    <p id="night-effects">${bench ? "<b>Nuit de 4 à 8 h · 1 à 2 min réelles.</b> " : ""}
+      ${recording ? "Ta sortie se termine." : "L’étape se termine."}
+      Plus tu dors, mieux tes jambes récupèrent. Au réveil, ta tenue est sèche, tu es réhydraté et tes progrès s’appliquent.</p>
+    ${night.buttons}
+  </section>`;
   return `<div class="av-service">
     <div class="av-hut-side">${scene(view)}${readings(view)}
-      ${nap ? button("kitchen", "Aller en cuisine") : night?.picker || ""}
+      ${wait ? "" : bench ? button("kitchen", "Aller en cuisine") : night.picker}
     </div>
-    <div class="av-hut-main">
-      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3>${nap ? "<small>Gratuit</small>" : ""}</div>
-      ${outing}
-      <p class="av-rest-effects">${effects}</p>
-      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : night.buttons)}
-      ${nap ? button("dorm", "Voir le dortoir") : ""}
+    <div class="av-hut-main av-rest-options">
+      <div class="av-hut-trip">Étape · ${metres(s.distance)} · D+ ${num(s.ascent)} m</div>
+      <p id="rest-lock">Repos non annulable. Départ possible au réveil.</p>
+      ${wait || (bench || night.unavailable ? nap + sleep : sleep + nap)}
     </div>
   </div>`;
 }
