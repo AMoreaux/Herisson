@@ -1664,6 +1664,7 @@ impl App {
                             [tree.pos[0] - center[0], tree.pos[2] - center[1]],
                             tree.a[0],
                             tree.b[0],
+                            tree.a[1],
                         );
                         active = true;
                     }

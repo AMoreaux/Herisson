@@ -101,6 +101,17 @@ test("the indoor mix keeps the hearth and muffles only the outdoor weather", () 
   assert.ok(inside.wind < mix({ wind: 40 }).wind && inside.rain < mix({ rain: 6 }).rain);
 });
 
+test("the stove and rainy windows follow the room plan and listener heading", () => {
+  const room = (position, yaw = 0, rain = 6) => mix({ indoor: true, listener: { position, yaw }, rain, wind: 40 });
+  const door = room([0, -3.15]), stove = room([-3.95, -2.02]), pane = room([5.35, 1]);
+  assert.ok(stove.fire > door.fire && door.fire > pane.fire);
+  assert.ok(door.firePan < 0 && room([0, -3.15], Math.PI).firePan > 0);
+  assert.ok(pane.rain > door.rain && pane.wind > door.wind);
+  assert.ok(pane.windowPan > 0 && room([5.35, 1], Math.PI).windowPan < 0);
+  assert.equal(room([5.35, 1], 0, 0).rain, 0);
+  assert.ok(pane.rain < mix({ rain: 6 }).rain / 4);
+});
+
 test("live rain and wind controls leave the lake level intact", () => {
   const bands = new Map(), filters = new Map();
   const param = () => ({ setTargetAtTime(value) { this.target = value; } });

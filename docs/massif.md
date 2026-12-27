@@ -103,18 +103,37 @@ détails en fonction de la surface couverte par un pixel et de la distance.
 La couleur vient de la photo aérienne quand elle est disponible. La glace
 cartographiée, la neige fraîche et les surfaces très claires de la photo
 limitent l’effet. Cette détection peut aussi atténuer la roche claire.
-Le motif des fissures est décoratif et ne renseigne pas sur les prises
-d’escalade. Le contour des crêtes reste celui du maillage.
+Entre 32° et 59° de pente, des joints obliques atténuent progressivement
+l’étirement des photos sur la roche. Ils s’effacent entre 1,4 et 4,1 km.
+En vue rasante, le moteur atténue les joints fins tout en conservant
+la couleur de la paroi d’un triangle à l’autre.
+Dans les fenêtres LiDAR, le maillage proche des dalles et des éboulis
+se creuse au niveau des joints. Le déplacement vertical reste compris
+entre −11,5 et +5,5 cm et respecte les limites du relief fin. Les fissures
+sont décoratives. Elles ne renseignent pas sur les prises d’escalade et ne
+modifient ni les relevés ni la simulation.
+
+Dans les 95 premiers mètres, le moteur mélange le sous-bois, le gravier
+et la roche selon la pente, l’altitude, le passage et la couverture du sol.
+Aux limites du manteau neigeux, des plaques laissent apparaître le terrain.
 
 En Cinématique, les lacs reflètent les crêtes et le ciel. Le vent ride la
 surface et les reflets du relief s’atténuent entre 850 m et 2,1 km. La
-transparence varie avec la proximité de la rive et l’angle de vue. La couleur
+transparence varie avec la proximité de la rive et l’angle de vue. Le reflet
+se fond dans le ciel près des crêtes, en fonction du vent et de la distance.
+Près du marcheur, des galets dessinent une bande humide au bord de l’eau.
+Les rides courtes s’effacent avec la distance. La couleur
 de l’eau ne donne aucune indication fiable sur la profondeur. Dans les torrents,
 le lit apparaît par endroits sous les eaux calmes. L’écume suit les rapides
 et les cascades projettent des embruns.
 
 La brume des vallées s’éclaire selon la position du soleil, le relief et le
-passage des nuages. Sur les glaciers cartographiés, des fissures bleutées
+passage des nuages. Le vent déplace les nappes basses. Par temps couvert,
+des nuages s’accrochent aux crêtes selon l’altitude du relief. Sous la pluie,
+des rideaux d’averse se détachent devant les versants lointains. Ces effets
+ne déterminent pas la météo éprouvée par le marcheur.
+
+Sur les glaciers cartographiés, des fissures bleutées
 s’estompent sous la neige fraîche. Au bord des sentiers, le moteur dessine
 des traces d’érosion, des racines en forêt et des marches sur les pentes
 raides. Ces détails sont décoratifs. Ils ne localisent aucune crevasse réelle
@@ -217,6 +236,33 @@ du jeu ne contient ni LAZ ni GeoTIFF. Dans la console, `pyren3dReliefInfo()`
 expose la source `lidar`, le nombre de triangles supplémentaires `lidarTriangles`
 et les pierres ajoutées `lidarStones`. Vérifier le retour à zéro après passage
 à Illustré ou Diorama et l’absence de nouvelles requêtes HD dans ces styles.
+
+### Mesurer le rendu sur son appareil
+
+Ajouter `mesures=rendu` aux paramètres de l’URL. Par exemple, ouvrir
+[les Gorgas de Alba en Cinématique](https://pyrenees-3d.vercel.app/?mesures=rendu&style=realiste&detail=cinema&immersion=1&vue=sol&qualite=detailed&meteo=chaud&sun=matin#cam=0.58695,42.67036,1593,234,0).
+Attendre le chargement du premier plan, puis ouvrir **Mesurer le rendu**.
+Le navigateur effectue les deux mesures séparément pour que la lecture
+des pixels ne ralentisse pas le test de fluidité.
+
+- **Fluidité** mesure le temps entre les images présentées par le moteur pendant
+  20 secondes de déplacement. Comparer les images par seconde, le 95ᵉ
+  percentile et les intervalles de plus de 50 ms pour un même trajet.
+  Le JSON indique toutes les demi-secondes la taille du rendu, la classe
+  du processeur graphique, le niveau de terrain, les triangles, la portée
+  et le nombre d’arbres envoyés à chaque niveau de détail. Une variation
+  de ces nombres peut aussi venir du cadrage ou du chargement des tuiles.
+- **Stabilité** compare 24 images à caméra fixe. Le relevé compte les
+  pixels qui s’éclaircissent puis s’assombrissent, ou l’inverse, d’au moins
+  12 niveaux sur 255 à chaque étape. Le calcul se fait sur une copie de
+  256 pixels de large. Il peut manquer les détails les plus fins. Le vent,
+  le passage d’un animal et le changement de lumière peuvent aussi créer
+  ces variations. Réduire les animations pour isoler le scintillement.
+
+Le relevé JSON reste local et ne contient aucune image. Masquer l’onglet
+interrompt le test. La classe `Software` désigne un rendu logiciel.
+Pour vérifier les performances sur carte graphique, refaire le trajet sur
+l’appareil visé et garder sa résolution et ses réglages d’origine.
 
 ## Essayer la carte autonome
 

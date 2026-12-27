@@ -380,6 +380,8 @@ impl App {
                 let engine = &run.rt.engine;
                 let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
                 state["adventure"] = json!(true);
+                state["studioReady"] = json!(self.studio_ready());
+                state["gestureBlock"] = json!(self.gesture_block(adventure));
                 state["suspendedWalk"] = json!(adventure.suspended.as_ref().map(|(_, name)| name));
                 state["walkTotal"] = json!(self.nav.route_length());
                 if let Some(kind) = adventure.ridge.as_ref().and_then(|r| r.cue()) {

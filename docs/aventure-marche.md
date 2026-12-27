@@ -122,9 +122,15 @@ Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent
 
 ### Choisir un geste à l’arrêt
 
-Arrête-toi sur le sentier et ouvre **Mon sac → Gestes à l’arrêt**. Choisis par exemple **Refaire les lacets**. Le jeu revient en vue Poursuite et le traileur se baisse, tend les deux brins du lacet gauche puis se relève. Reprends la marche pour interrompre le geste. Sans intervention, au bout de quelques secondes, il observe aussi le paysage, se gratte la tête ou ajuste sa tenue.
+Arrête-toi sur le sentier et choisis **Gestes** à côté des commandes de caméra, ou **Mon sac → Gestes à l’arrêt**. Choisis par exemple **Refaire les lacets**. Le traileur se baisse, tend les deux brins du lacet gauche puis se relève. En Drone ou en Poursuite, tu gardes la vue choisie. Depuis la Carte ou la vue Immersive, le menu annonce le passage en Poursuite avant de lancer un geste. Reprends la marche pour interrompre le geste. Sans intervention, au bout de quelques secondes, il observe aussi le paysage, se gratte la tête ou ajuste sa tenue.
 
-Les gestes dépendent de ce que tu portes. Il faut une montre au poignet pour lire l’heure, une casquette sans frontale pour en ajuster la visière et des manches longues pour les remonter. Les lacets et le nettoyage des chaussures demandent une pente modérée et des chaussures sans crampons. Les mains occupées, tu peux encore regarder autour de toi. Les animations réduites désactivent ces gestes.
+Les gestes dépendent de ce que tu portes. Il faut une montre au poignet pour lire l’heure, une casquette sans casque ni frontale pour en ajuster la visière et des manches longues pour les remonter. Les lacets et le nettoyage des chaussures demandent une pente modérée et des chaussures sans crampons. Les mains occupées, tu peux encore regarder autour de toi. Les animations réduites désactivent ces gestes. Si ton appareil utilise la carte de secours en 2D, tu peux toujours boire, manger et gérer ton sac. Les gestes purement visuels et le studio ne sont pas proposés.
+
+### Reconnaître ton personnage
+
+Le vestiaire et les scènes de refuge reprennent le modèle du sentier dès qu’il est chargé. Tu peux essayer une veste, vérifier la poche de la flasque ou tourner le personnage sans modifier ton sac. À l’arrivée, les chaussures, les bâtons et le sac se détachent pour rester dans l’entrée. La tenue suit les changements effectués au refuge. Un modèle simplifié prend le relais si le personnage 3D est indisponible.
+
+Quand tu croises un marcheur, ses pieds et ses bâtons cherchent aussi leurs appuis. Pour les autres joueurs, le jeu estime la foulée à partir des déplacements visibles et du relief. Le contenu du sac et les jauges d’effort de chacun restent privés.
 
 La transpiration du modèle d’effort et la pluie foncent le haut. Sur un sentier mouillé, les pas projettent de la boue. Les chaussures et les mollets gardent aussi des traces de neige. Pour les enlever, brosse les deux chaussures ou traverse l’eau. Les traces s’atténuent avec le temps. Elles sont locales à la partie et au vêtement porté. Elles ne changent ni la protection de la tenue ni le stock.
 
@@ -140,13 +146,26 @@ Les bouchées et le retour du papier sont visuels. Ils ne créent aucun déchet 
 
 ### Photo et rejeu
 
-Dans une Aventure solo en 3D, choisis Poursuite ou Drone sur le sentier et appuie sur **P**. Sur téléphone comme sur ordinateur, la commande **Photo et rejeu** est aussi dans les Réglages du HUD, sous Options sur les petits écrans. L’aventure se met en pause. **Fermer**, **Échap** ou **P** rend la main au joueur. Une pause déjà active est conservée.
+Dans une Aventure solo en 3D, choisis **Poursuite** ou **Drone** sur le sentier. Ouvre **Photo et rejeu** près de **Gestes** (**Photo** sur téléphone) ou appuie sur **P**. La commande reste aussi dans les réglages, sous Options sur les petits écrans. L’aventure se met en pause. **Fermer**, **Échap** ou **P** rend la main au joueur. Une pause déjà active est conservée.
 
 - **Photo** conserve la pose visible. Les mains libres, tu peux choisir Salut, Victoire ou À l’horizon. L’angle, la distance et la hauteur se règlent séparément. Aperçu replie les réglages. Le bouton d’enregistrement télécharge localement le canevas 3D au format PNG, sans les commandes du jeu.
 - **Rejeu** est disponible après une seconde de jeu. Pause, lecture et déplacement du curseur permettent d’enregistrer aussi une image du film. En réduction des animations, le film s’ouvre en pause, sans mouvement orbital de la caméra.
-- **Plans rapprochés** règle pour l’aventure en cours les inserts sur les gestes et l’accès au sac. En vue Poursuite, sans rotation manuelle ni réduction des animations, la caméra suit par exemple la main qui porte la flasque aux lèvres ou les lacets à refaire. Les gestes de repos spontanés restent dans la vue courante. Sur un sommet, marque une halte pour voir le cadrage rapproché au premier souffle puis le recul au-dessus de la vallée. Reprends la marche pour en sortir.
+- **Plans rapprochés** se règle dans le studio et dans **Gestes**, y compris en cordée. En Drone ou en Poursuite, la caméra cadre la flasque, les lacets ou l’ouverture du sac, puis retrouve la vue en cours. Tourne la caméra ou zoome pour reprendre la main pendant le geste. La pause et la réduction des animations interrompent ces plans. Les gestes de repos spontanés restent dans la vue courante. Sur un sommet, marque une halte pour voir le cadrage rapproché au premier souffle puis le recul au-dessus de la vallée. Reprends la marche pour en sortir.
 
-Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain, la météo et la lumière sont ceux du rendu courant. La mémoire est limitée à 721 images du squelette et de la tenue, plus la pose photo courante. Le film est local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo est réservée aux passages ordinaires du sentier, hors refuge, repos, bivouac, nage, vol, cordée et escalade. Elle exige le modèle 3D chargé et une vue extérieure.
+Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain et la météo sont ceux du rendu courant. La lumière courante s’applique tant que le défilement du soleil est désactivé. La mémoire est limitée à 721 images du squelette et de la tenue, plus la pose photo courante. Le film est local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo est réservée aux passages ordinaires du sentier, hors refuge, repos, bivouac, nage, vol, cordée et escalade. Elle exige le modèle 3D chargé et une vue extérieure.
+
+#### Mode réalisateur
+
+Dans **Rejeu**, choisis un plan pendant la lecture ou sur un arrêt sur image. Le curseur conserve sa position quand tu changes de plan.
+
+- **Classique** suit le traileur de côté avant de prendre un peu de hauteur.
+- **Drone automatique** s’élève en arc de cercle et élargit la vue sur la vallée.
+- **Travelling de crête** déplace la caméra parallèlement à la ligne haute du relief autour du milieu du parcours filmé. En terrain plat ou si les données manquent, il suit la direction initiale du traileur.
+- **Contre-plongée** place la caméra près du sol, de trois quarts face au marcheur. La caméra remonte si le relief coupe la vue.
+
+Coche **Du lever au coucher** pour faire défiler en accéléré la lumière de la journée de l’aventure. L’heure affichée est celle du plan. En déplaçant le curseur vers la gauche, tu remontes le temps du film. Décoche la case ou reviens à **Photo** pour retrouver la lumière courante. L’horloge de l’aventure et la météo continuent de suivre leurs règles habituelles. La réduction des animations garde un angle et une distance fixes autour du marcheur pour chaque plan.
+
+Sur les navigateurs compatibles, **Exporter la vidéo** relit tout le film en temps réel avec le plan et la lumière choisis. Le fichier WebM ou MP4 est téléchargé localement, sans son ni menus. La capture vise 24 images par seconde sur 30 secondes au maximum. Garde l’onglet visible pendant toute la lecture. Le masquer ou fermer le studio interrompt l’export.
 
 ### Marcher sur le relief fin
 
@@ -485,7 +504,7 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 
 Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement** ou **Coffre**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
 
-La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les chaussures, les vestes et les sacs gardent leur teinte de base entre la fiche, le sentier et le refuge. Leur aspect varie avec la lumière et le niveau de détail. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
 
 La [scène Blender](trail.md#blender-equipment) fournit les formes communes aux fiches et au terrain pour la montre, la flasque, les bâtons, le piolet, les crampons, la frontale, les jumelles, la lanterne et le réchaud. Les variantes reprennent les couleurs du catalogue. Au bivouac, la popote se pose sur le réchaud. Les ravitaillements disposent de fontaines et de gobelets, avec une cagette aux postes qui proposent des fruits.
 
@@ -600,25 +619,27 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 ### Vie au refuge
 
-Dans les six refuges gardés, le bouton **À table** propose de s’asseoir avec Maïa. Les sujets **Le chemin** et **Ton sac** lancent deux échanges locaux. Ils ne contactent personne, ne donnent aucun bonus et n’envoient aucun message dans **Rencontres**.
+Dans les six refuges gardés, le gardien t’accueille au comptoir. Touche Maïa à la table de droite pour marcher jusqu’à elle ou choisis **À table** pour t’asseoir directement. Les sujets **Le chemin** et **Ton sac** lancent deux échanges locaux. Ils ne contactent personne, ne donnent aucun bonus et n’envoient aucun message dans **Rencontres**.
+
+La table de gauche peut montrer jusqu’à trois autres joueurs présents au refuge, avec leur tenue publique. Le jeu leur attribue une place sans suivre leurs déplacements dans la pièce. Touche un de ces personnages pour ouvrir **Rencontres**. Les invitations restent disponibles sur les portraits en bas de l’écran.
 
 À l’arrivée, le personnage pousse la porte, entre, dépose le matériel visible de sa tenue près du banc, s’assoit et se déchausse. Les objets déposés restent visibles pendant la visite. La commande **Sortir** de la vue intérieure montre le rééquipement et la sortie. **Passer** ou Échap abrège une scène, y compris au départ. En dehors des scènes, Échap conserve son raccourci de sortie.
 
 La cuisine montre le bol ou la tasse après validation d’un service de repas, d’un repas solidaire ou d’un verre d’eau. Le repos reprend le minuteur réel. La sieste se déroule sur le banc près du poêle et la nuit dans la couchette du bas. **Voir le refuge** ferme la vue et laisse le repos se poursuivre. Le réveil apparaît si la vue du dortoir reste ouverte jusqu’à la fin du sommeil.
 
-Les repères de la porte, du banc, de la table et du premier lit suivent [tools/huts.py](../tools/huts.py). Les poses sont calculées dans [refuge-actors.js](../crates/pyren3d-viewer/refuge-actors.js), avec le visage de l’aperçu du vestiaire et les couleurs du catalogue. Les modèles du sac, des chaussures et des vêtements sont simplifiés pour ces plans. La pose du matériel est purement visuelle et ne modifie aucun emplacement d’inventaire. Le mobilier vient du maillage Blender déjà chargé. Les scènes partagent le contexte WebGL et son éclairage. Un changement de refuge, une perte du contexte ou un incident interrompt la scène. L’option système de réduction des animations conserve la discussion et le repos en pose fixe. La liste des services et le mode de secours sans WebGL conservent leurs actions directes et le dessin de repos.
+Les repères de la porte, du banc, de la table et du premier lit suivent [tools/huts.py](../tools/huts.py). La [scène](../crates/pyren3d-viewer/refuge-actors.js) place les objets, les mains et les chevilles. Le [squelette du sentier](../crates/pyren3d-viewer/src/outfit/adventure/room.rs) anime le joueur, Maïa et les visiteurs à partir de ces appuis. Les visiteurs restent assis dans leur tenue publique. Le gardien conserve son modèle avec tablier et bonnet. La salle utilise un modèle simplifié si le squelette manque. Les chaussures reprennent le modèle du sac avec des lacets simplifiés. Le sac et les bâtons sont des objets séparés pour pouvoir rester dans la salle. La pose du matériel est purement visuelle et ne modifie aucun emplacement d’inventaire. Le mobilier vient du maillage Blender déjà chargé. Les scènes partagent le contexte WebGL et son éclairage. Un changement de refuge, une perte du contexte ou un incident interrompt la scène. L’option système de réduction des animations conserve la discussion et le repos en pose fixe. La liste des services et le mode de secours sans WebGL conservent leurs actions directes et le dessin de repos.
 
 ### Se déplacer dans le refuge
 
 Dans les six refuges gardés, tu vois la salle à hauteur des yeux. Touche le gardien, une couchette, la carte au mur ou le nom d’un service pour le rejoindre en contournant les meubles. Sa fiche s’ouvre à l’arrivée. **Retour au refuge** te ramène au même endroit dans la salle. Tu peux aussi toucher une zone libre du sol, puis glisser pour regarder autour de toi. **Arrêter**, Échap ou une direction interrompt la marche.
 
 - Sur téléphone, pousse le joystick à gauche de l’écran pour marcher. Glisse sur le décor avec l’autre main pour regarder. En paysage, le tutoriel se place à côté de la salle.
-- Le bouton en forme d’œil masque ou réaffiche les repères. Tu peux toujours toucher le décor pour interagir. Vise la porte pour sortir, le poêle pour une sieste ou l’ardoise pour consulter le menu. Si une table cache un objet, déplace-toi pour le voir.
+- Les repères montrent une icône et le nom du service prioritaire. Approche-toi, survole une icône ou utilise Tab pour lire son nom. Le bouton en forme d’œil masque ou réaffiche les repères. Tu peux toujours toucher le décor pour interagir. Vise la porte pour sortir, le poêle pour une sieste ou l’ardoise pour consulter le menu. Si une table cache un objet, déplace-toi pour le voir.
 - Au clavier, avance et recule avec ↑ et ↓, tourne avec ← et →. ZQSD et WASD permettent aussi les pas de côté. À proximité d’un service, son repère devient orange. Appuie sur E pour l’utiliser.
 - **Coin nuit** cadre les lits, le poêle et la sortie. **Accueil** ramène à la vue du comptoir.
 - **Services** donne directement accès aux neuf actions, même si le décor est indisponible. **Intérieur** retrouve le point de vue précédent. Avec la réduction des animations, le déplacement guidé est instantané.
 
-Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans la distance de l’expédition. Les [salles modélisées dans Blender](refuges.md#intérieurs-du-mode-aventure) s’inspirent de photos des refuges.
+Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans la distance de l’expédition. Le son des pas dépend du sol. Le feu s’entend davantage près du poêle et la pluie près des fenêtres. Les [salles modélisées dans Blender](refuges.md#intérieurs-du-mode-aventure) s’inspirent de photos des refuges.
 
 - Le **Gardien** conseille une sortie et prête le kit d’initiation à l’escalade. Le **Coffre** contient tes réserves et le matériel à débloquer. La **Boutique** vend les consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.

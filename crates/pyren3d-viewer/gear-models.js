@@ -117,7 +117,7 @@ export function geometry(faces) {
   return { model, quad, loft, profile, box, rod, line, loop, body };
 }
 
-function shoe({ loft, box, profile, line, rod }, x, id, color, accent) {
+function shoe({ loft, box, profile, line, rod }, x, id, color, accent, simpleLaces) {
   const rock = id === "chaussures-roche",
     race = id.includes("pulsar");
   const cuff = rock ? 29 : 0;
@@ -256,6 +256,10 @@ function shoe({ loft, box, profile, line, rod }, x, id, color, accent) {
     rubber,
     false,
   );
+  if (simpleLaces) {
+    for (const [z,y] of tongue.slice(1,5)) box(x,y/1000,z/1000,.033,.002,.003,snow);
+    return;
+  }
   for (let i = 1; i < 6; i++) {
     const [z, y] = tongue[i],
       [nz, ny] = tongue[i + 1];
@@ -663,11 +667,9 @@ function handheld({ box, profile, rod, line }, item, color, accent) {
     );
 }
 
+// Keep worn layers, shoes and packs on the same seeded palette as
+// outfit/adventure.rs. These overrides are for individual props only.
 const colorsById = {
-  "salomon-speedcross-6": "#3886d1",
-  "salomon-s-lab-pulsar-4": red,
-  "chaussures-roche": "#d9923d",
-  "chaussures-sentier": "#309b92",
   "decathlon-pate-fruits-citron-45": gold,
   "decathlon-pate-fruits-agrumes": orange,
   "decathlon-pate-fruits-bio-fraise": red,
@@ -684,12 +686,8 @@ const colorsById = {
   "tente-trek": "#009f9b",
   "tente-altitude": orange,
   "quechua-ecozen-500-800": "#33ae9e",
-  "kiprun-run-900-pluie-h": "#1498a9",
-  "kiprun-run-rain-900-f": "#b44b98",
-  "arcteryx-beta-sl-jacket-homme": "#f2a223",
   "overstims-gel-antioxydant": "#6157b9",
   "corde-legere": "#4eacea",
-  "salomon-adv-skin-5": "#2b8ab4",
 };
 const palette = ["#2aafc9", "#f58036", "#4779bb", "#d2c344", "#c25168", "#52997e", "#e74327", "#e5eee7", "#526389"];
 
@@ -937,7 +935,7 @@ export function addGear(g, item, worn) {
     case "climbingShoes":
     case "shoes":
       for (const s of worn ? both : [0]) {
-        shoe(g, 0.102 * s, id, color, accent);
+        shoe(g, 0.102 * s, id, color, accent, item.simpleLaces);
         if (id === "bottes-alpines")
           profile(.102*s, .08, -.018, [[0,.066,.081],[.072,.062,.065],[.09,.065,.067]], [color,orange]);
       }

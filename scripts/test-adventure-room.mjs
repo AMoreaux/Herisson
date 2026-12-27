@@ -70,6 +70,9 @@ try {
       await control("[data-skip]").evaluate(b => b.click());
     }
     await control(marker("advice")).waitFor();
+    assert.equal(await control("nav [data-feature]:visible").count(),1);
+    assert.ok(await control("nav button:visible").evaluateAll(buttons =>
+      buttons.every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44)));
     assert.ok(await room.evaluate(r => r.scrollWidth <= r.clientWidth && r.scrollHeight <= r.clientHeight));
     if (width <= 320 || height <= 360) await control("#av-tutorial").waitFor();
     if (!mobile || width === 390) {
@@ -115,6 +118,7 @@ try {
     const list = control("button[data-list]");
     await press("button[data-list]");
     assert.equal(await list.innerText(), "Intérieur");
+    assert.equal(await control("nav button span:visible").count(),9);
     assert.ok(await control(marker("advice")).evaluate(b => b === document.activeElement));
     // Scrolling all the way to the exit must leave an accessible return.
     await control(marker("exit")).scrollIntoViewIfNeeded();
@@ -180,6 +184,28 @@ try {
     if (width === 390 || !mobile) {
       await press("[data-signs]");
       assert.equal(await control("nav button:visible").count(), 0);
+      if (mobile) {
+        // Look right from the back wall and tap Maïa with the UI hidden.
+        // The touch should lead to the table without sending a message.
+        const box = await canvas.boundingBox();
+        await page.mouse.move(box.x+155,box.y+box.height*.52);
+        await page.mouse.down();
+        await page.mouse.move(box.x+235,box.y+box.height*.52);
+        await page.mouse.up();
+        await page.waitForFunction(() => document.getElementById("av-room").hutListener.yaw < 2.6);
+        const [u,v] = await canvas.evaluate(async c => {
+          const { viewpoint } = await import("./refuge-walk.js");
+          const {position,yaw} = c.closest("dialog").hutListener;
+          return viewpoint(position,yaw,-.105,c.clientWidth,c.clientHeight).project([3.108,-1.355,1.22]);
+        });
+        await page.touchscreen.tap(box.x+u,box.y+v);
+        assert.equal(await shot(), "table");
+        assert.deepEqual(await room.evaluate(r => r.hutListener.position),[2.02,-.61]);
+        assert.deepEqual(await page.evaluate(() => services),[]);
+        await press("[data-skip]");
+        await press("[data-turn]");
+        await press("[data-turn]");
+      }
       // Touch the actual upper bunk with the floating sign hidden.
       const [x,y] = await canvas.evaluate(async c => {
         const { viewpoint } = await import("./refuge-walk.js");
@@ -213,6 +239,7 @@ try {
     assert.equal(await control("nav button:disabled").count(), 9);
     await page.evaluate(() => update(null));
     assert.ok(await room.isHidden());
+    assert.ok(await room.evaluate(r => !r.hutListener && r.hutShotTime == null));
 
     if (!mobile) {
       // Missing optional scenery must never lock the player inside the room.

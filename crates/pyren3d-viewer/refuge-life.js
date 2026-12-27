@@ -15,12 +15,22 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
   const skip = panel.querySelector("[data-skip]");
   const topics = panel.querySelector("[data-topics]");
   let view, kind, frame, start, previous, done, resting, paused, pauseStart;
+  let signature, revision, busy;
   function refresh() {
     try {
       const look = readLook?.();
-      if (look?.style && look.models) view = actors(look);
+      if (!look?.style || !look.models) return false;
+      const key = JSON.stringify(look);
+      if (key === signature) return false;
+      const next = actors(look);
+      view?.dispose?.();
+      view = next;
+      signature = key;
+      seat.hidden = false;
+      return true;
     } catch (error) {
       console.warn("Portrait du refuge indisponible",error);
+      return false;
     }
   }
   refresh();
@@ -53,9 +63,11 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
     if (!reduced.matches) frame = requestAnimationFrame(tick);
   }
   function play(next, label, onEnd) {
-    if (!view || signal.aborted || room.hasAttribute("data-list") || ((paused || reduced.matches) && duration[next])) return false;
+    if (signal.aborted || room.hasAttribute("data-list") || ((paused || reduced.matches) && duration[next])) return false;
+    // A meal can start immediately after an equipment change, before the next HUD tick.
+    refresh();
+    if (!view) return false;
     stop();
-    if (next === "departure" || next === "table") refresh();
     kind = room.dataset.shot = next;
     caption.textContent = label || captions[next] || "";
     topics.hidden = next !== "table";
@@ -70,6 +82,8 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
   const on = (el,type,fn) => el.addEventListener(type,fn,{signal});
   signal.addEventListener("abort",() => {
     stop();
+    view?.dispose?.();
+    view = null;
     seat.hidden = true;
   },{once:true});
   on(seat,"click",() => {
@@ -103,6 +117,15 @@ export function refugeLife(room, signal, reduced, readLook, actors, draw, resume
     update(s) {
       const j = s.journal;
       const rest = j.rest?.kind;
+      // Refresh the gear on the bench after instant changes and delayed transfers.
+      // Let the simulation release its mutable borrow before asking for the look.
+      if (j.rev !== revision || (busy && !j.busy)) {
+        revision = j.rev;
+        queueMicrotask(() => {
+          if (!signal.aborted && refresh() && !kind) resume();
+        });
+      }
+      busy = j.busy;
       seat.disabled = !!j.rest || !!j.incident;
       if (paused !== !!s.paused) {
         paused = !!s.paused;

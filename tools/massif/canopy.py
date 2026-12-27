@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import canopy_photo
 import forest_stands
 import numpy as np
 import rasterio
@@ -248,7 +249,8 @@ def enrich(points, ground, widths):
     )
     print("Estimated / group / mixed / single:", np.bincount(taxa >> 6, minlength=4))
     print("Of the estimates, altitude only:", np.count_nonzero(used == 0))
-    return pack(points, taxa, diameter)
+    keep = canopy_photo.keep_crowns(points, HD / "ortho", IGN)
+    return pack(points[keep], taxa[keep], diameter[keep])
 
 
 def build():

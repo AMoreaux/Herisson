@@ -70,8 +70,9 @@ En se limitant au rectangle jouable de `tiles/index.json` (0,50° à 0,73° E,
 Les cellules de 1 m dont le centre tombe dans ce rectangle couvrent
 377,08 km². Le LiDAR en couvre 99,79 %.
 
-Les surfaces incluent l’eau, les rochers et les prairies. Les nombres de
-couronnes précèdent les exclusions du jeu. Le modèle français de hauteur
+Les surfaces incluent l’eau, les rochers et les prairies. Les statistiques de
+détection, de peuplement et de diamètre précèdent le contrôle photo et les
+exclusions du jeu. Le modèle français de hauteur
 inclut aussi des objets non végétaux. L’ICGC fournit les hauteurs de végétation
 et la couverture du sol. En Aragon, on soustrait au retour de végétation
 le plus haut (classes 3 à 5) la moyenne locale pondérée des points de sol
@@ -152,8 +153,18 @@ flèche courbe et des rameaux ascendants, les sapins des branches étagées
 et retombantes. Les pins sylvestres portent des bouquets aplatis en haut
 du tronc. Les feuillus gardent leurs fourches quand les feuilles tombent.
 Le modèle proche ajoute les rameaux secondaires. Le modèle intermédiaire
-garde les axes principaux du houppier. En Réaliste, les conifères du mode
-détaillé conservent leurs plans d’aiguilles et reprennent le port du taxon.
+garde les axes principaux du houppier.
+
+En Réaliste, les conifères des niveaux Ultra et Cinématique partagent 36
+branches principales entre les deux premiers niveaux de détail. Neuf étages
+irréguliers reprennent le port de l’essence. Le sapin porte ses branches
+basses près du sol, le pin sylvestre les porte plus haut et le pin à
+crochets redresse les extrémités. De près, le moteur ajoute 23 branches
+et 116 rameaux qui partent à différentes distances du tronc. Deux plans
+croisés par bouquet portent des groupes d’aiguilles de longueur variable.
+Ils se fondent progressivement dans la silhouette quand le groupe devient
+trop petit à l’écran. Les bouquets suivent le mouvement de leur branche.
+Les petits jours entre rameaux restent une approximation visuelle.
 
 En Réaliste avec le détail Cinématique, les feuillus portent des groupes
 de feuilles orientés dans plusieurs directions autour de chaque fourche.
@@ -190,6 +201,30 @@ le dégagement visuel des abris. Les obstacles de bivouac au sol restent basés
 sur le tronc. Les cimes cartographiées ne deviennent plus des arbres morts
 par tirage aléatoire.
 
+### Contrôle des cimes sur les orthophotos
+
+Avant d’écrire l’index, [le contrôle photo](../tools/massif/canopy_photo.py)
+compare les 995 048 cimes à la BD ORTHO de l’IGN France pour les hauteurs IGN
+et au PNOA espagnol pour les autres sources. Le calcul intervient après
+l’attribution des essences et des diamètres pour préserver les arbres voisins.
+
+1. Un carré de 2 km avec 20 m de marge de chaque côté fournit des pixels
+   de 68 cm. Autour du centre de la cellule de 1 m, on échantillonne la moyenne
+   RVB dans deux disques de rayons 5,44 et 10,2 m. Le cinquième centile doit
+   dépasser 110 puis 85 sur 255 et l’écart type rester sous 18 puis 26.
+   Le disque intérieur doit aussi avoir un écart type supérieur à 1,6 et une
+   moyenne inférieure à 220 pour écarter les aplats et les zones surexposées.
+2. Chaque candidat déclenche une seconde lecture centrée sur la cime, demandée
+   à 20 cm par pixel. Les carrés de 8 et 14 m doivent rester clairs. Le seuil
+   central est plus bas sur les surfaces peu vertes pour tenir compte de la
+   texture du rocher. Les zones sombres ou ambiguës conservent leurs arbres.
+
+Sur 88 candidats, 58 sont retirés (45 IGN, 13 IGEAR), dont un déjà masqué par
+une route. Les 30 autres restent dans l’index. Les deux lectures utilisent
+les mêmes services à des échelles différentes. Les ombres, l’âge des prises
+de vue, la perspective et les décalages de terrain limitent la détection.
+Ces seuils privilégient les sols dégagés et ne mesurent pas un taux d’erreur.
+
 ### Index embarqué
 
 Le [lecteur Rust](../crates/pyren3d-terrain/src/vegetation/canopy.rs) lit
@@ -206,7 +241,7 @@ Chaque couronne occupe cinq octets.
 | 4 | Origine sur deux bits hauts (0 extrapolation, 1 groupe, 2 mélange, 3 une essence) et indice de palette sur six bits |
 | 5 | Repli statistique sur le bit haut et diamètre en quarts de mètre sur sept bits |
 
-Le jeu charge les 5 000 961 octets avec le moteur, sans requête supplémentaire.
+Le jeu charge les 994 990 cimes (5 000 671 octets) avec le moteur, sans requête supplémentaire.
 Le rendu traite jusqu’à 32 couronnes par étape. Les chemins, les routes, les
 refuges, l’eau, les glaciers et les pâturages gardent leurs exclusions.
 Les photos chargées en cours de jeu nuancent les couleurs. Elles ne changent
@@ -233,13 +268,21 @@ python -B tools/massif/canopy.py
 cargo test -p pyren3d-terrain --lib -- vegetation:: trees_and_blocks_prevent_setup
 ```
 
-Les GeoJSON des peuplements, les rasters et `canopy-sources.tif` restent dans `data/hd/`. La dernière
-carte conserve la source de chaque mètre carré, y compris les zéros
+Le contrôle télécharge et conserve les JPEG dans `data/hd/ortho/` (91 vues
+larges et 88 détails pour cet index). Les fichiers locaux permettent de rejouer
+le contrôle hors ligne. Une requête en échec ou une taille incorrecte interrompt
+la génération avant l’écriture de l’index. Pour actualiser les photos, utiliser
+un dossier de cache neuf et comparer les retraits avant de publier.
+
+Les GeoJSON des peuplements, les rasters et `canopy-sources.tif` restent dans `data/hd/`. La carte des sources conserve la source de chaque mètre carré, y compris les zéros
 (255 pour une donnée absente). Pour actualiser un relevé, repartir d’un
 cache distinct. Contrôler les surfaces, la hauteur médiane et les nombres
 par source avant de remplacer la version du jeu.
 
 ### Crédits des couronnes
+
+- [BD ORTHO](https://data.geopf.fr/wms-r?SERVICE=WMS&REQUEST=GetCapabilities) © IGN France, Licence Ouverte 2.0.
+- [PNOA](https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&REQUEST=GetCapabilities) © Instituto Geográfico Nacional de España, CC BY 4.0.
 
 - Source IGN – [BD Forêt version 2](https://inventaire-forestier.ign.fr/spip.php?article646), Haute-Garonne, édition 2019. Source IGN – [BD Forêt version 1](https://inventaire-forestier.ign.fr/spip.php?article647), année 1996. Licence Ouverte Etalab 2.0. Polygones recoupés et classes forestières regroupées.
 - Mapa Forestal de España 1:25.000 (MFE25), [Aragón 2023](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe_aragon.html) et [Cataluña 2016](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe_catalunia.html). Fuente: © Ministerio para la Transición Ecológica y el Reto Demográfico. Parts de couvert normalisées pour la simulation.
@@ -417,15 +460,18 @@ tiles, nearest first, the old elements staying until replaced.
 ### Cinematic foreground in Réaliste
 
 Near the ground, `src/cinema.rs` in the viewer adapts the shapes and proportions
-from `tools/massif/alpine.mjs` and `world.mjs`. The pine model uses 175 branches up close
-and 36 at middle distance, with two intersecting planes per branch. The fragment shader cuts the needle silhouette
-in branch coordinates. The game retains its original tree positions and sunlight.
+from `tools/massif/alpine.mjs` and `world.mjs`. The conifers retain their
+original tree positions and sunlight. The [branch geometry](#diamètre-horizontal-et-rendu)
+shares its main axes across detail levels.
 Grass and gravel use a 50 cm lattice in Ultra and a 25 cm lattice in Cinematic.
 Grass has shorter blades near the path. Small gravel
 uses the low polygon count of the clast mesh. Fractured granite uses face normals.
 A local 32 m contact map stores stone occlusion in red and an approximate canopy
-footprint in green. Sampling the latter along the sun direction produces soft
-shadows on the ground, grass and rocks. This is separate from the terrain shadow map.
+footprint in green. A pattern of gaps sampled on a 75 cm grid relative to
+each trunk lets light through without shifting when the map recentres. The
+core stays dense and the footprint uses the measured crown diameter where
+available. Sampling along the sun direction produces soft shadows on the
+ground, grass and rocks. This is separate from the terrain shadow map.
 
 En Ultra sur ordinateur près du sol, les vues Sol et Trail utilisent les
 seuils de 90 m et 275 m aux deux premiers paliers du régulateur. L’herbe

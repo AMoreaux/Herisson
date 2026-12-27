@@ -108,6 +108,20 @@ impl Wardrobe {
         }
     }
 
+    /// Reuse the trail finger joints for a physical handle in the room.
+    pub(super) fn hold_handle(&self, joints: &mut [[f32; 16]; JOINTS], i: usize, radius: f32) {
+        let hand = Mat4::from_cols_array(&joints[self.hands[i]]);
+        let first = START + PER_HAND * i;
+        pose_hand(
+            &mut joints[first..first + PER_HAND],
+            hand,
+            Rig::grip_anchor(i == 0),
+            radius,
+            1.,
+            true,
+        );
+    }
+
     pub(in crate::outfit) fn fingers(
         &self,
         look: Outfit,

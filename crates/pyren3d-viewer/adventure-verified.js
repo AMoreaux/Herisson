@@ -39,12 +39,17 @@ async function order(body) {
 }
 
 const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+const costMs = input => input.rest != null ? input.rest * 1000 : input.action ? 0 : 1000 / 3.25;
+const durationMs = inputs => inputs.reduce((sum, input) => sum + costMs(input), 0);
+
 export function tracking({
   owner,
   avatar,
   command,
   notify,
   request = order,
+  now = () => performance.now(),
+  delay = ms => new Promise(resolve => setTimeout(resolve, ms)),
   identity = accountId,
   changed = () => {},
 }) {
@@ -57,7 +62,8 @@ export function tracking({
   function local(action, incident) {
     if (!generation()) throw Error("Session fermée.");
     const achievements = action === "begin" || action === "progress" ? row.display.achievements ?? [] : undefined;
-    const status = command("verification", { avatar, command: action, incident, achievements });
+    const anchor = action === "anchor" || action === "begin" ? row.display.position : undefined;
+    const status = command("verification", { avatar, command: action, incident, achievements, anchor });
     if (status.avatar !== avatar) throw Error("Personnage différent.");
     return status;
   }
@@ -65,11 +71,23 @@ export function tracking({
     const body = { op, owner, avatar, ...extra };
     if (op !== "read") Object.assign(body, { revision: row.revision, nonce: crypto.randomUUID() });
     // If the commit was accepted but the reply lost, repeat the same nonce.
-    try {
-      return await request(body);
-    } catch (e) {
-      if ((e instanceof TypeError || e.name === "TimeoutError") && generation()) return request(body);
-      throw e;
+    let networkRetry = true, teamRetries = 0;
+    for (;;) {
+      try {
+        return await request(body);
+      } catch (e) {
+        if (!generation()) throw e;
+        if (networkRetry && (e instanceof TypeError || e.name === "TimeoutError")) {
+          networkRetry = false;
+          continue;
+        }
+        // Presence and replay arrive independently. Give both peers time
+        // to refresh their seats, without restarting or changing the roster.
+        if (op !== "walk" || e.message !== "Cordée en attente. Reprenez ensemble le suivi." ||
+            teamRetries >= 3) throw e;
+        await delay(800 * ++teamRetries);
+        if (!active || !generation()) throw e;
+      }
     }
   }
   function refreshShop() {
@@ -87,8 +105,12 @@ export function tracking({
     error = message;
     changed();
   }
+  let flushDue = false;
   async function perform(task) {
-    if (busy) return;
+    if (busy) {
+      if (task === pull && active) flushDue = true;
+      return;
+    }
     busy = true;
     error = "";
     changed();
@@ -102,11 +124,15 @@ export function tracking({
     } finally {
       busy = false;
       changed();
+      if (flushDue) {
+        flushDue = false;
+        if (active && generation()) queueMicrotask(() => perform(pull));
+      }
     }
   }
   // The host may stop in the middle of a batch. Keep its tail in order
   // until the answer arrives, including inputs produced during the request.
-  let waiting = false;
+  let waiting = false, paidThrough = null;
   function follow(incident) {
     waiting = !!incident;
     if (!waiting) return;
@@ -149,28 +175,51 @@ export function tracking({
         }
         if (!n) return;
       }
-      // Sleep may have accumulated across several flushes at the door.
-      // Keep those frames separate to respect the replay time budget.
-      const next = pending.findIndex((input, i) => i > 0 &&
-        (input.door || pending[i - 1].rest != null));
-      const inputs = pending.slice(0, next < 0 ? pending.length : next);
+      // A deferred incident tail and a fresh frame can exceed one
+      // request. Preserve the order and the full cost of every input.
+      let count = 0, budget = 15000;
+      for (const input of pending) {
+        if (count && (input.door || count === 96)) break;
+        if (input.rest > 15) {
+          if (count) break;
+          pending.splice(0, 1, { rest: 15 }, { rest: input.rest - 15 });
+          count = 1;
+          break;
+        }
+        if (costMs(input) > budget) break;
+        budget -= costMs(input);
+        count++;
+      }
+      const inputs = pending.slice(0, count);
       if (inputs[0].door) inputs[0] = { action: inputs[0].action };
       await commit(inputs);
       if (waiting || row.display.incident) return;
     }
   };
   async function commit(inputs) {
+    // A split can outlast the next timer boundary. Pace all sends against
+    // the same monotonic clock, retaining less than the server's 1 s credit.
+    const cost = durationMs(inputs);
+    const due = paidThrough === null ? now() : paidThrough + cost;
+    const wait = due - now();
+    if (wait > 0) await delay(Math.ceil(wait));
+    if (!active || !generation()) return;
+    paidThrough = Math.max(due, now() - 750);
     const reply = await send("walk", { inputs });
     if (!generation() || !active) return;
     const { incident, consumed } = reply.display;
     if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > inputs.length))
       throw Error("Progression vérifiée invalide.");
+    // The host carries the unconsumed suffix forward on its clock.
+    // Charge it once, when the decision and remaining steps are replayed.
+    if (incident) paidThrough -= durationMs(inputs.slice(consumed));
     const sent = incident ? inputs.slice(0, consumed) : inputs;
     const order = sent.findLast(input => ["traverse-start", "traverse-clear"].includes(input.action?.op))?.action;
     const priorTeam = row.display.traverseTeam;
     pending = pending.slice(sent.length);
     const changedGoals = JSON.stringify(row.display.achievements) !== JSON.stringify(reply.display.achievements);
     row = reply;
+    local("anchor");
     if (changedGoals) {
       local("progress");
       refreshShop();
@@ -204,6 +253,7 @@ export function tracking({
         }
         if (!row.display || gap(local("check").position, row.display.position) > 35)
           throw Error("Rejoins la dernière position vérifiée.");
+        paidThrough = null;
         local("begin", row.display.incident);
         active = true;
         refreshShop();

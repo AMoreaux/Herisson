@@ -86,7 +86,7 @@ pub fn meadow() -> VegMesh {
     mesh
 }
 
-/// Two crossed planes per branch. The integer part of the material encodes
+/// Two crossed planes per spray. The integer part of the material encodes
 /// the four corners, its fraction stores the branch tint. Zero is the
 /// trunk, 0.25 tags woody branches that scale with their sprays.
 pub fn pine(seed: i32, distant: bool) -> VegMesh {
@@ -94,6 +94,23 @@ pub fn pine(seed: i32, distant: bool) -> VegMesh {
 }
 pub fn mountain_pine(seed: i32) -> VegMesh {
     build_pine(seed, false, true)
+}
+
+fn spray(mesh: &mut VegMesh, base: Vec3, tip: Vec3, width: f32, roll: f32, shade: f32) {
+    let axis = tip - base;
+    let across = axis.cross(Vec3::Y).normalize();
+    for tilt in [-0.62 + roll, 0.53 + roll] {
+        let w = (across + Vec3::Y * tilt) * width;
+        let n = w.cross(axis).normalize();
+        let start = mesh.vertices.len() as u16;
+        for (j, p) in [base - w, base + w, tip - w, tip + w]
+            .into_iter()
+            .enumerate()
+        {
+            vertex(mesh, p, n, 1. + j as f32 + shade * 0.5);
+        }
+        mesh.indices.extend([0, 1, 2, 1, 3, 2].map(|n| start + n));
+    }
 }
 
 fn build_pine(seed: i32, distant: bool, woody: bool) -> VegMesh {
@@ -117,22 +134,30 @@ fn build_pine(seed: i32, distant: bool, woody: bool) -> VegMesh {
     if !distant {
         crate::nature::roots(&mut mesh);
     }
-    let branches = if distant { 36 } else { 175 };
-    for i in 0..branches {
-        let t = i as f32 / branches as f32;
-        let a = i as f32 * 2.399 + seed as f32;
-        let y = 0.16 + t * 0.84;
-        let len = (0.105 + 0.185 * noise(i, seed, 0)) * (1. - t).powf(0.65);
-        let shade = (0.48 + noise(i, seed, 7) * 0.53) * (0.8 + t * 0.6);
-        let root = ring(a, 0., y + 0.018);
-        let end = ring(a, len, y - len * (0.11 + noise(i, seed, 12) * 0.7) + 0.038);
-        if woody && i % 3 == 0 {
+    // Both LODs share 36 main axes in nine loose whorls. Up close, fill
+    // the gaps with 23 more axes and 116 forks, within the same 175 sprays.
+    for i in 0..if distant { 36 } else { 59 } {
+        let rand = |salt| noise(i, seed, salt);
+        let t = if i < 36 {
+            ((i / 4) as f32 + 0.13 + 0.74 * rand(4)) / 9.
+        } else {
+            ((i - 36) as f32 + 0.12 + 0.8 * rand(4)) / 23.
+        };
+        let a = i as f32 * 2.399 + seed as f32 + 0.63 * (rand(3) - 0.5);
+        let y = 0.191 + t * 0.795;
+        let len = (0.17 + 0.119 * rand(0)) * (1. - t).powf(0.66);
+        let shade = (0.56 + rand(7) * 0.43) * (0.86 + t * 0.46);
+        let root = ring(a, 0., y);
+        let end = ring(a, len, y - len * (0.15 + 0.38 * rand(12) - 0.46 * t));
+        let lateral = Vec3::new(-a.sin(), 0., a.cos());
+        let fork = root.lerp(end, 0.31 + rand(9) * 0.22);
+        let tip = root.lerp(end, 0.68 + rand(10) * 0.27)
+            + (lateral * (0.20 + rand(11) * 0.22) + Vec3::Y * (0.19 * rand(14) - 0.06)) * len;
+        if woody {
             // Tapered stems extend through the cut-out sprays. Asymmetric
             // forks prevent bare gaps when looking up into the crown.
-            let lateral = Vec3::new(-a.sin(), 0., a.cos());
-            let fork = root.lerp(end, 0.61);
-            let tip = fork + lateral * len * 0.24 + Vec3::Y * 0.025;
-            for (from, to, r) in [(root, end, 0.0038), (fork, tip, 0.0016)] {
+            let girth = len * 0.02;
+            for (from, to, r) in [(root, end, girth), (fork, tip, girth * 0.44)] {
                 let base = mesh.vertices.len() as u16;
                 for normal in [
                     lateral,
@@ -146,17 +171,32 @@ fn build_pine(seed: i32, distant: bool, woody: bool) -> VegMesh {
                     .extend([0, 1, 3, 1, 2, 3, 2, 0, 3].map(|j| base + j));
             }
         }
-        for tilt in [-0.65, 0.55] {
-            let w = Vec3::new(-a.sin(), tilt, a.cos()) * len * if distant { 0.5 } else { 0.285 };
-            let n = w.cross(end - root).normalize();
-            let start = mesh.vertices.len() as u16;
-            for (j, p) in [root - w, root + w, end - w, end + w]
-                .into_iter()
-                .enumerate()
-            {
-                vertex(&mut mesh, p, n, 1. + j as f32 + shade * 0.5);
+        let width = len * (0.27 + 0.091 * rand(16));
+        let roll = (rand(17) - 0.5) * 0.47;
+        spray(
+            &mut mesh,
+            root,
+            end,
+            if distant { len * 0.51 } else { width },
+            roll,
+            shade,
+        );
+        if !distant {
+            spray(&mut mesh, fork, tip, width * 0.49, -roll, shade * 1.08);
+            if i < 57 {
+                let other = root.lerp(end, 0.27 + rand(18) * 0.35);
+                let side_tip = root.lerp(end, 0.68 + rand(19) * 0.30)
+                    + (Vec3::Y * (0.25 * rand(20) - 0.09) - lateral * (0.22 + 0.19 * rand(21)))
+                        * len;
+                spray(
+                    &mut mesh,
+                    other,
+                    side_tip,
+                    width * 0.52,
+                    roll * 1.3,
+                    shade * 0.92,
+                );
             }
-            mesh.indices.extend([0, 1, 2, 1, 3, 2].map(|n| start + n));
         }
     }
     mesh
@@ -254,7 +294,7 @@ pub fn stone_width(gap: f32, bump: f32, rank: f32, seed: f32) -> f32 {
 
 /// The red channel is stone contact. Green stores a local crown footprint,
 /// projected in the direction of sunlight by the shader.
-pub fn canopy(pixels: &mut [u8], offset: [f32; 2], height: f32, diameter: f32) {
+pub fn canopy(pixels: &mut [u8], offset: [f32; 2], height: f32, diameter: f32, yaw: f32) {
     let side = crate::illustration::CONTACT_SIDE;
     let [x, z] = offset.map(|v| v * 8. + side as f32 * 0.5 - 0.5);
     // The local contact map has eight pixels per metre.
@@ -264,12 +304,33 @@ pub fn canopy(pixels: &mut [u8], offset: [f32; 2], height: f32, diameter: f32) {
         (height * 1.65).clamp(1., 38.)
     };
     let bounds = |v: f32| ((v - radius).max(0.) as usize)..((v + radius + 1.) as usize).min(side);
+    let columns = bounds(x);
+    if columns.is_empty() {
+        return;
+    }
+    // Let light leak through uneven gaps between boughs. Sample every
+    // 75 cm in tree space so the pattern follows the tree when the
+    // contact map recentres. Preserve the dense core and measured edge.
+    let seed = yaw.to_bits();
     for j in bounds(z) {
-        for i in bounds(x) {
-            let t = ((i as f32 - x).powi(2) + (j as f32 - z).powi(2)) / (radius * radius);
+        let dz = j as f32 - z;
+        let v = dz / 6.;
+        let row = v.floor() as i32;
+        for i in columns.clone() {
+            let dx = i as f32 - x;
+            let t = (dx * dx + dz * dz) / (radius * radius);
             if t < 1. {
                 let k = 2 * (j * side + i) + 1;
-                pixels[k] = pixels[k].max(((1. - t) * 255.) as u8);
+                let u = dx / 6.;
+                let col = u.floor() as i32;
+                let sample = |r| {
+                    let a = noise(col, r, seed);
+                    a + (noise(col + 1, r, seed) - a) * (u - u.floor())
+                };
+                let low = sample(row);
+                let gap = low + (sample(row + 1) - low) * (v - v.floor());
+                let light = (7. * t).min(1.) * (gap * 1.33 - 0.36).clamp(0., 0.79);
+                pixels[k] = pixels[k].max(((1. - t) * (1. - light) * 255.).max(1.) as u8);
             }
         }
     }
@@ -332,7 +393,7 @@ mod tests {
     #[test]
     fn crown_never_overwrites_rock_contact() {
         let mut pixels = vec![0; 2 * crate::illustration::CONTACT_SIDE.pow(2)];
-        canopy(&mut pixels, [0., 0.], 6., 0.);
+        canopy(&mut pixels, [0., 0.], 6., 0., 1.);
         assert!(pixels.chunks_exact(2).any(|p| p[1] > 200));
         assert!(pixels.chunks_exact(2).all(|p| p[0] == 0));
     }
@@ -341,12 +402,65 @@ mod tests {
         let side = crate::illustration::CONTACT_SIDE;
         for diameter in [1, 6, 12, 24] {
             let mut pixels = vec![0; 2 * side.pow(2)];
-            canopy(&mut pixels, [0., 0.], 15., diameter as f32);
+            canopy(&mut pixels, [0., 0.], 15., diameter as f32, 1.);
             let line = &pixels[side * side..side * side + 2 * side];
             assert_eq!(
                 line.chunks_exact(2).filter(|p| p[1] > 0).count(),
                 diameter * 8
             );
+        }
+    }
+    #[test]
+    fn dappled_light_tracks_the_tree_across_contact_map_updates() {
+        let side = crate::illustration::CONTACT_SIDE;
+        let shade = |x, yaw| {
+            let mut pixels = vec![0; 2 * side.pow(2)];
+            canopy(&mut pixels, [x, 0.], 15., 8., yaw);
+            pixels
+        };
+        let original = shade(0., 0.57);
+        assert_ne!(original, shade(0., 1.75));
+        let moved = shade(-0.5, 0.57);
+        for (a, b) in original
+            .chunks_exact(2 * side)
+            .zip(moved.chunks_exact(2 * side))
+        {
+            assert_eq!(&a[8..], &b[..2 * side - 8]);
+        }
+    }
+
+    #[test]
+    fn both_pine_lods_share_the_main_axes_and_forks_attach_to_them() {
+        let sprays = |mesh: VegMesh| {
+            let foliage: Vec<_> = mesh.vertices.iter().filter(|v| v.part > 0.5).collect();
+            foliage
+                .chunks_exact(8)
+                .map(|planes| {
+                    let point = |k: usize| {
+                        (Vec3::from(planes[k].position) + Vec3::from(planes[k + 1].position)) * 0.5
+                    };
+                    let (a, b) = (point(0), point(2));
+                    assert!(a.distance(point(4)) < 1e-6 && b.distance(point(6)) < 1e-6);
+                    assert!(a.is_finite() && b.is_finite() && a.distance(b) > 0.);
+                    assert!(planes.iter().all(|v| Vec3::from(v.normal).is_normalized()));
+                    (a, b)
+                })
+                .collect::<Vec<_>>()
+        };
+        for seed in [3, 9] {
+            let close = sprays(mountain_pine(seed));
+            let distant = sprays(pine(seed, true));
+            assert_eq!(close.len(), 175);
+            assert_eq!(distant.len(), 36);
+            for (i, (a, b)) in distant.into_iter().enumerate() {
+                let (from, to) = close[i * 3];
+                assert!(from.distance(a) < 1e-6 && to.distance(b) < 1e-6);
+                for (start, _) in &close[i * 3 + 1..i * 3 + 3] {
+                    let t = (*start - a).dot(b - a) / a.distance_squared(b);
+                    assert!((0.2..0.7).contains(&t));
+                    assert!(start.distance(a.lerp(b, t)) < 1e-6);
+                }
+            }
         }
     }
     #[test]

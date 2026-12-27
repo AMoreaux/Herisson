@@ -5,7 +5,7 @@ import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
 import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { art, daylightMargin, fieldCharacter, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { art, daylightMargin, fieldCharacter, itinerary, inventory, restActions, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -19,6 +19,7 @@ export const names = {
   start: "Première sortie",
   athlete: "Mes aptitudes",
   pack: "Équipement",
+  gestures: "Gestes à l’arrêt",
   autonomy: "Mon itinéraire",
   shop: "Boutique",
   refuge: "Refuge",
@@ -738,6 +739,8 @@ export function renderBook(view, s, gear = {}, command) {
       return refuge(view, s, gear);
     case "autonomy":
       return itinerary(s);
+    case "gestures":
+      return restActions(s, true);
     case "pack":
     case "shop":
       return inventory(s, view, gear);

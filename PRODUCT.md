@@ -38,6 +38,8 @@ Sur ordinateur, dans **Réglages**, choisissez **Réaliste**, puis **Cinématiqu
 
 En descente, la caméra de suivi en Trail libre amortit les petits à-coups verticaux sans retarder les changements de direction. Cet amortissement cesse pendant la manipulation de la caméra et lorsque la réduction des animations est activée.
 
+En Aventure solo, ouvrez le studio avec **P**, puis **Rejeu**. Le [mode réalisateur](docs/aventure-marche.md#mode-réalisateur) permet de choisir un plan, de faire défiler le soleil du lever au coucher et, sur les navigateurs compatibles, de télécharger jusqu’à 30 secondes de vidéo sans son ni menus.
+
 De jour, au-delà de 350 m de la caméra, Diorama regroupe les triangles des pentes régulières en conservant les pics locaux et les bords des tuiles. Les prairies forment de grands aplats jaune-vert. Les conifères ont une silhouette plus large et s’espacent au-delà de 18 m pour dégager les vues sur le relief. Les zones de grimpe affinées, les collisions et les ombres gardent le relief d’origine. La transition entre maillages peut se voir en mouvement. L’effet s’atténue la nuit et en vue atlas pour préserver la lisibilité. La passe de lissage de Diorama cible les silhouettes et les détails isolés. Sur ordinateur hors récits, les qualités Haute et Ultra visent respectivement 1,5 et 2 pixels par axe et par pixel CSS, dans une limite de 4,18 millions de pixels pour le suréchantillonnage. La résolution native reste prioritaire. Le téléphone conserve sa résolution adaptative.
 
 Diorama distingue les prairies ensoleillées des versants ombragés, adoucit les sapins lointains et souligne les rives, les torrents et les sentiers. Les refuges associent pierre ocre, ardoise bleue et métal rouge.

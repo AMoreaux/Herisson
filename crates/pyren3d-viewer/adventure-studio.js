@@ -1,6 +1,8 @@
+import { mountVideo } from "./studio-video.js";
+
 // The renderer owns the local film and the previous play/pause state.
 // All commands are visual. A PNG leaves the page only via a local download.
-export function studioControls({ duration, cursor, playing, free }) {
+export function studioControls({ duration, cursor, playing, free, timelapse }) {
   const film = cursor != null;
   const seconds = value => value.toFixed(1).replace(".", ",");
   return {
@@ -9,7 +11,8 @@ export function studioControls({ duration, cursor, playing, free }) {
     title: duration < 1 ? "Rejeu en préparation" : `Rejeu · ${seconds(duration)} s`,
     toggle: playing ? "Pause" : cursor >= duration ? "Revoir" : "Lecture",
     time: film ? `${seconds(cursor)} / ${seconds(duration)} s` : "",
-    hint: film ? "Glisse le curseur pour choisir un instant."
+    hint: film && timelapse ? "Le soleil suit le curseur. L’heure de l’aventure reste inchangée."
+      : film ? "Glisse le curseur pour choisir un instant."
       : free ? "Aventure en pause · Choisis ta pose et ton cadrage."
       : "Pose capturée · Termine ton geste et libère tes mains pour changer de pose.",
   };
@@ -36,6 +39,19 @@ export function mountStudio(command, canvas) {
         <label>Distance<input type="range" min="1.25" max="12" step=".05" value="3.4" data-id="distance"></label>
         <label>Hauteur<input type="range" min="-10" max="55" step="1" value="8" data-id="elevation"></label>
       </div>
+      <fieldset data-id="director" hidden>
+        <legend>Mode réalisateur</legend>
+        <label>Plan
+          <select data-id="shot" aria-label="Plan caméra">
+            <option value="classic">Classique</option>
+            <option value="drone">Drone automatique</option>
+            <option value="ridge">Travelling de crête</option>
+            <option value="low">Contre-plongée</option>
+          </select>
+        </label>
+        <label><input type="checkbox" data-id="timelapse"> Du lever au coucher</label>
+        <span data-id="solar-time"></span>
+      </fieldset>
       <div data-id="transport" hidden>
         <button type="button" data-id="toggle">Lecture</button>
         <input aria-label="Position du rejeu" data-id="time" type="range" min="0" step=".01">
@@ -44,6 +60,7 @@ export function mountStudio(command, canvas) {
       <footer>
         <label><input type="checkbox" data-id="details"> Plans rapprochés</label>
         <button type="button" data-id="png">Enregistrer la photo</button>
+        <button type="button" data-id="video" hidden title="Rejeu complet, sans son ni menus">Exporter la vidéo</button>
       </footer>
     </div>
     <p role="status" data-id="hint"></p>`;
@@ -63,15 +80,22 @@ export function mountStudio(command, canvas) {
     el("details").checked = next.details;
     el("pose").disabled = !next.free;
     el("framing").hidden = ui.film;
+    el("director").hidden = !ui.film;
+    el("details").closest("label").hidden = ui.film;
+    el("png").textContent = ui.film || dialog.hasAttribute("data-preview") ? "Photo PNG" : "Enregistrer la photo";
     el("transport").hidden = !ui.film;
     el("toggle").textContent = ui.toggle;
     if (ui.film) {
+      el("shot").value = next.shot ?? "classic";
+      el("timelapse").checked = !!next.timelapse;
+      el("solar-time").textContent = next.solarTime ?? "";
       el("time").max = next.duration;
       el("time").value = next.cursor;
       el("time").setAttribute("aria-valuetext", ui.time);
       el("progress").textContent = ui.time;
     }
     if (message) hint(ui.canReplay ? ui.hint : "Le rejeu sera disponible après une seconde sur le sentier.");
+    video.sync(next);
   };
   const refresh = (id, args) => {
     try {
@@ -81,6 +105,7 @@ export function mountStudio(command, canvas) {
       else hint(error.message);
     }
   };
+  const video = mountVideo({ canvas, dialog, el, send, hint });
   const photo = () => refresh("photo", {
     pose: el("pose").value,
     angle: el("angle").valueAsNumber,
@@ -92,12 +117,14 @@ export function mountStudio(command, canvas) {
     pending = null;
     canvas.removeAttribute("data-studio-capture");
     el("png").disabled = false;
+    el("video").disabled = false;
     hint(message);
   };
   const failed = "Capture indisponible sur cet appareil.";
   const capture = () => {
     if (state.playing) refresh("toggle");
     el("png").disabled = true;
+    el("video").disabled = true;
     canvas.setAttribute("data-studio-capture", "");
     pending = { timer: setTimeout(() => finish(failed), 6000) };
   };
@@ -130,18 +157,23 @@ export function mountStudio(command, canvas) {
     dialog.toggleAttribute("data-preview", hidden);
     el("preview").textContent = hidden ? "Réglages" : "Aperçu";
     el("preview").setAttribute("aria-expanded", String(!hidden));
-    el("png").textContent = hidden ? "Photo PNG" : "Enregistrer la photo";
+    el("png").textContent = hidden || state?.cursor != null ? "Photo PNG" : "Enregistrer la photo";
   };
   el("preview").onclick = () => preview(!dialog.hasAttribute("data-preview"));
   el("photo").onclick = photo;
   el("framing").oninput = photo;
   el("replay").onclick = () => refresh("replay");
+  el("director").onchange = () => refresh("director", {
+    shot: el("shot").value,
+    timelapse: el("timelapse").checked,
+  });
   el("toggle").onclick = () => refresh("toggle");
   el("details").onchange = () => refresh("details", { enabled: el("details").checked });
   el("time").oninput = () => refresh("seek", { time: el("time").valueAsNumber });
   el("png").onclick = capture;
   dialog.addEventListener("close", () => {
     clearInterval(timer);
+    video.cancel();
     finish("");
     if (state?.active) {
       try { send("close"); } catch { /* The adventure has ended. */ }
