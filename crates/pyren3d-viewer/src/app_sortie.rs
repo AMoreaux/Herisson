@@ -735,7 +735,7 @@ impl App {
         let areas = self.trail_state.areas.as_deref();
         let tech = |x: f64, y: f64, d: f64| {
             use pyren3d_terrain::physio::model::Surface;
-            let flags = areas.map(|a| a.flags_at(x, y));
+            let flags = areas.map(|a| a.footing(x, y));
             let surface = match flags {
                 Some(f) if f.glacier => Surface::Glacier,
                 Some(f) if f.scree => Surface::Scree,
@@ -769,7 +769,7 @@ impl App {
         let t0 = super::now_ms();
         let height = |x: f64, y: f64| ground(x, y);
         profile.enrich_ground(&|x, y, surface| {
-            let flags = areas.map(|a| a.flags_at(x, y)).unwrap_or_default();
+            let flags = areas.map(|a| a.footing(x, y)).unwrap_or_default();
             pyren3d_terrain::physio::materiel::ground_at(
                 x,
                 y,

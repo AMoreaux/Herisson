@@ -267,7 +267,7 @@ impl DiscoverState {
 
 fn surface_at(areas: Option<&OsmAreas>, x: f64, y: f64) -> Surface {
     // Same reading as the Réaliste (app_trail.rs).
-    match areas.map(|a| a.flags_at(x, y)) {
+    match areas.map(|a| a.footing(x, y)) {
         Some(f) if f.glacier => Surface::Glacier,
         Some(f) if f.scree => Surface::Scree,
         Some(f) if f.bare_rock => Surface::Rock,
@@ -680,7 +680,7 @@ impl App {
                         &|x, y| {
                             areas
                                 .as_deref()
-                                .map(|a| a.flags_at(x, y))
+                                .map(|a| a.footing(x, y))
                                 .unwrap_or_default()
                         },
                     )

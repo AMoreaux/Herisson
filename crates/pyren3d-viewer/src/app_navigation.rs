@@ -89,7 +89,7 @@ impl pyren3d_terrain::aventure::ForecastTerrain for App {
         self.trail_state
             .areas
             .as_ref()
-            .map(|areas| areas.flags_at(x, y))
+            .map(|areas| areas.footing(x, y))
             .unwrap_or_default()
     }
 
