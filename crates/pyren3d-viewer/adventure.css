@@ -2967,11 +2967,11 @@ body:has(#av-studio[open][data-active]) :is(
   & :focus-visible { outline: 2px solid #73d4f4; outline-offset: 2px; }
   & [aria-pressed="true"] { color: #73d4f4; background: #73d4f41c; border-color: #73d4f45c; }
   & [data-id="close"] { margin-left: auto; }
-  & header { flex-wrap: wrap; }
+  & :is(header, footer) { flex-wrap: wrap; }
   &[data-preview] {
     width: fit-content;
     padding: 6px;
-    & :is([data-id="photo"], [data-id="replay"], [data-id="framing"], [data-id="transport"], footer label) { display: none; }
+    & :is([data-id="photo"], [data-id="replay"], [data-id="framing"], [data-id="director"], [data-id="transport"], footer label) { display: none; }
     & :is(header, [data-id="tools"]) { display: inline-flex; vertical-align: middle; }
     & p { position: absolute; width: 1px; height: 1px; overflow: hidden; }
   }
@@ -2983,7 +2983,25 @@ body:has(#av-studio[open][data-active]) :is(
     margin: 10px 0;
   }
   & [data-id="framing"] label { display: grid; min-width: 0; gap: 3px; }
-  & [data-id="transport"] { margin: 12px 0; }
+  & [data-id="director"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    min-width: 0;
+    margin: 10px 0 0;
+    padding: 5px 0 0;
+    border: 0;
+    border-top: 1px solid #ffffff25;
+    & legend { font-weight: 650; color: #73d4f4; padding: 0 10px 0 0; }
+    & label { display: flex; min-width: 0; align-items: center; gap: 6px; min-height: 42px; cursor: pointer; }
+    & label:first-of-type, select { flex: 1; }
+    & label:first-of-type { flex-basis: 246px; }
+    & [data-id="solar-time"] { color: #ffba87; }
+  }
+  & [data-id="transport"] { margin: 8px 0; }
+  & [data-id="toggle"] { flex: none; }
+  & [data-id="time"] { flex: 1; }
   & [data-id="progress"] { white-space: nowrap; }
   & input[type="range"] { margin: 0; width: 100%; min-width: 0; min-height: 38px; }
   & footer label { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 42px; }
@@ -3003,3 +3021,7 @@ body:has(#av-studio[open][data-active]) :is(
     & :is(button, select) { padding: 5px 6px; }
   }
 }
+
+#av-studio [data-id="video"] { background: #164762; border-color: #73d4f481; }
+#av-studio[data-recording] [inert] { opacity: .48; }
+#av-studio[data-recording] [data-id="video"] { background: #792f24; border-color: #ffc294; }

@@ -381,11 +381,16 @@ impl App {
             self.layout.segments / stride,
             pos,
             budget,
-            |p, _| {
+            |p, height, up| {
                 let Some(q) = state.patch_at(p) else {
                     return 0.;
                 };
-                let relief = q.detail(p);
+                let raw = q.detail(p);
+                let relief = if cinema {
+                    q.bedrock(p, height, up, raw)
+                } else {
+                    raw
+                };
                 if snow == 0
                     || q.at(p).0 == 0
                     || self.trail_state.lakes.in_water(p.x.into(), p.y.into())

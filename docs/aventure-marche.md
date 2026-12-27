@@ -152,7 +152,20 @@ Dans une Aventure solo en 3D, choisis **Poursuite** ou **Drone** sur le sentier.
 - **Rejeu** est disponible après une seconde de jeu. Pause, lecture et déplacement du curseur permettent d’enregistrer aussi une image du film. En réduction des animations, le film s’ouvre en pause, sans mouvement orbital de la caméra.
 - **Plans rapprochés** se règle dans le studio et dans **Gestes**, y compris en cordée. En Drone ou en Poursuite, la caméra cadre la flasque, les lacets ou l’ouverture du sac, puis retrouve la vue en cours. Tourne la caméra ou zoome pour reprendre la main pendant le geste. La pause et la réduction des animations interrompent ces plans. Les gestes de repos spontanés restent dans la vue courante. Sur un sommet, marque une halte pour voir le cadrage rapproché au premier souffle puis le recul au-dessus de la vallée. Reprends la marche pour en sortir.
 
-Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain, la météo et la lumière sont ceux du rendu courant. La mémoire est limitée à 721 images du squelette et de la tenue, plus la pose photo courante. Le film est local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo est réservée aux passages ordinaires du sentier, hors refuge, repos, bivouac, nage, vol, cordée et escalade. Elle exige le modèle 3D chargé et une vue extérieure.
+Le rejeu reprend jusqu’aux 30 dernières secondes visibles, à 24 échantillons par seconde au maximum. Il conserve les positions, les poses, les tenues et l’état visuel des objets. Le terrain et la météo sont ceux du rendu courant. La lumière courante s’applique tant que le défilement du soleil est désactivé. La mémoire est limitée à 721 images du squelette et de la tenue, plus la pose photo courante. Le film est local à l’aventure, hors du passeport, de la sauvegarde et des échanges réseau. Un déplacement instantané de plus de huit mètres ou une scène incompatible interrompt la prise. La photo est réservée aux passages ordinaires du sentier, hors refuge, repos, bivouac, nage, vol, cordée et escalade. Elle exige le modèle 3D chargé et une vue extérieure.
+
+#### Mode réalisateur
+
+Dans **Rejeu**, choisis un plan pendant la lecture ou sur un arrêt sur image. Le curseur conserve sa position quand tu changes de plan.
+
+- **Classique** suit le traileur de côté avant de prendre un peu de hauteur.
+- **Drone automatique** s’élève en arc de cercle et élargit la vue sur la vallée.
+- **Travelling de crête** déplace la caméra parallèlement à la ligne haute du relief autour du milieu du parcours filmé. En terrain plat ou si les données manquent, il suit la direction initiale du traileur.
+- **Contre-plongée** place la caméra près du sol, de trois quarts face au marcheur. La caméra remonte si le relief coupe la vue.
+
+Coche **Du lever au coucher** pour faire défiler en accéléré la lumière de la journée de l’aventure. L’heure affichée est celle du plan. En déplaçant le curseur vers la gauche, tu remontes le temps du film. Décoche la case ou reviens à **Photo** pour retrouver la lumière courante. L’horloge de l’aventure et la météo continuent de suivre leurs règles habituelles. La réduction des animations garde un angle et une distance fixes autour du marcheur pour chaque plan.
+
+Sur les navigateurs compatibles, **Exporter la vidéo** relit tout le film en temps réel avec le plan et la lumière choisis. Le fichier WebM ou MP4 est téléchargé localement, sans son ni menus. La capture vise 24 images par seconde sur 30 secondes au maximum. Garde l’onglet visible pendant toute la lecture. Le masquer ou fermer le studio interrompt l’export.
 
 ### Marcher sur le relief fin
 

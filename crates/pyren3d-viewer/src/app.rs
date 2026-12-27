@@ -600,7 +600,15 @@ fn start_loop(app: App) {
         app_multiplayer::install_background(&state);
     }
 
-    let frame = Closure::<dyn FnMut(f64)>::new(move |time| state.borrow_mut().frame(time));
+    // Mobile throttling, hidden views and surface retries can skip a tick.
+    // Only a presentation counts towards diagnostics and pixel sampling.
+    let frame = Closure::<dyn FnMut(f64) -> bool>::new(move |time| {
+        let mut app = state.borrow_mut();
+        app.frame(time);
+        app.gpu
+            .as_mut()
+            .is_some_and(|gpu| std::mem::take(&mut gpu.presented_frame))
+    });
     start_frames(frame.as_ref().unchecked_ref());
     frame.forget();
 }
@@ -1676,6 +1684,7 @@ impl App {
                 }
             }
         }
+        let restore_sky = self.apply_studio_light();
         self.flow_frame();
         let studio_feet = self
             .trail
@@ -1892,6 +1901,9 @@ impl App {
             ring,
             self.render_ratio as f32,
         );
+        if let Some(restore) = restore_sky {
+            restore(gpu);
+        }
         if rendered && self.trail.adventure.is_some() {
             if let Some(count) = ADVENTURE_FRAMES.get() {
                 ADVENTURE_FRAMES.set(Some(count + 1));

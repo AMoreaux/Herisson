@@ -189,6 +189,14 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
       installRenderRecovery(window);
       watchWorld();
       window.pyren3dStartFrames = startFrames;
+      if (new URLSearchParams(location.search).get("mesures") === "rendu") {
+        try {
+          const { measureFrames } = await import("./render-measures.js");
+          window.pyren3dStartFrames = frame => startFrames(measureFrames(frame));
+        } catch (error) {
+          console.warn("Mesures du rendu indisponibles", error);
+        }
+      }
       preload("tiles/index.json?v=4275");
       preload("terrain-v2.bin?v=4275");
     }
