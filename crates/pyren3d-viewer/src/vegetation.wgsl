@@ -511,6 +511,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     // Take derivatives before any divergent discard. Subpixel detail fades
     // in the coordinates of the branch, never against a screen-space grid.
     let footprint = fwidth(in.local.xy);
+    let dx = dpdx(in.world);
+    let dy = dpdy(in.world);
     if frame.passage.w > 0. && distance(in.world,frame.camera_pos.xyz)<7. { discard; }
     let kind = i32(veg.info.x + 0.5);
     var cut = 0.5;
@@ -691,8 +693,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
     let dist = distance(in.world, frame.camera_pos.xyz);
     if frame.photo_gain.w<0. {return vec4<f32>(0.);}
-    let pixel = length(fwidth(in.world));
-    let facet = cross(dpdx(in.world),dpdy(in.world));
+    let pixel = length(abs(dx) + abs(dy));
+    let facet = cross(dx, dy);
     if cretes() {
         let day = daylight();
         let sunlight = ridge_visibility(in.world,n,sun);
@@ -888,7 +890,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         lit += color * frame.sun_light.rgb*light*visibility;
     }
     if frame.photo_gain.w>=4. && (kind==2 || kind==3) && dist<53. {
-        lit=mix(lit,mineral_layer(lit,in.world,n,visibility,max(0.0008,dist*0.0013),6),1.-smoothstep(25.,53.,dist));
+        let rock = mineral_layer(lit, in.world, n, visibility, ground_uv(dx), ground_uv(dy), 6);
+        lit = mix(lit, rock, 1. - smoothstep(25., 53., dist));
     }
     if frame.photo_gain.w>0. && dist<190. {
         let flecks=ridge_noise(in.world.xz*4.3+in.world.y*2.);

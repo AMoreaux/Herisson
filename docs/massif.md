@@ -93,13 +93,23 @@ peut ralentir les déplacements et le chargement du premier plan.
 Les [matériaux de sol](../crates/pyren3d-viewer/assets/CREDITS.md)
 sont chargés par couches en Cinématique. Le relief reste visible en attendant.
 Le jeu résout les neuf textures depuis le manifeste CloudFront en production
-et utilise les chemins locaux dans une compilation autonome.
+et utilise les chemins locaux dans une compilation autonome. Si le chargement
+d’une texture échoue, il réessaie une fois. En cas de second échec, il
+conserve les jeux de textures complets et interrompt la suite du chargement.
 
 En Cinématique, sur les parois et les éboulis, le moteur projette la texture
 de roche sur trois plans selon l’orientation de la pente. Deux échelles de
-texture, 137 m et 18 m, restituent les cassures et le grain. Le relief de
-surface suit la lumière même sans carte d’ombres. Le moteur atténue les
-détails en fonction de la surface couverte par un pixel et de la distance.
+texture, 137 m et 18 m, restituent les cassures et le grain. Le filtrage
+anisotrope 4× tient compte des deux dimensions d’un pixel sur chaque plan.
+Il préserve ainsi les détails encore visibles en vue rasante, y compris
+sur les blocs au premier plan. Le relief de surface suit la lumière même
+sans carte d’ombres. Les détails s’atténuent avec la distance.
+
+La carte de couverture du sol distingue les éboulis et la roche nue,
+même sous la limite des pelouses alpines. Sur les pentes modérées, le
+gravier se mêle à la roche. À partir de 2 040 m, les couleurs peu saturées
+de la photo peuvent aussi indiquer un sol minéral hors des bois. Cet indice
+peut confondre une pelouse sèche et un éboulis.
 La couleur vient de la photo aérienne quand elle est disponible. La glace
 cartographiée, la neige fraîche et les surfaces très claires de la photo
 limitent l’effet. Cette détection peut aussi atténuer la roche claire.
@@ -116,6 +126,10 @@ modifient ni les relevés ni la simulation.
 Dans les 95 premiers mètres, le moteur mélange le sous-bois, le gravier
 et la roche selon la pente, l’altitude, le passage et la couverture du sol.
 Aux limites du manteau neigeux, des plaques laissent apparaître le terrain.
+Sur les névés, la lumière dessine de larges ondulations et de petits creux
+de fonte. Leur emplacement dépend de la pente, de son exposition au nord
+et des zones claires de la photo quand elle est disponible. La neige fraîche
+les recouvre. Ce relief est décoratif et ne change ni l’altitude ni les appuis.
 
 En Cinématique, les lacs reflètent les crêtes et le ciel. Le vent ride la
 surface et les reflets du relief s’atténuent entre 850 m et 2,1 km. La

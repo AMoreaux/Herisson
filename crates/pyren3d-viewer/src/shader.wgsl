@@ -2030,35 +2030,59 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     return vec4<f32>(mix(map_water(through_valley(aired,in.world),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
 }
 
-// The stone set is a warm sandstone. Keep the colour of the local bedrock
-// and use only relief and deviations from the mean red channel (0.38).
+// Keep only the relief and deviations from the mean red channel. The
+// photographed granite should not take the colour of the sandstone or grit.
 // UV points down the image, the OpenGL normal points up it.
-fn stone_sample(uv: vec2<f32>, mip: f32) -> vec3<f32> {
-    let value = textureSampleLevel(strata_maps, strata_sampler, uv, 6, mip).r;
-    let tilt = textureSampleLevel(strata_maps, strata_sampler, uv, 7, mip).xy * 2. - 1.;
-    return vec3<f32>(tilt, value - 0.38);
+fn stone_sample(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, layer: i32) -> vec3<f32> {
+    let value = textureSampleGrad(strata_maps, strata_sampler, uv, layer, dx, dy).r;
+    let tilt = textureSampleGrad(strata_maps, strata_sampler, uv, layer + 1, dx, dy).xy * 2. - 1.;
+    return vec3<f32>(tilt, value - select(0.38, 0.313, layer == 0));
 }
 
-// Project along all three axes. A vertical wall gets its own two-dimensional
-// texture even where the aerial photograph spans only a handful of texels.
-// xyz is a world-space normal perturbation, w the local contrast.
-fn stone_band(p: vec3<f32>, weights: vec3<f32>, pixel: f32, span: f32) -> vec4<f32> {
-    let uv = p / span;
-    let mip = clamp(log2(max(1., pixel * 1024. / span)), 0., 10.);
-    let x = stone_sample(vec2<f32>(uv.z, -uv.y), mip) * weights.x;
-    let y = stone_sample(vec2<f32>(uv.x, -uv.z), mip) * weights.y;
-    let z = stone_sample(vec2<f32>(uv.x, -uv.y), mip) * weights.z;
+// Each projection needs both axes of the pixel. One long axis across
+// the rock must not blur the entire wall at a grazing angle.
+fn stone_band(p: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>, weights: vec3<f32>, span: f32) -> vec4<f32> {
+    let scale = vec2<f32>(1., -1.) / span;
+    var x = vec3<f32>(0.);
+    var y = vec3<f32>(0.);
+    var z = vec3<f32>(0.);
+    if weights.x > 0. {
+        x = stone_sample(p.zy * scale, dx.zy * scale, dy.zy * scale, 6) * weights.x;
+    }
+    if weights.y > 0. {
+        y = stone_sample(p.xz * scale, dx.xz * scale, dy.xz * scale, 6) * weights.y;
+    }
+    if weights.z > 0. {
+        z = stone_sample(p.xy * scale, dx.xy * scale, dy.xy * scale, 6) * weights.z;
+    }
     return vec4<f32>(y.x + z.x, x.y + z.y, x.x + y.y, x.z + y.z + z.z);
 }
 
-fn stone_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32) -> vec4<f32> {
+fn stone_relief(world: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>,
+                pixel: f32, loose: f32) -> vec4<f32> {
     let q = n * n;
-    let weights = q * q / dot(q, q);
-    // Bend the bedding in metres, continuously across mesh and image tiles.
-    let p = world + 8. * sin(world.yzx * 0.037 + world.zxy * 0.021);
-    var rock = stone_band(p, weights, pixel, 137.);
+    let axes = max(q * q - 0.002, vec3<f32>(0.));
+    let weights = axes / (axes.x + axes.y + axes.z);
+    // Bend the bedding in metres. Carry the warp through the gradients
+    // explicitly because this code runs only on exposed rock.
+    let phase = world.yzx * 0.037 + world.zxy * 0.021;
+    let p = world + 8. * sin(phase);
+    let bend = 8. * cos(phase);
+    let px = dx + bend * (dx.yzx * 0.037 + dx.zxy * 0.021);
+    let py = dy + bend * (dy.yzx * 0.037 + dy.zxy * 0.021);
+    var rock = stone_band(p, px, py, weights, 137.);
+    // Use smaller, loose fragments over the gentler debris fans. Retain
+    // some underlying bedrock so the edge of a mapped patch stays soft.
+    if loose > 0.001 {
+        let scale = vec2<f32>(1., -1.) / 56.;
+        let grit = stone_sample(p.xz * scale, px.xz * scale, py.xz * scale, 0);
+        rock = mix(rock, vec4<f32>(grit.x, 0., grit.y, grit.z), 0.78 * loose);
+    }
     if pixel < 1.8 {
-        let fine = stone_band(p + 0.73 * sin(world.zxy * 0.41), weights, pixel, 18.);
+        let ripple = world.zxy * 0.41;
+        let slope = (0.73 * 0.41) * cos(ripple);
+        let fine = stone_band(p + 0.73 * sin(ripple), px + slope * dx.zxy,
+                              py + slope * dy.zxy, weights, 18.);
         rock += fine * (1. - smoothstep(0.35, 1.8, pixel)) * 0.68;
     }
     return rock;
@@ -2137,12 +2161,41 @@ fn trail_detail(world: vec3<f32>, pixel: f32, slope: f32, wear: f32, sun: vec2<f
     return tint;
 }
 
+// Shallow wind rolls on old snow, with smaller melt hollows on top.
+// The analytic slope bends the existing light without changing the
+// photograph's hue. Each band fades before its shortest axis aliases.
+fn firn_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, visibility: f32) -> f32 {
+    let turn = mat3x3<f32>(
+        vec3<f32>(0.8, 0., -0.6),
+        vec3<f32>(0., 1., 0.),
+        vec3<f32>(0.6, 0., 0.8),
+    );
+    let scale = vec3<f32>(0.36, 0.8, 1.);
+    let rolls = noise_d((turn * world) * scale / 9.);
+    var slope = transpose(turn) * (rolls.yzw * scale);
+    var height = rolls.x;
+    if pixel < 0.94 {
+        let cups = noise_d(world / 2.2);
+        let weight = 1. - smoothstep(0.35, 0.94, pixel);
+        slope += 0.37 * weight * cups.yzw;
+        height += 0.28 * weight * cups.x;
+    }
+    let tangent = slope - n * dot(slope, n);
+    let beam = (0.18 + 0.82 * visibility) * smoothstep(-0.02, 0.12, frame.sun_dir.y);
+    return clamp(0.14 * height - 0.17 * beam * dot(tangent, frame.sun_dir.xyz), -0.20, 0.18);
+}
+
 // Ice fractures stay in world metres. The elevation term compresses the
 // transverse joints on steeper ground. These are decorative, not a survey.
 fn glacial_surface(lit: vec3<f32>, world: vec3<f32>, n: vec3<f32>, pixel: f32,
-                   ice: f32, fresh: f32, visibility: f32) -> vec3<f32> {
+                   ice: f32, firn: f32, fresh: f32, visibility: f32) -> vec3<f32> {
     let exposed = ice*(1.-fresh)*(1.-smoothstep(1.6,5.5,pixel));
-    if exposed < 0.001 { return lit; }
+    let old_snow = firn * (1. - fresh) * (1. - smoothstep(1.55, 3.9, pixel));
+    var surface = lit;
+    if old_snow > 0.001 && exposed < 1. {
+        surface *= 1. + old_snow * firn_relief(world, n, pixel, visibility);
+    }
+    if exposed < 0.001 { return surface; }
     let drift = ridge_noise(world.xz*0.024);
     let fold = ridge_noise(world.xz*0.12 + drift);
     let shear = smoothstep(0.035,0.20,1.-abs(n.y));
@@ -2179,7 +2232,7 @@ fn glacial_surface(lit: vec3<f32>, world: vec3<f32>, n: vec3<f32>, pixel: f32,
     let bevel = 1.+(0.09+0.14*shear)*sky*tilt*broken+0.14*sky*rim;
     let blue = mix(vec3<f32>(0.91,0.98,1.04),vec3<f32>(0.58,0.84,1.03),broken);
     let crystal = lit*blue*bevel*(1.+0.07*fold);
-    return mix(lit,crystal*mix(vec3<f32>(1.),vec3<f32>(0.09,0.30,0.49),seam),exposed);
+    return mix(surface,crystal*mix(vec3<f32>(1.),vec3<f32>(0.09,0.30,0.49),seam),exposed);
 }
 
 // Integrate thin aerosol below the high ridges, including in otherwise
@@ -2221,13 +2274,17 @@ fn mountain_air(color: vec3<f32>, world: vec3<f32>, ray: vec3<f32>, dist: f32) -
     return mix(color,scatter,weight*extinction);
 }
 
+fn ground_uv(v: vec3<f32>) -> vec2<f32> {
+    return (v.xz + v.y * vec2<f32>(0.42, -0.61)) * 0.37;
+}
+
 // Local dielectric layer. The regional orthophoto remains the colour reference.
-fn mineral_layer(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>, visibility:f32, width:f32, layer:i32) -> vec3<f32> {
-    let uv=(world.xz+world.y*vec2<f32>(0.42,-0.61))*0.37;
-    let mip=clamp(log2(max(1.,width*379.)),0.,10.);
-    let texel=textureSampleLevel(strata_maps,strata_sampler,uv,layer,mip).rgb;
-    let bump=textureSampleLevel(strata_maps,strata_sampler,uv,layer+1,mip).rgb*2.-1.;
-    let arm=textureSampleLevel(strata_maps,strata_sampler,uv,layer+2,mip).rgb;
+fn mineral_layer(base: vec3<f32>, world: vec3<f32>, n: vec3<f32>, visibility: f32,
+                 dx: vec2<f32>, dy: vec2<f32>, layer: i32) -> vec3<f32> {
+    let uv = ground_uv(world);
+    let texel = textureSampleGrad(strata_maps, strata_sampler, uv, layer, dx, dy).rgb;
+    let bump = textureSampleGrad(strata_maps, strata_sampler, uv, layer + 1, dx, dy).rgb * 2. - 1.;
+    let arm = textureSampleGrad(strata_maps, strata_sampler, uv, layer + 2, dx, dy).rgb;
     // Project the UV gradients onto the slope so turning a corner cannot
     // flip the tangent basis. The normal map uses the OpenGL Y convention.
     let grain=vec3<f32>(bump.x,0.42*bump.x+0.61*bump.y,-bump.y);
@@ -2249,17 +2306,16 @@ fn mineral_layer(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>, visibility:f32, w
 
 @fragment
 fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
+    let dx = dpdx(in.world);
+    let dy = dpdy(in.world);
+    let footprint = length(abs(dx) + abs(dy));
     clip_passage(in.world);
     let photo = ortho_photo(in.world);
-    // Size of one pixel on the ground, for the detail's antialiasing.
-    let footprint = length(fwidth(in.world));
-    var n = normalize(in.normal);
+    // Keep slope and aspect fixed when the shading normal flips at grazing angles.
+    let terrain_n = normalize(in.normal);
     let view_dir = normalize(frame.camera_pos.xyz - in.world);
-    if (dot(n, view_dir) < 0.0) {
-        n = -n;
-    }
-    // Classification must not change when a grazing view flips the shading normal.
-    let slope = acos(clamp(abs(n.y), 0.0, 1.0)) * 57.29578;
+    var n = select(terrain_n, -terrain_n, dot(terrain_n, view_dir) < 0.);
+    let slope = acos(clamp(abs(terrain_n.y), 0.0, 1.0)) * 57.29578;
     let height = in.world.y;
     let dist = distance(in.world, frame.camera_pos.xyz);
     let cover_map = surface_cover(in.world);
@@ -2295,14 +2351,14 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     color = mix(color, rock, rock_w);
 
     // Snow on the fallback terrain. North aspects carry snow lower.
-    let north = clamp(n.z, 0.0, 1.0);
+    let north = clamp(terrain_n.z, 0.0, 1.0);
     let snow_line = mix(2750.0, 2500.0, north);
     let retention = 1.0 - smoothstep(35.0, 55.0, slope + 5. * margin);
     var fresh = 0.;
     var fleck = 0.;
     if frame.cloud_sheet.w > 0.5 {
         fleck = ridge_noise(in.world.xz*0.055);
-        fresh = retention * settling_snow(height,n.z,fleck - 0.35 * margin);
+        fresh = retention * settling_snow(height,terrain_n.z,fleck - 0.35 * margin);
     }
     let ice = smoothstep(0.12, 0.88, cover_map.a);
     let photo_snow = max(ice,fresh);
@@ -2329,16 +2385,28 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         * (1. - smoothstep(1400., 4100., dist)), cinema);
     let detail = frame.pad1.y * max(cliff, 1. - coverage_photo)
         * (1. - smoothstep(300., 1500., dist)) * mineral;
-    // The cinema material library is independent of the shadow-map budget.
-    // Filter in surface metres to suppress aliasing on receding slopes.
-    let stone = select(0., mineral * (1. - smoothstep(750., 2400., dist))
-        * (1. - smoothstep(2.5, 9., footprint)), frame.photo_gain.w >= 4.);
+    var stone = 0.;
     var contrast = 1.;
-    if stone > 0.001 {
-        let field = stone_relief(in.world, geo_n, footprint);
-        let tilt = field.xyz - dot(field.xyz, geo_n) * geo_n;
-        n = normalize(n + tilt * (1.15 + 0.75 * cliff) * stone);
-        contrast += clamp(field.w * 4.8, -0.46, 0.47) * stone;
+    if frame.photo_gain.w >= 4. && dist < 2400. {
+        // Mapped scree can lie well below the alpine rock line. Where
+        // coverage is sparse, allow neutral, unvegetated high ground too.
+        let brightest = max(photo.r, max(photo.g, photo.b));
+        let darkest = min(photo.r, min(photo.g, photo.b));
+        let neutral = 1. - smoothstep(0.13, 0.39, (brightest - darkest) / max(0.04, brightest));
+        let alpine = smoothstep(2040., 2370., height) * coverage_photo * neutral;
+        let debris = max(cover_map.g, alpine * (1. - cover_map.b) * (1. - rock_w));
+        let exposed = max(mineral, bare * max(cover_map.b, debris)) * (1. - cover_map.r);
+        // Fade by the area of a pixel, limited by the sampler's 4:1
+        // anisotropy. Keep the larger footprint for procedural seams.
+        let pixel = max(sqrt(length(cross(dx, dy))), 0.25 * max(length(dx), length(dy)));
+        stone = exposed * (1. - smoothstep(750., 2400., dist)) * (1. - smoothstep(2.5, 9., pixel));
+        if stone > 0.001 {
+            let loose = debris * (1. - smoothstep(32., 48., slope));
+            let field = stone_relief(in.world, geo_n, dx, dy, pixel, loose);
+            let tilt = field.xyz - dot(field.xyz, geo_n) * geo_n;
+            n = normalize(n + tilt * (1.15 + 0.75 * cliff) * stone);
+            contrast += clamp(field.w * 7.2, -0.57, 0.56) * stone;
+        }
     }
     let seams = wall * (1. - smoothstep(4., 14., footprint));
     if seams > 0.001 {
@@ -2410,7 +2478,8 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
 
     lit *= contrast;
     if frame.photo_gain.w > 0. {
-        lit = glacial_surface(lit,in.world,geo_n,footprint,ice,fresh,visibility);
+        let firn = permanent * mix(1., white, coverage_photo) * (1. - cover_map.r);
+        lit = glacial_surface(lit,in.world,geo_n,footprint,ice,firn,fresh,visibility);
     }
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
@@ -2450,7 +2519,7 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     if frame.print_region.w > 0. {
         lit *= track_relief(in.world,geo_n,footprint,mix(snow,photo_snow,k),permanent,
-            clamp(0.25*fleck+0.12*geo_n.z,-0.26,0.26),path_cover,mineral);
+            clamp(0.25*fleck+0.12*terrain_n.z,-0.26,0.26),path_cover,mineral);
     }
     // A continuous substrate scale runs from forest floor through grit
     // to exposed bedrock. A worn path or loose scree pulls it toward grit.
@@ -2484,12 +2553,14 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         let layer = select(3, 6, blend > 0.5);
         let amount = select(0., smoothstep(0.08, 0.39, abs(blend - 0.5)),
             frame.photo_gain.w >= select(3., 4., layer == 6));
+        let du = ground_uv(dx);
+        let dv = ground_uv(dy);
         var mapped = lit;
         if amount < 1. {
-            mapped = mineral_layer(lit,in.world,geo_n,visibility,footprint,0);
+            mapped = mineral_layer(lit,in.world,geo_n,visibility,du,dv,0);
         }
         if amount > 0. {
-            mapped = mix(mapped, mineral_layer(lit,in.world,geo_n,visibility,footprint,layer), amount);
+            mapped = mix(mapped, mineral_layer(lit,in.world,geo_n,visibility,du,dv,layer), amount);
         }
         lit=mix(lit,mapped,close*bare*(1.-smoothstep(0.10,0.24,footprint)));
     }
