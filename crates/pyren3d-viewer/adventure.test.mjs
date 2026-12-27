@@ -708,6 +708,20 @@ test("saved kits name each item and do not offer invalid configurations", () => 
   assert.doesNotMatch(preview, /data-av="load"|id="av-config"/);
 });
 
+test("un kit équipé reste reconnu quand l’accès aux poches change de priorité", () => {
+  const fruit = { id: "fruit", name: "Purée", kind: "food", slot: "shortleft", qty: 3,
+    portions: [{ slot: "shortleft", qty: 1 }, { slot: "bag", qty: 2 }] };
+  const plan = { name: "Sortie", items: { fruit: ["bag", 3, [["shortleft", 1]]] }, missing: [] };
+  const state = { here: refuge, pack: { items: [fruit], handsFree: 2, plans: [plan] } };
+  const view = () => renderBook("pack", state, { kit: { name: plan.name } });
+  assert.match(view(), /Équipé/);
+  assert.doesNotMatch(view(), /data-av="load"/);
+  plan.items.fruit = ["bag", 3, [["shortleft", 2]]];
+  assert.match(view(), /data-av="load"/);
+  plan.items.fruit = ["bag", 3, [["shortright", 1]]];
+  assert.match(view(), /data-av="load"/);
+});
+
 test("item details restore truncated product names and support search by the omitted words", () => {
   const product = { id: "icebreaker-merino-200-oasis-ls-crew-homme-m", name: "Icebreaker Merino 200 Oasis Long Sleeve…",
     kind: "top", massG: 217, qty: 1, slot: "worn" };
