@@ -300,26 +300,39 @@ export function previewMesh(avatar, items = []) {
   return triangles;
 }
 
-export function inspect(canvas, avatar, items, trial) {
+export function inspect(canvas, avatar, items, trial, ui) {
   let mesh = avatar
     ? runnerMesh(avatar, null, trial) || previewMesh(avatar, dressed(items, trial))
     : previewMesh(null, items);
   const bag = !avatar && items[0]?.kind === "bag";
   let [angle, pitch] = avatar ? [.51, -.025] : bag ? [.49, .1] : viewAngles(items[0]?.kind);
+  const faces = canvas.closest?.(".av-outfit")?.querySelectorAll("[data-angle]");
+  if (faces) angle = ui?.outfitYaw ?? .22;
   const initialAngle = angle, initialPitch = pitch;
   const stage = canvas.closest?.(".av-stage");
   const reset = stage?.querySelector(".av-reset-item");
   let px = null, py = null,
     frame;
   const draw = (quality = 1) => {
-    if (canvas.onpointerdown === start) renderMesh(canvas, mesh, angle, pitch, quality);
+    if (canvas.onpointerdown !== start) return;
+    renderMesh(canvas, mesh, angle, pitch, quality);
+    if (faces) {
+      if (ui) ui.outfitYaw = angle;
+      for (const button of faces)
+        button.setAttribute("aria-pressed", String((Math.cos(angle) < 0) === !!Number(button.dataset.angle)));
+    }
   };
   function start(e) {
+    if (!e.isPrimary || e.button !== 0 || canvas.closest?.("[data-dragging]")) return;
     px = e.clientX;
     py = e.clientY;
     canvas.setPointerCapture(e.pointerId);
   }
   canvas.onpointerdown = start;
+  for (const button of faces || []) button.onclick = () => {
+    angle = Number(button.dataset.angle) * Math.PI;
+    draw();
+  };
   if (stage) {
     delete canvas.dataset.studio;
     reset.hidden = true;
@@ -341,12 +354,17 @@ export function inspect(canvas, avatar, items, trial) {
   }
   draw(avatar ? 1 : 2);
   if (canvas.isConnected) {
-    loadStudio(avatar ? undefined : items[0]?.kind).then(studio => {
+    // The equipment view can reuse the folded poles from the inventory
+    // thumbnail. Keep held tools on the trail rig, which owns their grip.
+    const mounted = faces && items.some(i => i.qty && i.slot === "strap" && i.kind === "poles")
+      && !items.some(i => i.qty && i.slot === "hand");
+    const model = loadStudio(avatar ? undefined : items[0]?.kind);
+    Promise.all([model, mounted ? loadStudio("poles") : null]).then(([studio, alpine]) => {
       if (!studio || !canvas.isConnected || canvas.onpointerdown !== start) return;
       const shades = avatar && { skin: skin[avatar.skin], hair: hair[avatar.hair], shorts: shorts[avatar.shorts] };
       const visibleItems = avatar ? dressed(items, trial) : items;
       if (avatar && items.some(i => i.slot === "hose" && i.qty)) visibleItems.push({ slot:"hose" });
-      const closeUp = studioMesh(studio, avatar, visibleItems, shades);
+      const closeUp = studioMesh(studio, avatar, visibleItems, shades, alpine);
       if (!closeUp) return;
       mesh = closeUp;
       if (mesh.angle) {

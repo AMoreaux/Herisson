@@ -275,8 +275,9 @@ test("le personnage distingue les deux mains et les poches", () => {
   assert.ok(pair.length && pair.every(([a]) => a[1] > 0.9 && a[2] < -0.2));
   const poles = { ...flask, id: "poles", kind: "poles", name: "Bâtons" };
   const page = renderBook("pack", { pack: { items: [poles], handsFree: 0 } });
-  assert.match(page, /Bâtons · 2 mains/);
-  assert.doesNotMatch(page, /Main libre/);
+  assert.match(page, /data-id="poles"[^>]*data-zone="left"[^>]*Main gauche · Bâtons/);
+  assert.match(page, /data-id="poles"[^>]*data-zone="right"[^>]*Main droite · Bâtons/);
+  assert.doesNotMatch(page, /data-av="destination" data-zone="(left|right)"|>Libre</);
 });
 
 test("an incident shows its choices and keeps free text inert", () => {
@@ -652,8 +653,9 @@ test("split stock keeps use, deposit and withdrawal actions in the correct secti
 test("gear slots open a specific department and never sell from the trail", () => {
   const state = { here: refuge, pack: { items: [flask], shop: [], handsFree: 1 } };
   const inventory = renderBook("pack", state);
-  assert.match(inventory, /data-av="browse" data-id="bags"/);
-  assert.doesNotMatch(inventory, /data-av="browse" data-id="water"/);
+  assert.match(inventory, /data-av="browse"\s+data-id="bags"/);
+  assert.doesNotMatch(inventory, /data-av="browse"\s+data-id="water"/);
+  assert.match(inventory, /data-av="stow" data-id="salomon-soft-flask-500-42"[^>]*data-zone="left"/);
   assert.match(renderBook("refuge", { ...state, status: {}, journey: {} }), /data-section="reserve"/);
   const trail = renderBook("pack", { ...state, here: null });
   assert.doesNotMatch(trail, /data-av="browse"/);
@@ -671,22 +673,37 @@ test("Isolation affiche la doudoune ou la polaire portée entre Haut et Veste", 
   const fleece = { ...down, id: "quechua-mh100-zip-h", name: "Polaire", slot: "bag" };
   const items = [top, fleece, down, jacket];
   const state = { here: refuge, pack: { items, shop: items, handsFree: 2 } };
-  const doll = () => renderBook("pack", state).split('class="av-doll"')[1];
-  assert.deepEqual([...doll().matchAll(/data-av="pick" data-id="([^"]+)"/g)].map(m => m[1]),
+  const doll = () => renderBook("pack", state).match(/<section[^>]*aria-label="Tenue portée"[^>]*>.*?<\/section>/s)[0];
+  assert.deepEqual([...doll().matchAll(/data-equipped="([^"]+)"/g)].map(m => m[1]),
     [top.id, down.id, jacket.id]);
+  assert.match(doll(), /data-av="pick"\s+data-id="forclaz-mt100-synthetique-h"/);
+  assert.match(doll(), /data-av="focus-gear"\s+data-id="shell"/);
   assert.match(doll(), /data-product="forclaz-mt100-synthetique-h"[^>]*><\/canvas><span>Isolation<\/span>/);
   down.slot = "bag";
-  assert.match(doll(), /data-av="browse" data-id="insulation"/);
+  assert.match(doll(), /data-av="browse"\s+data-id="insulation"/);
   assert.match(doll(), /race-pack.svg#insulation/);
-  const shop = renderBook("pack", state, { section: "reserve", category: "insulation" }).split('class="av-doll"')[0];
+  const shop = renderBook("pack", state, { section: "reserve", category: "insulation" }).split('aria-label="Tenue portée"')[0];
   assert.match(shop, /value="insulation" selected>Isolation/);
   assert.match(shop, /data-product="forclaz-mt100-synthetique-h"/);
   assert.match(shop, /data-product="quechua-mh100-zip-h"/);
   assert.doesNotMatch(shop, /data-product="(base|shell)"/);
   state.here = null;
-  assert.equal(doll(), undefined);
+  assert.doesNotMatch(doll(), /data-av="browse"|data-kind="middle"/);
   fleece.slot = "worn";
-  assert.match(renderBook("pack", state), /Sur moi[\s\S]*data-av="pick" data-id="quechua-mh100-zip-h"/);
+  assert.match(doll(), /data-av="pick"\s+data-id="quechua-mh100-zip-h"/);
+});
+
+test("une veste dans la poche arrière ne remplit pas la case de la veste portée", () => {
+  const bag = { id: "sac-rando-20", name: "Sac de randonnée", kind: "bag", slot: "worn", qty: 1 };
+  const coat = { id: "kiprun-run-100-vent-h", name: "Coupe-vent", kind: "jacket", slot: "rear", qty: 1 };
+  const storage = [{ id: bag.id, kind: "bag", zones: [{ slot: "rear", label: "Poche arrière", ml: 2000 }] }];
+  const pack = { items: [coat, bag], storage, capacityMl: 20000, usedMl: 1000 };
+  for (const here of [refuge, null]) {
+    const html = renderBook("pack", { pack, here });
+    assert.match(html, /data-id="kiprun-run-100-vent-h"[^>]*data-zone="rear"[^>]*Poche arrière · Coupe-vent/);
+    assert.doesNotMatch(html, /data-equipped="kiprun-run-100-vent-h"/);
+    assert.equal(html.includes('data-id="jackets"'), !!here);
+  }
 });
 
 test("saved kits name each item and do not offer invalid configurations", () => {
@@ -828,27 +845,32 @@ test("la cuisine affiche le coût réel et la progression, sans proposer deux cu
   assert.match(view(),/data-av="camp-view"/);
 });
 
-test("equipment, chest and shop are the only tabs, with kits inside equipment", () => {
+test("au refuge, la tenue mène aux kits, au coffre et à la boutique sans deuxième barre d’onglets", () => {
   const state = { ...vendor, pack: { ...vendor.pack, items: [flask] } };
-  for (const section of ["pack", "reserve", "shop"]) {
+  const links = { pack: ["reserve", "shop"], reserve: ["pack", "shop"], shop: ["pack", "reserve"] };
+  for (const [section, destinations] of Object.entries(links)) {
     const html = renderBook(section === "shop" ? "shop" : "pack", state, { section });
-    const nav = html.match(/<nav[^>]*>(.*?)<\/nav>/s)[1];
-    assert.deepEqual([...nav.matchAll(/>([^<]+)<\/button>/g)].map(m => m[1]), ["Équipement", "Coffre", "Boutique"]);
+    assert.doesNotMatch(html, /av-material-tabs|av-storage-tabs/);
+    assert.deepEqual([...html.matchAll(/data-av="section"\s+data-id="([^"]+)"/g)].map(m => m[1]), destinations);
+    if (section === "pack") assert.match(html, /Sur moi.*Mes kits.*Coffre.*Boutique/s);
+    else assert.match(html, /data-av="section" data-id="pack"[^>]*>‹ Sur moi/);
     assert.equal(html.includes('data-av="kits"'), section === "pack");
     assert.doesNotMatch(html, /data-id="plans"|Réserve|Inventaire/);
   }
   const create = renderBook("pack", state, { kit: { name: "" } });
   assert.match(create, /id="av-config"/);
   assert.match(create, /data-av="save"/);
-  assert.match(create, /data-id="pack" aria-pressed="true"/);
+  assert.match(create, /data-av="kit-cancel"/);
+  assert.doesNotMatch(create, /data-av="section"/);
 });
 
 test("field pack ignores stale kit edits on the trail and at unguarded huts", () => {
   const plan = { name: "Rando", items: { [flask.id]: ["hand", 1] }, missing: [], massG: 42 };
-  const pack = { items: [{ ...flask, slot: "pocket" }], plans: [plan], handsFree: 2 };
+  const storage = [{ kind: "bag", id: "sac", zones: [{ slot: "pocket", label: "Bretelle gauche", ml: 500 }] }];
+  const pack = { items: [{ ...flask, slot: "pocket" }], storage, plans: [plan], handsFree: 2 };
   for (const here of [null, { guarded: false }]) {
     const html = renderBook("pack", { here, pack }, { kit: { name: plan.name, updating: true } });
-    assert.match(html, /Porte-flasques[\s\S]*Flasque/);
+    assert.match(html, /Hydratation.*data-zone="pocket"[^>]*Bretelle gauche · Flasque/s);
     assert.doesNotMatch(html, /Mes kits|Rando|coffre|catalogue|boutique/i);
     assert.doesNotMatch(html, /data-av="(kit-update|save|load|kit-new)"|av-config/);
   }
@@ -1713,18 +1735,23 @@ test("l’aperçu et la confirmation du kit détaillent les quantités échangé
 test("le sac de terrain ne montre que les objets emportés et leurs actions", () => {
   const hidden = { id: "shelter", name: "Tente", kind: "camp", slot: "reserve", qty: 0, reserve: 1, setupS: 15 };
   const food = { id: "snack", name: "Barre", kind: "food", slot: "bag", qty: 2, reserve: 4 };
-  const items = [hidden, food, { ...flask, waterMl: 400 }, { ...food, id: "shirt", name: "T-shirt", kind: "top", slot: "worn", qty: 1 }];
-  const state = { pack: { items, shop: vendor.pack.shop, handsFree: 1, massG: 510, waterMl: 400 } };
+  const bag = { id: "bag", kind: "bag", name: "Sac", slot: "worn", qty: 1 };
+  const items = [hidden, food, { ...flask, waterMl: 400 }, { ...food, id: "shirt", name: "T-shirt", kind: "top", slot: "worn", qty: 1 }, bag];
+  const storage = [{ id: bag.id, kind: "bag", zones: [{ slot: "bag", label: "Compartiment principal", ml: 5000 }] }];
+  const state = { pack: { items, storage, capacityMl: 5000, shop: vendor.pack.shop, handsFree: 1, massG: 510, waterMl: 400 } };
   const render = selected => renderBook("pack", state, { section: "reserve", selected });
   assert.doesNotMatch(render(), /Mains libres/);
-  assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*Sur moi[\s\S]*T-shirt[\s\S]*data-model[\s\S]*En main[\s\S]*Main libre[\s\S]*Flasque/);
-  const walker = render().match(/<section class="av-walker"[^>]*>([\s\S]*?)<\/section>/)[1];
+  assert.match(render(), /Sur moi.*data-id="snack"[^>]*data-zone="bag"[^>]*Compartiment principal · Barre ×2/s);
+  assert.match(render(), /data-zone="left"[^>]*Main gauche · Flasque/);
+  assert.match(render(), /data-av="destination" data-zone="right"[^>]*Main droite/);
+  const walker = render().match(/<section[^>]*aria-label="Tenue portée"[^>]*>.*?<\/section>/s)[0];
   assert.match(walker, /data-model/);
-  assert.match(walker, /aria-label="Haut · T-shirt"[^>]*><canvas/);
+  assert.match(walker, /aria-label="Haut · T-shirt"[^>]*>\s*<canvas/);
   assert.match(walker, /data-product="shirt"[^>]*><\/canvas><span>Haut<\/span>/);
   items[2].side = "right";
-  assert.match(render(), /<span>Droite · Flasque<\/span>/);
-  assert.doesNotMatch(render(), /<span>Droite · Flasque<small>/);
+  assert.match(render(), /data-zone="right"[^>]*data-side="right"[^>]*Main droite · Flasque/);
+  assert.match(render(), /data-av="destination" data-zone="left"[^>]*Main gauche/);
+  assert.doesNotMatch(render(), /Main gauche · Flasque/);
   assert.match(render(food.id), /Sortir et manger/);
   assert.match(render(flask.id), /Boire/);
   Object.assign(items[2], { drinkName: "ISO+ orange", drinkCarbsG: 26.4 });
@@ -1733,6 +1760,9 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   for (const id of [food.id, hidden.id, flask.id])
     assert.doesNotMatch(render(id), /coffre|catalogue|boutique|tente|éclairage léger|data-av="pay"|data-av="section"/i);
   state.pack.items = [hidden];
+  state.pack.storage = [];
+  state.pack.capacityMl = 0;
+  assert.match(render(), /Aucun sac porté/);
   assert.match(render(), /Aucun objet emporté/);
   assert.doesNotMatch(render(), /Bivouac|coffre|catalogue|boutique/i);
 });
@@ -1851,7 +1881,7 @@ test("la poudre et la pastille ciblent le contenant choisi dans le sac", () => {
   assert.doesNotMatch(render(powder.id), /data-bottle="other"/);
   assert.match(render(full.id), /Ajouter ISO\+ orange/);
   assert.match(render(full.id), /Ajouter une pastille de purification/);
-  assert.match(render(), /Dans le sac[\s\S]*data-av="tablet-pick"/);
+  assert.match(render(), /aria-label="Rangement".*data-av="tablet-pick" data-id="pastille-eau"/s);
   assert.doesNotMatch(render(), /Mes contenants|av-flasks/);
   full.waterMl = 0;
   assert.match(render(powder.id), /Ajouter à Flasque · vide/);
@@ -1904,14 +1934,16 @@ test("les dépôts respectent les emplacements et le côté de la main", async (
 test("le sac respecte les mains prises et propose la poche de veste", () => {
   const bar = { id: "snack", name: "Barre", kind: "food", qty: 1, slot: "bag",
     accessible: false, moves: [{ slot: "hand", error: "Mains occupées" }, { slot: "jacket" }] };
-  const state = { pack: { items: [bar], handsFree: 0 } };
+  const jacket = { id: "jacket", name: "Veste", kind: "jacket", slot: "worn", qty: 1 };
+  const storage = [{ id: jacket.id, kind: "jacket", zones: [{ slot: "jacket", label: "Poitrine", ml: 120 }] }];
+  const state = { pack: { items: [bar, jacket], storage, handsFree: 0 } };
   const view = () => renderBook("pack", state, { selected: bar.id });
   assert.match(view(), /Mettre dans la poche de veste/);
   assert.doesNotMatch(view(), /data-av="eat"|data-side=/);
   bar.slot = "jacket";
   bar.accessible = true;
   assert.match(view(), /data-av="eat"/);
-  assert.match(renderBook("pack", state), /Poche de veste/);
+  assert.match(renderBook("pack", state), /data-id="snack"[^>]*data-zone="jacket"[^>]*Poitrine · Barre/);
 });
 
 test("le rangement 3D propose les mêmes zones sur le modèle et au clavier", async () => {

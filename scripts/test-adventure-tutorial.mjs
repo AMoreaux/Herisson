@@ -5,12 +5,18 @@ import { chromium, webkit } from "playwright";
 import { renderBook } from "../crates/pyren3d-viewer/adventure-carnet.js";
 
 const viewer = new URL("../crates/pyren3d-viewer/", import.meta.url);
-function flaskPage() {
-  const flask = { id: "salomon-soft-flask-500-42", name: "Salomon Soft Flask 500 ml", kind: "bottle",
-    qty: 1, slot: "strap", waterMl: 350, capacityMl: 500, massG: 42 };
+const flaskId = "salomon-soft-flask-500-42";
+function flaskPage(ui, waterMl = 500) {
+  const flask = { id: flaskId, name: "Salomon Soft Flask 500 ml", kind: "bottle",
+    qty: 1, slot: "pocket", waterMl, capacityMl: 500, massG: 42 };
+  const belt = { id: "ceinture-trail-2", kind: "bag", name: "Ceinture", qty: 1, slot: "worn", capacityMl: 2000 };
+  const storage = [{ id: belt.id, kind: belt.kind, zones: [
+    { slot: "bag", label: "Ceinture", ml: 2000, quick: true },
+    { slot: "pocket", label: "Porte-flasque", ml: 500, quick: true },
+  ] }];
   return renderBook("pack", {
-    here: { guarded: true }, pack: { items: [flask], waterMl: 350, capacityMl: 500, massG: 350 },
-  }, { section: "pack", selected: flask.id });
+    here: { guarded: true }, pack: { items: [belt, flask], storage, waterMl, capacityMl: 2000, usedMl: 500, massG: waterMl + 180 },
+  }, { section: "pack", ...ui });
 }
 function loopPage(light, waterMl, daylightS = 0) {
   const id = "hospice-loop";
@@ -34,10 +40,11 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       const file = new URL(route.request().url()).pathname.slice(1);
       if (!file) return route.fulfill({ contentType: "text/html", body: `
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" href="adventure.css"><link rel="stylesheet" href="adventure-tutorial.css">
+        <link rel="stylesheet" href="adventure.css"><link rel="stylesheet" href="adventure-character.css">
+        <link rel="stylesheet" href="adventure-storage.css"><link rel="stylesheet" href="adventure-tutorial.css">
         <body data-account="alice" data-adventure ${mobile ? "data-mobile" : ""}>
-          <dialog id="av-dialog" class="av-dialog" data-book><header>Carnet</header><div class="av-scroll">Journal</div></dialog>` });
-      if (!/^adventure(-tutorial|-guide)?\.(js|css)$/.test(file)) return route.abort();
+          <dialog id="av-dialog" class="av-dialog" data-book><header><button data-av="back">‹</button>Carnet</header><div class="av-scroll">Journal</div></dialog>` });
+      if (!/^adventure(-tutorial|-guide|-storage|-character)?\.(js|css)$/.test(file)) return route.abort();
       return route.fulfill({ contentType: file.endsWith(".js") ? "text/javascript" : "text/css",
         body: await readFile(new URL(file, viewer)) });
     });
@@ -160,52 +167,58 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       for (let i = 0; i < 4; i++) tutorial.handle("skip");
       state.capacity = 0.5;
       state.water = 0.5;
-      const dialog = document.querySelector("dialog");
-      dialog.querySelector(".av-scroll").innerHTML = `<section class="av-storage">
-        <button data-av="stow" data-kind="bottle">Flasque</button>
-        <button data-av="pick" data-kind="food">Fiche</button></section>`;
-      dialog.showModal();
-      tutorial.tick(state, "pack");
     });
-    assert.match(await panel.innerText(), /Sélectionne ta flasque/);
-    assert.equal(await panel.locator("progress").count(), 0);
-    assert.equal(await page.locator("[data-lesson-target]").getAttribute("data-av"), "stow");
-    await act("fold");
-    await page.evaluate(() => {
-      document.querySelector("[data-av=pick]").dataset.kind = "bottle";
-      tutorial.tick(state, "pack");
-    });
-    assert.match(await panel.innerText(), /Ouvre la fiche de la flasque/);
-    assert.equal(await page.locator("[data-lesson-target]").getAttribute("data-av"), "pick");
-    await page.evaluate(() => {
-      document.querySelector("dialog").close();
-      state.water = 0.35;
-      tutorial.event("drink");
-    });
-    await page.evaluate(html => {
+    const showPack = html => page.evaluate(html => {
       const dialog = document.querySelector("dialog");
       dialog.removeAttribute("data-book");
       dialog.toggleAttribute("data-gear", true);
+      dialog.dataset.roster = "pack";
       dialog.querySelector(".av-scroll").innerHTML = html;
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
       tutorial.tick(state, "pack");
-    }, flaskPage());
+    }, html);
+    const visibleTarget = action => page.waitForFunction(action => {
+      const el = document.querySelector("[data-lesson-target]");
+      if (el?.dataset.av !== action) return false;
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return r.top >= 0 && r.bottom <= innerHeight && el.contains(hit);
+    }, action);
+    await showPack(flaskPage({ storage: "ceinture-trail-2", stow: { id: flaskId } }));
+    await visibleTarget("pick");
+    await showPack(flaskPage({ query: "frontale" }));
+    await visibleTarget("clear");
+    await showPack(flaskPage({ selected: "ceinture-trail-2" }));
+    await visibleTarget("back");
+    await showPack(flaskPage());
+    assert.match(await panel.innerText(), /Sélectionne ta flasque/);
+    assert.equal(await panel.locator("progress").count(), 0);
+    await visibleTarget("stow");
+    await act("fold");
+    await showPack(flaskPage({ stow: { id: flaskId } }));
+    assert.match(await panel.innerText(), /Ouvre la fiche de la flasque/);
+    await visibleTarget("pick");
+    await showPack(flaskPage({ selected: flaskId }));
+    await visibleTarget("drink");
+    await page.evaluate(() => {
+      state.water = 0.35;
+      tutorial.event("drink");
+    });
+    await showPack(flaskPage({}, 350));
+    await visibleTarget("fill");
+    await showPack(flaskPage({ selected: flaskId }, 350));
     const fill = page.locator('.av-detail [data-av="fill"][data-lesson-target]');
     for (const viewport of [{ width, height }, { width: 320, height: 568 }]) {
       await page.setViewportSize(viewport);
-      await page.waitForFunction(() => {
-        const el = document.querySelector('.av-detail [data-av="fill"][data-lesson-target]');
-        if (!el) return false;
-        const r = el.getBoundingClientRect();
-        return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
-      });
-      assert.equal(await fill.innerText(), "Remplir gratuitement");
+      await visibleTarget("fill");
+      assert.equal(await fill.innerText(), "Remplir gratuitement tous les contenants");
     }
     await page.setViewportSize({ width, height });
     await page.evaluate(() => {
       const dialog = document.querySelector("dialog");
       dialog.close();
       dialog.removeAttribute("data-gear");
+      delete dialog.dataset.roster;
       dialog.toggleAttribute("data-book", true);
       tutorial.handle("pause");
       state.water = 0.5;

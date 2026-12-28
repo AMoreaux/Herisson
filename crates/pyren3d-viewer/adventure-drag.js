@@ -14,7 +14,7 @@ const labels = { ...storageLabels, worn: "Sur moi", left: "Main gauche", right: 
 // as the detail panel. Only the simulator changes the inventory.
 export function storageItems(pack) {
   return pack.items.flatMap(item => item.portions?.map(part => ({
-    ...item, ...part, fromSlot: part.slot,
+    ...item, ...part, fromSlot: part.slot, side: part.slot === "hand" ? item.side : undefined,
   })) ?? [item]);
 }
 
@@ -53,6 +53,9 @@ export function dropAction(item, target, bottle, label = labels[target]) {
   if (move?.error && (!side || item.slot !== "hand")) return { error: move.error };
   const data = { id, slot };
   if (side) data.side = side;
+  // Two identical servings share the same inventory row. Only the source
+  // hand tells the simulator which one to leave free after stowing.
+  else if (item.fromSlot === "hand" && item.side && handQuantity(item) === 2) data.side = item.side;
   if (item.fromSlot && !swap) data.fromSlot = item.fromSlot;
   const name = item.name + (item.fromSlot || target === "reserve" || (item.portions && side) ? " ×1" : "");
   return { op: "move", data, seconds: move?.seconds || 0,
@@ -99,15 +102,20 @@ export function dropChoices(item, pack, chest = false) {
     if (action) choices.set(key, { ...action, key, label });
   }
 
+  // The actual command always uses the ingredient as the source, including
+  // when the player drags a flask over a powder stored in a compartment.
+  function mix(ingredient, bottle, target) {
+    const action = dropAction(ingredient, null, bottle);
+    action.error ||= pack.handErrors?.fill;
+    action.seconds = Math.max(bottle.retrieveS || 0, ingredient.retrieveS || 0);
+    const key = target === bottle ? "mix:" : "powder:";
+    add(key + target.id, target.name, action);
+  }
   if (!chest && (item.id === tablet || dilution(item))) {
-    for (const bottle of stocked.filter(i => i.kind === "bottle")) {
-      const action = dropAction(item, null, bottle);
-      // Mixing, like filling, requires one free hand outside a shelter.
-      action.error ||= pack.handErrors?.fill;
-      action.seconds = Math.max(bottle.retrieveS || 0, item.retrieveS || 0);
-      add("mix:" + bottle.id, bottle.name, action);
-    }
+    for (const bottle of stocked.filter(i => i.kind === "bottle")) mix(item, bottle, bottle);
     if (item.id === tablet) return choices;
+  } else if (!chest && item.kind === "bottle") {
+    for (const powder of stocked.filter(i => dilution(i))) mix(powder, item, powder);
   }
   if (chest) {
     // When some units are already carried, only taking one more into the
@@ -176,17 +184,23 @@ function previewPins(root, map) {
 
 function linkTargets(dialog, root, item, choices, pack) {
   const map = new Map();
+  const area = root.closest(".av-equipment") || root;
   const bind = (el, key) => {
+    if ((key === "left" || key === "right") && choices.has("hand")) key = "hand";
     const action = choices.get(key);
     if (!el || !action) return;
     map.set(el, action);
     showChoice(el, action, false);
   };
-  for (const el of root.querySelectorAll("[data-zone], [data-pin]"))
-    bind(el, el.dataset.zone || el.dataset.pin);
+  for (const el of area.querySelectorAll("[data-zone], [data-pin]")) {
+    const zone = el.dataset.zone || el.dataset.pin;
+    bind(el, zone === "hand" && el.dataset.side ? el.dataset.side : zone);
+  }
   const body = choices.has("worn") ? "worn" : ["hand", "left", "right"].find(side => choices.get(side)?.op && !choices.get(side).error);
-  bind(root.querySelector(".av-wear > canvas, .av-doll > canvas"), body);
-  for (const el of root.querySelectorAll(".av-wear button, .av-doll .av-anchor")) {
+  bind(area.querySelector(".av-wear > canvas"), body);
+  bind(area.querySelector(".av-doll > canvas"), "worn");
+  for (const el of area.querySelectorAll(".av-wear button, .av-doll .av-anchor")) {
+    if (el.dataset.zone) continue;
     if (el.dataset.kind === "bag" && item.kind !== "bag") bind(el, "bag");
     else if (el.dataset.kind === item.kind) bind(el, "worn");
     else {
@@ -196,11 +210,13 @@ function linkTargets(dialog, root, item, choices, pack) {
       if (pockets?.length === 1) bind(el, pockets[0].slot);
     }
   }
-  root.querySelectorAll(".av-hands > *").forEach((el, i) => bind(el, choices.has("hand") ? "hand" : i ? "right" : "left"));
-  for (const el of root.querySelectorAll("[data-av=pick], [data-av=stow], [data-equipped]")) {
-    const key = "mix:" + (el.dataset.equipped || el.dataset.id);
+  area.querySelectorAll(".av-hands > *").forEach((el, i) => {
+    if (!el.dataset.zone) bind(el, el.dataset.side || (i ? "right" : "left"));
+  });
+  for (const el of area.querySelectorAll("[data-av=pick], [data-av=stow], [data-equipped]")) {
+    const key = (item.kind === "bottle" ? "powder:" : "mix:") + (el.dataset.equipped || el.dataset.id);
     bind(el, key);
-    if (el.dataset.zone) bind(root.querySelector(`[data-pin="${el.dataset.zone}"]`), key);
+    if (el.dataset.zone) bind(area.querySelector(`[data-pin="${el.dataset.zone}"]`), key);
   }
   bind(dialog.querySelector('[data-av=section][data-id=reserve]'), "reserve");
   return map;
@@ -213,7 +229,7 @@ function targetIcon(key) {
   else if (key.startsWith("short")) path = "M5 4h14l2 15-7 1-2-7-2 7-7-1zM5 7h14M5 12l4-3m10 3-4-3";
   else if (["jacket", "coatleft", "coatright"].includes(key))
     path = "M8 3l-5 4-2 10 4 1 2-6v9h10v-9l2 6 4-1-2-10-5-4-4 3zM12 6v15M8 3h8";
-  else if (key.startsWith("mix:")) path = "M9 3h6v4l3 4v9H6v-9l3-4zm0 4h6M6 13h12";
+  else if (key.startsWith("mix:") || key.startsWith("powder:")) path = "M9 3h6v4l3 4v9H6v-9l3-4zm0 4h6M6 13h12";
   else if (key === "reserve") path = "M3 9V6l3-2h12l3 2v3M3 10h18v10H3zM10 10v4h4v-4";
   else return adventureIcon(key === "worn" ? "user" : "backpack");
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="${path}"/></svg>`;
@@ -413,14 +429,15 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     const { source, root, chest } = drag;
     const pack = getPack();
     if (!pack || pack.busyS) return false;
-    const id = source.dataset.equipped || source.dataset.id;
-    const items = source.dataset.from ? storageItems(pack) : pack.items;
+    const { equipped, id: tileId, from, side } = source.dataset;
+    const id = equipped || tileId;
+    const items = from ? storageItems(pack) : pack.items;
     const item = id === tablet && pack.tablets ? { id, name: "Pastille" } :
-      items.find(i => i.id === id && (chest ? i.reserve : i.qty) && i.fromSlot === source.dataset.from);
+      items.find(i => i.id === id && (chest ? i.reserve : i.qty) && (!from || i.slot === from));
     if (!item) return false;
-    drag.item = item;
-    drag.choices = dropChoices(item, pack, chest);
-    drag.map = linkTargets(dialog, root, item, drag.choices, pack);
+    drag.item = from === "hand" && side ? { ...item, side } : item;
+    drag.choices = dropChoices(drag.item, pack, chest);
+    drag.map = linkTargets(dialog, root, drag.item, drag.choices, pack);
     drag.restorePins = previewPins(root, drag.map);
     drag.startBox = source.getBoundingClientRect();
     source.dataset.lifted = "";
@@ -497,14 +514,18 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
       if (choosingTablet) return reset();
       const pack = getPack();
       if (pack.busyS) return;
+      if (pack.handErrors?.fill) return notice(pack.handErrors.fill);
+      // The list alongside a saved kit is clickable, but isn't a drag surface.
+      const root = chip.closest("[data-inventory], .av-workbench");
+      if (!root) return;
       const item = { id: tablet };
       choosingTablet = true;
       chip.setAttribute("aria-pressed", "true");
-      linkTargets(dialog, chip.closest("[data-inventory]"), item, dropChoices(item, pack), pack);
+      linkTargets(dialog, root, item, dropChoices(item, pack), pack);
       notice("Choisis un contenant vide ou de l’eau non traitée.");
     } else if (choosingTablet) {
-      const el = e.target.closest("[data-av=pick]");
-      const choice = dropChoices({ id: tablet }, getPack()).get("mix:" + el?.dataset.id);
+      const el = e.target.closest("[data-av=pick], [data-av=stow], [data-equipped]");
+      const choice = dropChoices({ id: tablet }, getPack()).get("mix:" + (el?.dataset.equipped || el?.dataset.id));
       if (!choice) return reset();
       e.stopImmediatePropagation();
       finish(choice);

@@ -7,7 +7,7 @@ import { trackedSkill } from "./adventure-skills.js";
 
 const tabs = [
   ["character", "user", "Personnage"], ["athlete", "mountain", "Compétences"],
-  ["pack", "backpack", "Sac"], ["feats", "trophy", "Exploits"],
+  ["pack", "backpack", "Équipement"], ["feats", "trophy", "Exploits"],
 ];
 
 export function characterNav() {

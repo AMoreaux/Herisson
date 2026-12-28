@@ -5,9 +5,10 @@ import { mountParaglider } from "./adventure-paraglider.js";
 import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
+import { arrange, updateEquipment } from "./adventure-equipment.js";
 import { mountStorage } from "./adventure-storage.js";
 import { canAdd, packActions, packSequence, sequenceEditor } from "./adventure-sequence.js";
-import { climbingTrial, currentLayout, departureOutfit, kitConfirmation, nearbyPitch } from "./adventure-inventory.js";
+import { climbingTrial, currentLayout, departureOutfit, kitConfirmation, kitPlacement, nearbyPitch } from "./adventure-inventory.js";
 import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
@@ -850,8 +851,6 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (view === "advice" && !quest && state.status.room) quest = nightPlan?.id || "";
       gear = { section, quest, completed, sleepHours };
       if (view === "athlete" && selection) gear.discipline = selection;
-      if (view === "pack" && selection === "bag")
-        gear.storage = state.pack.storage?.find(model => model.kind === "bag")?.id;
     }
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
     page = view;
@@ -924,7 +923,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       else tab.removeAttribute("aria-current");
     }
     const inBook = Object.hasOwn(chapters, page);
-    at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" :
+    at("#av-heading").textContent = inBook ? "Carnet" : isGear && !state.store ? "Équipement" :
       page === "map" && live?.map2d ? "Carte 2D" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", inBook);
     const emergency = !!state.status.distress;
@@ -936,12 +935,15 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       gear.kit = null;
       gear.section = "pack";
     }
-    if (page === "pack" && gear.storage) {
+    if (page === "pack" && gear.section !== "reserve") {
       // Consuming the last portion closes its sheet. Changing the worn kit
       // can also remove the model that was open behind it.
       if (gear.selected && !state.pack.items.some(i => i.id === gear.selected && i.qty))
         gear.selected = gear.origin = "";
-      if (!state.pack.storage?.some(model => model.id === gear.storage)) gear.storage = "";
+      if (gear.storage && !state.pack.storage?.some(model => model.id === gear.storage)) gear.storage = "";
+      if (gear.stow && !state.pack.items.some(i => i.id === gear.stow.id && i.qty &&
+          (!gear.stow.fromSlot || i.portions?.some(part => part.slot === gear.stow.fromSlot))))
+        gear.stow = gear.destination = null;
     }
     const compact = page === "shop" && compactShop.matches;
     const panelOnly = compact && change === "selection";
@@ -958,6 +960,12 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       const workbench = at(".av-workbench");
       workbench.lastElementChild.outerHTML = markup;
       workbench.toggleAttribute("data-selected", !!at(".av-detail[data-item]"));
+    } else if ((change === "arrange" || change === "filter" || change === "selection") && at(".av-equipment")) {
+      const fragment = document.createElement("template");
+      fragment.innerHTML = markup;
+      const next = fragment.content.querySelector(".av-equipment");
+      if (next) updateEquipment(at(".av-equipment"), next, change);
+      else content.innerHTML = markup;
     } else if (change === "filter") {
       // Keep the search field mounted while typing, including mobile IME composition.
       const fragment = document.createElement("template");
@@ -966,7 +974,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       at(".av-list").replaceWith(next.querySelector(".av-list"));
       const workbench = at(".av-workbench");
       workbench.lastElementChild.replaceWith(next.lastElementChild);
-      workbench.removeAttribute("data-selected");
+      workbench.toggleAttribute("data-selected", next.hasAttribute("data-selected"));
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
     if (page === "book") updateAdvice();
@@ -984,7 +992,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g de glucides") : water ? "Eau suffisante" : "Glucides suffisants");
         } catch { /* The route may have become unavailable. */ }
       }
-      at(".av-workbench, .av-storage")?.before(strip);
+      if (!at(".av-return-trip")) at(".av-workbench, .av-storage, .av-equipment")?.before(strip);
     }
     if (serviceView(page)) refreshReadings(content, live?.vitals, page);
     if (page === "wardrobe") refreshWardrobe(content, live?.vitals, state.pack.items, state.status.effect);
@@ -1020,7 +1028,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       : parent === "wardrobe" ? "Retour au vestiaire" : parent === "report" ? "Retour au bilan"
       : parent === "refuge" || backToRoom() ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
-      : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : gear.storage ? "Retour à la tenue" : backLabel);
+      : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste"
+      : gear.storage ? "Retour à la tenue" : gear.stow || gear.destination ? "Retour à la tenue"
+      : (page === "shop" || gear.section === "reserve") && !state.store && sections.pack && !trail.length
+        ? "Retour à l’équipement" : backLabel);
     if (!dialog.open) dialog.showModal();
     if (page === "report") feed.move(dialog);
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
@@ -1047,7 +1058,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (questScroll.length) content.querySelectorAll(".av-quests > div").forEach((panel, i) => {
       panel.scrollTop = questScroll[i] || 0;
     });
-    if (!panelOnly) showProducts();
+    if (!panelOnly && change !== "arrange") showProducts();
     const storage = at(".av-storage");
     if (storage) mountStorage(storage, state.pack, gear, moveInventory, notice)
       .catch(() => notice("Vue 3D indisponible. Utilise la liste des emplacements."));
@@ -1065,10 +1076,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
     }
     const canvas = content.querySelector("canvas[data-model]");
-    if (canvas)
+    if (canvas && !canvas.hasAttribute("data-mounted"))
       import("./adventure-avatar.js").then((m) => {
         if (token !== serial) return;
-        const turn = m.inspect(canvas, state.avatar, state.pack.items);
+        canvas.setAttribute("data-mounted", "");
+        const turn = m.inspect(canvas, state.avatar, state.pack.items, undefined, gear);
         for (const button of content.querySelectorAll(".av-turn button"))
           button.onclick = () => turn(Number(button.dataset.id));
       });
@@ -1112,7 +1124,16 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   }
   function goBack() {
     if (gear.kit || gear.selected) return toList();
-    if (gear.storage) { gear.storage = ""; return paint(true, "[data-av=storage][aria-pressed=true]"); }
+    if (gear.storage) {
+      const id = gear.storage;
+      gear.storage = "";
+      gear.stow = gear.destination = null;
+      gear.scroll = gear.overviewScroll || 0;
+      return paint(false, `[data-av=focus-gear][data-id="${CSS.escape(id)}"]`);
+    }
+    if (gear.stow || gear.destination) return arrange("cancel-stow", dialog, state, gear, paint, moveInventory, notice);
+    if ((page === "shop" || gear.section === "reserve") && !state.store && sections.pack && !trail.length)
+      return switchSection("pack");
     if (questPage() && (gear.stock || gear.scores)) return selectQuest(gear.quest);
     if (hasList()) {
       const id = gear.quest;
@@ -1168,23 +1189,34 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if ((op === "cup" || op === "solidarity") && serving(op === "cup" ? "cup" : "meal", message))
       return dialog.close();
     const moved = gear.storage && op === "move";
+    const overview = page === "pack" && gear.section === "pack" && !gear.storage;
+    if (overview && (op === "move" || op === "eat")) {
+      gear.stow = gear.destination = null;
+      if (op === "move") gear.origin = gear.selected = "";
+    }
     if (moved) gear.stow = { id: data.id, fromSlot: data.fromSlot && data.slot };
     load(page, remote, true);
     notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
     if (moved) at(".av-storage [data-av=stow][aria-pressed=true]")?.focus();
+    if (overview && op === "move") {
+      const slot = data.slot === "hand" ? data.side : data.slot;
+      const target = slot === "worn" ? ".av-outfit [data-equipped]" : `.av-pocket[data-zone="${slot}"]`;
+      at(`${target}[data-id="${CSS.escape(data.id)}"]`)?.focus();
+    }
   }
   function switchSection(section, options) {
     if (at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
-    sections[gear.section] = { ...gear, selected: "", kit: null };
+    sections[gear.section] = { ...gear, selected: "", kit: null, stow: null, destination: null, storage: "" };
     const view = section === "shop" ? "shop" : "pack";
     state = command("info", { view: section, id: "" });
     page = view;
     remote = "";
     gear = options ? { section, ...options } : sections[section] || { section };
-    paint(false, gear.selected ? ".av-info" : '[data-av=section][aria-pressed=true]');
+    paint(false, gear.selected ? ".av-info" : section === "pack" ? ".av-list" : ".av-equip-return button");
   }
   function showKit(name, updating = false) {
     gear.selected = "";
+    gear.stow = gear.destination = null;
     gear.kit = { name, updating };
     paint(true, name ? ".av-info" : "#av-config");
   }
@@ -1214,8 +1246,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     const id = gear.origin || gear.selected;
     gear.origin = gear.selected = "";
-    paint(true, gear.storage ? "[data-av=stow][aria-pressed=true]" :
-      '[data-av=pick][data-id="' + CSS.escape(id) + '"]', "selection");
+    const origin = `[data-id="${CSS.escape(id)}"]`;
+    paint(true, gear.storage || gear.stow ? "[data-av=stow][aria-pressed=true]" :
+      `[data-av=pick]${origin},[data-av=stow]${origin},[data-av=focus-gear]${origin}`, "selection");
   }
   function compare(card, item) {
     const pane = card.querySelector(".av-compare");
@@ -1442,7 +1475,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         const view = av === "discipline" ? "athlete" : id;
         if (page === "character") originPage = page;
         trail.length = 0;
-        load(view, "", false, view, "", av === "discipline" ? id : view === "pack" ? "bag" : "");
+        load(view, "", false, view, "", av === "discipline" ? id : "");
         at(".av-roster [aria-current]")?.focus({ preventScroll: true });
         return;
       }
@@ -1775,14 +1808,27 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (live.journal.goal) return travel("", "approach");
         return load("start", "");
       }
-      if (av === "storage") {
+      if (av === "find-gear") {
+        gear.stow = gear.destination = null;
+        gear.findGear = !(gear.findGear || gear.query || gear.category);
+        gear.query = gear.category = "";
+        return paint(true, gear.findGear ? "[data-field=query]" : "[data-av=find-gear]");
+      }
+      if (av === "storage" || av === "focus-gear") {
+        if (gear.section === "reserve" || !state.pack.storage?.some(m => m.id === id))
+          return switchSection("pack", { selected: id });
+        gear.overviewScroll = at(".av-equipment .av-list")?.scrollTop ?? gear.scroll;
         gear.selected = gear.origin = "";
+        gear.destination = null;
         gear.storage = id;
         delete gear.yaw;
         gear.scroll = 0;
         return paint(false, ".av-storage canvas[tabindex]");
       }
-      if (av === "stow") return;
+      if (["stow", "destination", "cancel-stow", "transfer"].includes(av)) {
+        if (el.closest(".av-equipment")) return arrange(av, el, state, gear, paint, moveInventory, notice);
+        return;
+      }
       if (av === "loot") {
         const group = el.closest(".av-loot");
         group.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
@@ -1799,7 +1845,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           originPage = page;
           return switchSection("pack", { selected: id, origin: id });
         }
-        if (el.matches(".av-anchor")) return switchSection("pack", { selected: id });
+        if (el.matches(".av-anchor") && gear.section !== "pack") return switchSection("pack", { selected: id });
         gear.kit = null;
         gear.origin = id;
         gear.selected = id;
@@ -1941,7 +1987,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
       if (av === "solidarity") return change(av, {}, "Repas solidaire servi");
       if (av === "cup") return change("cup", {}, "Eau du refuge · " + num(state.pack.sipMl) + " ml");
-      if (av === "kits") return gear.kit ? toList() : showKit(state.pack.plans[0]?.name || "");
+      if (av === "kits") return gear.kit ? toList() : showKit(state.pack.plans?.[0]?.name || "");
       if (av === "kit-close") return toList();
       if (av === "kit-cancel") {
         const previous = gear.kit.name || state.pack.plans[0]?.name;
@@ -1996,7 +2042,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
         return change(
           av,
-          { id, slot, side: el.dataset.side, name, bottle: el.dataset.bottle, mode: mode == null ? undefined : Number(mode) },
+          { id, slot, side: el.dataset.side, fromSlot: el.dataset.from, name, bottle: el.dataset.bottle, mode: mode == null ? undefined : Number(mode) },
           {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
@@ -2345,7 +2391,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       const slot = row.querySelector("select").value;
       const qty = row.querySelector("input[type=number]")?.valueAsNumber ?? 1;
       const split = row.dataset.split && JSON.parse(row.dataset.split);
-      return [row.dataset.kitId, split && split[0] === slot && split[1] === qty ? split : [slot, qty]];
+      return [row.dataset.kitId, kitPlacement(slot, qty, split)];
     }));
   }
 
@@ -2375,7 +2421,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     const field = e.target.dataset.field;
     if (field && e.target.closest(".av-filters")) {
-      gear.kit = null;
+      // Filtering the carried list beside a saved kit leaves its preview open.
+      gear.stow = gear.destination = null;
       gear[field] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
       gear.selected = "";
       paint(true, null, "filter");
@@ -2392,7 +2439,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   });
   dialog.addEventListener("cancel", (e) => {
     if (state?.status.distress) return e.preventDefault();
-    if (!gear.selected && !gear.kit && !hasList() && !trail.length) return;
+    if (!gear.selected && !gear.kit && !gear.storage && !gear.stow && !gear.destination &&
+        !hasList() && !trail.length && !((page === "shop" || gear.section === "reserve") && !state.store && sections.pack)) return;
     e.preventDefault();
     goBack();
   });

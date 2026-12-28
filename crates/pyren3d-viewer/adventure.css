@@ -1868,14 +1868,6 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 }
 .av-provisions b { color: var(--av-fg); }
 .av-provisions small { flex-basis: 100%; color: #ffbf8a; font-size: inherit; }
-.av-field-pack:not([data-selected]) { grid-template-columns: minmax(0, 1fr); }
-.av-field-pack:not([data-selected]) .av-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 46%);
-  align-items: start;
-  gap: var(--pad);
-}
-.av-cargo { min-width: 0; }
 .av-dialog .av-sequence {
   margin-bottom: 12px;
   padding: 0 12px;
@@ -1898,9 +1890,6 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 .av-sequence li span { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .av-sequence li button { position: absolute; top: 0; right: 0; width: 44px; }
 #av-quick [data-av=sequence-stop] { color: #ffbf8a; }
-.av-field-pack .av-cargo .av-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(126px, 100%), 1fr));
-}
 .av-walker {
   padding: 14px;
   border: 1px solid #38586c;
@@ -1941,37 +1930,14 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 .av-hands { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .av-hands button { text-align: left; border-color: #609f98; }
 .av-hands > span { min-height: 52px; border-style: dashed; color: var(--av-muted); background: #0a1c2933; }
-@media (min-width: 801px) and (min-height: 511px) {
-  .av-field-pack .av-detail { position: relative; }
-  .av-field-pack .av-detail .av-sheet-close {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 1;
-    display: block;
-    width: 44px;
-    font-size: 24px;
-  }
-}
 @media (max-width: 700px) {
-  .av-field-pack:not([data-selected]) .av-list { grid-template-columns: minmax(0, 1fr); }
   .av-walker { grid-row: 1; padding: 10px; }
   .av-wear { grid-template-columns: 68px minmax(0, 1fr) 68px; margin-bottom: 6px; }
   .av-walker .av-wear canvas[data-model] { height: 186px; }
   .av-walker button .av-art { width: 32px; height: 32px; }
   .av-wear button { font-size: 11px; padding: 3px; }
 }
-.av-field-pack .av-list section + section,
-.av-field-tools { margin-top: 20px; }
-.av-field-pack .av-list section h3 {
-  margin: 0 0 9px;
-}
-.av-field-tools { border-top: 1px solid var(--av-line); padding-top: 12px; }
-.av-field-pack .av-meta :is([data-slot="bag"], [data-slot="worn"]) { display: none; }
-@media (min-width: 801px) and (min-height: 511px) {
-  .av-dialog[data-gear][open]:has(.av-field-pack) { width: min(920px, 96vw); }
-  .av-field-pack[data-selected] { grid-template-columns: minmax(0, 1fr) 40%; }
-}
+.av-field-tools { margin-top: 20px; border-top: 1px solid var(--av-line); padding-top: 12px; }
 
 .av-dialog .av-guide {
   display: grid;

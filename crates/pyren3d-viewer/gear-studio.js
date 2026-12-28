@@ -117,14 +117,14 @@ function outfitLayers(avatar, worn, layers, dye) {
   return true;
 }
 
-export function studioMesh(studio, avatar, items, shades = {}) {
+export function studioMesh(studio, avatar, items, shades = {}, alpine) {
   if (studio.recipes) {
     const item = items[0];
     const spec = studio.recipes[item?.id];
     if (avatar || !spec?.parts) return null;
     const { color, accent } = gearColors(item.id);
     const dye = { fabric:color, knit:color, accent, jacket:color, shorts:color, shoes:color, laces:accent, ...spec.tints };
-    const mesh = assemble(studio, spec.parts, dye, null, item, spec.scale);
+    const mesh = assemble(studio, spec.parts, dye, null, item, { scale:spec.scale });
     mesh.angle = spec.angle;
     mesh.roll = spec.roll || 0;
     return mesh;
@@ -132,15 +132,22 @@ export function studioMesh(studio, avatar, items, shades = {}) {
   const active = items.filter(i => i.qty !== 0);
   const worn = active.filter(i => i.slot === "worn");
   const carrier = avatar ? worn.find(i => i.kind === "bag") : items[0];
+  const belt = carrier?.capacityMl === 2000 || carrier?.id === "ceinture-trail-2";
   const layers = [], dye = { ...shades };
+  let poles;
   if (avatar) {
     // The Blender skin is the default second swatch under warm sunlight.
     if (avatar.skin === 1) delete dye.skin;
-    if (active.some(i => i.slot === "hand" || i.slot === "strap")) return null;
+    if (active.some(i => i.slot === "hand")) return null;
     if (!outfitLayers(avatar, worn, layers, dye)) return null;
+    const straps = active.filter(i => i.slot === "strap");
+    if (straps.length) {
+      if (!carrier || belt || straps.length !== 1 || straps[0].kind !== "poles" || !alpine?.recipes) return null;
+      poles = studioMesh(alpine, null, straps);
+      if (!poles?.layers.includes("a-poles")) return null;
+    }
   } else if (carrier?.kind !== "bag") return null;
   if (carrier) {
-    const belt = carrier.capacityMl === 2000 || carrier.id === "ceinture-trail-2";
     layers.push(belt ? "belt" : "pack");
     dye.pack = gearColors(carrier.id).color;
     if (carrier.capacityMl === 5000) layers.push("capacity5");
@@ -151,7 +158,7 @@ export function studioMesh(studio, avatar, items, shades = {}) {
     }
   }
   if (layers.some(name => !studio.parts.has(name))) return null;
-  const mesh = assemble(studio, layers, dye, avatar, carrier);
+  const mesh = assemble(studio, layers, dye, avatar, carrier, { poles });
   if (!avatar) {
     mesh.angle = carrier.capacityMl >= 20000 ? [2.57, .21] : [.49, carrier.capacityMl === 2000 ? .34 : .1];
   }
@@ -161,11 +168,11 @@ export function studioMesh(studio, avatar, items, shades = {}) {
 const finishes = { woven:1, jacket:1, shirt:1, shorts:1, pack:1, metal:2, gloss:3, flask:3, knit:4 };
 const textiles = new Set(["jacket", "shorts", "middle", "top"]);
 
-function assemble(studio, layers, dye, avatar, carrier, scale) {
+function assemble(studio, layers, dye, avatar, carrier, { scale, poles }) {
   const colors = studio.palette.map(sample => pigment(sample, dye));
   const surfaces = studio.palette.map(([role]) => finishes[role] ||
     (role === "fabric" && textiles.has(carrier?.kind) ? 1 : 0));
-  let n = 0, m = 0;
+  let n = poles?.ao.length || 0, m = poles?.indices.length || 0;
   for (const name of layers) {
     const part = studio.parts.get(name);
     n += part.count;
@@ -212,6 +219,24 @@ function assemble(studio, layers, dye, avatar, carrier, scale) {
       }
     }
     base += part.count;
+  }
+  if (poles) {
+    // The catalogue pair is already folded and sized. Turn it outwards
+    // against the back panel, in the same depth buffer as the runner.
+    const back = carrier.capacityMl >= 20000 ? -.392 : -.246;
+    for (const index of poles.indices) indices[at++] = base + index;
+    paint.set(poles.paint, 3*base);
+    finish.set(poles.finish, base);
+    ao.set(poles.ao, base);
+    for (let i=0, j=3*base; i<poles.positions.length; i+=3, j+=3) {
+      positions[j] = -poles.positions[i];
+      positions[j+1] = 1.24 + poles.positions[i+1];
+      positions[j+2] = back - poles.positions[i+2];
+      normals[j] = -poles.normals[i];
+      normals[j+1] = poles.normals[i+1];
+      normals[j+2] = -poles.normals[i+2];
+    }
+    layers.push("poles");
   }
   return { indices, positions, paint, normals, ao, layers, finish, portrait: !!avatar,
     projected: new Float32Array(3*n), lit: new Float32Array(3*n) };

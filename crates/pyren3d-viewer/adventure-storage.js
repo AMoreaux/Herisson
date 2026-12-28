@@ -6,15 +6,6 @@ import { zoneAction, storageItems } from "./adventure-drag.js";
 const kinds = { jacket: "Veste", shorts: "Short" };
 export const bagLabel = (bag, fallback = "Sac") => bag?.capacityMl === 2000 ? "Ceinture" : fallback;
 export const zoneLabel = (pack, slot) => pack?.storage?.flatMap(m => m.zones).find(z => z.slot === slot)?.label;
-export function storageTabs(pack, active) {
-  if (!pack.storage?.length) return "";
-  const labels = { ...kinds, bag: bagLabel(pack, "Sac à dos") };
-  return '<nav class="av-tabs av-storage-tabs" aria-label="Rangement">' +
-    [{ kind: "", id: "" }, ...pack.storage].map(({ kind, id }) =>
-      `<button data-av="storage" data-id="${esc(id)}" aria-pressed="${(active || "") === id}">${labels[kind] || "Tenue et objets"}</button>`
-    ).join("") + "</nav>";
-}
-
 const itemLabel = i => i.name + (i.qty > 1 ? " ×" + i.qty : "");
 const location = (pack, item) => zoneLabel(pack, item.slot) || "En main";
 const access = z => z.quick ? "En marche" : z.seconds ? "Arrêt " + z.seconds + " s" : "Sac retiré";
@@ -71,7 +62,7 @@ function sourceTile(pack, item, art, selected) {
 }
 
 function storageDetail(pack, items, source, choices) {
-  if (!source) return '<p>Aucun objet à ranger. Retrouve ta tenue et tes mains dans « Tenue et objets ».</p>';
+  if (!source) return '<p>Aucun objet à ranger. Retrouve ta tenue et tes mains dans « Sur moi ».</p>';
   const carbs = source.carbsG ?? product(source.id)?.alimentation?.glucides_g;
   const facts = [
     source.kind === "bottle" && `${num(source.waterMl)} / ${num(source.capacityMl)} ml`,
@@ -261,6 +252,10 @@ function mountChoices(root, pack, model, items, ui, commit, notice) {
   const pins = root.querySelectorAll(".av-storage-turn [data-zone]");
   const transfer = root.querySelector("[data-transfer]");
   let source = selectedItem(items, ui.stow);
+  // A pair of identical servings has only one row in the close-up.
+  // Keep the hand explicitly selected on the outfit before zooming in.
+  if (source?.fromSlot === "hand" && source.qty === 2 && ui.stow?.id === source.id && ui.stow.side)
+    source = { ...source, side: ui.stow.side };
   let choices = storageChoices(source, model);
   let destination;
   let drawThumbnail;
@@ -300,7 +295,7 @@ function mountChoices(root, pack, model, items, ui, commit, notice) {
   updatePins();
   function select(button) {
     source = selectedItem(items, { id:button.dataset.id, fromSlot:button.dataset.from });
-    ui.stow = { id:source.id, fromSlot:source.fromSlot };
+    ui.stow = { id:source.id, fromSlot:source.fromSlot, side:source.side };
     for (const b of root.querySelectorAll("[data-av=stow]")) b.setAttribute("aria-pressed", String(b === button));
     choices = storageChoices(source, model);
     details.innerHTML = storageDetail(pack, items, source, choices);
@@ -315,14 +310,17 @@ function mountChoices(root, pack, model, items, ui, commit, notice) {
     if (button.dataset.av === "pick") {
       // The inventory filters may still exclude the item chosen in the bag.
       ui.query = ui.category = "";
-      ui.stow = { id:source.id, fromSlot:source.fromSlot };
+      ui.stow = { id:source.id, fromSlot:source.fromSlot, side:source.side };
       return;
     }
     if (button !== transfer && !button.dataset.zone) return;
     if (pack.busyS) return notice("Action en cours.");
     if (button !== transfer) {
       const choice = choices.find(c => c.zone.slot === button.dataset.zone);
-      if (!choice?.action) return notice(choice?.reason || button.title);
+      if (!choice?.action) {
+        highlight(null);
+        return notice(choice?.reason || button.title);
+      }
       return highlight(choice);
     }
     if (!destination) return;
