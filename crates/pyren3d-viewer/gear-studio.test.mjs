@@ -41,6 +41,36 @@ test("l’équipement porté décide des couches et les mains occupées conserve
   assert.equal(studioMesh(studio, avatar, [...items,{kind:"helmet",slot:"worn"}]),null);
 });
 
+test("les bâtons repliés suivent le dos du sac sans déplacer le personnage ni changer sa pose", async () => {
+  const data = await readFile(new URL("./assets/gear-alpine.bin", import.meta.url));
+  const alpine = decodeStudio(new Uint8Array(data).buffer);
+  const poles = { id:"kiprun-trail-carbone-110", kind:"poles", slot:"strap", qty:1 };
+  const portrait = items => studioMesh(studio, avatar, items, {}, alpine);
+  for (const [capacityMl, id] of [[5000,poles.id], [12000,"kiprun-trail-aluminium-130"], [35000,"black-diamond-distance-carbon-z-120"]]) {
+    const items = [{...vest, capacityMl}, jacket, flask];
+    const alone = portrait(items);
+    const pair = { ...poles, id };
+    const gear = studioMesh(alpine, null, [pair]);
+    const equipped = portrait([...items, pair]);
+    assert.deepEqual(equipped.positions.subarray(0, alone.positions.length), alone.positions);
+    assert.deepEqual(equipped.paint.subarray(alone.paint.length), gear.paint);
+    const extra = equipped.positions.subarray(alone.positions.length);
+    assert.equal(extra.length, gear.positions.length);
+    assert.ok(extra.every((v,i) => i%3 !== 2 || v < (capacityMl >= 20000 ? -.35 : -.21)));
+    const indices = equipped.indices.subarray(alone.indices.length);
+    assert.equal(indices.length, gear.indices.length);
+    assert.ok(indices.every(i => i*3 >= alone.positions.length && i*3 < equipped.positions.length));
+  }
+  // If any gear cannot be represented, leave the original trail mesh intact.
+  assert.equal(studioMesh(studio, avatar, [vest, poles]), null);
+  assert.equal(portrait([vest, {...poles, id:"absent"}]), null);
+  assert.equal(portrait([vest, {...poles, slot:"hand"}]), null);
+  assert.equal(portrait([vest, poles, {kind:"axe", slot:"strap"}]), null);
+  assert.equal(portrait([vest, poles, {...flask, slot:"hand"}]), null);
+  assert.equal(portrait([{...vest, capacityMl:2000}, poles]), null);
+  assert.equal(portrait([poles]), null);
+});
+
 test("les deux bretelles, le tuyau et la ceinture utilisent leurs propres fixations", () => {
   const belt = { ...vest, id:"ceinture-trail-2", capacityMl:2000 };
   assert.deepEqual(studioMesh(studio,null,[belt, flask]).layers, ["belt","beltflask"]);

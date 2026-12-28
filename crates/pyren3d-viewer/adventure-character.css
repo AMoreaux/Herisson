@@ -392,9 +392,142 @@
 }
 @media (max-width: 760px), (max-height: 510px) {
   .av-dialog .av-scroll > .av-tabs button { font-size: 13px; padding: 4px 2px; }
-  .av-dialog .av-storage-tabs button:first-child { flex: 1.9; }
 }
 @media (min-width: 500px) and (max-width: 650px) and (max-height: 510px) {
   .av-dialog .av-roster button { font-size: 11px; flex-direction: column; gap: 2px; }
   .av-dialog[data-roster] > header strong { font-size: 13px; }
+}
+
+/* The turntable uses the whole panel. Only the two strips of equipment
+   intercept taps, so the player can rotate the model between the buttons. */
+.av-equipment > .av-outfit { display: grid; }
+.av-doll.av-outfit {
+  container: outfit / size;
+  position: relative;
+  grid-template: minmax(0, 1fr) auto / 100%;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background:
+    linear-gradient(#060b1285, #060b121a 43%, #060b1224 72%, #070c15b8),
+    url("assets/adventure-gear.webp") center / cover, #473c36;
+}
+.av-outfit > strong {
+  position: absolute;
+  top: clamp(8px, 3cqh, 24px);
+  left: 4cqw;
+  max-width: 34cqw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-left: .5em;
+  border-left: 3px solid var(--av-gold);
+  font-size: clamp(14px, min(4.5cqw, 4cqh), 30px);
+  letter-spacing: -.02em;
+  text-shadow: 0 2px 6px #000;
+  pointer-events: none;
+}
+.av-doll.av-outfit > canvas[data-model] {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  background: none;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.av-doll.av-outfit > canvas[data-model]:active { cursor: grabbing; }
+.av-outfit > canvas:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+.av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) {
+  position: absolute;
+  inset-block: max(32px, 12cqh) 6cqh;
+  width: min(24cqw, 180px);
+  padding: 4px;
+  align-content: safe center;
+  gap: clamp(6px, 2cqh, 18px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  pointer-events: none;
+}
+.av-outfit-left { left: 1.5cqw; }
+.av-outfit-right { right: 1.5cqw; }
+.av-doll.av-outfit .av-anchor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  gap: 6px;
+  padding: 6px;
+  background: #071523ed;
+  border-color: #9eb4c9;
+  font-size: clamp(12px, 2.4cqw, 17px);
+  pointer-events: auto;
+}
+.av-outfit .av-anchor span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.av-outfit .av-anchor .av-art { flex: none; width: min(6cqw, 44px); height: min(6cqw, 44px); }
+.av-doll.av-outfit .av-anchor[aria-current] {
+  color: var(--av-gold);
+  background: var(--av-selected);
+  border-color: var(--av-gold);
+  box-shadow: inset 0 0 0 1px var(--av-gold);
+}
+.av-doll.av-outfit .av-anchor:not([data-equipped]) { background: #071523cc; }
+.av-doll.av-outfit .av-anchor[data-av=browse]:not([data-equipped])::before {
+  margin: 0;
+  top: 4px;
+  left: 4px;
+}
+.av-doll.av-outfit > .av-face {
+  display: flex;
+  gap: 0;
+  margin-bottom: clamp(6px, 3cqh, 24px);
+  border: 1px solid #8199ae;
+  background: #050f1ae8;
+}
+.av-outfit .av-face button {
+  min-height: 40px;
+  padding: 5px clamp(14px, 4.5cqw, 36px);
+  margin: -1px;
+  color: white;
+  font-size: var(--av-body);
+  border: 2px solid transparent;
+  background: transparent;
+}
+.av-outfit .av-face button[aria-pressed=true] {
+  color: var(--av-gold);
+  background: var(--av-selected);
+  border-color: var(--av-gold);
+}
+@container outfit (max-width: 480px) or (max-height: 380px) {
+  .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) {
+    inset-block: max(29px, 10cqh) 4px;
+    width: 29cqw;
+    gap: 4px;
+  }
+  .av-doll.av-outfit .av-anchor { font-size: 12px; min-height: 38px; padding: 3px; gap: 3px; }
+  .av-outfit .av-anchor .av-art { width: 24px; height: 24px; }
+  .av-outfit .av-face button { min-height: 36px; font-size: 13px; padding: 3px 3.5cqw; }
+}
+@container outfit (max-width: 360px) {
+  .av-doll.av-outfit .av-anchor { justify-content: center; font-size: 11px; }
+  .av-outfit .av-anchor .av-art { width: 20px; height: 20px; }
+  .av-outfit .av-face button { padding-inline: 2.5cqw; }
+}
+@container outfit (max-width: 310px) {
+  .av-doll.av-outfit .av-anchor { flex-direction: column; padding: 1px; gap: 0; }
+}
+@container outfit (min-height: 381px) and (max-width: 480px) {
+  .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) { width: 23cqw; gap: 2cqh; }
+  .av-doll.av-outfit .av-anchor { flex-direction: column; padding: 4px 1px; }
+  .av-outfit .av-anchor .av-art { width: 8cqw; height: 8cqw; }
+}
+@container outfit (max-height: 205px) {
+  .av-doll.av-outfit > strong { display: none; }
+  .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) { inset-block: 0; gap: 2px; }
+  .av-doll.av-outfit .av-anchor { min-height: 34px; }
 }

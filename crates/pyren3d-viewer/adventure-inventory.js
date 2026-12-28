@@ -1,6 +1,8 @@
-import { bagLabel, storageTabs, storagePanel, zoneLabel } from "./adventure-storage.js";
+import { equipment, contentsLabel, replacementIssues, selectedCargo } from "./adventure-equipment.js";
+import { outfit } from "./adventure-outfit.js";
+import { bagLabel, storagePanel, zoneLabel } from "./adventure-storage.js";
 import { acceptsDose, acceptsTablet, dilution, sequenceEditor } from "./adventure-sequence.js";
-import { bothHands, storageItems, storageLabels } from "./adventure-drag.js";
+import { bothHands, dropChoices, storageLabels } from "./adventure-drag.js";
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
 import { actions, button, gearTime, clock, drop, drops, head, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
@@ -852,12 +854,12 @@ function addToWater(id, bottle, label) {
   return button("eat", label, id, `data-bottle="${esc(bottle.id)}"`);
 }
 
-function additions(item, pack) {
+function additions(item, pack, origin) {
   const carried = pack.items.filter(i => i.qty);
   const ops = [];
   if (item.kind === "food") {
     const ml = dilution(item);
-    if (!ml) return [main("eat", item.slot === "bag" ? "Sortir et manger" : "Manger", item.id)];
+    if (!ml) return [main("eat", (item.slot === "bag" ? "Sortir et manger" : "Manger") + origin, item.id)];
     for (const b of carried.filter(b => acceptsDose(b, ml)))
       ops.push(addToWater(item.id, b, "Ajouter à " + b.name + " · " + (b.waterMl ? num(b.waterMl) + " ml" : "vide")));
     if (!ops.length) ops.push(note("Il faut un contenant de " + num(ml) + " ml minimum sans boisson préparée."));
@@ -868,13 +870,36 @@ function additions(item, pack) {
     for (const powder of carried.filter(i => i.kind === "food" && dilution(i) > 0 && acceptsDose(item, dilution(i))))
       ops.push(addToWater(powder.id, item, "Ajouter " + powder.name));
   }
+  // Drinking through a hose or from a held flask may still be possible.
+  // Only mixing and treating water share the refill gesture's hand check.
+  if (ops.length && pack.handErrors?.fill) return [note("Préparation indisponible. " + pack.handErrors.fill)];
   return ops;
 }
 
 const canRefill = i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl;
 
-function useItem(i, s, reserve) {
+// An item can span several pockets. Only the portion previews know which
+// hand to free and how long retrieving the selected portion takes.
+function portionMoves(source, pack) {
+  const buttons = [];
+  for (const {op, data, error, label, seconds} of dropChoices(source, pack).values()) {
+    if (op !== "move" || error) continue;
+    const attrs = [`data-slot="${esc(data.slot)}"`];
+    if (data.fromSlot) attrs.push(`data-from="${esc(data.fromSlot)}"`);
+    if (data.side) attrs.push(`data-side="${esc(data.side)}"`);
+    buttons.push(button("move", label + (seconds ? " · " + seconds + " s" : ""), source.id, attrs.join(" ")));
+  }
+  const origin = source.side === "left" ? "Main gauche" : source.side === "right" ? "Main droite"
+    : portionLocations(source, pack);
+  return row("Déplacer 1 portion", origin) +
+    (buttons.length ? actions(...buttons) : note(source.moveError || "Aucun déplacement possible."));
+}
+
+function useItem(i, s, reserve, stow) {
   if (reserve && !s.here?.guarded) return "";
+  const source = !reserve && i.portions && stow?.id === i.id && stow.fromSlot && selectedCargo(s.pack, stow);
+  // Eating and depositing still use the simulator's first available portion.
+  const origin = source && i.slot !== source.slot ? " · " + (zoneLabel(s.pack, i.slot) || slotNames[i.slot]) : "";
   const ops = [];
   if (!reserve) {
     if (i.accessible !== false && i.id === "couverture" && !s.status?.cold?.blanket)
@@ -886,12 +911,12 @@ function useItem(i, s, reserve) {
       if (i.handError && usable && !s.pack.handActivity)
         ops.push(main("free-hands", "Libérer les mains" + (i.untreated ? " · risque de nausée" : ""), i.id));
       else ops.push(note(i.handError || "Libère une main."));
-    } else if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack));
+    } else if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack, origin));
     if (i.kind === "bottle" && i.waterMl && i.accessible !== false) {
       const action = i.slot === "bag" && !i.hose ? "Sortir et boire" : "Boire une gorgée";
       ops.push(main("drink", action + (i.untreated ? " · risque de nausée" : ""), i.id));
     }
-    if (s.here?.guarded && canRefill(i)) ops.push(button("fill", "Remplir gratuitement"));
+    if (s.here?.guarded && canRefill(i)) ops.push(button("fill", "Remplir gratuitement tous les contenants"));
     if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
       ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
     if (i.accessible !== false && i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
@@ -900,13 +925,17 @@ function useItem(i, s, reserve) {
         button("light", label, i.id, `data-mode="${mode}" aria-pressed="${s.pack.light === mode}"`)));
     }
   }
-  if (!reserve && i.portions) ops.push(note(i.slot === "hand" ? "Tu ranges une portion à la fois." :
-    "Tu prends une portion en main. Pour déplacer une seule portion entre deux poches, utilise les onglets de rangement."));
+  if (!reserve && i.portions && !source) {
+    ops.push(note(i.slot === "hand" ? "Tu ranges une portion à la fois." :
+      "Pour déplacer une seule portion, sélectionne-la dans son rangement."));
+  }
   const blocked = new Set();
   let impact = "";
   for (const move of i.moves || []) {
     const take = move.slot === i.slot || !i.qty;
     if (take !== reserve || (!s.here?.guarded && move.slot === "reserve")) continue;
+    // The aggregate move to or from a hand always uses the primary slot.
+    if (source && move.slot !== "reserve" && (i.slot === "hand" || move.slot === "hand")) continue;
     if (move.error && !s.pack.capacityMl && ["pocket", "strap", "bag"].includes(move.slot)) {
       blocked.add("Sac compatible requis pour le rangement.");
       continue;
@@ -931,10 +960,13 @@ function useItem(i, s, reserve) {
       continue;
     }
     const verb = move.slot === "bag" && s.pack.capacityMl === 2000 ? "Ranger dans la ceinture" : verbs[move.slot];
-    const label = (take && i.qty ? "Reprendre une unité" : verb) + (move.seconds ? " · " + move.seconds + " s" : "");
+    const whole = !reserve && i.portions && i.slot !== "hand" && move.slot !== "reserve";
+    const label = (whole ? "Toute la pile (×" + i.qty + ") · " : "") +
+      (take && i.qty ? "Reprendre une unité" : verb) + (move.slot === "reserve" ? origin : "") +
+      (move.seconds ? " · " + move.seconds + " s" : "");
     ops.push(button("move", label, i.id, `data-slot="${esc(move.slot)}"${reserve && !ops.length ? ' class="av-primary"' : ""}`));
   }
-  return (impact ? note(impact) : "") + (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
+  return (source ? portionMoves(source, s.pack) : "") + (impact ? note(impact) : "") + (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
 }
 
 function replacement(item) {
@@ -1021,6 +1053,7 @@ function describe(i, s, ui, group) {
   const lamp = !shop && i.kind === "lamp"
     ? row(i.low ? "Batterie faible" : "Charge", num(i.chargePct) + " %" +
       (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : "")) : "";
+  const conflicts = (reserve || shop) && i.kind === "bag" ? replacementIssues(s.pack, i) : [];
   const pay = shop && !s.store && s.here?.guarded && !i.owned && !i.reason;
   return `<section class="av-detail" ${shop ? "data-offer" : ""} data-item="${esc(i.id)}" aria-label="Fiche objet">
     <button class="av-sheet-close" data-av="item-close" aria-label="Retour à la liste">⌄</button>
@@ -1028,6 +1061,8 @@ function describe(i, s, ui, group) {
       <div class="av-stage">${visual}</div>
       <h3>${esc(fullName(i))}</h3>${choices}
       ${shop && i.replace ? replacement(i) : ""}
+      ${conflicts.length ? `<div class="av-pack-issues"><strong>Avant d’équiper ce sac</strong>
+        ${conflicts.map(note).join("")}${button("section", "Réorganiser mes affaires", "pack")}</div>` : ""}
       ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.verified ? (i.unlocked ? "Succès vérifié" : "À valider en suivi vérifié") : (i.unlocked ? "Succès obtenu" : "Succès à obtenir")} · <strong>${esc(i.requirement)}</strong></p>` : ""}
       ${shop && i.seller ? note("Exclusivité · " + i.seller) : ""}
       ${i.reason && !i.seller && (!i.requirement || i.unlocked) ? note(i.reason) : ""}
@@ -1037,7 +1072,7 @@ function describe(i, s, ui, group) {
       ${!shop && i.lanternS ? lanternRow("Autonomie", i, s.status?.camp?.lantern?.id === i.id ? s.status.camp.lantern : null) : ""}
       ${!shop && i.unit ? row(reserve ? "Restant dans le coffre" : "Restant dans le sac",
         num(reserve ? i.unitsReserve : i.unitsLeft) + " " + i.unit) : ""}
-      ${!shop ? useItem(i, s, reserve) : ""}
+      ${!shop ? useItem(i, s, reserve, ui.stow) : ""}
       ${note(fact({ ...i, defaultSlot: null }))}
       ${climbingDetails(i.kind, s.pack.climbing)}
       ${manage}
@@ -1074,6 +1109,28 @@ export function currentLayout(items) {
     if (i.portions?.length > 1) placement.push(i.portions.slice(1).map(p => [p.slot, p.qty]));
     return [i.id, placement];
   }));
+}
+
+// A kit stores the total and the secondary locations. Preserve the portions
+// at hand when resizing a split stack, adjusting the main compartment first.
+export function kitPlacement(slot, qty, split) {
+  if (!split || split[0] !== slot || !Number.isInteger(qty) || qty < 1) return [slot, qty];
+  if (qty === split[1]) return split;
+  const parts = [];
+  let rest = qty;
+  for (const part of kitPortions(split)) {
+    if (part.slot === "bag") continue;
+    const keep = Math.min(part.qty, rest);
+    parts.push([part.slot, keep]);
+    rest -= keep;
+    if (!rest) break;
+  }
+  if (rest) {
+    if (slot === "bag") parts.unshift(["bag", rest]);
+    else parts.push(["bag", rest]);
+  }
+  const [[primary], ...extra] = parts;
+  return extra.length ? [primary, qty, extra] : [primary, qty];
 }
 
 function kitEditor(items, kit, plan) {
@@ -1203,26 +1260,20 @@ function kitPanel(s, plan) {
   </section>`;
 }
 
-function contentsLabel(i) {
-  const volume = i.waterMl ? num(i.waterMl) + " ml" : "Vide";
-  const label = i.drinkName ? i.drinkName + " · " + (i.waterMl ? volume : "À remplir") + " · " + num(i.drinkCarbsG, 1) + " g de glucides" : volume;
-  return label + (i.pendingTablet ? " · Pastille en attente" : "");
-}
-
 function fieldTools(s, kitsOpen) {
   const cold = s.status?.cold;
   const tools = [];
-  if (s.here?.guarded) {
+  if (s.here?.guarded && kitsOpen) {
     tools.push(`<button data-av="kits" aria-pressed="${kitsOpen}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
         <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
       </svg>Mes kits</button>`);
-    tools.push(button("wardrobe", "Vestiaire"));
   }
+  if (s.here?.guarded) tools.push(button("wardrobe", "Vestiaire"));
   const tablets = s.pack.tablets || 0;
   let warning = "";
-  if (s.here?.guarded && s.pack.items.some(canRefill)) tools.push(button("fill", "Remplir d’eau"));
+  if (s.here?.guarded && s.pack.items.some(canRefill)) tools.push(button("fill", "Remplir d’eau tous les contenants"));
   else if (!s.here?.guarded && s.water) {
     const treat = s.filteredSource && !s.hasFilter;
     if (treat && !tablets) warning += note("Eau non traitée · risque de nausée uniquement si tu la bois.");
@@ -1274,23 +1325,6 @@ function loadout(pack, capacity) {
       ${pack.capacityMl ? `<progress aria-label="Volume utilisé" value="${pack.usedMl}" max="${pack.capacityMl}"></progress>` : ""}</span>
     <span>Eau <b>${capacity ? litres(pack.waterMl) + " / " + litres(capacity) : num(pack.waterMl) + " ml"}</b></span>
   </div>`;
-}
-
-function character(s) {
-  const anchors = [
-    ["lamp", "Lampe", "light"], ["top", "Haut", "layers"], ["middle", "Isolation", "insulation"], ["jacket", "Veste", "jackets"],
-    ["bag", bagLabel(s.pack), "bags"], ["bottle", "Eau", "water"], ["shorts", "Short", "shorts"], ["shoes", "Pieds", "shoes"],
-  ];
-  const slots = anchors.map(([kind, label, category]) => {
-    const item = s.pack.items?.find(i => i.kind === kind && i.qty && !["bag", "strap"].includes(i.slot));
-    if (kind === "bottle" && item?.capacityMl <= 500) label = "Flasque";
-    const action = s.store ? "disabled" : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
-      s.here?.guarded ? 'data-av="browse" data-id="' + category + '"' : "disabled";
-    const hint = item ? "Fiche · " + fullName(item) : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
-    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor" data-kind="${kind}" ${item ? `data-equipped="${esc(item.id)}"` : ""} ${item && kind === "bottle" ? "data-tutorial-bottle" : ""}>
-      ${art(item || { kind })}<span>${label}</span></button>`;
-  });
-  return `<div class="av-doll"><div>${slots.slice(0, 4).join("")}</div><canvas width="380" height="480" data-model tabindex="0" aria-label="Mon équipement en 3D, glisse ou utilise les flèches pour tourner"></canvas><div>${slots.slice(4).join("")}</div></div>`;
 }
 
 function empty(s, ui) {
@@ -1346,43 +1380,6 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
   </section>`;
 }
 
-function fieldPack(s, ui, wait) {
-  const stock = inventoryRows(s, "pack");
-  const cargo = storageItems({ items: stock }).filter(i => !["worn", "hand"].includes(i.slot));
-  const options = { section: "pack", query: ui.query, category: ui.category };
-  const rows = groups(options, cargo);
-  const item = stock.find(i => i.id === ui.selected);
-  const sections = [
-    [bagLabel(s.pack, "Dans le sac"), ["bag", "strap"]],
-    ["Porte-flasques", ["pocket", "flaskright"]],
-    ["Poche à eau", ["hose"]],
-    [s.pack.capacityMl === 2000 ? "Poche de ceinture" : "Poches du sac", ["waist", "sideleft", "sideright", "rear"]],
-    ["Poche de veste", ["jacket", "coatleft", "coatright"]],
-    ["Poches du short", ["shortleft", "shortright", "shortback"]],
-  ];
-  const contents = sections.map(([title, slots]) => {
-    const cards = rows.filter(([i]) => slots.includes(i.slot)).map(group => tile(group, item?.id, "pack", s)).join("");
-    return cards ? `<section><h3>${title}</h3><div class="av-grid">${cards}</div></section>` : "";
-  }).join("");
-  const filtered = ui.query || ui.category;
-  const tools = fieldTools(s, false);
-  return wait + loadout(s.pack, s.autonomy?.capacityMl) + `<div class="av-workbench av-field-pack" data-inventory ${item ? "data-selected" : ""}>
-    <div class="av-browse">
-      ${filtered || cargo.length > 6 ? filters(options, cargo) : ""}
-      <div class="av-list" tabindex="0" aria-label="Sac et équipement">
-        <div class="av-cargo">
-          ${!filtered || ui.steps?.length ? sequenceEditor(s, ui.steps) : ""}
-          ${!filtered ? provisions(s) : ""}
-          ${contents || (filtered ? empty(s, options) : `<p class="av-empty">${stock.length ? "Sac vide" : "Aucun objet emporté."}</p>`)}
-          ${!filtered && tools ? `<div class="av-field-tools">${tools}</div>` : ""}
-        </div>
-        ${item ? "" : fieldCharacter(stock, s.pack.handsFree)}
-      </div>
-    </div>
-    ${item ? describe(item, s, options, [item]) : "<div hidden></div>"}
-  </div>`;
-}
-
 export function inventory(s, view, ui = {}) {
   const shop = view === "shop";
   const hut = s.store || s.here;
@@ -1390,10 +1387,32 @@ export function inventory(s, view, ui = {}) {
   const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
   const storage = !shop && ui.section !== "reserve" && !ui.kit && !ui.selected;
   const model = storage && s.pack.storage?.find(m => m.id === ui.storage);
-  const tabs3d = storage ? storageTabs(s.pack, model?.id) : "";
-  if (!shop && !s.here?.guarded)
-    return model ? wait + tabs3d + storagePanel(s.pack, model, art, s.avatar?.name, ui) : tabs3d + fieldPack(s, ui, wait);
-  const section = shop ? "shop" : ui.section === "reserve" ? "reserve" : "pack";
+  const section = shop ? "shop" : ui.section === "reserve" && s.here?.guarded ? "reserve" : "pack";
+  if (model) {
+    const back = button("back", "‹ Sur moi");
+    const info = button("pick", "Fiche de la pièce", model.id);
+    return `<div class="av-equip-return">${back}${info}</div>` + wait +
+      storagePanel(s.pack, model, art, s.avatar?.name, ui);
+  }
+  if (section === "pack" && (!ui.kit || !s.here?.guarded)) {
+    const stock = inventoryRows(s, "pack");
+    const item = stock.find(i => i.id === ui.selected);
+    const options = { ...ui, section };
+    const filtered = ui.query || ui.category;
+    const visible = groups(options, stock).flat();
+    const tablet = visible.find(i => i.kind === "tablet");
+    const tools = fieldTools(s, false);
+    return wait + equipment(s, ui, art, {
+      avatar: outfit(s, ui, art),
+      panel: item && describe(item, s, options, [item]),
+      stock: visible.filter(i => i.kind !== "tablet"),
+      filters: ui.findGear || filtered ? filters(options, stock) : "",
+      empty: tablet ? "" : empty(s, options),
+      tools: (tablet ? tile([tablet], null, section, s) : "") +
+        (outside && (!filtered || ui.steps?.length) ? sequenceEditor(s, ui.steps) : "") +
+        (filtered ? "" : provisions(s) + (tools ? `<div class="av-field-tools">${tools}</div>` : "")),
+    });
+  }
   // In the single-column shop the first item is not visible until selected.
   const compact = shop && ui.compact;
   const stock = inventoryRows(s, section);
@@ -1407,17 +1426,16 @@ export function inventory(s, view, ui = {}) {
 
 
   const tabs = { pack: "Équipement", reserve: "Coffre", shop: "Boutique" };
-  const nav = s.store ? "" : `<nav class="av-tabs av-material-tabs" aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
-    return button("section", key === "shop" && outside ? "Catalogue" : title, key, `aria-pressed="${key === section}"`);
-  }).join("")}</nav>`;
+  const nav = s.store || kitsOpen ? "" : `<div class="av-equip-return">
+    ${button("section", "‹ Sur moi", "pack")}<strong>${shop && outside ? "Catalogue" : tabs[section]}</strong>
+    ${s.here?.guarded ? button("section", shop ? "Coffre" : "Boutique", shop ? "reserve" : "shop") : ""}</div>`;
   const plan = kitsOpen && s.pack.plans?.find(p => p.name === ui.kit.name);
   if (kitsOpen && s.here?.guarded && (ui.kit.updating || !plan))
     return nav + wait + kitEditor(s.pack.items, ui.kit, plan);
   const panel = plan ? kitPanel(s, plan) : item ? describe(item, s, { ...ui, section }, group)
-    : shop ? "<div hidden></div>" : character(s);
+    : shop ? "<div hidden></div>" : outfit(s, ui, art);
   if (compact && ui.panelOnly) return panel;
-  if (model) return nav + wait + tabs3d + storagePanel(s.pack, model, art, s.avatar?.name, ui);
-  const top = nav + wait + tabs3d + loadout(s.pack, s.autonomy?.capacityMl);
+  const top = nav + wait + loadout(s.pack, s.autonomy?.capacityMl);
   const tiles = list.map(g => tile(g, compact ? null : item?.id, section, s, ui.sort)).join("");
   const tabletName = "Pastille de purification";
   const sellsTablets = shop && !s.store && s.here?.guarded;

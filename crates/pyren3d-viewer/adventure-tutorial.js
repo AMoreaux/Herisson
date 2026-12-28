@@ -63,6 +63,7 @@ const button = (action, text) => `<button type="button" data-lesson="${action}">
 const badge = '<img src="assets/app/mark.png" alt="" width="32" height="32">';
 const book = '#av-quick [data-av="book"]';
 const close = '[data-av="close"]';
+const storageView = ".av-equipment:not([data-selected]), .av-storage";
 
 const loopDetail = '.av-quest-detail[data-target^="hospice-"]';
 
@@ -123,12 +124,23 @@ export function lesson(p, s, page, touch, detail) {
         "Suis la flèche orange. Utilise Rejoindre ou Vers la porte, puis Entrer au refuge.", "#av-goal"];
     case 5:
       if (page === "pack") {
-        if (detail?.matches?.(".av-storage")) {
-          const bottle = '.av-storage [data-kind="bottle"]';
-          if (detail.querySelector('[data-av="pick"][data-kind="bottle"]'))
-            return ["Ouvre la fiche de la flasque", p.drank ? "Choisis Fiche pour refaire le plein." : "Choisis Fiche, puis Boire une gorgée.", bottle + '[data-av="pick"]'];
-          return ["Sélectionne ta flasque", "Dans l’inventaire, sélectionne ta flasque puis ouvre sa fiche.", bottle + '[data-av="stow"]'];
+        if (detail?.matches?.(storageView)) {
+          if (p.drank && detail.querySelector('[data-av="fill"]'))
+            return ["Refais le plein", "Remplis tous tes contenants gratuitement au refuge.", '.av-equipment [data-av="fill"]'];
+          const bottle = ':is([data-tutorial-bottle], [data-kind="bottle"])';
+          const sheet = ':is(.av-arrange, .av-storage) [data-av="pick"]' + bottle;
+          if (detail.querySelector(sheet))
+            return ["Ouvre la fiche de la flasque", p.drank ? "Choisis Fiche pour refaire le plein." : "Choisis Fiche, puis Boire une gorgée.", sheet];
+          const flask = bottle + '[data-av="stow"]';
+          if (!detail.querySelector(flask) && detail.querySelector(".av-filters")) {
+            const clear = '[data-av="clear"]';
+            return ["Retrouve ta flasque", "Efface les filtres pour retrouver ta flasque.",
+              detail.querySelector(clear) ? clear : '[data-av="find-gear"]'];
+          }
+          return ["Sélectionne ta flasque", "Dans Équipement, sélectionne ta flasque puis ouvre sa fiche.", flask];
         }
+        if (detail?.matches?.(".av-detail[data-item]") && !detail.querySelector(p.drank ? '[data-av="fill"]' : '[data-av="drink"]'))
+          return ["Retrouve ta flasque", "Reviens à Équipement et sélectionne ta flasque.", 'header [data-av="back"]'];
         if (!p.drank) return ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", '[data-av="drink"], [data-tutorial-bottle]'];
         if (detail?.querySelector('[data-av="fill"]'))
           return ["Refais le plein", "Choisis Remplir gratuitement pour faire le plein de toutes tes flasques.", '.av-detail [data-av="fill"]'];
@@ -234,17 +246,18 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     }
     return tip;
   }
-  const keepVisible = new ResizeObserver(() => highlighted?.scrollIntoView({ block: "nearest" }));
+  const keepVisible = new ResizeObserver(() => {
+    // Keep the highlighted flask or refill button clear of the edge of the list.
+    highlighted?.scrollIntoView({ block: highlighted.closest(".av-equipment .av-list") ? "center" : "nearest" });
+  });
   function mark(el) {
     if (el === highlighted) return;
     keepVisible.disconnect();
     highlighted?.removeAttribute("data-lesson-target");
     highlighted = el;
     el?.setAttribute("data-lesson-target", "");
-    if (inStorage && el?.matches('[data-av="pick"], [data-av="stow"]'))
-      keepVisible.observe(el.closest(".av-storage"));
-    if (page === "pack" && el?.matches('[data-av="fill"], [data-av="drink"]'))
-      keepVisible.observe(el.closest(".av-info, .av-list") || dialog);
+    if (page === "pack" && el?.matches('[data-av="pick"], [data-av="stow"], [data-av="fill"], [data-av="drink"]'))
+      keepVisible.observe(el.closest(".av-info, .av-list, .av-arrange, .av-storage") || dialog);
   }
   function hide() {
     mark(null);
@@ -319,7 +332,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
         <div>${j.room === firstHut ? button("meadow", "Boucle des prairies") : ""}${button("isard", "Observer un isard")}${button("summit", "Choisir un sommet")}${button("free", "Explorer librement")}</div>`;
     } else if (p.mode === "playing") {
       if (page && !["book", "pack", "board", "advice", "collections", "feats", "outings"].includes(page)) return hide();
-      const storage = page === "pack" && host.querySelector(".av-storage");
+      const storage = page === "pack" && host.querySelector(storageView);
       inStorage = !!storage;
       if (!inStorage) expandStorage = false;
       const folded = inStorage ? !expandStorage : p.small;

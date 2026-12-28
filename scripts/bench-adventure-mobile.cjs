@@ -88,7 +88,7 @@ async function exercise(samples) {
   const at = selector => document.querySelector(selector);
   const controls = at("#av-quick");
   controls.hidden = false;
-  controls.insertAdjacentHTML("beforeend", '<button data-av="shop">Boutique</button><button data-av="pack">Sac</button><button data-av="advice">Gardien</button>');
+  controls.insertAdjacentHTML("beforeend", '<button data-av="shop">Boutique</button><button data-av="pack">Équipement</button><button data-av="advice">Gardien</button>');
   const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   async function settle() {
     await frame();
@@ -309,6 +309,10 @@ async function checkPlayerTabs(page) {
     for (const id of ["character", "athlete", "pack", "feats"]) {
       await page.locator(`.av-roster [data-id="${id}"]`).tap();
       assert.equal(await page.locator(".av-roster [aria-current]").getAttribute("data-id"), id);
+      if (id === "pack") {
+        await page.locator(".av-equipment[data-inventory] .av-outfit canvas[data-model]").waitFor();
+        assert.equal(await page.locator(".av-material-tabs, .av-storage-tabs").count(), 0);
+      }
       const positions = await tabs.evaluateAll(buttons => buttons.map(button => {
         const { x, y, width, height } = button.getBoundingClientRect();
         if (button.scrollWidth > button.clientWidth + 1 || x < 0 || x + width > innerWidth)
@@ -411,6 +415,10 @@ async function exerciseStorageDrag(page, engine) {
     window.storageMoves = [];
     window.pyren3dCourse = raw => {
       const request = JSON.parse(raw);
+      if (request.op === "eat") {
+        window.storageMoves.push(request);
+        return "{}";
+      }
       if (request.op === "move") {
         window.storageMoves.push(request);
         if (after) {
@@ -427,14 +435,17 @@ async function exerciseStorageDrag(page, engine) {
     };
     adventureDesk();
     const controls = document.querySelector("#av-quick");
-    controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Sac</button>');
+    controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Équipement</button>');
     controls.querySelector("[data-av=pack]").click();
   }, data);
   const starter = { pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" } };
   await openPack(starter);
-  await page.locator('.av-storage-tabs [data-id="ceinture-trail-2"]').tap();
+  const equipment = page.locator(".av-equipment[data-inventory]");
+  const carried = id => equipment.locator(`.av-list [data-av=stow][data-id="${id}"]`);
+  const flaskId = "salomon-soft-flask-500-42";
+  await equipment.locator('.av-outfit [data-av=focus-gear][data-id="ceinture-trail-2"]').tap();
   const source = page.locator(`.av-storage [data-av=stow][data-id="${bar}"]`);
-  const flaskTile = page.locator('.av-storage [data-av=stow][data-id="salomon-soft-flask-500-42"]');
+  const flaskTile = page.locator(`.av-storage [data-av=stow][data-id="${flaskId}"]`);
   const art = source.locator('.av-art[data-studio="ready"]');
   const pocket = ".av-storage-turn button[data-zone=pocket]";
   const jacket = ".av-drop-tray [data-target=jacket]";
@@ -554,7 +565,7 @@ async function exerciseStorageDrag(page, engine) {
     // drag. Start the tap and keyboard scenario with a fresh inventory.
     await page.reload();
     await openPack(starter);
-    await page.locator('.av-storage-tabs button').filter({ hasText: /^Short$/ }).tap();
+    await equipment.locator('.av-outfit [data-av=focus-gear][data-kind=shorts]').tap();
     await page.locator('.av-storage-turn > canvas[data-studio="ready"]').waitFor();
     const row = page.locator('.av-zones [data-zone=shortleft]');
     const pin = page.locator('.av-storage-turn [data-zone=shortleft]');
@@ -581,17 +592,105 @@ async function exerciseStorageDrag(page, engine) {
     assert.equal(await row.getAttribute("data-current"), "");
     assert.equal(await pin.getAttribute("aria-pressed"), "false");
     assert.ok(await confirmMove.isDisabled());
+    await page.keyboard.press("Escape");
+    await equipment.waitFor();
+    assert.ok(await equipment.locator('[data-kind=shorts][data-av=focus-gear]').evaluate(el => el === document.activeElement));
 
+    // The full outfit allows the same move without opening the garment.
+    // Switching the intended pocket must never commit a move by itself.
+    await page.reload();
+    const powder = { id: "decathlon-iso-plus-orange", kind: "food", name: "ISO+ orange", qty: 1, slot: "bag" };
+    const mixed = { ...starter.pack.items.find(i => i.id === flaskId), id: "flasque-citron",
+      slot: "bag", drinkName: "Citron", drinkCarbsG: 30 };
+    await openPack({ ...starter, pack: { ...starter.pack, items: [...starter.pack.items, powder, mixed] } });
+    for (const section of ["reserve", "shop"]) {
+      await equipment.locator(`[data-av=section][data-id="${section}"]`).tap();
+      await page.locator(`.av-workbench[data-${section === "reserve" ? "chest" : "shop"}]`).waitFor();
+      await page.keyboard.press("Escape");
+      await equipment.waitFor();
+    }
+    await carried(flaskId).tap();
+    await equipment.locator(".av-arrange [data-av=pick][data-tutorial-bottle]").tap();
+    await page.locator(".av-detail [data-av=drink]").waitFor();
+    await page.locator("#av-dialog [data-av=back]").tap();
+    await carried(bar).tap();
+    const pocketRow = equipment.locator(".av-list [data-zone=shortleft]");
+    const destination = equipment.locator(".av-arrange [data-zone=shortleft]");
+    const transfer = equipment.locator("[data-transfer]");
+    assert.equal(await transfer.count(), 0);
+    await destination.tap();
+    assert.equal(await pocketRow.getAttribute("data-targeted"), "");
+    await equipment.locator(".av-arrange [data-zone=shortright]").tap();
+    assert.equal(await pocketRow.getAttribute("data-targeted"), null);
+    if (session) await pocketRow.tap();
+    else await pocketRow.press("Enter");
+    assert.equal(await destination.getAttribute("aria-pressed"), "true");
+    await checkEnd([]);
+    await transfer.tap();
+    const moved = { action: "adventure", op: "move", id: bar, slot: "shortleft" };
+    await checkEnd([moved]);
+    assert.match(await carried(bar).getAttribute("aria-label"), /Short gauche/);
+    assert.ok(await carried(bar).evaluate(node => document.activeElement === node));
+
+    // Choosing a flask after a powder should offer mixing, not relocation.
+    await carried(powder.id).tap();
+    await carried(flaskId).tap();
+    assert.match(await transfer.innerText(), /Ajouter/);
+    await carried(mixed.id).tap();
+    assert.equal(await transfer.count(), 0);
+    assert.equal(await carried(flaskId).getAttribute("data-targeted"), null);
+    await carried(flaskId).tap();
+    await checkEnd([moved]);
+    await transfer.tap();
+    await checkEnd([moved, { action: "adventure", op: "eat", id: powder.id, bottle: flaskId }]);
+
+    // A saved kit shares the inventory list on wide screens. Filtering must
+    // keep the kit open and a tablet must target the chosen bottle.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.reload();
+    const kitItems = starter.pack.items.map(i => i.id === flaskId ? { ...i, waterMl: 0 } : i);
+    const plan = { name: "Sortie", missing: [], items: Object.fromEntries(
+      kitItems.filter(i => i.qty).map(i => [i.id, [i.slot, i.qty]])),
+      massG: starter.pack.massG, capacityMl: starter.pack.capacityMl, usedMl: starter.pack.usedMl };
+    await openPack({ ...starter, pack: { ...starter.pack, items: kitItems, plans: [plan], tablets: 1 } });
+    await equipment.locator('[data-av=kits]').tap();
+    const kit = page.locator(".av-workbench:has(.av-kits)");
+    const query = kit.locator("[data-field=query]");
+    await query.fill("clif");
+    assert.equal(await kit.locator(".av-list [data-av=pick]").count(), 1);
+    await query.fill("");
+    await kit.locator("[data-field=category]").selectOption("water");
+    await kit.locator("[data-av=tablet-pick]").tap();
+    const bottle = kit.locator(`.av-list [data-id="${flaskId}"]`);
+    assert.equal(await bottle.getAttribute("data-drop"), "ready");
+    await bottle.tap();
+    await checkEnd([{ action: "adventure", op: "eat", id: "pastille-eau", bottle: flaskId }]);
+    await kit.locator("[data-av=kit-close]").tap();
+    await equipment.waitFor();
+
+    // On a bottle-to-powder drop the ingredient wins over its storage slot.
+    await page.reload();
+    await openPack({ ...starter, pack: { ...starter.pack, items: [...starter.pack.items, powder] } });
+    const flaskPoint = await start(carried(flaskId).locator(".av-art"));
+    await move({ ...flaskPoint, x: flaskPoint.x + 30 });
+    await tag.waitFor();
+    await move(await center(carried(powder.id)));
+    await equipment.locator(`[data-av=stow][data-id="${powder.id}"][data-drop=over]`).waitFor();
+    assert.match(await tag.innerText(), /Mélanger/);
+    await release();
+    await checkEnd([{ action: "adventure", op: "eat", id: powder.id, bottle: flaskId }]);
+
+    await page.setViewportSize(viewport);
     // Outside, take one pouch from a stack using the hand itself on desktop
     // or the corresponding shortcut on a phone. Reopen after timed retrieval.
     await page.reload();
     if (!session) await page.setViewportSize({ width: 1440, height: 1000 });
     await openPack(snapshots.stackedFood);
     const { take } = snapshots.stackedFood;
-    const stack = page.locator(`.av-cargo [data-id="${take.id}"]:has([data-slot=bag])`);
-    const right = page.locator(".av-hands > :last-child");
+    const stack = equipment.locator(`.av-list [data-av=stow][data-id="${take.id}"][data-from=bag]`);
+    const right = equipment.locator(".av-hands [data-zone=right]");
     assert.equal(await stack.locator("b").innerText(), "×3");
-    assert.equal(await page.locator(".av-hands > span").count(), 2);
+    assert.equal(await equipment.locator(".av-hands button:not([data-id])").count(), 2);
     const handle = stack.locator(".av-art");
     await handle.scrollIntoViewIfNeeded();
     const point = await start(handle);
@@ -600,14 +699,21 @@ async function exerciseStorageDrag(page, engine) {
     assert.equal(await right.getAttribute("data-drop"), "ready");
     const target = session ? page.locator(".av-drop-tray [data-target=right]") : right;
     await move(await center(target));
-    await page.locator(".av-hands > :last-child[data-drop=over]").waitFor();
+    await equipment.locator(".av-hands [data-zone=right][data-drop=over]").waitFor();
     assert.match(await tag.innerText(), /12 s/);
     await release();
     await checkEnd([{ action: "adventure", ...take }]);
     await page.evaluate(() => document.querySelector("#av-quick [data-av=pack]").click());
     assert.equal(await right.getAttribute("data-id"), take.id);
-    assert.equal(await page.locator(".av-hands > span").count(), 1);
+    assert.equal(await equipment.locator(".av-hands button:not([data-id])").count(), 1);
     assert.equal(await stack.locator("b").innerText(), "×2");
+    await stack.tap();
+    await equipment.locator(".av-arrange [data-av=pick]").tap();
+    const waist = equipment.locator(".av-detail [data-slot=waist]");
+    assert.match(await waist.innerText(), /12 s/);
+    await waist.tap();
+    await checkEnd([{ action: "adventure", ...take },
+      { action: "adventure", op: "move", id: take.id, fromSlot: "bag", slot: "waist" }]);
     await page.setViewportSize(viewport);
   } finally {
     await session?.detach();

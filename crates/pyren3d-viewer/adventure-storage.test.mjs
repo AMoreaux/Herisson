@@ -17,7 +17,7 @@ function fixture() {
     {slot:"pocket", label:"Bretelle gauche", ml:500, quick:true},
   ]};
   const shorts = {id:"short", kind:"shorts", zones:[{slot:"shortleft", label:"Short gauche", ml:150, quick:true}]};
-  const pack = {items:[carrier,fruit,flask,{id:"short", name:"Short", slot:"worn", qty:1}], storage:[bag,shorts], capacityMl:5000, usedMl:360, massG:1783};
+  const pack = {items:[carrier,fruit,flask,{id:"short", name:"Short", kind:"shorts", slot:"worn", qty:1}], storage:[bag,shorts], capacityMl:5000, usedMl:360, massG:1783};
   return { pack, bag, shorts };
 }
 
@@ -128,8 +128,9 @@ test("glisser une purée en main conserve le reste de la pile dans le sac", () =
   fruit.portions = [{slot:"hand", qty:1, moves:[{slot:"bag", seconds:12}]},
     {slot:"bag", qty:1, moves:[{slot:"hand", seconds:12}]}];
   const html = inventory({pack}, "pack");
-  assert.match(html, /Dans le sac[\s\S]*data-from="bag"[^>]*data-id="fruit"/);
-  assert.match(html, /Gauche · Libre[\s\S]*data-from="hand"[^>]*Droite · Purée/);
+  assert.match(html, /data-id="fruit"[^>]*data-zone="bag"[^>]*data-from="bag"[^>]*Compartiment principal · Purée/);
+  assert.match(html, /data-av="destination" data-zone="left"[^>]*Main gauche/);
+  assert.match(html, /data-id="fruit"[^>]*data-from="hand"[^>]*data-side="right"[^>]*Main droite · Purée/);
   const [, held, rest] = storageItems(pack);
   assert.match(dropChoices(rest, pack).get("right").error, /occupée/);
   assert.equal(dropChoices(rest, pack).get("left").op, "move");
@@ -187,7 +188,7 @@ test("occupé ou sans objet, le sac ne propose aucun déplacement actif", () => 
   assert.doesNotMatch(empty, /data-transfer|NaN|undefined/);
 });
 
-test("au refuge, les onglets et la fiche de la barre du kit restent accessibles", () => {
+test("au refuge, le rangement 3D garde la fiche de la barre et ramène à la tenue sans sous-menu", () => {
   const { pack } = fixture();
   pack.items[1] = {
     id:"clif-bar-chocolate-chip", name:"Clif Bar", qty:1, slot:"bag", kind:"food",
@@ -195,11 +196,16 @@ test("au refuge, les onglets et la fiche de la barre du kit restent accessibles"
   };
   const html = inventory({pack, here:{guarded:true}, avatar:{name:"Élise"}}, "pack", {storage:"sac"});
   assert.match(html, /Sac d’Élise/);
-  assert.match(html, /Équipement.*Coffre.*Boutique.*Tenue et objets.*Sac.*Short/s);
+  assert.match(html, /data-av="back"[^>]*>‹ Sur moi/);
+  assert.match(html, /data-av="pick" data-id="sac"[^>]*>Fiche de la pièce/);
+  assert.doesNotMatch(html, /av-material-tabs|av-storage-tabs|data-av="section"/);
   assert.match(html, /38 g de glucides/);
   assert.match(html, /data-av="pick" data-id="clif-bar-chocolate-chip"/);
   assert.match(html, /data-angle="0">Face.*data-angle="1">Dos/);
   const outfit = inventory({pack, here:{guarded:true}}, "pack", {});
+  assert.match(outfit, /Sur moi.*Coffre.*Boutique/s);
+  assert.match(outfit, /data-av="focus-gear" data-id="sac"[^>]*>Sac à dos/);
+  assert.match(outfit, /data-av="focus-gear" data-id="short"[^>]*>Short/);
   assert.match(outfit, /data-model tabindex="0" aria-label="[^"]*flèches/);
 });
 
@@ -215,13 +221,15 @@ test("le glisser vise la poche sur le modèle, même si sa légende est décalé
   assert.equal(nearbyPocket(view,76,57),undefined);
 });
 
-test("sur les deux mannequins chaque pièce ouvre sa fiche, avec des actions de rangement et de comparaison distinctes", () => {
+test("la tenue ouvre le rangement du sac, le portrait et les chaussures ouvrent leurs fiches", () => {
   const { pack } = fixture();
   pack.items.push({ id:"trail", name:"Chaussures", kind:"shoes", qty:1, slot:"worn" });
   const view = selected => inventory({pack, here:{guarded:true}}, "pack", { selected });
-  const mannequin = view().split('class="av-doll"')[1];
-  for (const html of [mannequin, fieldCharacter(pack.items, 2, true)]) {
-    assert.match(html, /data-av="pick" data-id="sac"/);
+  const mannequin = view().match(/<section[^>]*aria-label="Tenue portée"[^>]*>.*?<\/section>/s)[0];
+  const portrait = fieldCharacter(pack.items, 2, true);
+  assert.match(mannequin, /data-av="focus-gear" data-id="sac"/);
+  assert.match(portrait, /data-av="pick" data-id="sac"/);
+  for (const html of [mannequin, portrait]) {
     assert.match(html, /data-av="pick" data-id="trail"/);
     assert.doesNotMatch(html, /data-av="storage"|data-av="browse" data-id="shoes"/);
   }
@@ -274,6 +282,10 @@ test("les lignes et les repères sélectionnent, seul le bouton valide un dépla
   assert.equal(submit.textContent,"Déplacer vers Ceinture avant");
   root.click({target:pins[2]});
   assert.deepEqual(notices,["Emplacement actuel"]);
+  assert.equal(submit.disabled,true);
+  assert.equal(pins[1]["aria-pressed"],"false");
+  root.click({target:submit});
+  assert.deepEqual(requests,[]);
   root.click({target:pins[0]});
   assert.deepEqual(requests, []);
   assert.equal(rows[1]["aria-pressed"], "false");
@@ -282,6 +294,15 @@ test("les lignes et les repères sélectionnent, seul le bouton valide un dépla
   assert.equal(submit.textContent, "Déplacer vers Compartiment principal · 12 s");
   root.click({target:submit});
   assert.deepEqual(requests,[["move",{id:"flasque",slot:"bag"}]]);
+
+  // The close-up must keep the hand selected before opening the bag.
+  pack.items.push({id:"puree",kind:"food",name:"Purée",qty:2,slot:"hand",side:"left",
+    portions:[{slot:"hand",qty:2,moves:[{slot:"bag"}]}]});
+  ui.stow = {id:"puree",fromSlot:"hand",side:"right"};
+  await mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),assert.fail);
+  root.click({target:rows[0]});
+  root.click({target:submit});
+  assert.deepEqual(requests.at(-1),["move",{id:"puree",fromSlot:"hand",side:"right",slot:"bag"}]);
 });
 
 test("la poche occupée par l’objet reste mise en avant, sans suggérer un second transfert", () => {
@@ -310,10 +331,12 @@ test("la ceinture porte le même nom sur la tenue, dans le rangement et après u
   const s = {pack, here:{guarded:true}};
   pack.capacityMl = pack.items[0].capacityMl = 2000;
   Object.assign(bag.zones[0], {label:"Ceinture", quick:true, seconds:0});
+  bag.zones[2].label = "Flasque";
   const outfit = inventory(s, "pack");
-  assert.match(outfit, /data-av="storage" data-id="sac"[^>]*>Ceinture</);
-  assert.match(outfit, /2 × Ceinture/);
-  assert.match(outfit, /<span>Flasque<\/span>/);
+  assert.match(outfit, /data-av="focus-gear" data-id="sac"[^>]*>Ceinture</);
+  assert.match(outfit, /data-equipped="sac"[^>]*aria-label="Ceinture · /);
+  assert.match(outfit, /data-zone="bag"[^>]*aria-label="Ceinture · Purée ×2"/);
+  assert.match(outfit, /data-id="flasque"[^>]*data-zone="pocket"[^>]*aria-label="Flasque/);
   const locker = inventory(s, "pack", {storage:"sac", stow:{id:"fruit",fromSlot:"bag"}});
   assert.match(locker, /Actuel · <b>Ceinture<\/b>/);
   assert.match(dropChoices(pack.items[2], pack).get("bag").message, /Flasque · Ceinture/);

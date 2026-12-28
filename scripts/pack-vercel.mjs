@@ -145,6 +145,8 @@ for (const file of [
   "assets/adventure-goal.webp",
   "assets/adventure-gear.webp",
   "adventure-drag.js",
+  "adventure-equipment.js",
+  "adventure-outfit.js",
   "adventure-storage.js",
   "adventure-sequence.js",
   "adventure-expeditions.js",
