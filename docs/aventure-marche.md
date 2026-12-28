@@ -429,7 +429,9 @@ Balaie vers la droite pour accéder aux actions et à l’équipement, puis enco
 
 Depuis la barre d’actions ou le sac, glisse une gourde ou un aliment dans une main libre. Touche **Gauche** (1) ou **Droite** (2) pour boire ou manger ce que tu tiens. La quantité restante et le risque de nausée éventuel figurent sur chaque main. Une main libre, une gourde vide ou une poudre à préparer ouvre le sac. Un clic droit permet de ranger un objet. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons et la corde tenue occupent les deux mains. Chaque piolet en occupe une. Touche leur case pour les ranger. En escalade sur corde et en rappel, les mains restent prises jusqu’au relais.
 
-Une main suffit pour prendre une ration en poche, utiliser le GPS de randonnée ou régler la frontale. Il en faut deux pour changer la pile, chausser les crampons, monter la tente, utiliser les jumelles ou poser un pansement. Le tuyau permet de boire même les mains prises. Les secours restent accessibles.
+Avec les bâtons en main, tu peux cliquer sur le sol ou le toucher pour marcher et changer de direction, même si tu portes un GPS de randonnée.
+
+Une main suffit pour prendre une ration en poche, manipuler le GPS de randonnée ou régler la frontale. Il en faut deux pour changer la pile, chausser les crampons, monter la tente, utiliser les jumelles ou poser un pansement. Le tuyau permet de boire même les mains prises. Les secours restent accessibles.
 
 Un cadenas indique un geste bloqué. Touche une ration ou une gourde pour voir quoi ranger et combien de temps cela prendra. Après confirmation, chaque rangement doit se terminer avant le geste suivant. Une pause ou un passage technique interrompt la suite. Les objets déjà rangés restent à leur place.
 

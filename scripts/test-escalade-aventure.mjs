@@ -11,7 +11,7 @@ const [foot, top] = catalogue.walls.find(w => w.id === "prairie").anchors;
 const html = await readFile(join(dist, "index.html"), "utf8");
 const [, js, wasm] = html.match(/await start\("([^"]+)", "([^"]+)"\)/);
 
-async function boot(page, mobile, rain, map, firstWalk = false) {
+async function boot(page, mobile, rain, map, start = "climb") {
   // Bypass account startup. No request leaves this ephemeral browser context.
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -24,7 +24,7 @@ async function boot(page, mobile, rain, map, firstWalk = false) {
   });
   await page.clock.setFixedTime(new Date(rain ? "2026-12-25T06:40:00Z" : "2026-12-21T01:20:00Z"));
   await page.goto(`http://localhost/?qualite=eco${map ? "&rendu=2d" : ""}#aventure`);
-  await page.evaluate(async ({ js, wasm, mobile }) => {
+  await page.evaluate(async ({ js, wasm, mobile, start }) => {
     // Headless Chromium can lack a presentable WebGPU surface. Skip only
     // landscape submissions. The wall uses its normal 2D canvas and controls.
     let surface;
@@ -38,7 +38,8 @@ async function boot(page, mobile, rain, map, firstWalk = false) {
       }
       return surface;
     };
-    document.querySelector("#viewport").style.cssText = "width:160px!important;height:110px!important";
+    if (start !== "poles")
+      document.querySelector("#viewport").style.cssText = "width:160px!important;height:110px!important";
     document.body.hidden = false;
     document.body.dataset.adventureOnly = "";
     document.body.dataset.account = "prairie-fixture";
@@ -50,18 +51,23 @@ async function boot(page, mobile, rain, map, firstWalk = false) {
     const bindings = await import(js);
     const instance = await bindings.default({ module_or_path: await fetch(wasm) });
     dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm: instance } }));
-  }, { js, wasm, mobile });
+  }, { js, wasm, mobile, start });
   await page.waitForFunction(() => window.pyren3dCourse || !document.querySelector("#fatal").hidden,
     null, { timeout: 180_000 });
   assert.equal(await page.locator("#viewport").getAttribute("data-backend"), map ? "2d" : "webgpu");
-  await page.evaluate(async ({ foot: [x, y, h], mobile, firstWalk }) => {
+  await page.evaluate(async ({ foot: [x, y, h], mobile, start }) => {
     window.command = (action, extra = {}) => {
       const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...extra })));
       if (response.error) throw new Error(response.error);
       return response;
     };
     const save = JSON.parse(command("new-adventure", { avatar: { name: "Test" } }).payload);
-    if (!firstWalk) {
+    const firstWalk = start === "first";
+    if (start === "poles") {
+      const item = { total: 1, carried: 1, water_ml: 0, charge: 0 };
+      save.pack.stock["gps-randonnee"] = { ...item, slot: "worn" };
+      save.pack.stock["kiprun-trail-carbone-120"] = { ...item, slot: "hand" };
+    } else if (!firstWalk) {
       Object.assign(save.runner, { x, y });
       Object.assign(save.simulation.origin, { x, y, h });
       save.journey.school_kit = true;
@@ -87,7 +93,7 @@ async function boot(page, mobile, rain, map, firstWalk = false) {
     }
     dispatchEvent(new CustomEvent("adventure-joined", { detail: { created: firstWalk } }));
     window.frameTime = performance.now();
-  }, { foot, mobile, firstWalk });
+  }, { foot, mobile, start });
 }
 
 // Drive the real Rust simulation independently of the speed of the test machine.
@@ -99,8 +105,27 @@ function step(page, count = 0) {
   }, count);
 }
 
+async function walkWithPoles(page, mobile) {
+  await boot(page, mobile, false, false, "poles");
+  await step(page, 5);
+  await page.evaluate(() => command("hud-control", { name: "camera", value: "chase" }));
+  if (mobile) await page.locator("#rh-grip[aria-expanded=true]").tap();
+  const initial = await step(page, 15);
+  const terrain = page.locator("#viewport");
+  const { width, height } = await terrain.boundingBox();
+  const position = { x: Math.round(width * 0.6), y: Math.round(height * (mobile ? 0.55 : 0.58)) };
+  if (mobile) await terrain.tap({ position });
+  else await terrain.click({ position });
+  const walked = await step(page, 20);
+  assert.notDeepEqual(walked.position, initial.position, "la marche démarre avec les bâtons en main");
+  const { status, pack } = await page.evaluate(() => command("adventure", { op: "info", view: "pack" }));
+  assert.equal(status.gps, true);
+  assert.ok(pack.items.some(i => i.kind === "poles" && i.qty && i.slot === "hand"));
+  assert.equal(pack.handErrors.gps, "Libère une main.", "manipuler le GPS demande toujours une main libre");
+}
+
 async function firstWalk(page) {
-  await boot(page, true, false, true, true);
+  await boot(page, true, false, true, "first");
   const initial = await step(page, 5);
   await page.locator("#av-tutorial").waitFor();
   assert.equal(await page.locator("#av-direction").isVisible(), false);
@@ -191,7 +216,7 @@ async function firstWalk(page) {
 // Walk in with the real starter inventory. The map and the simulation use
 // the same clock as firstWalk, so no wall-clock wait is needed for sleep.
 async function refuge(page) {
-  await boot(page, true, false, true, true);
+  await boot(page, true, false, true, "first");
   const room = page.locator("#av-room");
   const desk = page.locator("#av-dialog");
   const action = key => desk.locator('[data-av="' + key + '"]:visible').tap();
@@ -529,6 +554,16 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
 });
 try {
+  for (const mobile of [false, true]) {
+    const viewport = mobile ? { width: 390, height: 844 } : { width: 1360, height: 800 };
+    const page = await browser.newPage({ viewport, hasTouch: mobile, isMobile: mobile, serviceWorkers: "block" });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await walkWithPoles(page, mobile);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log("OK · marche avec GPS et bâtons au " + (mobile ? "toucher" : "clic"));
+  }
   const phone = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   const phoneErrors = [];
   phone.on("pageerror", error => phoneErrors.push(error.message));

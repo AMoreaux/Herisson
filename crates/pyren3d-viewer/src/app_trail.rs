@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
+use pyren3d_terrain::aventure::pack::HandContext;
 use pyren3d_terrain::paraglider::Phase as WingPhase;
 use pyren3d_terrain::physio::compare::{compare, Comparison, RefTrack};
 use pyren3d_terrain::physio::hydratation_ui::hud_hydration;
@@ -2054,12 +2055,13 @@ impl App {
             return;
         }
         if let Some(a) = self.trail.adventure.as_ref().filter(|a| a.pack.gps()) {
-            if let Err(message) = a
-                .pack
-                .hand_check(&serde_json::json!({"op":"gps"}), a.hand_context(false))
-            {
-                ui::show_pill(message, 2., false, now_s());
-                return;
+            let context = a.hand_context(false);
+            // Steering with poles doesn't require handling the GPS.
+            if context != HandContext::Walking || !a.physio.run.equip().batons {
+                if let Err(message) = a.pack.hand_check(&serde_json::json!({"op":"gps"}), context) {
+                    ui::show_pill(message, 2., false, now_s());
+                    return;
+                }
             }
         }
         let (line, name) = match self.discovery_path(goal) {
