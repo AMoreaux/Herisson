@@ -3,7 +3,7 @@
 use super::{
     now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
 };
-use crate::adventure_playback::{save_delay, BackgroundWalk, Playback};
+use crate::adventure_playback::{save_delay, Absence, BackgroundWalk, Playback};
 use crate::bivouac::Evening;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey, ALTITUDE_REVISION};
 use pyren3d_terrain::aventure_atlas::{
@@ -153,6 +153,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) playback: Playback,
     pub(in crate::app) studio: super::cinema::Studio,
     pub(in crate::app) background_walk: BackgroundWalk,
+    absence: Absence,
     pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) ground_follow: crate::adventure_camera::GroundFollow,
     pub(in crate::app) slope_framing: crate::adventure_camera::SlopeFraming,
@@ -214,6 +215,27 @@ pub(in crate::app) struct Adventure {
 }
 
 impl Adventure {
+    fn recover_until(&mut self, now_s: f64, suspended: bool) -> bool {
+        if self.background_walk.pending() {
+            return false;
+        }
+        let gap = self.absence.take(now_s, suspended);
+        if gap < aventure::MIN_ABSENCE_S
+            || self.wing.is_some()
+            || self.save_error.is_some()
+            || ui::adventure_displaced()
+            || !self
+                .journey
+                .recover_absence(&mut self.physio.run, gap, self.book.indoors)
+        {
+            return false;
+        }
+        self.physio.frame = None;
+        self.physio.readings = Default::default();
+        self.revision = self.revision.wrapping_add(1);
+        true
+    }
+
     pub(in crate::app) fn replay_anchor(&self) -> Option<[f64; 2]> {
         self.orders.as_ref().map(|session| session.anchor)
     }
@@ -448,7 +470,8 @@ impl App {
             .map(serde_json::from_str::<LocalSave>)
             .transpose()
             .map_err(|_| INVALID)?;
-        let now = climate::game_time(js_sys::Date::now() / 1000.);
+        let wall_s = js_sys::Date::now() / 1000.;
+        let now = climate::game_time(wall_s);
         let weather = climate::simulation(now);
         let mut acc = Accumulator::default();
         let mut stats = FreeStats::default();
@@ -490,6 +513,11 @@ impl App {
             pack = s.pack;
             pack.resume_inventory(&mut run)?;
             book = s.book;
+            journey.recover_absence(
+                &mut run,
+                Absence::new(s.saved_s).take(wall_s, false),
+                book.indoors,
+            );
             [runner.x, runner.y] = book.resume_position([runner.x, runner.y]);
             (run, runner)
         } else {
@@ -524,6 +552,7 @@ impl App {
             playback: Default::default(),
             studio: Default::default(),
             background_walk: Default::default(),
+            absence: Absence::new(wall_s),
             fire: Default::default(),
             suspended,
             under_canvas: false,
@@ -616,6 +645,7 @@ impl App {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.playback = Playback::Paused;
             if !discard {
+                a.recover_until(js_sys::Date::now() / 1000., false);
                 self.write_adventure()?;
                 notify("adventure-checkpoint");
             }
@@ -1106,6 +1136,14 @@ impl App {
         self.adventure_checkpoint();
     }
 
+    pub(in crate::app) fn recover_adventure(&mut self) {
+        if let Some(a) = self.trail.adventure.as_mut() {
+            if a.recover_until(js_sys::Date::now() / 1000., false) {
+                self.save_adventure();
+            }
+        }
+    }
+
     pub(in crate::app) fn advance_background_walk(&mut self, hidden: bool) {
         let Some(a) = self.trail.adventure.as_mut() else {
             return;
@@ -1134,6 +1172,7 @@ impl App {
                 break;
             }
             // Only autonomous steering survives blur. Never replay a held key.
+            a.absence = Absence::new(time);
             self.adventure_step(dt, RunKeys::default(), time);
             if self.trail.free.speed <= 0. {
                 if let Some(a) = self.trail.adventure.as_mut() {
@@ -1154,7 +1193,12 @@ impl App {
         {
             self.advance_background_walk(false);
         } else {
-            self.adventure_step(dt, keys, js_sys::Date::now() / 1000.);
+            let now = js_sys::Date::now() / 1000.;
+            let a = self.trail.adventure.as_mut().expect("active adventure");
+            if a.recover_until(now, a.playback.paused() || a.journey.waiting()) {
+                self.save_adventure();
+            }
+            self.adventure_step(dt, keys, now);
         }
     }
 

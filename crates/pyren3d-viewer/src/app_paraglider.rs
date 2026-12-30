@@ -379,6 +379,7 @@ impl App {
     fn finish_paraglider(&mut self, message: String) {
         let a = self.trail.adventure.as_mut().unwrap();
         a.wing = None;
+        a.absence = Absence::new(js_sys::Date::now() / 1000.);
         a.flight_result = Some(message);
         self.release_trail_input();
         self.trail_place_free();

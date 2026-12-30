@@ -43,6 +43,8 @@ struct Batch {
     protocol: u16,
     trip: String,
     now: i64,
+    #[serde(rename = "previousAt")]
+    previous_at: Option<i64>,
     #[serde(rename = "weather")]
     _legacy_weather: Option<String>,
     previous: Option<String>,
@@ -207,6 +209,12 @@ fn simulate_with(
         return Err("Durée invalide.".into());
     }
     time -= duration;
+    // Both endpoints come from the host journal. Exclude the current batch
+    // and leave display-only reads free of simulated recovery.
+    if let Some(at) = b.previous_at.filter(|&at| at > 0 && !b.inputs.is_empty()) {
+        s.journey
+            .recover_absence(&mut run, (time - at as f64) / 1000., s.book.indoors);
+    }
     let mut proofs = Vec::new();
     let mut positions = Vec::new();
     let mut consumed = 0;

@@ -161,6 +161,12 @@ cargo test -p pyren3d-viewer --lib adventure_route -- --include-ignored
 3. En dehors du service chaud, vérifier que le menu complet reste indisponible. Reprendre à l’ouverture, remplir les contenants, acheter neuf barres, prendre un menu montagnard complet et dormir une fois. Vérifier le débit de 40 gouttes pour le menu, la digestion et la compensation du déficit hydrique sans remplissage automatique des gourdes.
 4. Comparer le niveau de glucides au sommet à intensité identique. Contrôler le refus en solo sur le glacier quand la cordée est obligatoire. Confirmer l’arrivée collective une seconde fois et vérifier que les récompenses ne sont créditées qu’une fois.
 
+### Reprise après un repas
+
+1. Sur ordinateur puis sur téléphone, manger plusieurs barres et boire une gorgée jusqu’à provoquer **Troubles digestifs**. Noter la distance, le chrono, les gouttes, les réserves du sac et les quantités en digestion. Fermer puis rouvrir dans la minute. Vérifier que la question et les apports en attente sont conservés.
+2. Repartir de cette sauvegarde après dix minutes puis après plusieurs heures. Comparer les quantités encore en digestion. Après une longue absence, vérifier que le personnage se sent bien et peut remanger. Contrôler que la question locale a disparu et que les autres compteurs sont inchangés. Recharger aussitôt et vérifier que les apports absorbés ne sont crédités qu’une fois.
+3. Refaire le test en laissant la question ouverte pendant une mise en veille, puis avec la pause du jeu. Contrôler aussi une sieste interrompue, qui doit garder son décompte. En suivi vérifié, reprendre une question en attente sur le serveur et vérifier que la réponse est toujours demandée.
+
 ### Cartographie progressive
 
 1. Vérifier sur ordinateur et mobile qu’au départ la boussole indique le refuge, que la vue Carte est absente et que le carnet ne propose aucune carte. Marcher plus de 10 m et ouvrir le carnet. Les secteurs inexplorés restent masqués aux trois échelles.

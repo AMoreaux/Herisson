@@ -48,6 +48,8 @@ pub use terrain::{reference_height, terrain_at, TerrainReading, REFERENCE_LEVEL}
 pub const ALTITUDE_REVISION: u8 = 2;
 
 pub const SPEED: f64 = 3.25;
+/// Ignore quick reloads, brief frame stalls and delays between server batches.
+pub const MIN_ABSENCE_S: f64 = 60.;
 const VERSION: u8 = 2;
 
 /// Call only for active play. A suspended tab never supplies its absence as

@@ -719,6 +719,9 @@ impl App {
                 return self.adventure_validate(v["payload"].as_str().ok_or(INVALID)?)
             }
             Some("save-adventure") => {
+                if let Some(a) = self.trail.adventure.as_mut() {
+                    a.recover_until(js_sys::Date::now() / 1000., false);
+                }
                 self.write_adventure()?;
                 return Ok(json!({"ok":true}));
             }

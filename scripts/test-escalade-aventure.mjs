@@ -78,6 +78,11 @@ async function boot(page, mobile, rain, map, start = "climb") {
         for (const id of ["assureur-descendeur", "mousquetons-vis", "degaines-6",
           "chaussons-escalade", "corde-escalade-40"]) carry(id, "bag");
       }
+    } else if (start === "meal") {
+      const item = { total: 1, carried: 1, water_ml: 0, charge: 0, slot: "bag" };
+      save.pack.stock["ceinture-trail-2"] = { ...item, slot: "worn" };
+      save.pack.stock["clif-bar-chocolate-chip"] = { ...item, total: 6, carried: 6 };
+      save.pack.stock["salomon-soft-flask-500-42"] = { ...item, water_ml: 500 };
     } else if (start === "poles") {
       const item = { total: 1, carried: 1, water_ml: 0, charge: 0 };
       save.pack.stock["gps-randonnee"] = { ...item, slot: "worn" };
@@ -190,6 +195,39 @@ async function walkWithPoles(page, mobile) {
   assert.equal(status.gps, true);
   assert.ok(pack.items.some(i => i.kind === "poles" && i.qty && i.slot === "hand"));
   assert.equal(pack.handErrors.gps, "Libère une main.", "manipuler le GPS demande toujours une main libre");
+}
+
+async function afterMeal(page, mobile) {
+  await boot(page, mobile, false, true, "meal");
+  await step(page, 6);
+  const read = () => page.evaluate(() => {
+    const { vitals, journal, time, distance, water, portions } = command("hud-now");
+    return { digestion: vitals.digestion, grams: vitals.digestingG, ml: vitals.absorbingMl,
+      question: journal.incident?.kind, unchanged: { time, distance, water, portions } };
+  });
+  await page.evaluate(() => {
+    for (let i = 0; i < 5; i++) command("adventure", { op: "eat", id: "clif-bar-chocolate-chip" });
+    command("adventure", { op: "drink", id: "salomon-soft-flask-500-42" });
+  });
+  await page.keyboard.down("ArrowUp");
+  await step(page, 80);
+  await page.keyboard.up("ArrowUp");
+  await step(page, 600);
+  const before = await read();
+  assert.equal(before.digestion, "nausea");
+  assert.equal(before.question, "gut");
+  assert.ok(before.grams > 0 && before.ml > 0);
+  if (mobile) await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+  else await page.evaluate(() => command("leave-adventure"));
+  await page.clock.setFixedTime(new Date("2026-12-21T09:20:00Z"));
+  if (mobile) await page.evaluate(() => dispatchEvent(new Event("pageshow")));
+  else await page.evaluate(() => command("join-adventure"));
+  const back = await read();
+  assert.deepEqual(back.unchanged, before.unchanged);
+  assert.equal(back.digestion, "comfortable");
+  assert.equal(back.grams, 0);
+  assert.equal(back.ml, 0);
+  assert.equal(back.question, undefined);
 }
 
 async function firstWalk(page) {
@@ -634,9 +672,10 @@ try {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await walkWithPoles(page, mobile);
+    await afterMeal(page, mobile);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("OK · marche avec GPS et bâtons au " + (mobile ? "toucher" : "clic"));
+    console.log("OK · marche avec GPS et bâtons, digestion après " + (mobile ? "mise en veille" : "réouverture"));
   }
   const phone = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   const phoneErrors = [];

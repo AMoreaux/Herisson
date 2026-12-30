@@ -2706,6 +2706,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
       return;
     }
+    if (!j.incident && lastIncident?.kind === "gut" && page === "incident" && dialog.open) dialog.close();
     if (j.incident && !lastIncident) load("incident", "");
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");

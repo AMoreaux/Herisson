@@ -468,6 +468,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     held = false;
     displaced = true;
     if (joined && active() && !closing) {
+      document.body.dataset.adventureDisplaced = "";
       update(local, occupied);
       if (!command("hud-now").paused) command("hud-control", { name: "pause" });
     }
@@ -541,6 +542,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     held = true;
     localStorage.setItem(sessionKey, token);
     displaced = false;
+    delete document.body.dataset.adventureDisplaced;
     return replica.inspect(row);
   }
 
@@ -636,6 +638,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     joined = false;
     closing = true;
     delete document.body.dataset.adventure;
+    delete document.body.dataset.adventureDisplaced;
     clearTimeout(timer);
     if (!remote || !navigator.onLine || !active()) stop();
     else {

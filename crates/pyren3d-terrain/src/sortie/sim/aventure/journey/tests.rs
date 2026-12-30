@@ -665,6 +665,126 @@ fn summit_goal_survives_reload_without_pinning_or_awarding_the_forecast() {
 }
 
 #[test]
+fn absence_digests_the_saved_meal_and_recovers_without_playing_the_outing() {
+    use crate::physio::nutrition::GutState;
+    let mut run = new();
+    let mut j = Journey::new_adventure();
+    let mut pack = crate::aventure::pack::Pack::default();
+    run.rt.state.glycogen_g = 40.;
+    run.rt.hydration.as_mut().unwrap().lost_l = 1.;
+    for action in [
+        json!({"op":"buy","id":"menu-montagnard"}),
+        json!({"op":"cup"}),
+    ] {
+        pack.apply(
+            &mut run,
+            &mut j.drops,
+            Some("refuge:way/220270171"),
+            true,
+            &action,
+        )
+        .unwrap();
+    }
+    let rt = &mut run.rt;
+    rt.nutrition.gut_state = GutState::Nausea;
+    rt.nutrition.gut_load = 0.9;
+    rt.resilience.cause = Some(crate::physio::resilience::Cause::Gut);
+    rt.resilience.pressure = 0.56;
+    rt.resilience.walking = true;
+    rt.resilience.recovery_s = 300.;
+    rt.fatigue.legs = 0.7;
+    rt.fatigue.cardio = 0.5;
+    rt.fatigue.arms = 0.4;
+    rt.fatigue.mental = 0.3;
+    rt.fatigue.gut = 0.8;
+    rt.state.souffle = 0.;
+    rt.state.souffle_empty = true;
+    rt.state.drift_load_s = 3600.;
+    let (mut resumed, mut after) = reload(&j, &run);
+    assert!(resumed.recover_absence(&mut after, 600., true));
+    assert!((120. ..180.).contains(&after.rt.fuel.pending_g()));
+    assert_eq!(after.rt.nutrition.gut_state, GutState::Nausea);
+    assert!((0. ..0.7).contains(&after.rt.fatigue.legs));
+    assert!(after.rt.fatigue.legs > 0.);
+    let (mut resumed, mut after) = reload(&resumed, &after);
+    assert!(resumed.recover_absence(&mut after, 8. * 3600., true));
+    let rt = &after.rt;
+    assert_eq!(rt.nutrition.gut_state, GutState::Comfortable);
+    assert!(!rt.nutrition.hold_food());
+    assert_eq!(rt.nutrition.vomiting_count, 0);
+    assert_eq!(rt.resilience.recovery_s, 0.);
+    assert!(!rt.resilience.walking);
+    assert!(rt.resilience.cause.is_none());
+    assert_eq!(rt.resilience.rest_s, 0.);
+    assert_eq!(rt.resilience.stops, 0);
+    assert!(rt.fuel.pending_g() < 0.01);
+    assert!((rt.state.glycogen_g - 220.).abs() < 0.01);
+    let h = rt.hydration.as_ref().unwrap();
+    assert_eq!(h.gastric_l, 0.);
+    assert!((h.balance_l() + 0.85).abs() < 1e-8);
+    assert_eq!(
+        h.water_left_l(),
+        run.rt.hydration.as_ref().unwrap().water_left_l()
+    );
+    assert!(rt.fatigue.sum() < 0.01);
+    assert!(rt.state.souffle > 0.99 && !rt.state.souffle_empty);
+    assert!(rt.state.drift_load_s < 3600.);
+    assert_eq!(rt.session, run.rt.session);
+    assert_eq!(after.clock_s, run.clock_s);
+    assert_eq!(after.real_played_s, run.real_played_s);
+    assert_eq!(
+        serde_json::to_value(&resumed).unwrap(),
+        serde_json::to_value(&j).unwrap()
+    );
+    let (mut resumed, mut after) = reload(&resumed, &after);
+    resumed.recover_absence(&mut after, 3600., true);
+    assert!((after.rt.state.glycogen_g - 220.).abs() < 0.01);
+}
+
+#[test]
+fn absence_caps_recovery_and_never_treats_dehydration_or_awards_effort() {
+    let mut run = new();
+    let mut j = Journey::default();
+    j.outing.z2_s = 120;
+    j.outing.low_breath = true;
+    run.rt.hydration.as_mut().unwrap().lost_l = 7.;
+    run.rt.resilience.pressure = 0.9;
+    run.rt.state.glycogen_g = 40.;
+    run.rt.fatigue.thermal = 0.6;
+    let (mut resumed, mut after) = reload(&j, &run);
+    assert!(resumed.recover_absence(&mut after, 365. * 86400., false));
+    assert_eq!(resumed.outing.z2_s, 0);
+    assert!(!resumed.outing.low_breath);
+    assert_eq!(after.rt.resilience.pressure, 0.9);
+    assert!(after.rt.resilience.retired.is_none());
+    assert_eq!(after.rt.resilience.stops, 0);
+    assert_eq!(after.rt.hydration.as_ref().unwrap().balance_l(), -7.);
+    assert_eq!(after.rt.state.glycogen_g, 40.);
+    assert_eq!(after.rt.fatigue.thermal, 0.6);
+    assert!(j.recover_absence(&mut run, 8. * 3600. / SPEED, false));
+    assert_eq!(after.rt.state.stopped, run.rt.state.stopped);
+}
+
+#[test]
+fn absence_ignores_short_or_invalid_gaps_and_never_finishes_sleep_or_rescue() {
+    let mut run = new();
+    let mut j = Journey::default();
+    run.rt.state.souffle = 0.2;
+    for gap in [f64::NAN, f64::INFINITY, -1., 0., 59.9] {
+        assert!(!j.recover_absence(&mut run, gap, true));
+    }
+    let mut sleeping = j.clone();
+    sleeping.begin_rest("sleep", true).unwrap();
+    assert!(!sleeping.recover_absence(&mut run, 86400., true));
+    assert_eq!(sleeping.rest_remaining(), Some(120.));
+    run.rt.resilience.retired = Some(crate::physio::resilience::Cause::Gut);
+    j.advance_distress(&run, 12.);
+    assert!(!j.recover_absence(&mut run, 86400., true));
+    assert_eq!(j.distress(&run)["remaining"], 48.);
+    assert_eq!(run.rt.state.souffle, 0.2);
+}
+
+#[test]
 fn full_hut_dinner_and_sleep_restore_reserves_without_filling_bottles() {
     let mut run = new();
     let mut j = Journey::default();
