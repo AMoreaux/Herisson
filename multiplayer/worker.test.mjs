@@ -240,7 +240,7 @@ test("Chromium desktop and mobile WebKit share PostgreSQL-authorized positions a
       res.setHeader("Content-Type", "application/json");
       return res.end(readFileSync("../crates/pyren3d-viewer" + path));
     }
-    if (/^\/(adventure-(relay|presence|party|cloud|alerts)|course-ui|project|race-catalog|public-assets|itineraries)\.js$/.test(path))
+    if (/^\/(adventure-(relay|presence|party|cloud|alerts)|course-ui|live-panel|project|race-catalog|public-assets|itineraries)\.js$/.test(path))
       return res.end(readFileSync("../crates/pyren3d-viewer" + path));
     res.writeHead(404).end();
   });
