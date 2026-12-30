@@ -1130,7 +1130,8 @@ async function run(engine, device) {
     assert.equal(await page.locator(".av-reset-item").count(), 0);
     await page.getByRole("button", { name: "Réduire l’image" }).tap();
     assert.equal(await zoom.getAttribute("aria-expanded"), "false");
-    assert.equal(await height(), original);
+    // Fractional viewport scaling can round a restored DOMRect by 1/32768 CSS px.
+    assert.ok(Math.abs(await height() - original) < 0.001, "Zoom should restore the original image height");
     await page.locator('[data-av="pay"]:enabled').waitFor();
     const checkBalance = async () => {
       await page.evaluate(() => window.setShopBalance(0));
