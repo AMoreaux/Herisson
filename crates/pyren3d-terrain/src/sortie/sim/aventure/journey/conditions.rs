@@ -108,7 +108,7 @@ impl Environment {
         }
     }
 
-    fn snow(self, z: f64, north: bool) -> bool {
+    pub(super) fn snow(self, z: f64, north: bool) -> bool {
         let limit = match self.month {
             12 | 1..=4 => 2050.,
             5 | 11 => 2600.,

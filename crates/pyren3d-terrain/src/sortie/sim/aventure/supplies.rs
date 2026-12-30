@@ -3,6 +3,7 @@
 use super::{Hydration, Journey, Readout, Sortie};
 use crate::physio::model::f_cho;
 use crate::physio::{model::Conditions, session::StepInput};
+use crate::trail_mode::exposed::Footing;
 use serde_json::{json, Value};
 
 mod itinerary;
@@ -49,7 +50,7 @@ impl Supplies {
         end: [f64; 3],
         distance: f64,
     ) -> f64 {
-        self.project_sample(run, at, end, distance, None)
+        self.project_sample(run, at, end, distance, None, Default::default())
     }
 
     fn project_sample(
@@ -59,6 +60,7 @@ impl Supplies {
         end: [f64; 3],
         distance: f64,
         bend: Option<(f64, f64)>,
+        (footing, recent): (Footing, f64),
     ) -> f64 {
         let rt = &mut run.rt;
         rt.paused = false;
@@ -71,8 +73,18 @@ impl Supplies {
         // from the separate passage assessment, even at near-zero speed.
         while left > 1e-6 {
             let rt = &mut run.rt;
-            let probe = rt.movement_probe(rt.effort(false).0, at);
-            let speed = probe.speed_mps.max(0.01);
+            // Use the same local walking speed as the replay while keeping
+            // the ten-metre grade for the physiological tick below.
+            let effort = rt.effort(false).0;
+            let probe = rt.movement_probe(effort, at);
+            let slope = footing.pace_grade(at.slope, recent);
+            let pace = if slope == at.slope {
+                probe.speed_mps
+            } else {
+                rt.movement_probe(effort, Conditions { slope, ..at })
+                    .speed_mps
+            };
+            let speed = footing.limit(pace).max(0.01);
             let mut dt = (left / speed).min(5.);
             let moved_m = (speed * dt).min(left);
             if let Some((elapsed, interval)) = bend.filter(|_| left - moved_m <= 1e-6) {

@@ -1,9 +1,13 @@
 use super::*;
+use crate::physio::session::Elevation;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Activity {
     current: Option<Recording>,
     history: Vec<Recording>,
+    // Keep the unresolved rise across saves, independently of the outing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    elevation: Option<Elevation>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -27,23 +31,49 @@ impl Activity {
         }
     }
 
-    pub(super) fn tick(&mut self, distance: f64, rise: f64, fall: f64, altitude: f64) {
-        let Some(r) = self.current.as_mut().filter(|r| !r.paused) else {
+    pub(super) fn reset_elevation(&mut self) {
+        self.elevation = None;
+    }
+
+    pub(super) fn tick(&mut self, distance: f64, from: f64, altitude: f64, climbing: bool) {
+        let Some(r) = self.current.as_mut() else {
             return;
         };
+        if r.paused {
+            if distance > 0. || climbing {
+                self.reset_elevation();
+            }
+            return;
+        }
+        if r.profile.is_empty() {
+            r.profile.push((r.meters, from.round() as i32));
+        }
         r.seconds += 1;
         r.meters += distance;
-        r.up += rise;
-        r.down += fall;
-        if r.profile.last().is_none_or(|(m, _)| r.meters - m >= 10.) {
+        if distance > 0. || climbing {
+            let filter = self
+                .elevation
+                .get_or_insert_with(|| Elevation::resume(from, r.up, r.down));
+            if climbing {
+                filter.prepare_climb(from, altitude);
+            }
+            filter.push(altitude);
+            (r.up, r.down) = filter.totals();
+        }
+        let h = altitude.round() as i32;
+        if r.profile
+            .last()
+            .is_none_or(|&(m, last)| r.meters - m >= 10. || (climbing && last != h))
+        {
             if r.profile.len() >= 160 {
                 r.profile = r.profile.iter().step_by(2).copied().collect();
             }
-            r.profile.push((r.meters, altitude.round() as i32));
+            r.profile.push((r.meters, h));
         }
     }
 
     pub(super) fn close(&mut self, end: &str, at: f64) {
+        self.reset_elevation();
         if let Some(mut r) = self.current.take() {
             r.end = end.into();
             r.at = at;
@@ -93,16 +123,16 @@ impl Journey {
 fn separate_recordings() {
     let mut j = Journey::new_adventure();
     let before = serde_json::to_value(&j).unwrap();
-    j.activity.tick(12., 2., 0., 1050.);
+    j.activity.tick(12., 1048., 1050., false);
     assert!(j.recording().is_null());
     assert!(j.record("start", 0.));
-    j.activity.tick(12., 2., 0., 1050.);
+    j.activity.tick(12., 1048., 1050., true);
     assert!(j.record("pause", 0.));
     let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
     assert!(!j.record("start", 0.));
-    j.activity.tick(100., 50., 0., 1100.);
+    j.activity.tick(100., 1050., 1100., false);
     assert!(j.record("resume", 0.));
-    j.activity.tick(15., 0., 3., 1097.);
+    j.activity.tick(15., 1100., 1097., true);
     assert!(j.record("finish", 5.));
     assert!(!j.record("finish", 6.));
     let r = &j.recordings()[0];
@@ -123,7 +153,7 @@ fn expedition_departures_require_a_refuge_but_abandonment_does_not() {
         assert!(j.objective().is_empty());
     }
     j.set_expedition("peak", true).unwrap();
-    j.activity.tick(8., 1., 0., 1300.);
+    j.activity.tick(8., 1299., 1300., false);
     assert!(j.record("pause", 0.));
     let before = j.recording();
     assert!(j.set_expedition("lake", false).is_err());

@@ -16,14 +16,14 @@ use std::rc::Rc;
 use futures_util::future::join_all;
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::{
-    anchor_metres, apply_mode_command, build_mesh_strided, cancels_flight, choose_landing,
-    clamp_ground_pitch, decode_u16_le, ease_in_out, ground_height, ground_hud_lines, is_walk_key,
-    key_closes_card, key_zoom_amount, mode_command, occluded_by_ridge, peaks_from_geojson,
-    slope_at, walk_step, AreaBounds, CameraMode, EyeFollower, GotoFlight, LabelInput, LabelLayout,
-    ModeCommand, Peak, QuadtreeLayout, Tier, TileChange, TileId, TileIndex, WalkKeys,
-    DEFAULT_FACING_LAT, DEFAULT_FACING_LON, DEFAULT_LANDING_LAT, DEFAULT_LANDING_LON,
-    ENCODING_U16_DECIMETERS, EYE_HEIGHT_M, FLIGHT_LIFT_M, FLIGHT_RETURN_PITCH_DEG, FORMAT_NAME,
-    FORMAT_VERSION, GROUND_FOV_DEG,
+    anchor_metres, apply_mode_command, cancels_flight, choose_landing, clamp_ground_pitch,
+    decode_u16_le, ease_in_out, ground_height, ground_hud_lines, is_walk_key, key_closes_card,
+    key_zoom_amount, mode_command, occluded_by_ridge, peaks_from_geojson, slope_at, walk_step,
+    AreaBounds, CameraMode, EyeFollower, GotoFlight, LabelInput, LabelLayout, ModeCommand, Peak,
+    QuadtreeLayout, Tier, TileChange, TileId, TileIndex, WalkKeys, DEFAULT_FACING_LAT,
+    DEFAULT_FACING_LON, DEFAULT_LANDING_LAT, DEFAULT_LANDING_LON, ENCODING_U16_DECIMETERS,
+    EYE_HEIGHT_M, FLIGHT_LIFT_M, FLIGHT_RETURN_PITCH_DEG, FORMAT_NAME, FORMAT_VERSION,
+    GROUND_FOV_DEG,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -326,25 +326,19 @@ async fn boot() -> Result<(), String> {
     if index.encoding != ENCODING_U16_DECIMETERS {
         return Err(format!("unsupported height encoding {}", index.encoding));
     }
-    let layout = index.layout();
+    let layout = index.layout().with_adventure_ground();
     let bounds = AreaBounds::for_layout(&layout, index.bounds_wgs84);
     let (renderer, class) = gpu.as_ref().map_or_else(
         || ("Carte 2D".into(), pyren3d_terrain::GpuClass::Software),
         |gpu| (gpu.renderer.clone(), gpu.gpu_class),
     );
-    let relief_state = ReliefState::new(&index, renderer, class);
-    let (heights, meshes) = load_tiles(
-        gpu.as_ref(),
-        &layout,
-        index.samples,
-        relief_state.base_max(),
-        relief_state.stride(),
-        packed.ok(),
-    )
-    .await?;
+    let mut relief_state = ReliefState::new(&index, renderer, class);
+    let heights = load_tiles(&layout, index.samples, relief_state.base_max(), packed.ok()).await?;
+    relief_state.base_count = heights.len();
     if DEVICE_FAILED.get() {
         gpu = None;
     } else if let Some(gpu) = &mut gpu {
+        relief_state.index_base(&layout, &heights);
         gpu.set_lake_relief(&layout, &heights, relief_state.base_max().min(4));
     }
     let mut home = initial_camera(&layout);
@@ -442,7 +436,7 @@ async fn boot() -> Result<(), String> {
         home,
         reference_elevation: reference,
         heights,
-        meshes,
+        meshes: HashMap::new(),
         keys: HashSet::new(),
         dragging: false,
         last_x: 0.0,
@@ -1588,6 +1582,11 @@ impl App {
         if self.mode == CameraMode::Ground {
             self.update_ground_hud();
         }
+        // Clip the chase camera against the surface drawn this frame.
+        // On a thin ridge the raw regional elevation can be 80 m lower.
+        // Keep the selection active in map mode for the walking contacts.
+        let selected = self.select_for_draw();
+        self.trail_note_drawn(&selected);
         let aspect = self.gpu_aspect();
         let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
         // Keep landscape materials at altitude in Adventure and night stories.
@@ -1625,10 +1624,6 @@ impl App {
         } else {
             self.camera.matrices(aspect, ground)
         };
-        // The simulation samples the triangles of the selected tiles, even
-        // when there is no 3D pass. An empty selection changes the elevation.
-        let selected = self.select_for_draw();
-        self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
             if id.is_some() {
                 // A summit card replaces the track and trail cards.
@@ -2433,6 +2428,9 @@ impl App {
     }
 
     fn ground_at(&self, x: f32, z: f32) -> f32 {
+        if self.mode == CameraMode::Trail {
+            return self.trail_ground_at(f64::from(x), f64::from(z)) as f32;
+        }
         self.layout
             .sample_elevation(&self.heights, f64::from(x), f64::from(z))
             .unwrap_or(self.elevation_min)
@@ -2549,19 +2547,19 @@ async fn load_index() -> Result<TileIndex, String> {
 }
 
 async fn load_tiles(
-    gpu: Option<&Gpu>,
     layout: &QuadtreeLayout,
     samples: u32,
     base_max: u32,
-    stride: u32,
     packed: Option<Vec<u8>>,
-) -> Result<(HashMap<TileId, Vec<u16>>, HashMap<TileId, GpuMesh>), String> {
-    // Only the GLO-30 base is loaded up front; the fine levels come on demand.
-    let ids: Vec<TileId> = layout
-        .all_tiles()
-        .into_iter()
-        .filter(|id| id.level <= base_max)
-        .collect();
+) -> Result<HashMap<TileId, Vec<u16>>, String> {
+    if samples != layout.samples() {
+        return Err("invalid regional tile dimensions".into());
+    }
+    // Keep every base height available, but only mesh the leaves selected
+    // for the current view. Do not enumerate thousands of fine tiles here.
+    let mut base = layout.clone();
+    base.max_level = base_max;
+    let ids = base.all_tiles();
     let total = ids.len();
     let mut heights = HashMap::with_capacity(total);
     let sample_count = (samples * samples) as usize;
@@ -2589,41 +2587,7 @@ async fn load_tiles(
             set_status(&format!("Chargement du relief {done}/{total}"));
         }
     }
-    set_status("Construction du relief…");
-    let mut meshes = HashMap::with_capacity(total);
-    let Some(gpu) = gpu else {
-        return Ok((heights, meshes));
-    };
-    let mut slice_start = now_ms();
-    for id in &ids {
-        if now_ms() - slice_start > 10. {
-            // Give the browser a chance to paint progress and handle input.
-            let next_task = js_sys::Promise::new(&mut |resolve, _| {
-                if let Some(window) = web_sys::window() {
-                    if window
-                        .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 0)
-                        .is_ok()
-                    {
-                        return;
-                    }
-                }
-                let _ = resolve.call0(&JsValue::UNDEFINED);
-            });
-            let _ = wasm_bindgen_futures::JsFuture::from(next_task).await;
-            slice_start = now_ms();
-        }
-        if DEVICE_FAILED.get() {
-            meshes.clear();
-            break;
-        }
-        let tile = heights
-            .get(id)
-            .ok_or_else(|| format!("missing tile {id}"))?;
-        let cpu = build_mesh_strided(layout, *id, tile, stride)
-            .map_err(|err| format!("mesh {id}: {err}"))?;
-        meshes.insert(*id, gpu.upload_mesh(&cpu));
-    }
-    Ok((heights, meshes))
+    Ok(heights)
 }
 
 async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {

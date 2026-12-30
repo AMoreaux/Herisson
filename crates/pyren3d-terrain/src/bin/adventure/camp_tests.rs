@@ -31,7 +31,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     let start = batch(None, None, vec![]).unwrap();
     let saved = |r: &Value| r["saved"].as_str().unwrap().to_owned();
     let pitch = || Input::Action {
-        action: json!({"op":"pitch","id":"tarp-leger","remaining":0}),
+        action: json!({"op":"pitch","id":"tarp-leger","site":1,"remaining":0}),
     };
     assert!(batch(Some(saved(&start)), None, vec![pitch()]).is_err());
     let mut pack = Pack::default();
@@ -57,18 +57,21 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     }
     // The parking itself is crossed by a track. A few metres south
     // there is room for the tarp, but not in every direction.
-    assert!(batch(Some(saved(&start)), Some(pack.clone()), vec![pitch()]).is_err());
+    assert_eq!(
+        batch(Some(saved(&start)), Some(pack.clone()), vec![pitch()]).unwrap_err(),
+        "Route ou piste."
+    );
     let mut nearby: State = serde_json::from_str(&saved(&start)).unwrap();
-    nearby.at[1] -= 12.;
-    // East of the car park, a mapped tree blocks the southwest sector and
-    // a rock blocks the northwest. A forged clear footprint must still fail.
+    nearby.at = [world.parking[0] + 2., world.parking[1] - 11.];
+    // East of the car park, a mapped tree blocks the northeast sector and
+    // a rock blocks the southwest. A forged clear footprint must still fail.
     let mut wooded: State = serde_json::from_str(&saved(&start)).unwrap();
-    wooded.at = [world.parking[0] + 467., world.parking[1] - 113.];
+    wooded.at = [world.parking[0] + 514., world.parking[1] - 102.];
     let height = |p| world.height(p);
     let preview = pack.camp_sites(&run, &world.camp_ground(wooded.at, &height));
     let sites = preview["tarp-leger"].as_array().unwrap();
     assert_eq!(sites.iter().filter(|s| s.get("error").is_none()).count(), 5);
-    for (site, reason) in [(5, "Arbre trop proche."), (7, "Rocher trop proche.")] {
+    for (site, reason) in [(1, "Arbre trop proche."), (5, "Rocher trop proche.")] {
         assert!(sites
             .iter()
             .any(|s| s["site"] == site && s["error"] == reason));
@@ -238,16 +241,246 @@ fn route_catalogue() -> Value {
 
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
-fn wall_anchors_follow_the_reference_relief() {
+fn crabioules_replay_reanchors_old_saves_once_without_charging_the_ridge() {
+    use pyren3d_terrain::trail_mode::speed::{slope_along, Terrain};
+
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
     let world = World::load(&dir).unwrap();
-    for wall in route_catalogue()["walls"].as_array().unwrap() {
+    let at @ [x, y] = [-6864.43, 4679.48];
+    let old = world.previous_height(at).unwrap();
+    let h = world.z(at).unwrap();
+    assert!(h - old > 60.);
+    // At this heading the old grid went up, but the fine mesh goes down.
+    let before = slope_along(x, y, 292.27, &|x, y| {
+        world.previous_height([x, y]).map(|z| z as f32)
+    })
+    .unwrap();
+    assert!((46. ..48.).contains(&before.atan().to_degrees()));
+    let angle = world.slope_along(x, y, 292.27).unwrap().atan().to_degrees();
+    assert!((-42. ..-40.).contains(&angle), "{angle}");
+    let now = 1_798_675_200.;
+    let replay = |previous: Option<&State>| -> State {
+        let b = serde_json::from_value(json!({
+            "protocol":PROTOCOL, "trip":"ridge", "now":1_798_675_200_000i64,
+            "previous":previous.map(|s| serde_json::to_string(s).unwrap()),
+            "line":records::HOSPICE, "team":1, "roster":"", "inputs":[]
+        }))
+        .unwrap();
+        let reply = simulate_with(&world, b, |t| (t, SimWeather::None)).unwrap();
+        serde_json::from_str(reply["saved"].as_str().unwrap()).unwrap()
+    };
+    let step = |y, z| ManualInput {
+        pos: [x, y, z],
+        moved_m: 1.,
+        slope: 0.,
+        difficulty: None,
+        surface: Surface::Rock,
+        boost: false,
+    };
+    // Pic Lézat lay inside the old ridge blend. Its previous height was
+    // neither the original regional grid nor the new MDT05 sample.
+    let lezat = [-8059.7764824, 5260.7051551];
+    let blended = 3065.826172;
+    let mut ridge = replay(None);
+    ridge.at = lezat;
+    ridge.simulation = Some(Simulation::current(version::WITH_RIDGES));
+    ridge.altitude_revision = 0; // Older workers did not store this field.
+    let run = aventure::start([lezat[0], lezat[1], blended], now, SimWeather::None);
+    ridge.snapshot = aventure::save(&run, &Default::default());
+    let migrated = replay(Some(&ridge));
+    assert_eq!(migrated.simulation, ridge.simulation);
+    assert_eq!(migrated.altitude_revision, ALTITUDE_REVISION);
+    let run = aventure::restore(migrated.snapshot, now, SimWeather::None).unwrap();
+    let new = world.z(lezat).unwrap();
+    assert!(new - blended > 30.);
+    assert!(blended - world.previous_height(lezat).unwrap() > 60.);
+    assert!((run.origin.unwrap().h - new).abs() < 1e-6);
+    assert_eq!(run.rt.session.ascent_m, 0.);
+    assert_eq!(run.rt.session.descent_m, 0.);
+
+    let mut saved = replay(None);
+    let pin = Simulation::current(version::WITH_LAKE_SHORES);
+    saved.simulation = Some(pin.clone());
+    saved.altitude_revision = 0;
+    saved.slope.push(0.5, 1.);
+    // A checkpoint already at the current altitude keeps its slope history.
+    let mut saved = replay(Some(&saved));
+    assert_eq!(saved.slope.value(), 0.5);
+    saved.at = at;
+    saved.altitude_revision = 0;
+    let mut run = aventure::start([x, y - 1., old - 6.], now, SimWeather::None);
+    assert!(saved.journey.record("start", now));
+    saved.journey.step(&mut run, step(y, old));
+    saved.snapshot = aventure::save(&run, &Default::default());
+
+    let mut saved = replay(Some(&saved));
+    assert_eq!(saved.simulation.as_ref(), Some(&pin));
+    assert_eq!(saved.altitude_revision, ALTITUDE_REVISION);
+    assert_eq!(saved.slope.value(), 0.);
+    let mut run = aventure::restore(saved.snapshot, now, SimWeather::None).unwrap();
+    assert!((run.samples.last().unwrap().h - h).abs() < 1e-6);
+    saved.at = [x, y + 1.];
+    saved
+        .journey
+        .step(&mut run, step(saved.at[1], world.z(saved.at).unwrap()));
+    assert_eq!(run.rt.session.ascent_m, 6.);
+    assert_eq!(saved.journey.recording()["up"], 6.);
+    assert_eq!(run.rt.session.descent_m, 0.);
+
+    // Resuming again must keep the new slope and pending descent.
+    saved.slope.push(-0.5, 1.);
+    saved.snapshot = aventure::save(&run, &Default::default());
+    let mut saved = replay(Some(&saved));
+    assert_eq!(saved.slope.value(), -0.5);
+    let mut run = aventure::restore(saved.snapshot, now, SimWeather::None).unwrap();
+    let end = world.z([x, y + 3.]).unwrap();
+    assert!(h - end > 5.);
+    saved.journey.step(&mut run, step(y + 3., end));
+    assert!((run.rt.session.descent_m - (h - end)).abs() < 1e-6);
+    let recording = saved.journey.recording();
+    assert!((recording["down"].as_f64().unwrap() - (h - end)).abs() < 1e-6);
+    assert_eq!(recording["up"], 6.);
+    assert_eq!(run.rt.session.ascent_m, 6.);
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn off_route_rock_replay_checks_gear_in_both_directions() {
+    use pyren3d_terrain::trail_mode::speed::Terrain;
+
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    // A mapped rock face west of La Rencluse, away from authored routes.
+    // The top of the original four-metre traverse is too steep on MDT05.
+    // Keep that refusal and test both directions below the break in slope.
+    let foot = [1500., 880.];
+    let top = [1500., 882.5];
+    let steep = [1500., 884.];
+    let mut distances = [0.; 3];
+    for (i, (at, aim)) in [(foot, top), (top, foot), (steep, foot)]
+        .into_iter()
+        .enumerate()
+    {
+        let heading = if at == foot { 0. } else { 180. };
+        let angle = world
+            .slope_along(at[0], at[1], heading)
+            .unwrap()
+            .atan()
+            .to_degrees();
+        if at == steep {
+            assert!(angle < -60.);
+        } else {
+            assert!((53. ..58.).contains(&angle.abs()));
+        }
+        let h = world.z(at).unwrap();
+        let mut run = aventure::start([at[0], at[1], h], 1_785_758_400., SimWeather::None);
+        let mut state = State {
+            simulation: Some(world.simulation.clone()),
+            altitude_revision: ALTITUDE_REVISION,
+            trip: "rock".into(),
+            at,
+            book: Book::default(),
+            traverse: None,
+            journey: Journey::new_adventure(),
+            pack: Pack::default(),
+            snapshot: aventure::save(&run, &Default::default()),
+            roster: String::new(),
+            changed_at: 0,
+            departure: 0,
+            slope: Default::default(),
+        };
+        let mut drops = 50_000;
+        // Even a full harness, helmet and rope cannot replace the last
+        // missing part of the kit. Refusal must not add movement or D+.
+        for id in [
+            "sac-expedition-50",
+            "casque-escalade",
+            "baudrier-club",
+            "assureur-descendeur",
+            "mousquetons-vis",
+            "degaines-6",
+            "corde-escalade-40",
+            "chaussons-escalade",
+        ] {
+            if matches!(id, "casque-escalade" | "chaussons-escalade") {
+                let next = [at[0], at[1] + (aim[1] - at[1]) * 0.01];
+                state.journey.prepare_with_pack(&mut run, &state.pack, 1);
+                state.walk(&world, &mut run, aim, 65, false, false).unwrap();
+                state.journey.prepare_with_pack(&mut run, &state.pack, 1);
+                state.walk(&world, &mut run, next, 65, false, true).unwrap();
+                assert_eq!(state.at, at);
+                assert_eq!(run.rt.session.distance_m, 0.);
+                assert_eq!(run.rt.session.ascent_m, 0.);
+                assert_eq!(run.rt.session.descent_m, 0.);
+            }
+            state
+                .pack
+                .apply(
+                    &mut run,
+                    &mut drops,
+                    Some(pyren3d_terrain::aventure_atlas::RENCLUSE),
+                    false,
+                    &json!({"op":"buy","id":id}),
+                )
+                .unwrap();
+        }
+        for _ in 0..60 {
+            state.journey.prepare_with_pack(&mut run, &state.pack, 1);
+            state.walk(&world, &mut run, aim, 65, false, false).unwrap();
+        }
+        let dh = world.z(state.at).unwrap() - h;
+        let session = &run.rt.session;
+        distances[i] = distance(at, state.at);
+        eprintln!(
+            "off-route {at:?} at {angle:.2}° in 60 s: {:.3} m, {dh:+.3} m",
+            distances[i]
+        );
+        if at == steep {
+            assert_eq!(distances[i], 0.);
+        } else {
+            assert!((1. ..3.).contains(&distances[i]));
+        }
+        assert!((session.distance_m - distances[i]).abs() < 1e-6);
+        assert!((session.ascent_m - dh.max(0.)).abs() < 1e-6);
+        assert!((session.descent_m - (-dh).max(0.)).abs() < 1e-6);
+        assert!(!state.journey.on_climb());
+    }
+    assert!(distances[1] < distances[0]);
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn wall_anchors_follow_the_reference_relief() {
+    use pyren3d_terrain::{adventure_tile, mesh_height, TileId, TileIndex};
+
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    let index: TileIndex =
+        serde_json::from_slice(&std::fs::read(dir.join("index.json")).unwrap()).unwrap();
+    let layout = index.layout();
+
+    let catalogue = route_catalogue();
+    for wall in catalogue["walls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain([&catalogue["cable"]])
+    {
         let id = wall["id"].as_str().unwrap();
         for (i, point) in wall["anchors"].as_array().unwrap().iter().enumerate() {
             let [x, y, z]: [f64; 3] = serde_json::from_value(point.clone()).unwrap();
             let ground = world.z([x, y]).unwrap();
+            let span = layout.tile_size(6);
+            let tile = TileId {
+                level: 6,
+                x: ((x - layout.origin_x) / span) as u32,
+                y: ((y - layout.origin_y) / span) as u32,
+            };
+            let grid = adventure_tile(&layout, tile).unwrap();
+            let drawn = mesh_height(&layout, tile, grid, 1, x, y).unwrap();
+            assert_eq!(ground, f64::from(drawn), "{id}:{i}");
             assert!(
-                (ground - z).abs() < 2.,
+                (ground - z).abs() < 0.01,
                 "{id}:{i} at {z} vs ground {ground}"
             );
             if i == 0 && matches!(id, "ecole" | "eperon" | "orgues" | "prairie") {
@@ -375,7 +608,7 @@ fn replay_pitch(
     start.at = entry;
     let [x, y] = start.at;
     let z = world.z(start.at).unwrap();
-    assert!((z - altitude).abs() < 2.);
+    assert!((z - altitude).abs() < 0.01);
     let mut run = aventure::start([x, y, z], 1_798_675_200., SimWeather::None);
     start.snapshot = aventure::save(&run, &Default::default());
     let previous = || serde_json::to_string(&start).unwrap();

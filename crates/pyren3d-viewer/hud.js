@@ -4,7 +4,7 @@ import { coursePip } from "./course-pip.js";
 import { actionEffect, pocketItems, pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
-import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
+import { adventureCommand, adventureDesk, packStatus, rockLabel } from "./adventure.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, massifHour, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { soloRecorder } from "./solo-recovery.js";
@@ -2038,7 +2038,7 @@ function init() {
     const recording = s.journal?.recording;
     set("rh-climb", s.adventure && !recording ? "·" : num(recording?.up ?? s.ascent) + " m");
     set("rh-distance", s.adventure && !recording ? "·" : dist(recording?.meters ?? s.distance));
-    set("rh-terrain", s.metrics.terrain || "Terrain libre");
+    set("rh-terrain", rockLabel(s.journal?.offRoute) || s.metrics.terrain || "Terrain libre");
     const points = s.adventure ? "" : s.metrics.history || "";
     const history = by("rh-history");
     history.style.display = points.trim().includes(" ") ? "block" : "none";

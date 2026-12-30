@@ -55,7 +55,7 @@ fn mixed_plan<'a>(t: &Trek<'a>) -> Vec<Leg<'a>> {
             bounds,
             site,
         }
-        .line(start);
+        .line(start, t);
         // The passport stops at the waypoint. Both directions of the detour
         // count towards the next stage, but only the return is walked at dawn.
         let mut extra = [0.; 3];
@@ -310,8 +310,9 @@ fn mixed_week_against_server() {
         previous.metres, t.refilled_ml
     );
     // A shortened route or an omitted refill must fail even if both estimates agree.
-    assert!(previous.metres.abs_diff(24_459) <= 5);
-    assert_eq!(t.refilled_ml, 2400);
+    assert!(previous.metres.abs_diff(24_465) <= 5);
+    // At the second hut the two days add up to six full 150 ml sips.
+    assert_eq!(t.refilled_ml, 1500 + 900);
     assert_eq!(previous.interruptions, 0);
     assert_eq!(camps, 4);
     assert_eq!(t.state().journey.history().as_array().unwrap().len(), 6);

@@ -9,6 +9,8 @@ use glam::{Mat4, Quat, Vec3};
 
 mod clearance;
 pub use clearance::ClimbStep;
+mod exposed;
+pub use exposed::LedgeContacts;
 mod footholds;
 pub use footholds::Footholds;
 pub mod gesture;
@@ -274,6 +276,15 @@ impl Rig {
         cadence: f64,
     ) {
         phases[0] = (phases[0] + dt as f32 / self.clips[0].duration).rem_euclid(1.);
+        let rate = self.cycle_rate(weights, speed);
+        if rate > 0. {
+            let phase = (phases[1] + (dt * cadence * rate) as f32).rem_euclid(1.);
+            phases[1..].fill(phase);
+        }
+    }
+
+    /// Full strides per second at unit cadence, including the walk-run blend.
+    pub fn cycle_rate(&self, weights: AnimWeights, speed: f64) -> f64 {
         let hz = |i: usize| {
             let clip = &self.clips[i];
             super::anim::clip_rate(speed.max(0.01), f64::from(clip.speed_mps))
@@ -281,9 +292,9 @@ impl Rig {
         };
         let moving = weights.walk + weights.climb + weights.run;
         if moving > 0. {
-            let rate = hz(1) + (hz(3) - hz(1)) * weights.run / moving;
-            let phase = (phases[1] + (dt * cadence * rate) as f32).rem_euclid(1.);
-            phases[1..].fill(phase);
+            hz(1) + (hz(3) - hz(1)) * weights.run / moving
+        } else {
+            0.
         }
     }
 
@@ -787,11 +798,26 @@ impl Rig {
         gust: f32,
         ground: impl Fn(f32, f32) -> f32,
     ) {
+        LedgeContacts::default().fit(
+            self,
+            pose,
+            WalkFrame {
+                model: Mat4::IDENTITY,
+                dt: 0.,
+                phase,
+                stride: 0.332,
+            },
+            turn,
+            gust,
+            ground,
+        );
+    }
+
+    fn side_step(&self, pose: &mut Pose, turn: f32, phase: f32, gust: f32, ankles: [Vec3; 2]) {
         let w = turn.abs();
         let direction = turn.signum();
         let brace = w * gust;
         let wave = std::f32::consts::TAU * phase;
-        let width = 0.17 + 0.083 * direction * wave.cos();
         let idle = self.sample(0, 0.);
         for (t, rest) in pose.t.iter_mut().zip(idle.t) {
             *t = t.lerp(rest, w);
@@ -820,14 +846,11 @@ impl Rig {
         for (i, leg) in self.legs.iter().enumerate() {
             let side = if i == 0 { 1. } else { -1. };
             let lift = (-side * wave.sin()).max(0.) * (1. - brace);
-            let x = side * (width + (0.21 - width) * brace);
-            let z = 0.035 + 0.035 * lift;
-            let ankle = Vec3::new(x, ground(x, z) + 0.115 + 0.085 * lift, z);
             let before = self.globals(pose);
             self.reach_for(
                 pose,
                 [leg.thigh, leg.calf, leg.foot],
-                ankle,
+                ankles[i],
                 Vec3::new(side * 0.32, 0., 1.),
                 w,
             );
@@ -2119,6 +2142,24 @@ mod tests {
             for leg in rig.legs {
                 assert!((low[leg.foot].w_axis.y - 0.115).abs() < 0.02);
             }
+        }
+    }
+
+    #[test]
+    fn ridge_balance_dips_and_counterbalances_each_planted_foot() {
+        let (_, rig) = rig();
+        let hands =
+            ["hand_l", "hand_r"].map(|name| rig.names.iter().position(|n| n == name).unwrap());
+        for (phase, side) in [(0.25, 1.), (0.75, -1.)] {
+            let mut pose = rig.sample(1, phase * rig.clips[1].duration);
+            let before = rig.globals(&pose);
+            rig.ridge_balance(&mut pose, phase, 1., 0.);
+            let after = rig.globals(&pose);
+            let hips = after[rig.pelvis].w_axis - before[rig.pelvis].w_axis;
+            assert!(hips.y < -0.07 && side * hips.x > 0.03);
+            let [left, right] = hands.map(|i| after[i].w_axis);
+            assert!(left.x - right.x > 1.);
+            assert!((right.y - left.y) * side > 0.1);
         }
     }
 

@@ -30,6 +30,7 @@ use pyren3d_terrain::sortie::meteo::WxAt;
 use pyren3d_terrain::sortie::route::RouteProfile;
 use pyren3d_terrain::sortie::sim::Phase;
 use pyren3d_terrain::sortie::text::{duration, event_label, km};
+use pyren3d_terrain::trail_mode::gps::plan_access;
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, occluded_by_ridge, push_trail_segments, Difficulty,
     TrailSegment, MARKER_LIFT_M,
@@ -108,7 +109,7 @@ pub(super) struct DestState {
     wired: bool,
     pub guide: Guide,
     graph: Option<Graph>,
-    party_graph: Option<Graph>,
+    graph_is_adventure: bool,
     graph_ms: f64,
     costs: Option<Costs>,
     needs: Vec<Option<Need>>,
@@ -179,7 +180,7 @@ impl Terrain for View<'_> {
         let a = self.app;
         a.bounds
             .contains(x, y)
-            .then(|| ground_height(&a.layout, &a.heights, x, y).map(f64::from))
+            .then(|| a.trail_world().elevation(x, y))
             .flatten()
     }
 
@@ -230,12 +231,17 @@ impl App {
 
     // --- the graph and its costs --------------------------------------------
 
-    /// The US-19 graph (built once, the same inputs as Découvrir).
+    /// Rebuild when switching between streamed and fixed terrain. Solo and
+    /// party GPS must choose between trails using the same physical slopes.
     fn dest_ensure_graph(&mut self) -> bool {
-        if self.dest.graph.is_some() {
+        let adventure = self.trail.adventure.is_some();
+        if self.dest.graph.is_some() && self.dest.graph_is_adventure == adventure {
             return true;
         }
-        if !self.trail_state.loaded || self.trail_state.trails.is_empty() {
+        if !self.trail_state.loaded
+            || self.trail_state.trails.is_empty()
+            || (adventure && self.trail_state.areas.is_none())
+        {
             return false;
         }
         let t0 = super::now_ms();
@@ -243,16 +249,18 @@ impl App {
             app: self,
             wx: None,
         };
+        let world = self.trail_world();
         let graph = Graph::from_trails(
             &self.trail_state.trails,
             &self.layout.projection,
-            |x, y| ground_height(&self.layout, &self.heights, x, y).map(f64::from),
+            |x, y| world.elevation(x, y),
             |x, y| view.surface(x, y),
             p(),
         );
         self.dest.needs = vec![None; graph.edges.len()];
         self.dest.edge_pts = vec![None; graph.edges.len()];
         self.dest.graph = Some(graph);
+        self.dest.graph_is_adventure = adventure;
         self.dest.graph_ms = super::now_ms() - t0;
         if let Some(perf) = &mut self.nav.perf {
             perf.graph.record(self.dest.graph_ms);
@@ -481,8 +489,17 @@ impl App {
         }
     }
 
+    fn check_destination(&self, [x, y]: [f64; 2]) -> Result<(), &'static str> {
+        if self.bounds.contains(x, y) && self.trail_world().elevation(x, y).is_some() {
+            Ok(())
+        } else {
+            Err("Limite de la carte")
+        }
+    }
+
     /// The same indexed OSM ways as the planner, independent of athlete and kit.
     pub(super) fn adventure_site_path(&mut self, id: &str) -> Result<Vec<[f64; 2]>, &'static str> {
+        let ready = self.dest_ensure_graph();
         let a = self
             .trail
             .adventure
@@ -494,34 +511,11 @@ impl App {
         if a.party.size() <= 1 || a.nearby_door(from).and_then(|s| s.door()) == Some(goal) {
             return self.discovery_path_from(from, goal).map(|(line, _)| line);
         }
-        if !self.bounds.contains(goal[0], goal[1]) || self.sampler()(goal[0], goal[1]).is_none() {
-            return Err("Limite de la carte");
+        self.check_destination(goal)?;
+        if !ready || !self.refuge_state.loaded {
+            return Err("Sentiers en cours de chargement. Réessaie dans un instant.");
         }
-        if self.dest.party_graph.is_none() {
-            if !self.trail_state.loaded
-                || self.trail_state.trails.is_empty()
-                || self.trail_state.areas.is_none()
-                || !self.refuge_state.loaded
-            {
-                return Err("Sentiers en cours de chargement. Réessaie dans un instant.");
-            }
-            // Streamed detail depends on the camera and device. It must not
-            // change the slope costs that decide between competing trails.
-            let mut layout = self.layout.clone();
-            layout.max_level = self.relief.base_max();
-            let view = View {
-                app: self,
-                wx: None,
-            };
-            self.dest.party_graph = Some(Graph::from_trails(
-                &self.trail_state.trails,
-                &layout.projection,
-                |x, y| ground_height(&layout, &self.heights, x, y).map(f64::from),
-                |x, y| view.surface(x, y),
-                p(),
-            ));
-        }
-        let graph = self.dest.party_graph.as_ref().unwrap();
+        let graph = self.dest.graph.as_ref().unwrap();
         let plan = &a.book.plan;
         let departure = plan
             .traverse
@@ -535,10 +529,13 @@ impl App {
                     .unwrap_or(&trek.from);
                 a.atlas.get(previous)
             });
-        let line = a
+        let mut line = a
             .atlas
             .party_line(graph, &self.bounds, from, site, departure)
             .ok_or("Aucun sentier commun pour la cordée.")?;
+        plan_access(&self.trail_world(), &mut line, |path| {
+            a.journey.blocked_path(path).is_none()
+        });
         Ok(self.refuge_state.walls.route(line))
     }
 
@@ -582,6 +579,7 @@ impl App {
             )
             .ok_or(UNKNOWN)?;
         pyren3d_terrain::aventure_atlas::hospice::smooth_venasque(&mut line);
+        plan_access(&self.trail_world(), &mut line, allowed);
         let line = self.refuge_state.walls.route(line);
         if line.len() < 2 || !allowed(&line) {
             return Err(UNKNOWN);
@@ -598,9 +596,7 @@ impl App {
         bypass: bool,
     ) -> Result<Vec<[f64; 2]>, &'static str> {
         const BLOCKED: &str = "Aucun chemin connu pour rejoindre ce point sans traverser la paroi.";
-        if !self.bounds.contains(goal[0], goal[1]) || self.sampler()(goal[0], goal[1]).is_none() {
-            return Err("Limite de la carte");
-        }
+        self.check_destination(goal)?;
         if !self.dest_ensure_graph() {
             return Err("Sentiers en cours de chargement. Réessaie dans un instant.");
         }
@@ -620,6 +616,11 @@ impl App {
             None => return Err(BLOCKED),
         };
         pyren3d_terrain::aventure_atlas::hospice::smooth_venasque(&mut line);
+        if let Some(a) = &self.trail.adventure {
+            plan_access(&self.trail_world(), &mut line, |path| {
+                allowed(path) && a.journey.blocked_path(path).is_none()
+            });
+        }
         let line = self.refuge_state.walls.route(line);
         if line.len() < 2 || !allowed(&line) {
             return Err(BLOCKED);
@@ -633,9 +634,7 @@ impl App {
         start: [f64; 2],
         goal: [f64; 2],
     ) -> Result<(Vec<[f64; 2]>, bool), &'static str> {
-        if !self.bounds.contains(goal[0], goal[1]) || self.sampler()(goal[0], goal[1]).is_none() {
-            return Err("Limite de la carte");
-        }
+        self.check_destination(goal)?;
         // Within the forecourt, walking straight around the wings avoids
         // routing back out to a trail before the last few metres to the door.
         let porch = self
@@ -650,8 +649,18 @@ impl App {
         };
         let direct = path.is_none();
         let mut line = path.unwrap_or_else(|| vec![start, goal]);
-        if self.trail.adventure.is_some() {
+        if let Some(a) = &self.trail.adventure {
             pyren3d_terrain::aventure_atlas::hospice::smooth_venasque(&mut line);
+            // The graph deliberately omits short direct approaches.
+            // Their preview still needs the turns used by live guidance.
+            if !direct
+                || pyren3d_terrain::aventure_atlas::distance(start, goal)
+                    <= p().destination.rayon_hors_sentier_m
+            {
+                plan_access(&self.trail_world(), &mut line, |path| {
+                    a.journey.blocked_path(path).is_none()
+                });
+            }
         }
         Ok((self.refuge_state.walls.route(line), direct))
     }
@@ -662,7 +671,9 @@ impl App {
         start: [f64; 2],
         goal: [f64; 2],
     ) -> Option<Vec<[f64; 2]>> {
-        self.dest_ensure_graph();
+        if !self.dest_ensure_graph() {
+            return None;
+        }
         let t = self.nav.perf.as_ref().map(|_| super::now_ms());
         let result = self
             .dest
@@ -1172,7 +1183,14 @@ impl App {
             return;
         }
         let gps = GpsRibbon::new(&self.nav.route, left, |x, y| {
-            pyren3d_terrain::ground_height_and_level(&self.layout, &self.heights, x, y)
+            pyren3d_terrain::drawn_height_and_level(
+                &self.layout,
+                &self.heights,
+                &self.trail.drawn,
+                self.relief.stride(),
+                x,
+                y,
+            )
         });
         self.dest.segs_key.clear();
         if let Some(perf) = &mut self.nav.perf {

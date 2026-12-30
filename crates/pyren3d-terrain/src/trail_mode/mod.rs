@@ -17,6 +17,7 @@ pub mod anim;
 pub mod camera;
 pub mod daylight;
 pub mod exploration;
+pub mod exposed;
 pub mod glb;
 pub mod gps;
 pub(crate) mod grade;

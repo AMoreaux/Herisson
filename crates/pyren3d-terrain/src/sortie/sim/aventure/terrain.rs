@@ -1,9 +1,64 @@
-//! Descriptive terrain readings only. They never grant access or reject a step.
+//! Adventure elevation and terrain readings. They never grant access or reject a step.
 use super::{ForecastTerrain, Sortie};
 use crate::physio::materiel::{ground_at, Class};
-use crate::trail_mode::{spec::MAX_SLOPE_DEG, speed::slope_along};
+use crate::trail_mode::{
+    spec::MAX_SLOPE_DEG,
+    speed::{slope_along, SLOPE_TOLERANCE_DEG},
+};
 use crate::{AreaFlags, Difficulty};
 use serde::Serialize;
+
+/// Highest regional level needed at startup. The finer massif grid is bundled.
+pub const REFERENCE_LEVEL: u32 = 4;
+
+pub fn reference_height(
+    layout: &crate::QuadtreeLayout,
+    heights: &std::collections::HashMap<crate::TileId, Vec<u16>>,
+    x: f64,
+    y: f64,
+) -> Option<f64> {
+    crate::ridges::reference(layout, heights, x, y).map(f64::from)
+}
+
+/// A crest can pass between two walk ticks or two GPS samples. On the
+/// triangular mesh all intermediate extrema lie on a grid edge or a
+/// diagonal. Both possible diagonals are inexpensive to visit, and the
+/// unused one lies on an already linear slope. The caller still commits
+/// the endpoint once, with the same physiology and elapsed time.
+pub(super) fn sample_relief(
+    elevation: &mut crate::physio::session::Elevation,
+    from: [f64; 2],
+    to: [f64; 2],
+    height: impl Fn(f64, f64) -> Option<f64>,
+) {
+    // At level six the local origin is a vertex of the 64 × 64 cells per tile.
+    const SPACING: f64 = crate::ridges::ROOT_SIZE_M / (64. * 64.);
+    let axes = |[x, y]: [f64; 2]| [x, y, x + y, x - y];
+    let delta = [to[0] - from[0], to[1] - from[1]];
+    let mut crossings: [(f64, f64); 4] = std::array::from_fn(|i| {
+        let start = axes(from)[i] / SPACING;
+        let step = axes(delta)[i] / SPACING;
+        if step == 0. {
+            return (f64::INFINITY, 0.);
+        }
+        let edge = if step > 0. {
+            start.floor() + 1.
+        } else {
+            start.ceil() - 1.
+        };
+        ((edge - start) / step, step.abs().recip())
+    });
+    while let Some((next, stride)) = crossings
+        .iter_mut()
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .filter(|(t, _)| *t < 1.)
+    {
+        if let Some(h) = height(from[0] + delta[0] * *next, from[1] + delta[1] * *next) {
+            elevation.push(h);
+        }
+        *next += *stride;
+    }
+}
 
 // Game threshold for highlighting a steep section, not a climbing grade.
 const STEEP_DEG: f64 = 30.;
@@ -77,7 +132,9 @@ impl TerrainReading {
         let angle = slope_deg.map(f64::abs);
         let passage = match surface {
             Surface::Water => None,
-            _ if angle.is_some_and(|s| s > MAX_SLOPE_DEG) => Some(Passage::BeyondWalking),
+            _ if angle.is_some_and(|s| s > MAX_SLOPE_DEG + SLOPE_TOLERANCE_DEG) => {
+                Some(Passage::BeyondWalking)
+            }
             Surface::Glacier => Some(Passage::Glacier),
             Surface::Frozen => Some(Passage::Frozen),
             _ if angle.is_some_and(|s| s >= STEEP_DEG) => Some(match surface {
@@ -199,6 +256,47 @@ mod tests {
         sortie::sim::SimWeather,
         weather,
     };
+
+    #[test]
+    fn a_diagonal_crest_between_samples_counts_once_at_any_pace() {
+        // The peak on x + y = 0 rises just beyond the five-metre threshold.
+        // A three-metre step from x = 0 to x = 3 would miss it entirely.
+        let height = |x: f64, y: f64| 1800. + (5.25 - (x + y).abs()).max(0.);
+        for steps in [6, 19, 53] {
+            for sign in [1., -1.] {
+                let mut elevation = crate::physio::session::Elevation::resume(1800., 0., 0.);
+                let mut from = [-9. * sign, -1.25];
+                for i in 1..=steps {
+                    let to = [sign * (18. * f64::from(i) / f64::from(steps) - 9.), -1.25];
+                    sample_relief(&mut elevation, from, to, |x, y| Some(height(x, y)));
+                    elevation.push(height(to[0], to[1]));
+                    from = to;
+                }
+                assert_eq!(elevation.totals(), (5.25, 5.25));
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_a_higher_ridge_does_not_change_the_adventure_altitude() {
+        let layout = crate::QuadtreeLayout {
+            projection: crate::LocalProjection::local_equirectangular(0.61, 42.66),
+            origin_x: 0.,
+            origin_y: 0.,
+            root_size_m: 1024.,
+            max_level: 6,
+            segments: 1,
+        };
+        let tile = |level| crate::TileId { level, x: 0, y: 0 };
+        let mut heights = std::collections::HashMap::from([(tile(4), vec![33500; 4])]);
+        assert_eq!(reference_height(&layout, &heights, 1., 1.), Some(3350.));
+        heights.insert(tile(6), vec![33870; 4]);
+        assert_eq!(
+            crate::ground_height(&layout, &heights, 1.2, 1.),
+            Some(3387.)
+        );
+        assert_eq!(reference_height(&layout, &heights, 1.2, 1.), Some(3350.));
+    }
 
     #[test]
     fn slope_thresholds_use_unsigned_degrees_but_keep_the_direction() {

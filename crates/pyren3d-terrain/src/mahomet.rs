@@ -1,6 +1,5 @@
-//! Sculpted visual cross-section of OSM way 451568261. Never used for
-//! elevation profiles or routing. Both the mesh and drawn surface sample
-//! the same displacement on the same sub-grid.
+//! Sculpted cross-section of OSM way 451568261. Adventure uses the same
+//! displacement as the fine terrain, including in Eco.
 use crate::{QuadtreeLayout, TileId};
 
 pub const MAHOMET_START: (f64, f64) = (0.65642, 42.63165);

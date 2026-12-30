@@ -336,7 +336,7 @@ impl App {
                 return Err("Trajet indisponible.");
             }
             let overnight = i + 1 < count;
-            let altitude = self.trail_ground_at(end[0], end[1]);
+            let altitude = self.adventure_ground(end[0], end[1]);
             let weather = self.weather.at(altitude);
             let mut temperature = weather.map(|wx| wx.t_c);
             let pos = [end[0], end[1], altitude];

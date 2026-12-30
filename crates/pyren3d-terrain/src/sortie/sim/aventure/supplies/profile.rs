@@ -40,6 +40,7 @@ pub fn forecast_profile(
     };
     // A known spring can already be within reach before the first step.
     if let Some(&[x, y]) = line.first() {
+        run.rt.session.seed_elevation(map.elevation(x, y));
         let swimming = map.flags(x, y).water;
         if !swimming {
             grade.sample(x, y, surface(x, y));
@@ -61,6 +62,7 @@ pub fn forecast_profile(
         let heading = (u - x).atan2(v - y).to_degrees();
         let steps = (len / 3.).ceil().max(1.) as usize;
         let mut last = map.elevation(x, y);
+        let mut previous = [x, y];
         for k in 1..=steps {
             let f = k as f64 / steps as f64;
             let (a, b) = (x + (u - x) * f, y + (v - y) * f);
@@ -70,17 +72,18 @@ pub fn forecast_profile(
             let flags = map.flags(a, b);
             let mx = a - (u - x) / (2. * steps as f64);
             let my = b - (v - y) / (2. * steps as f64);
+            let mut footing = Default::default();
             let slope = if flags.water {
                 grade = Default::default();
                 0.
             } else {
+                let z = surface(mx, my);
+                footing = crate::trail_mode::exposed::footing(mx, my, heading, z as f32, |x, y| {
+                    map.surface_height(x, y)
+                });
                 let slope = grade
-                    .sample(mx, my, surface(mx, my))
-                    .or_else(|| {
-                        crate::trail_mode::speed::slope_along(mx, my, heading, &|x, y| {
-                            map.surface_height(x, y)
-                        })
-                    })
+                    .sample(mx, my, z)
+                    .or(footing.grade)
                     .unwrap_or(delta / ds.max(1e-6));
                 grade.sample(a, b, surface(a, b));
                 slope
@@ -170,9 +173,25 @@ pub fn forecast_profile(
             // The walker is clipped at the target until the next steering
             // update. Interior terrain samples do not change the target.
             let bend = (k == steps).then_some((seconds - segment_start, interval));
-            seconds += supplies.project_sample(run, at, [a, b, height], ds, bend);
+            if !flags.water {
+                terrain::sample_relief(
+                    run.rt.session.seed_elevation(last),
+                    previous,
+                    [a, b],
+                    |x, y| Some(map.elevation(x, y)),
+                );
+            }
+            seconds += supplies.project_sample(
+                run,
+                at,
+                [a, b, height],
+                ds,
+                bend,
+                (footing, grade.steepest()),
+            );
             sample([a, b], flags.water, run, &supplies);
             last = height;
+            previous = [a, b];
         }
         length += len;
         profile.push([
@@ -299,10 +318,6 @@ mod tests {
     #[test]
     fn remaining_ascent_follows_the_session_through_bends_and_reversals() {
         let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
-        // Anchor the filter at the trailhead, as after a stationary tick.
-        run.rt
-            .session
-            .record(1., 0., [0., 0., 1800.], false, 1, 400.);
         // Relative heights: 0, 5, 6, 4, 7, 0, 5, 6 m. The two-metre dip
         // does not start a new climb. Crossing the threshold credits the full rise.
         let line = [0., 40., 48., 32., 56., 0., 40., 48.].map(|x| [x, 0.]);

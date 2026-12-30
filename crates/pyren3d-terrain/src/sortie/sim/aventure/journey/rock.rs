@@ -1,4 +1,4 @@
-//! Fictional routes. Anchors use the level 4 Maladeta DEM in game coordinates.
+//! Fictional routes. Anchors use the permanent Adventure surface in game coordinates.
 //! The client sends only an action. Position determines the route and pitch.
 use super::{sacs::here, Journey, Sortie};
 use crate::aventure::{
@@ -37,15 +37,15 @@ pub(super) struct Wall {
     action: RockAction,
 }
 const INVALID: &str = "Rejoins le départ, la sortie ou un relais de la voie.";
-fn near(p: [f64; 3], a: [f64; 3]) -> bool {
-    (p[0] - a[0]).hypot(p[1] - a[1]) <= 4. && (p[2] - a[2]).abs() <= 7.
+fn near(p: [f64; 3], a: [f64; 3], vertical: f64) -> bool {
+    (p[0] - a[0]).hypot(p[1] - a[1]) <= 4. && (p[2] - a[2]).abs() <= vertical
 }
 impl Wall {
     fn entrance(entry: [f64; 3]) -> Option<Self> {
         ROUTES.iter().enumerate().find_map(|(route, r)| {
             let last = r.anchors.len() - 1;
-            let from_top = near(entry, r.anchors[last]);
-            (from_top || near(entry, r.anchors[0])).then_some(Self {
+            let from_top = near(entry, r.anchors[last], 7.);
+            (from_top || near(entry, r.anchors[0], 7.)).then_some(Self {
                 route,
                 entry,
                 from_top,
@@ -84,6 +84,22 @@ impl Wall {
             required_rope_m: r.rope().unwrap_or(0),
         }
     }
+    pub(super) fn resume_height(
+        &mut self,
+        xy: [f64; 2],
+        ground: impl FnOnce(f64, f64) -> Option<f64>,
+    ) -> Option<f64> {
+        let r = ROUTES.get(self.route)?;
+        if self.edge >= self.last() {
+            return None;
+        }
+        self.entry[2] = ground(self.entry[0], self.entry[1])?;
+        if self.action == Rest {
+            let [x, y, h] = r.anchors[self.edge];
+            return (self.edge > 0 && xy == [x, y]).then_some(h);
+        }
+        super::pitch_height(self.pitch(), xy)
+    }
     pub(super) fn valid(self, run: &Sortie) -> bool {
         let Some(r) = ROUTES.get(self.route) else {
             return false;
@@ -93,6 +109,9 @@ impl Wall {
             || !near(
                 self.entry,
                 r.anchors[if self.from_top { self.last() } else { 0 }],
+                // A previously accepted approach to the Pilier can now
+                // stand 7.23 m above its base. Keep new starts at 7 m.
+                8.,
             )
         {
             return false;
@@ -211,6 +230,22 @@ impl Journey {
     pub fn on_climb(&self) -> bool {
         self.on_sacs() || self.rock.is_some()
     }
+    /// The rendered rock can slope the other way beneath a straight pitch.
+    /// Use the actual entry point, including when descending on the same line.
+    pub fn pitch_slope_deg(&self) -> Option<f64> {
+        let pitch = if let Some(wall) = self.rock {
+            if wall.action == Rest {
+                return Some(0.);
+            }
+            wall.pitch()
+        } else {
+            self.sacs?.pitch()
+        };
+        let [x, y, z] = pitch.start;
+        let [u, v, w] = pitch.end;
+        Some((w - z).atan2((u - x).hypot(v - y)).to_degrees())
+    }
+
     pub fn climb_order(&self) -> Option<ClimbOrder> {
         self.sacs_direction()
             .map(ClimbOrder::Sacs)
@@ -422,6 +457,7 @@ fn reason(b: Block, w: Wall) -> &'static str {
 #[cfg(test)]
 mod tests {
     mod balance;
+    mod off_route;
     use super::*;
     use crate::{
         aventure::{self, Journey},
@@ -489,6 +525,30 @@ mod tests {
         }
         panic!("missing anchor");
     }
+    #[test]
+    fn old_ground_pilier_approach_is_valid_only_for_a_climb_already_started() {
+        let route = ROUTES.iter().position(|r| r.id == "pilier").unwrap();
+        // 3.99 m from the base. The elevation difference rose from 5.56
+        // to 7.20 m while this approach and all anchor XYs stayed put.
+        let mut wall = Wall {
+            route,
+            entry: [-490.12081, 5338.50901, 1862.546],
+            from_top: false,
+            edge: 0,
+            action: Climb,
+        };
+        let [a, b, _] = wall.entry;
+        let [u, v, _] = wall.pitch().end;
+        let [x, y] = [(a + u) / 2., (b + v) / 2.];
+        let h = wall.resume_height([x, y], |_, _| Some(1859.514)).unwrap();
+        let (_, run, _) = equipped([x, y, h], &[]);
+        assert!(wall.valid(&run));
+        assert!(Wall::entrance(wall.entry).is_none());
+        assert!(wall
+            .resume_height([x + 1., y], |_, _| Some(1859.514))
+            .is_none());
+    }
+
     #[test]
     fn prairie_ascent_uses_actual_pitch_and_resumes_from_position() {
         let route = ROUTES.iter().find(|r| r.id == "prairie").unwrap();
@@ -705,21 +765,26 @@ mod tests {
             assert!((0.85..1.15).contains(&ratio));
             if route.ice() {
                 assert!(timings[1] > timings[0]);
-                assert!(j.ui(&run)["mountainSkills"][1]["value"].as_f64().unwrap() > 60.);
-                continue;
+            } else {
+                assert!(timings[1] > 0 && timings[1] < timings[0]);
             }
-            assert!(timings[1] > 0 && timings[1] < timings[0]);
-            let metrics = j.ui(&run);
+            // Downclimbing earns the return leg on ice. Rappelling earns
+            // rope practice but no extra rock metres.
+            let length = route
+                .anchors
+                .windows(2)
+                .map(|p| crate::aventure::climbing::distance(p[0], p[1]))
+                .sum::<f64>();
+            let (skill, metres) = if route.ice() {
+                (1, 2. * length)
+            } else {
+                (0, length)
+            };
             assert_eq!(
-                metrics["mountainSkills"][0]["value"].as_f64(),
-                Some(
-                    route
-                        .anchors
-                        .windows(2)
-                        .map(|p| crate::aventure::climbing::distance(p[0], p[1]))
-                        .sum::<f64>()
-                        .floor()
-                )
+                j.ui(&run)["mountainSkills"][skill]["value"].as_f64(),
+                Some(metres.floor()),
+                "{}",
+                route.id
             );
         }
     }

@@ -5,6 +5,24 @@ use pyren3d_terrain::trail_mode::skeleton::{ClimbStep, Footholds};
 use pyren3d_terrain::vegetation::smoothstep;
 use std::f32::consts::TAU;
 
+/// Interpolate only the last committed second of an equipped pitch. Never
+/// extrapolate beyond a belay or move the coordinates used by the session.
+#[derive(Clone, Copy)]
+pub struct PitchStep {
+    pub from: [f64; 3],
+    pub alpha: f64,
+}
+
+impl PitchStep {
+    pub fn position(self, to: [f64; 3]) -> [f64; 3] {
+        let [x, y, z] = self.from;
+        if (to[0] - x).hypot(to[2] - z) > 0.6 || (to[1] - y).abs() > 0.75 {
+            return to;
+        }
+        std::array::from_fn(|i| self.from[i] + (to[i] - self.from[i]) * self.alpha)
+    }
+}
+
 #[derive(Default)]
 pub struct Scramble {
     progress: f32,
@@ -96,6 +114,7 @@ impl Effort {
 // A high point alone can be the tip of a spike. Compare the rise across
 // a palm, including the downhill lip, before committing to a grip.
 fn shelf(side: f32, wider: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
+    let (scale, target) = hand_reach(ground);
     let widths = if wider {
         [0.39, 0.44, 0.48]
     } else {
@@ -106,6 +125,7 @@ fn shelf(side: f32, wider: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
     for width in widths {
         let x = width * side;
         for z in [0.72, 0.81, 0.63] {
+            let z = z * scale;
             let y = ground(x, z);
             let across = (ground(x - 0.045, z) - ground(x + 0.045, z)).abs();
             let rise = (ground(x, z + 0.08) - y).abs();
@@ -113,8 +133,8 @@ fn shelf(side: f32, wider: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
             let score = lip
                 - rise
                 - across
-                - (y - 0.72).abs() * 0.55
-                - (z - 0.72).abs() * 0.18
+                - (y - target).abs() * 0.55
+                - (z - 0.72 * scale).abs() * 0.18
                 - (width - 0.23).abs() * 0.12;
             if score > best {
                 best = score;
@@ -125,6 +145,14 @@ fn shelf(side: f32, wider: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
     wrist
 }
 
+// On near-vertical rock, a normal 72 cm horizontal reach can put the hand
+// several metres into the wall. Search for a shelf at chest height.
+fn hand_reach(ground: &impl Fn(f32, f32) -> f32) -> (f32, f32) {
+    let rise = ground(0., 0.30) - ground(0., 0.);
+    let target = 0.72 + 0.36 * smoothstep(0.35, 0.53, rise);
+    ((0.45 / rise.max(0.45)).max(0.16), target)
+}
+
 fn grip(side: f32, fine: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
     if fine {
         shelf(side, false, ground)
@@ -132,10 +160,12 @@ fn grip(side: f32, fine: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
         // Prefer a high shelf without crossing the other arm.
         let mut next = Vec3::ZERO;
         let mut best = f32::NEG_INFINITY;
+        let (scale, target) = hand_reach(ground);
         for (width, reach) in [(0.23, 0.81), (0.34, 0.76), (0.17, 0.71)] {
+            let reach = reach * scale;
             let x = width * side;
             let y = ground(x, reach);
-            let score = y - (y - 0.72).abs() * 1.3;
+            let score = y - (y - target).abs() * 1.3;
             if score > best {
                 best = score;
                 next = Vec3::new(x, y + 0.085, reach - 0.04);
@@ -292,6 +322,17 @@ impl Scramble {
 
     /// Only turn the visual rig. A change of cable direction reverses the
     /// course instantly, so store a world bearing rather than a yaw offset.
+    pub fn face_wall_from(&mut self, dt: f32, course: f32, descending: bool, heading: f32) {
+        let delta = |a: f32| ((a - course + 180.).rem_euclid(360.) - 180.).abs();
+        if self.facing.is_none()
+            && self.last_course.is_none_or(|old| delta(old) > 50.)
+            && delta(heading) > 90.
+        {
+            self.facing = Some(heading);
+        }
+        self.face_wall(dt, course, descending);
+    }
+
     pub fn face_wall(&mut self, dt: f32, course: f32, descending: bool) {
         if !descending && self.facing.is_none() {
             return;
@@ -327,6 +368,16 @@ impl Scramble {
 
     pub fn descent(&self, course: f32) -> f32 {
         smoothstep(112., 176., self.turn_angle(course))
+    }
+
+    /// When backing uphill, keep the hands free until the chest faces
+    /// uphill. For a descent the wall is behind the direction of travel.
+    pub fn facing_load(&self, course: f32, ascending: bool) -> f32 {
+        if ascending {
+            1. - smoothstep(4., 68., self.turn_angle(course))
+        } else {
+            self.descent(course)
+        }
     }
 
     pub fn advance(&mut self, dt: f32, active: bool, poles: bool) {
@@ -488,9 +539,8 @@ impl Scramble {
                     0.
                 };
                 let base = ground(0., lead);
-                let mut target = grip(side, fine, &|x, z| {
-                    (ground(x, z + lead) - base).clamp(-0.5, 1.15)
-                });
+                let mut target = grip(side, fine, &|x, z| ground(x, z + lead) - base);
+                target.y = target.y.clamp(-0.415, 1.235);
                 target.z += lead;
                 target.y += base;
                 if leaving {
@@ -550,6 +600,78 @@ impl Scramble {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pitch_moves_on_each_frame_without_predicting_the_next_hold() {
+        use pyren3d_terrain::{aventure, sortie::clock::Accumulator};
+        for fps in [20, 60, 120] {
+            let mut clock = Accumulator::default();
+            let mut position = [0.; 3];
+            let mut from = position;
+            let mut previous = position;
+            let mut measurements = 0;
+            for _ in 0..4 * fps {
+                let dt = 1. / f64::from(fps);
+                let frame = aventure::frame(&mut clock, dt);
+                if frame.steps > 0 {
+                    from = position;
+                    position[0] += 0.03;
+                    position[1] += 0.05;
+                }
+                let visible = PitchStep {
+                    from,
+                    alpha: frame.alpha,
+                }
+                .position(position);
+                assert!(visible[1] <= position[1]);
+                if previous[1] > 0. {
+                    let increment = visible[1] - previous[1];
+                    assert!((increment - 0.05 * dt * aventure::SPEED).abs() < 1e-8);
+                    measurements += 1;
+                }
+                previous = visible;
+            }
+            assert!(measurements > 3 * fps);
+        }
+        let start = PitchStep {
+            from: [0.; 3],
+            alpha: 0.4,
+        };
+        assert_eq!(start.position([20.; 3]), [20.; 3]);
+    }
+
+    #[test]
+    fn a_backward_descent_already_faces_the_wall() {
+        let mut s = Scramble::default();
+        for _ in 0..120 {
+            s.face_wall_from(1. / 60., 180., true, 0.);
+            s.climb(1. / 60., 180., false, false, 0.);
+            assert_eq!(s.body_bearing(180.), 0.);
+            assert_eq!(s.stride_direction(180.), -1.);
+            assert_eq!(s.facing_load(180., false), 1.);
+        }
+        let mut s = Scramble::default();
+        s.face_wall_from(1. / 60., 180., false, 0.);
+        assert_eq!(s.facing_load(180., true), 0.);
+        for _ in 0..60 {
+            s.climb(1. / 60., 180., true, false, 0.);
+            s.face_wall_from(1. / 60., 180., false, 0.);
+        }
+        assert_eq!(s.facing_load(180., true), 1.);
+    }
+
+    #[test]
+    fn steep_contacts_are_in_front_of_the_rock_at_chest_height() {
+        for deg in [55_f32, 60., 64.] {
+            let grade = deg.to_radians().tan();
+            let ground = |_: f32, z: f32| z * grade;
+            for fine in [true, false] {
+                let wrist = grip(1., fine, &ground);
+                assert!((0.85..1.32).contains(&wrist.y), "{deg} {wrist}");
+                assert!(wrist.y >= ground(wrist.x, wrist.z));
+            }
+        }
+    }
 
     #[test]
     fn approach_loads_the_feet_before_the_hands_then_recovers_the_new_pace() {

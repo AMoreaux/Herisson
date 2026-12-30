@@ -86,19 +86,18 @@ impl Pitch {
 
     /// Tunings for the game at 65% effort, in metres along the pitch per
     /// simulated second. Local grip and leg work are separate from pace.
-    fn profile(&self) -> (f64, ClimbingWork) {
-        let (pace, arms, legs) = match self.technique {
+    fn profile(technique: Technique, difficulty: f64, descending: bool) -> (f64, ClimbingWork) {
+        let (pace, arms, legs) = match technique {
             Technique::EquippedRock => (0.10, 1.02, 0.94),
             Technique::ViaFerrata => (0.16, 0.86, 1.05),
             Technique::SteepIce => (0.08, 1.25, 1.08),
             Technique::Rappel => (0.32, 0.70, 0.47),
         };
-        let descending =
-            self.end[2] < self.start[2] && !matches!(self.technique, Technique::Rappel);
+        let descending = descending && !matches!(technique, Technique::Rappel);
         let work = ClimbingWork {
             mental: 1.,
-            arms: arms + 0.35 * self.difficulty,
-            legs: legs + 0.25 * self.difficulty,
+            arms: arms + 0.35 * difficulty,
+            legs: legs + 0.25 * difficulty,
         };
         (pace * if descending { 0.8 } else { 1. }, work)
     }
@@ -163,12 +162,30 @@ impl Pitch {
         pack: &Pack,
         journey: &super::Journey,
     ) -> Result<(f64, ClimbingWork), Block> {
+        Self::movement(
+            self.technique,
+            self.difficulty,
+            self.end[2] < self.start[2],
+            run,
+            pack,
+            journey,
+        )
+    }
+
+    pub(super) fn movement(
+        technique: Technique,
+        difficulty: f64,
+        descending: bool,
+        run: &Sortie,
+        pack: &Pack,
+        journey: &super::Journey,
+    ) -> Result<(f64, ClimbingWork), Block> {
         let rt = &run.rt;
-        let (pace, mut work) = self.profile();
-        let (speed_factor, economy) = journey.climbing_factors(self.technique, run.clock_s);
+        let (pace, mut work) = Self::profile(technique, difficulty, descending);
+        let (speed_factor, economy) = journey.climbing_factors(technique, run.clock_s);
         journey.wall_work(run.clock_s, &mut work);
         work.arms *= economy;
-        if matches!(self.technique, Technique::SteepIce) {
+        if matches!(technique, Technique::SteepIce) {
             work.legs *= economy;
         }
         let capacity = Self::capacity(run);
@@ -178,7 +195,7 @@ impl Pitch {
         let effective = effort - 0.5 * (effort - 0.65).max(0.);
         let load = 1. + f64::from(pack.mass_g()) / 40000.;
         let speed =
-            speed_factor * pace * (effective / 0.65) * capacity / (load * (1. + self.difficulty));
+            speed_factor * pace * (effective / 0.65) * capacity / (load * (1. + difficulty));
         Ok((speed, work))
     }
 
@@ -217,7 +234,6 @@ impl Pitch {
             boost: false,
         };
         run.rt.thermal_loads.shelter_weather = None;
-        run.rt.session.seed_elevation(here[2]);
         let step = journey.step_activity(run, input, following, false, Some(work));
         pack.tick(run);
         let progress = Progress {

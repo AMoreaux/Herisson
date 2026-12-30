@@ -73,7 +73,7 @@ fn fourteen_days_with_a_forced_resupply() {
         t.hike(stage, DAYS[stage], Drinks::FourStops);
         // Fix the overnight departure seed for an uninterrupted replay.
         // interrupted_stage covers a forced rescue with the same live rules.
-        t.now += (12 * 60 + if day == 9 { 5 } else { 0 }) * 60_000;
+        t.now += (12 * 60 + if matches!(day, 2 | 9) { 5 } else { 0 }) * 60_000;
         t.pitch(stage, ALPINE[0]);
         if day == 13 {
             t.replace_gas(stage);

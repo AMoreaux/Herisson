@@ -23,7 +23,7 @@ async function boot(page, mobile, rain, map, start = "climb") {
     return route.fulfill({ path: join(dist, file) }).catch(() => route.abort());
   });
   await page.clock.setFixedTime(new Date(rain ? "2026-12-25T06:40:00Z" : "2026-12-21T01:20:00Z"));
-  await page.goto(`http://localhost/?qualite=eco${map ? "&rendu=2d" : ""}#aventure`);
+  await page.goto(`http://localhost/?qualite=${start.quality ?? "eco"}${map ? "&rendu=2d" : ""}#aventure`);
   await page.evaluate(async ({ js, wasm, mobile, start }) => {
     // Headless Chromium can lack a presentable WebGPU surface. Skip only
     // landscape submissions. The wall uses its normal 2D canvas and controls.
@@ -63,7 +63,22 @@ async function boot(page, mobile, rain, map, start = "climb") {
     };
     const save = JSON.parse(command("new-adventure", { avatar: { name: "Test" } }).payload);
     const firstWalk = start === "first";
-    if (start === "poles") {
+    if (start.rockFace) {
+      // A 56.6° rock slope on the common simulation grid, west of La Rencluse.
+      const heading = start.down ? 180 : 0;
+      const at = { x: 1500, y: start.down ? 882.5 : 880 };
+      Object.assign(save.runner, at, { heading, course_deg: heading, look_deg: heading });
+      Object.assign(save.simulation.origin, at, { h: start.down ? 2463.19 : 2459.38 });
+      const carry = (id, slot) => {
+        save.pack.stock[id] = { total: 1, carried: 1, slot, water_ml: 0, charge: 0 };
+      };
+      carry("sac-expedition-50", "worn");
+      if (start.kit) {
+        for (const id of ["casque-escalade", "baudrier-club"]) carry(id, "worn");
+        for (const id of ["assureur-descendeur", "mousquetons-vis", "degaines-6",
+          "chaussons-escalade", "corde-escalade-40"]) carry(id, "bag");
+      }
+    } else if (start === "poles") {
       const item = { total: 1, carried: 1, water_ml: 0, charge: 0 };
       save.pack.stock["gps-randonnee"] = { ...item, slot: "worn" };
       save.pack.stock["kiprun-trail-carbone-120"] = { ...item, slot: "hand" };
@@ -103,6 +118,53 @@ function step(page, count = 0) {
     const { journal: { rock, position }, fatigue: { arms }, paused, weather } = command("hud-now");
     return { rock, position, arms, paused, weather };
   }, count);
+}
+
+async function rockFace(page, options) {
+  const { mobile, down, kit } = options;
+  await boot(page, mobile, false, false, { rockFace: true, ...options });
+  await step(page, 8);
+  const read = () => page.evaluate(() => {
+    const { alt, slope, velocity, journal } = command("hud-now");
+    const { ground } = JSON.parse(window.pyren3dTrailInfo());
+    return { alt, slope, velocity, ground, uphill: journal.offRoute, ...journal.recording };
+  });
+  await page.evaluate(() => {
+    window.pyren3dTrailSet({ snap: false });
+    command("adventure", { op: "record", id: "start" });
+  });
+  await step(page, 3);
+  const initial = await read();
+  await page.keyboard.down("ArrowUp");
+  await step(page, 35);
+  const moving = await read();
+  // The HUD polls independently. Keep the simulation at the same instant.
+  if (kit) await page.waitForFunction(label => document.getElementById("rh-terrain").textContent === label,
+    down ? "Désescalade hors voie" : "Escalade hors voie", { timeout: 5000 });
+  await page.keyboard.up("ArrowUp");
+  await step(page, 6);
+  const stopped = await read();
+  for (const { alt, ground } of [initial, moving, stopped]) {
+    assert.equal(ground.level, 6);
+    assert.ok(Math.abs(alt - ground.alt) < 0.002);
+    assert.ok(Math.abs(alt - ground.support) < 0.002);
+  }
+  assert.equal(stopped.uphill, undefined);
+  assert.equal(stopped.velocity, 0);
+  assert.ok((down ? -moving.slope : moving.slope) > 1.2);
+  if (!kit) {
+    assert.equal(moving.uphill, undefined);
+    assert.equal(stopped.meters, 0);
+    assert.equal(stopped.up + stopped.down, 0);
+  } else {
+    assert.equal(moving.uphill, !down);
+    assert.ok(moving.velocity > 0 && moving.velocity < 0.06);
+    const gain = (stopped.alt - initial.alt) * (down ? -1 : 1);
+    assert.ok(gain > 0.1 && gain < 1);
+    assert.ok(Math.abs((down ? stopped.down : stopped.up) - gain) < 0.01);
+    assert.equal(down ? stopped.up : stopped.down, 0);
+  }
+  return stopped;
 }
 
 async function walkWithPoles(page, mobile) {
@@ -521,8 +583,14 @@ async function play(page, mobile, rain, map, reference) {
     }
   }
   assert.match(await wall.locator(".pc-overlay").innerText(), /enchaînée/);
-  const pending = await step(page, 90);
+  // Let the simulation catch up to the last hold. The reference elevation
+  // changes the pitch length in Eco, and wet rock takes longer to climb.
+  let pending = await step(page, 90);
+  for (let i = 0; i < 30 && pending.rock?.pitch?.left > 0.05 * pending.rock.pitch.length; i++) {
+    pending = await step(page, 5);
+  }
   assert.equal(pending.rock.action, "climb");
+  assert.ok(pending.rock.pitch.left <= 0.05 * pending.rock.pitch.length);
   assert.ok(pending.rock.manual && pending.rock.pitch.left > 0);
   assert.deepEqual((await step(page, 15)).position, pending.position);
   await press("#prairie-climb [data-op=exit]");
@@ -605,6 +673,24 @@ try {
       : mobile ? "OK · geste tactile sous la pluie, éclaircie en paroi, fatigue et reprise"
       : `OK · ${rain ? "pluie" : "sec"}, progression, sommet, rappel, fatigue au départ suivant et montée classique`);
   }
+  let ascent;
+  for (const [kit, down, mobile, quality] of [
+    [false, false, false, "eco"], [true, false, false, "eco"],
+    [true, false, false, "high"], [true, true, true, "balanced"],
+  ]) {
+    const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 970, height: 660 },
+      hasTouch: mobile, isMobile: mobile, serviceWorkers: "block" });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const result = await rockFace(page, { kit, down, mobile, quality });
+    assert.deepEqual(errors, []);
+    if (kit && !down) {
+      if (ascent) assert.ok(Math.abs(ascent.up - result.up) < 0.01);
+      ascent = result;
+    }
+    await page.close();
+  }
+  console.log("OK · rocher hors voie, kit, montée, désescalade et dénivelé selon la qualité");
 } finally {
   await browser.close();
 }

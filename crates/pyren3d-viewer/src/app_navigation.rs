@@ -78,11 +78,12 @@ impl Navigation {
 
 impl pyren3d_terrain::aventure::ForecastTerrain for App {
     fn elevation(&self, x: f64, y: f64) -> f64 {
-        self.trail_ground_at(x, y)
+        self.adventure_ground(x, y)
     }
 
     fn surface_height(&self, x: f64, y: f64) -> Option<f32> {
-        self.trail_surface(x, y)
+        pyren3d_terrain::aventure::reference_height(&self.layout, &self.heights, x, y)
+            .map(|h| h as f32)
     }
 
     fn flags(&self, x: f64, y: f64) -> pyren3d_terrain::AreaFlags {

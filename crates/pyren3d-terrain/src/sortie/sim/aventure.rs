@@ -35,9 +35,17 @@ pub mod pack;
 pub(crate) mod rewards;
 mod supplies;
 mod terrain;
-pub use journey::{ClimbOrder, Discipline, DisciplineProgress, Fall, Journey, Party, RockAction};
+pub use crate::ridges::RIDGE_DATA;
+pub use journey::{
+    ClimbOrder, Discipline, DisciplineProgress, Fall, Journey, OffRoute, Party, RockAction,
+};
 pub use supplies::{forecast_profile, ForecastTerrain, Itinerary, Supplies};
-pub use terrain::{terrain_at, TerrainReading};
+pub use terrain::{reference_height, terrain_at, TerrainReading, REFERENCE_LEVEL};
+
+// Revision 0 used the regional or displayed DEM, 1 refined selected ridges,
+// 2 uses the permanent fine surface across the massif. The original terrain
+// fingerprint stays with a verified trip even after its last step is migrated.
+pub const ALTITUDE_REVISION: u8 = 2;
 
 pub const SPEED: f64 = 3.25;
 const VERSION: u8 = 2;

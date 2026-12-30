@@ -5,7 +5,7 @@ use super::{
 };
 use crate::adventure_playback::{save_delay, BackgroundWalk, Playback};
 use crate::bivouac::Evening;
-use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
+use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey, ALTITUDE_REVISION};
 use pyren3d_terrain::aventure_atlas::{
     cartography::{visible, Viewpoint},
     distance,
@@ -164,6 +164,11 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) fall: Option<fall::Motion>,
     pub(in crate::app) wind_brace: f32,
     pub(in crate::app) ledge: crate::adventure_ledge::Ledge,
+    pub(in crate::app) pitch_step: Option<crate::adventure_scramble::PitchStep>,
+    // Current direction for the pose, plus workload retained until the next 1 Hz tick.
+    pub(in crate::app) off_route: Option<bool>,
+    pub(in crate::app) rock_work: Option<aventure::OffRoute>,
+    pub(in crate::app) rock_refusal: Option<&'static str>,
     pub(in crate::app) scramble: crate::adventure_scramble::Scramble,
     pub(in crate::app) scree: crate::adventure_scree::Scree,
     pub(in crate::app) powder: crate::adventure_powder::Powder,
@@ -316,6 +321,8 @@ struct LocalSave {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     suspended: Option<SavedWalk>,
     snap: bool,
+    #[serde(default)]
+    altitude_revision: u8,
 }
 
 fn storage() -> Result<web_sys::Storage, &'static str> {
@@ -339,13 +346,37 @@ impl Adventure {
 }
 
 impl App {
+    // The base tiles are loaded before play. Unlike the visual mesh, these
+    // heights do not change with camera zoom, graphics settings or streaming.
+    pub(in crate::app) fn adventure_ground(&self, x: f64, y: f64) -> f64 {
+        aventure::reference_height(&self.layout, &self.heights, x, y)
+            .unwrap_or(f64::from(self.elevation_min))
+    }
+
+    pub(in crate::app) fn adventure_altitude(&self) -> f64 {
+        let [x, h, y] = self.trail.feet;
+        let Some(a) = self.trail.adventure.as_ref().filter(|a| a.wing.is_none()) else {
+            return h;
+        };
+        if a.journey.on_climb() {
+            if let Some(last) = a.physio.run.samples.last() {
+                return last.h;
+            }
+        }
+        self.adventure_ground(x, y)
+    }
+
     fn check_adventure(&self, s: &LocalSave) -> Result<(), &'static str> {
         if s.format > 2
             || s.rules > 1
+            || s.altitude_revision > ALTITUDE_REVISION
             || !s.book.plan.valid()
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
-            || s.journey.as_ref().is_some_and(|j| !j.rest_matches(&s.pack))
+            || s.journey.as_ref().is_some_and(|j| {
+                !j.rest_matches(&s.pack)
+                    || (j.on_climb() && (s.pending_m != 0. || s.gps.is_some() || s.book.indoors))
+            })
             || (s.pack.camped() && s.book.indoors)
             || ((s.pack.camped() || s.book.indoors) && s.gps.is_some())
             || s.gps.is_some() != s.runner.target.is_some()
@@ -364,6 +395,35 @@ impl App {
         Ok(())
     }
 
+    // Validate imports and resume local saves against the same surface.
+    // In particular, a legacy pitch only becomes valid at its new height.
+    fn restore_adventure_journey(
+        &self,
+        run: &mut super::Sortie,
+        saved: Option<Journey>,
+        runner: &mut FreeRunner,
+        revision: u8,
+    ) -> Result<Journey, &'static str> {
+        let mut journey = saved.unwrap_or_else(|| Journey::from_run(run));
+        if journey.on_climb()
+            && run
+                .samples
+                .last()
+                .is_none_or(|last| [last.x, last.y] != [runner.x, runner.y])
+        {
+            return Err(INVALID);
+        }
+        if journey.resume_ground(run, revision, |x, y| {
+            aventure::reference_height(&self.layout, &self.heights, x, y)
+        })? {
+            runner.slope.reset();
+        }
+        if !journey.valid(run) {
+            return Err(INVALID);
+        }
+        Ok(journey)
+    }
+
     fn adventure_start(
         &self,
         now: f64,
@@ -372,7 +432,7 @@ impl App {
     ) -> (super::Sortie, FreeRunner) {
         let runner = FreeRunner::new(x, y, 105.);
         (
-            aventure::start([x, y, self.trail_ground(x, y)], now, weather),
+            aventure::start([x, y, self.adventure_ground(x, y)], now, weather),
             runner,
         )
     }
@@ -418,27 +478,18 @@ impl App {
                 avatar = Avatar::parse(&json!(s.avatar))?;
             }
             let mut run = aventure::restore(s.simulation, now, weather).ok_or(INVALID)?;
-            journey = s.journey.unwrap_or_else(|| Journey::from_run(&run));
-            if journey.on_climb()
-                && (pending_m != 0.
-                    || gps.is_some()
-                    || s.book.indoors
-                    || run
-                        .samples
-                        .last()
-                        .is_none_or(|last| [last.x, last.y] != [s.runner.x, s.runner.y]))
-            {
-                return Err(INVALID);
-            }
-            if !journey.valid(&run) {
-                return Err(INVALID);
-            }
+            let mut runner = s.runner;
+            journey = self.restore_adventure_journey(
+                &mut run,
+                s.journey,
+                &mut runner,
+                s.altitude_revision,
+            )?;
             journey.resume_progression();
             journey.resume_events();
             pack = s.pack;
             pack.resume_inventory(&mut run)?;
             book = s.book;
-            let mut runner = s.runner;
             [runner.x, runner.y] = book.resume_position([runner.x, runner.y]);
             (run, runner)
         } else {
@@ -453,6 +504,9 @@ impl App {
         let mut physio = Physio::from_run(0, run);
         physio.pending_m = pending_m;
         physio.boost = boost;
+        // The equipment cache is keyed by position, not by elevation source.
+        self.gear.cache.clear();
+        self.change_walk_surface();
         let projection = &self.layout.projection;
         self.trail.adventure = Some(Adventure {
             wing: None,
@@ -490,6 +544,10 @@ impl App {
             fall: None,
             wind_brace: 0.,
             ledge: Default::default(),
+            pitch_step: None,
+            off_route: None,
+            rock_work: None,
+            rock_refusal: None,
             scramble: Default::default(),
             scree: Default::default(),
             powder: Default::default(),
@@ -569,6 +627,8 @@ impl App {
 
     pub(super) fn detach_adventure(&mut self) {
         if let Some(a) = self.trail.adventure.take() {
+            self.change_walk_surface();
+            self.gear.cache.clear();
             self.seat = None;
             self.weather.meteo.choice = a.previous_weather;
             self.weather.realiste = None;
@@ -725,6 +785,7 @@ impl App {
             gps,
             suspended: a.suspended.clone(),
             snap: trail.snapper.enabled,
+            altitude_revision: ALTITUDE_REVISION,
         };
         let value = serde_json::to_string(&snapshot).map_err(|_| INVALID)?;
         store
@@ -749,15 +810,13 @@ impl App {
         {
             return;
         }
-        let mut layout = self.layout.clone();
-        layout.max_level = self.relief.base_max();
         a.atlas = Atlas::build(
-            &layout.projection,
+            &self.layout.projection,
             &self.bounds,
             &self.peaks,
             &self.refuge_state.refuges,
             places,
-            |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
+            |[x, y]| aventure::reference_height(&self.layout, &self.heights, x, y),
         );
         a.atlas.refresh_route_name(&mut self.nav.name);
         if let Some((_, name)) = &mut a.suspended {
@@ -822,13 +881,10 @@ impl App {
         if a.atlas.sites.is_empty() {
             return;
         }
-        let mut layout = self.layout.clone();
-        layout.max_level = self.relief.base_max();
         let p = [self.trail.free.x, self.trail.free.y];
         let run = &a.physio.run;
-        let height = |[x, y]: [f64; 2]| {
-            pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from)
-        };
+        let height =
+            |[x, y]: [f64; 2]| aventure::reference_height(&self.layout, &self.heights, x, y);
         let previous = a.book.plan.completed();
         let (places, dirty) = if receipt {
             // The final receipt can arrive while standing on a summit.
@@ -876,7 +932,7 @@ impl App {
                 .is_some_and(|land| land.flags_at(p[0], p[1]).forest);
             let visibility = self
                 .weather
-                .at(self.trail.feet[1])
+                .at(height(p).unwrap_or(f64::from(self.elevation_min)))
                 .map_or(20_000., |w| w.visibility_m);
             let radius = Viewpoint::at(p, summit, forest, &height).survey_radius(
                 dark,
@@ -1290,6 +1346,9 @@ impl App {
             keys = RunKeys::default();
         }
         let frame = aventure::frame(&mut a.acc, dt);
+        if let Some(step) = &mut a.pitch_step {
+            step.alpha = frame.alpha;
+        }
         a.storage.advance(frame);
         for (elapsed, tick) in frame.manual_intervals() {
             let climb = self
@@ -1306,12 +1365,14 @@ impl App {
                 }
             }
             if tick {
-                let [mut x, h, mut y] = self.trail.feet;
+                let [mut x, _, mut y] = self.trail.feet;
+                let h = self.adventure_ground(x, y);
                 let a = self.trail.adventure.as_mut().expect("active adventure");
                 let p = &mut a.physio;
                 let mut moved_m = std::mem::take(&mut p.pending_m);
                 // Commit any unfinished approach before the first climb order.
                 let climb = climb.filter(|_| moved_m == 0.);
+                a.pitch_step = None;
                 if let Some(reason) = climb
                     .and_then(|order| a.journey.climb_blocked(&p.run, &a.pack, order, &a.party))
                 {
@@ -1330,8 +1391,11 @@ impl App {
                 let balance = a.journey.drops;
                 let ascent = a.journey.ascent_reward();
                 p.readings.record(&p.run);
-                let boost = p.boost;
+                let rock = a.rock_work.take().filter(|_| moved_m > 0.);
+                let boost = p.boost && rock.is_none();
                 let out = if let Some(order) = climb {
+                    a.off_route = None;
+                    a.rock_refusal = None;
                     a.climb_order = None;
                     let result = match a.journey.step_with_belay(
                         &mut p.run,
@@ -1360,6 +1424,13 @@ impl App {
                         r.heading = dx.atan2(dy).to_degrees().rem_euclid(360.);
                         r.course_deg = r.heading;
                         r.look_deg = r.heading;
+                        r.motion_deg = Some(r.heading);
+                        r.reversing = false;
+                        r.exposure = Default::default();
+                        a.pitch_step = Some(crate::adventure_scramble::PitchStep {
+                            from: self.trail.feet,
+                            alpha: frame.alpha,
+                        });
                     }
                     x = nx;
                     y = ny;
@@ -1372,19 +1443,26 @@ impl App {
                     p.boost = false;
                     result.step
                 } else {
-                    let step = a.journey.step_at_site(
-                        &mut p.run,
-                        ManualInput {
-                            pos: [x, y, h],
-                            moved_m,
-                            slope: p.slope,
-                            difficulty: p.difficulty,
-                            surface: p.surface,
-                            boost: std::mem::take(&mut p.boost),
-                        },
-                        a.orders.is_some(),
-                        a.book.shelter_access(&a.atlas, [x, y]),
-                    );
+                    let input = ManualInput {
+                        pos: [x, y, h],
+                        moved_m,
+                        slope: p.slope,
+                        difficulty: p.difficulty,
+                        surface: p.surface,
+                        boost: std::mem::take(&mut p.boost),
+                    };
+                    let step = if let Some(rock) = rock {
+                        a.journey
+                            .step_off_route(&mut p.run, input, a.orders.is_some(), rock)
+                    } else {
+                        a.journey.step_on_ground(
+                            &mut p.run,
+                            input,
+                            a.orders.is_some(),
+                            a.book.shelter_access(&a.atlas, [x, y]),
+                            |x, y| aventure::reference_height(&self.layout, &self.heights, x, y),
+                        )
+                    };
 
                     a.pack.tick(&mut p.run);
                     if a.pack.busy_s() == 0 {
@@ -1609,7 +1687,7 @@ impl App {
             .walls
             .outside(hut.target(hut.xy).into())
             .to_array();
-        let pos = [x, y, self.trail_ground(x, y)];
+        let pos = [x, y, self.adventure_ground(x, y)];
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         let mut run = a.physio.run.clone();
         let mut journey = a.journey.clone();

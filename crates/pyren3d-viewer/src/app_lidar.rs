@@ -53,6 +53,12 @@ struct Tile {
     generation: u64,
     center: Vec2,
     key: Key,
+    // A ridge can already cover the entire local window. Keep this result
+    // until the same movement, data or quality change as a refined mesh.
+    replacement: Option<Replacement>,
+}
+
+struct Replacement {
     surface: Surface,
     mesh: super::GpuMesh,
     added: usize,
@@ -80,10 +86,14 @@ pub(super) struct Stream {
 
 impl Stream {
     pub fn mesh(&self, id: &TileId) -> Option<&super::GpuMesh> {
-        Some(&self.tiles.get(id)?.mesh)
+        Some(&self.tiles.get(id)?.replacement.as_ref()?.mesh)
     }
     pub fn triangles(&self) -> usize {
-        self.tiles.values().map(|t| t.added).sum()
+        self.tiles
+            .values()
+            .filter_map(|t| t.replacement.as_ref())
+            .map(|r| r.added)
+            .sum()
     }
     pub fn status(&self) -> &'static str {
         self.status
@@ -105,7 +115,9 @@ impl Stream {
             .or(Some(main))
     }
     pub fn sample(&self, p: Vec2) -> Option<(f32, Vec3)> {
-        self.tiles.values().find_map(|t| t.surface.sample(p))
+        self.tiles
+            .values()
+            .find_map(|t| t.replacement.as_ref()?.surface.sample(p))
     }
     fn clear(&mut self) {
         if !self.tiles.is_empty() {
@@ -115,7 +127,7 @@ impl Stream {
         self.active = false;
         self.stones = 0;
     }
-    fn stop(&mut self) {
+    pub(super) fn stop(&mut self) {
         self.clear();
         self.previous = None;
         self.pending = None;
@@ -243,6 +255,9 @@ impl Stream {
         }
         let source = self.patch().map(|p| p.at(position).0);
         self.report(match source {
+            // Survey coverage alone does not mean the ground under the
+            // camera was displaced. Permanent ridge cells keep their mesh.
+            Some(_) if self.sample(position).is_none() => "Relief régional",
             Some(1) => "LiDAR · IGN Espagne",
             Some(2) => "LiDAR · PNOA",
             Some(3) => "LiDAR · IGN France",
@@ -318,7 +333,8 @@ impl App {
             state.stride = stride;
             state.detail = detail;
         }
-        if crate::ortho::illustrated()
+        if self.trail.adventure.is_some()
+            || crate::ortho::illustrated()
             || self.mode == super::CameraMode::Map
             || eye.y - ground > 65.
             || pos.x.abs() > 9430.
@@ -389,7 +405,7 @@ impl App {
             }
             _ => lidar::Tread::default(),
         };
-        let Some(surface) = lidar::refine(
+        let surface = lidar::refine(
             &mut cpu,
             self.layout.segments / stride,
             pos,
@@ -415,22 +431,25 @@ impl App {
                 relief * (1. - 0.45 * cover)
                     + cover * (0.092 + 0.026 * (p.x * 1.6 + p.y * 0.4).sin())
             }),
-        ) else {
-            return;
-        };
+        );
         let Some(gpu) = &self.gpu else { return };
-        let mesh = gpu.upload_mesh(&cpu);
-        state.tiles.insert(
+        let replacement = surface.map(|surface| Replacement {
+            surface,
+            mesh: gpu.upload_mesh(&cpu),
+            added: ((cpu.surface_count - count) / 3) as usize,
+        });
+        let refined = replacement.is_some();
+        let previous = state.tiles.insert(
             id,
             Tile {
                 generation: state.generation,
                 center: pos,
                 key,
-                surface,
-                mesh,
-                added: ((cpu.surface_count - count) / 3) as usize,
+                replacement,
             },
         );
-        state.revision += 1;
+        if refined || previous.is_some_and(|t| t.replacement.is_some()) {
+            state.revision += 1;
+        }
     }
 }

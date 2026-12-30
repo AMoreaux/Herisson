@@ -103,10 +103,16 @@ impl App {
         }
         let mut used = 0;
         while gps.line.pending() > 0 && used < REDRAPE_POINTS_PER_FRAME / 4 {
-            let Some(points) = gps
-                .line
-                .redrape_next(&|x, y| ground_height_and_level(&self.layout, &self.heights, x, y))
-            else {
+            let Some(points) = gps.line.redrape_next(&|x, y| {
+                pyren3d_terrain::drawn_height_and_level(
+                    &self.layout,
+                    &self.heights,
+                    &self.trail.drawn,
+                    self.relief.stride(),
+                    x,
+                    y,
+                )
+            }) else {
                 break;
             };
             used += points.clone().count();

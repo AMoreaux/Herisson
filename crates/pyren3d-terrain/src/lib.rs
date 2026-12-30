@@ -40,6 +40,8 @@ pub mod ravitaillement;
 mod redrape;
 mod refuges;
 mod relief;
+mod ridges;
+pub use ridges::{adventure_tile, ridge_detail_visible};
 mod search;
 pub mod sortie;
 pub use sortie::sim::aventure;
@@ -112,7 +114,8 @@ pub use map_camera::{
     PINCH_ZOOM_PER_PX, WHEEL_LINE_PX, WHEEL_MAX_PX, WHEEL_ZOOM_PER_PX, ZOOM_GLIDE_TAU_S,
 };
 pub use mesh::{
-    build_mesh, build_mesh_strided, mesh_height, MeshError, TerrainMesh, TerrainVertex,
+    build_mesh, build_mesh_strided, mesh_height, regional_elevation_range, MeshError, TerrainMesh,
+    TerrainVertex,
 };
 pub use occlusion::{anchor_metres, occluded_by_ridge};
 pub use ortho::{

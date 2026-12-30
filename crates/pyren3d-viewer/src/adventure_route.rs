@@ -1,80 +1,8 @@
-//! Local switchbacks for steep approaches. Keep the original waypoints and
-//! leave final authority over every step to the movement and gear checks.
-use pyren3d_terrain::aventure_atlas::distance;
-use pyren3d_terrain::trail_mode::spec::MAX_SLOPE_DEG;
+//! Keep the travelled prefix when the live GPS needs another switchback.
+pub(crate) use pyren3d_terrain::trail_mode::gps::switchback;
 use pyren3d_terrain::trail_mode::speed::{FreeRunner, Terrain, WalkPath};
 
 type Point = [f64; 2];
-
-fn between(a: Point, b: Point, t: f64) -> Point {
-    [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
-}
-
-fn clear(world: &impl Terrain, a: Point, b: Point) -> bool {
-    if world.wall_hit(a, b).is_some() {
-        return false;
-    }
-    let dir = (b[0] - a[0]).atan2(b[1] - a[1]).to_degrees();
-    // Leave room for steps between samples and for rounding near cell edges.
-    let limit = (MAX_SLOPE_DEG - 1.).to_radians().tan();
-    let n = (distance(a, b) * 4.).ceil().max(1.) as usize;
-    (0..=n).all(|i| {
-        let [x, y] = between(a, b, i as f64 / n as f64);
-        world.in_bounds(x, y)
-            && world.height(x, y).is_some()
-            && !world.in_water(x, y)
-            && !world.in_glacier(x, y)
-            && world
-                .slope_along(x, y, dir)
-                .is_some_and(|s| s.abs() <= limit)
-    })
-}
-
-/// Rejoin the same leg within 12 m. Shift the bend along a contour so
-/// both halves gain height, even on an oblique approach.
-pub(crate) fn switchback(
-    world: &impl Terrain,
-    a: Point,
-    b: Point,
-    allowed: impl Fn(&[Point]) -> bool,
-) -> Option<[Point; 2]> {
-    let len = distance(a, b);
-    let mut reach = len.min(12.);
-    // Always try the original leg, even between closely spaced updates.
-    // The 5 cm limit only bounds further subdivision.
-    if len <= 1e-6 {
-        return None;
-    }
-    loop {
-        let join = if reach == len {
-            b
-        } else {
-            between(a, b, reach / len)
-        };
-        let [x, y] = between(a, join, 0.5);
-        let gx = world.slope_along(x, y, 90.)?;
-        let gy = world.slope_along(x, y, 0.)?;
-        let grade = gx.hypot(gy);
-        if grade > 0. {
-            for factor in [0.25, 0.5, 0.75, 1., 1.5, 2.] {
-                for side in [-1., 1.] {
-                    let k = side * factor * reach / grade;
-                    let turn = [x - gy * k, y + gx * k];
-                    if clear(world, a, turn)
-                        && clear(world, turn, join)
-                        && allowed(&[a, turn, join])
-                    {
-                        return Some([turn, join]);
-                    }
-                }
-            }
-        }
-        reach *= 0.5;
-        if reach < 0.05 {
-            return None;
-        }
-    }
-}
 
 pub(crate) fn reroute(
     world: &impl Terrain,
@@ -103,7 +31,10 @@ pub(crate) fn reroute(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pyren3d_terrain::trail_mode::speed::{free_step_with, Blocked, RunKeys};
+    use pyren3d_terrain::aventure_atlas::distance;
+    use pyren3d_terrain::trail_mode::gps::{clear_leg, plan_access};
+    use pyren3d_terrain::trail_mode::spec::MAX_SLOPE_DEG;
+    use pyren3d_terrain::trail_mode::speed::{check_step, free_step_with, Blocked, RunKeys};
     use pyren3d_terrain::{decode_u16_le, ground_height, TileId, TileIndex};
     use std::collections::HashMap;
 
@@ -128,17 +59,26 @@ mod tests {
     }
 
     fn traverse(world: &impl Terrain, a: Point, b: Point) -> (usize, f64) {
+        traverse_route(world, &[a, b])
+    }
+
+    fn traverse_route(world: &impl Terrain, points: &[Point]) -> (usize, f64) {
+        let a = points[0];
+        let b = *points.last().unwrap();
+        let mut bends = points[1..points.len() - 1].iter().peekable();
         let mut max_grade = 0.0_f64;
         let mut turns = 0;
         let mut runner = FreeRunner::new(a[0], a[1], 0.);
         let mut path = WalkPath::default();
-        let mut route = vec![a, b];
+        let mut route = points.to_vec();
         path.start(&mut runner, route.clone());
         let keys = RunKeys {
             forward: true,
             ..Default::default()
         };
-        for _ in 0..10000 {
+        // At the exposed walking pace, the 345 m Pic Penjat approach takes
+        // about 25,600 steps of 0.1 s on the permanent northern grid.
+        for _ in 0..30_000 {
             let Some((heading, remaining)) = path.steering(&runner) else {
                 break;
             };
@@ -155,6 +95,7 @@ mod tests {
             );
             max_grade = max_grade.max(runner.slope.value().abs());
             path.commit_step(&mut runner, step);
+            bends.next_if(|&&p| distance([runner.x, runner.y], p) < 1e-6);
             if let Some(block) = runner.blocked {
                 assert!(matches!(block, Blocked::Slope(_)));
                 assert_eq!(step, 0.);
@@ -167,8 +108,13 @@ mod tests {
         }
         assert_eq!(route.first(), Some(&a));
         assert_eq!(route.last(), Some(&b));
+        assert_eq!(bends.next(), None, "missed a waypoint on {points:?}");
         assert!(turns < 100);
-        assert!(runner.target.is_none() && distance([runner.x, runner.y], b) < 1e-6);
+        assert!(
+            runner.target.is_none() && distance([runner.x, runner.y], b) < 1e-6,
+            "stopped at {:?} on {a:?} to {b:?} after {turns} turns",
+            [runner.x, runner.y]
+        );
         (turns, max_grade)
     }
 
@@ -185,6 +131,18 @@ mod tests {
     }
 
     #[test]
+    fn planned_switchbacks_keep_the_intermediate_trail() {
+        let hill = Ground(|x: f64, _| Some((1.8 * x) as f32));
+        let trail = [[8., 0.], [8., 8.], [8., 16.]];
+        let mut line = vec![[0., 0.], trail[0], trail[1], trail[2], [0., 16.]];
+        plan_access(&hill, &mut line, |_| true);
+        assert!(line.windows(trail.len()).any(|leg| leg == trail));
+        assert_eq!(line.first(), Some(&[0., 0.]));
+        assert_eq!(line.last(), Some(&[0., 16.]));
+        assert_eq!(traverse_route(&hill, &line).0, 0);
+    }
+
+    #[test]
     fn follow_rejoins_the_same_bend_after_a_steep_shortcut() {
         let hill = Ground(|x: f64, _| Some((1.8 * x) as f32));
         let mut f = crate::adventure_follow::Follow::start("a", [0., 0.], [8., 0.]).unwrap();
@@ -195,7 +153,7 @@ mod tests {
             len * heading.to_radians().sin(),
             len * heading.to_radians().cos(),
         ];
-        assert!(clear(&hill, [0., 0.], turn) && clear(&hill, turn, [8., 0.]));
+        assert!(clear_leg(&hill, [0., 0.], turn) && clear_leg(&hill, turn, [8., 0.]));
         assert!(f.steering(turn).is_some());
         assert_eq!(f.steering([8., 0.]), Some((0., 8.)));
     }
@@ -341,6 +299,55 @@ mod tests {
 
     #[test]
     #[ignore = "requires generated Maladeta tiles"]
+    fn crabioules_guidance_on_adventure_reference() {
+        let index: TileIndex =
+            serde_json::from_slice(&std::fs::read("../../data/tiles/maladeta/index.json").unwrap())
+                .unwrap();
+        let layout = index.layout();
+        let trails =
+            pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
+        let way = trails.iter().find(|t| t.osm_id == 793538869).unwrap();
+        let mut path: Vec<Point> = way.coords[175..=177]
+            .iter()
+            .map(|&(lon, lat)| layout.projection.to_local(lon, lat).into())
+            .collect();
+        let mut heights = HashMap::new();
+        for (level, cols, rows) in [
+            (4, 2..=2, 11..=11),
+            (5, 4..=5, 23..=23),
+            (6, 9..=10, 46..=47),
+        ] {
+            for x in cols {
+                for y in rows.clone() {
+                    let id = TileId { level, x, y };
+                    let data =
+                        std::fs::read(format!("../../data/tiles/maladeta/{id}.u16")).unwrap();
+                    heights.insert(
+                        id,
+                        decode_u16_le(&data, index.samples.pow(2) as usize).unwrap(),
+                    );
+                }
+            }
+        }
+        let world = Ground(|x, y| {
+            pyren3d_terrain::aventure::reference_height(&layout, &heights, x, y)
+                .map(|height| height as f32)
+        });
+        // The coarser DEM also reaches the goal, but misses the repaired
+        // crest by over 50 m and needs only one turn in either direction.
+        for (&[x, y], expected) in path.iter().zip([3013.1, 3025.4, 3050.3]) {
+            let h = world.height(x, y).unwrap();
+            assert!((h - expected).abs() < 0.1, "height {h} at {x}, {y}");
+        }
+        for _ in 0..2 {
+            let (turns, _) = traverse_route(&world, &path);
+            assert!(turns > 1, "only {turns} switchbacks on {path:?}");
+            path.reverse();
+        }
+    }
+
+    #[test]
+    #[ignore = "requires generated Maladeta tiles"]
     fn col_de_pinata_towards_maupas() {
         let index: TileIndex =
             serde_json::from_slice(&std::fs::read("../../data/tiles/maladeta/index.json").unwrap())
@@ -365,9 +372,101 @@ mod tests {
             }
             let world = Ground(|x, y| ground_height(&layout, &tiles, x, y));
             for leg in trail.windows(2) {
-                assert!(clear(&world, leg[0], leg[1]), "level {level} at {leg:?}");
+                assert!(
+                    clear_leg(&world, leg[0], leg[1]),
+                    "level {level} at {leg:?}"
+                );
             }
         }
+    }
+
+    fn bundled_ground() -> (pyren3d_terrain::LocalProjection, impl Terrain) {
+        use pyren3d_terrain::{QuadtreeLayout, Wgs84Bounds};
+        let layout = QuadtreeLayout::for_bounds(
+            Wgs84Bounds {
+                west: 0.5,
+                east: 0.73,
+                south: 42.57,
+                north: 42.75,
+            },
+            64,
+            Some(4),
+            30.,
+        )
+        .unwrap();
+        // All legs are covered by the bundled tiles, even on a level-four
+        // layout with no downloaded terrain in its cache.
+        let tiles = HashMap::new();
+        let projection = layout.projection;
+        let world = Ground(move |x, y| {
+            pyren3d_terrain::aventure::reference_height(&layout, &tiles, x, y)
+                .map(|height| height as f32)
+        });
+        (projection, world)
+    }
+
+    #[test]
+    fn adventure_guidance_before_fine_tiles_arrive() {
+        let (projection, world) = bundled_ground();
+        let trails =
+            pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
+        // The regional DEM alone would reverse both Tempestades and the Tour de l'Aneto.
+        for (id, legs, rise_m, needs_turns) in [
+            (583567603, 61..=62, 38.87, false),  // Tempestades
+            (188485326, 4..=5, -6.01, false),    // Tour de l'Aneto
+            (121016642, 3..=17, 3.63, false),    // Col de Pinata
+            (793538869, 175..=177, 37.19, true), // Crabioules
+        ] {
+            let way = trails.iter().find(|t| t.osm_id == id).unwrap();
+            let mut line: Vec<Point> = way.coords[legs]
+                .iter()
+                .map(|&(lon, lat)| projection.to_local(lon, lat).into())
+                .collect();
+            let h = |[x, y]: Point| world.height(x, y).unwrap();
+            let rise = h(*line.last().unwrap()) - h(line[0]);
+            assert!((rise - rise_m).abs() < 0.1, "way {id} rises {rise} m");
+            for _ in 0..2 {
+                let turns = traverse_route(&world, &line).0;
+                assert_eq!(turns > 0, needs_turns, "{turns} turns on way {id}");
+                line.reverse();
+            }
+        }
+        // The old DEM sent the walker downhill into the face near Maupas.
+        let [x, y] = [-5455.31544, 4498.49949];
+        assert!(matches!(
+            check_step(&world, x, y, x - 0.05, y - 0.05, 225.),
+            Err(Blocked::Slope(deg)) if deg > MAX_SLOPE_DEG
+        ));
+        penjat_approach(&world);
+    }
+
+    #[test]
+    fn gps_plans_the_basa_del_onso_access_in_both_directions() {
+        let (_, world) = bundled_ground();
+        // The last 184 m from the trail to the Basa del Onso shoreline
+        // include an eight-metre section just above the walking limit.
+        let trail = [2679.4044479220984, 1983.998016575864];
+        let bank = [2713.2932842687273, 1803.3301348055593];
+        for direct in [[trail, bank], [bank, trail]] {
+            assert!(traverse_route(&world, &direct).0 > 0);
+            let mut line = direct.to_vec();
+            plan_access(&world, &mut line, |_| false);
+            assert_eq!(line, direct);
+            plan_access(&world, &mut line, |_| true);
+            assert!(line.len() > direct.len());
+            assert_eq!(line.first(), direct.first());
+            assert_eq!(line.last(), direct.last());
+            assert_eq!(traverse_route(&world, &line).0, 0);
+        }
+    }
+
+    #[test]
+    fn pic_penjat_gps_anticipates_every_switchback() {
+        let (_, world) = bundled_ground();
+        let mut line = PENJAT.to_vec();
+        plan_access(&world, &mut line, |_| true);
+        assert!(line.len() > PENJAT.len());
+        assert_eq!(traverse_route(&world, &line).0, 0);
     }
 
     #[test]
@@ -389,11 +488,18 @@ mod tests {
             }
         }
         let world = Ground(|x, y| ground_height(&layout, &tiles, x, y));
+        penjat_approach(&world);
+    }
+
+    // Recorded position at the first refusal on the direct summit leg.
+    const PENJAT: [Point; 2] = [[2558.503247619356, 5597.020109849172], [2250.19, 5751.37]];
+
+    fn penjat_approach(world: &impl Terrain) {
         // Sparse presence updates pointed straight across a steep bend.
         let here = [2524.3, 5666.];
         let heading = 239_f64.to_radians();
         let peer = [here[0] + 8. * heading.sin(), here[1] + 8. * heading.cos()];
-        assert!(follow_leg(&world, here, &[peer]));
+        assert!(follow_leg(world, here, &[peer]));
         // Recorded stops, two samples straddling each turn and the leader beyond the gap.
         for [start, bend, exit, ahead] in [
             [
@@ -433,13 +539,8 @@ mod tests {
                 [2377.454967, 5683.211772],
             ],
         ] {
-            follow_leg(&world, start, &[bend, exit, ahead]);
+            follow_leg(world, start, &[bend, exit, ahead]);
         }
-        // Recorded position at the first refusal on the direct summit leg.
-        walk(
-            &world,
-            [2558.503247619356, 5597.020109849172],
-            [2250.19, 5751.37],
-        );
+        walk(world, PENJAT[0], PENJAT[1]);
     }
 }

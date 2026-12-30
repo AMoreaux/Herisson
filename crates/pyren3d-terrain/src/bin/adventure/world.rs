@@ -32,10 +32,10 @@ impl World {
         let index: TileIndex =
             serde_json::from_slice(&read("index.json")?).map_err(|e| e.to_string())?;
         let mut layout = index.layout();
-        layout.max_level = 4;
+        layout.max_level = aventure::REFERENCE_LEVEL;
         let bounds = AreaBounds::for_layout(&layout, index.bounds_wgs84);
-        // Fingerprint only the reference levels and projection used here.
-        // Changes to the viewer's finer tiles must not expire a walk.
+        // The permanent elevation model includes the fine terrain of the massif.
+        // Changes to streamed display tiles must not expire a walk.
         let mut crc = flate2::Crc::new();
         crc.update(
             &serde_json::to_vec(&(
@@ -50,7 +50,7 @@ impl World {
             .map_err(|e| e.to_string())?,
         );
         let mut dem = HashMap::new();
-        for level in 0..=4 {
+        for level in 0..=layout.max_level {
             for x in 0..1 << level {
                 for y in 0..1 << level {
                     let k = TileId { level, x, y };
@@ -106,11 +106,12 @@ impl World {
             &parse_discover_places(asset(include_str!(
                 "../../../../pyren3d-viewer/assets/discover-places.geojson"
             )))?,
-            |[x, y]| ground_height(&layout, &dem, x, y).map(f64::from),
+            |[x, y]| aventure::reference_height(&layout, &dem, x, y),
         );
         asset(include_str!(
             "../../../../pyren3d-viewer/assets/crossings.json"
         ));
+        crc.update(aventure::RIDGE_DATA);
         Ok(Self {
             simulation: Simulation::current(crc.sum()),
             dem,
@@ -130,7 +131,12 @@ impl World {
     pub fn height(&self, [x, y]: Point) -> Option<f64> {
         self.bounds
             .contains(x, y)
-            .then(|| ground_height(&self.layout, &self.dem, x, y).map(f64::from))?
+            .then(|| aventure::reference_height(&self.layout, &self.dem, x, y))?
+    }
+    // Regression tests compare the old level-4 surface to the permanent grid.
+    #[cfg(test)]
+    pub(super) fn previous_height(&self, [x, y]: Point) -> Option<f64> {
+        ground_height(&self.layout, &self.dem, x, y).map(f64::from)
     }
     pub fn camp_ground<'a>(
         &'a self,
@@ -157,7 +163,10 @@ impl World {
                     glam::Vec2::new(p[0] as f32, p[1] as f32),
                     physio::params::Params::v1().hydratation.remplir_m as f32,
                     &self.channels,
-                    |q| ground_height(&self.layout, &self.dem, q.x as f64, q.y as f64),
+                    |q| {
+                        aventure::reference_height(&self.layout, &self.dem, q.x as f64, q.y as f64)
+                            .map(|h| h as f32)
+                    },
                 )
                 .is_some()
     }
@@ -174,14 +183,13 @@ impl World {
         let graph = discover::Graph::from_trails(
             &parse_trails(TRAILS).unwrap(),
             &self.layout.projection,
-            |x, y| ground_height(&self.layout, &self.dem, x, y).map(f64::from),
+            |x, y| aventure::reference_height(&self.layout, &self.dem, x, y),
             |x, y| discover::graph::trail_surface(self.flags(x, y)),
             physio::params::Params::v1(),
         );
         (graph, &self.bounds)
     }
 
-    #[cfg(test)]
     pub(super) fn flags(&self, x: f64, y: f64) -> AreaFlags {
         self.areas.footing(x, y)
     }
@@ -212,7 +220,7 @@ impl World {
 
 impl pyren3d_terrain::trail_mode::speed::Terrain for World {
     fn height(&self, x: f64, y: f64) -> Option<f32> {
-        ground_height(&self.layout, &self.dem, x, y)
+        aventure::reference_height(&self.layout, &self.dem, x, y).map(|h| h as f32)
     }
     fn in_bounds(&self, x: f64, y: f64) -> bool {
         self.bounds.contains(x, y)

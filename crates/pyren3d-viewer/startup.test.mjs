@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { accountReturn, installRenderRecovery, isMobileDevice, loaders, renderPreferences, start } from "./startup.js";
+import { accountReturn, compileWorld, installRenderRecovery, isMobileDevice, loaders, renderPreferences, start } from "./startup.js";
 
 function graphicsWindow(search = "") {
   const win = new EventTarget();
@@ -195,5 +195,15 @@ test("legacy visitor and offline URLs never load a game without an account", asy
     await start();
     assert.deepEqual(redirects.splice(0), ["/#accueil"]);
     assert.deepEqual(body.dataset, {});
+  }
+});
+
+test("world compilation overlaps imports and preserves the bindings' MIME fallback", async () => {
+  const empty = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
+  const served = new Response(empty, { headers: { "Content-Type": "application/wasm" } });
+  assert.ok(await compileWorld(served) instanceof WebAssembly.Module);
+  for (const other of [new Response(empty), new Response("", { status: 404 })]) {
+    assert.equal(compileWorld(other), other);
+    assert.equal(other.bodyUsed, false);
   }
 });

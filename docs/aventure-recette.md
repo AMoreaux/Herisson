@@ -113,9 +113,17 @@ et contrôle les altitudes et la pente dans le sens de marche.
 
 ### Traverser les Crabioules et un raccord en cours de chargement
 
-Après [régénération du relief](mdt05.md#rebuild), lancer
-`cargo test -p pyren3d-viewer --lib crabioules_and_delayed_aneto_tile -- --ignored`.
-Rejouer les deux cas sur ordinateur et téléphone.
+Après [régénération du relief](mdt05.md#rebuild), lancer les contrôles du [maillage des arêtes](mdt05.md#permanent-ridge-detail) et du guidage, puis rejouer les cas sur ordinateur et téléphone.
+
+```sh
+cargo test -p pyren3d-terrain --lib ridges:: -- --include-ignored
+cargo test -p pyren3d-viewer --lib adventure_route -- --include-ignored
+```
+
+- Depuis (−6858,14, 4676,91), cap 292,27053°, vérifier la coupe à 6,8 m et à 12 m sur le cap initial, indépendamment de la trajectoire effectivement autorisée. Le maillage et la simulation passent de 3 032,70 à 3 027,08 m. La pente au premier point est négative. Comparer les altitudes dans `pyren3dTrailInfo()` avec `runner.alt` pour la simulation, `ground.alt` pour la surface et `ground.support` pour l’appui. À l’arrêt, parcourir les cinq qualités du relief et revenir en Économe. Vérifier la stabilité de l’altitude, du D+ et du D−.
+- À proximité du Maupas, partir de (−5455,3154, 4498,4995) vers 225°. Sans matériel, la montée à 64° doit être refusée dès le départ, sans D+ ni D−. Aux Tempestades, depuis (3937,7551, −3806,4275) vers 357,8865°, la marche monte d’environ 10,76 m sur les 11,13 premiers mètres. Contrôler aussi le nord à (3387,79, 6620,73) en Économe et en Haute. Le pied du Rocher de la prairie se trouve vers 1 388,45 m sur la grille fine.
+- Avec le seul index de base (niveau maximal 4), bloquer les requêtes des niveaux 5 et 6. Refaire le cycle des cinq qualités au pic de la Mine sur ordinateur et au Cap des Hounts Secs sur téléphone. Vérifier que `ground.level` reste à 6 sous les pieds et que les altitudes restent respectivement à 2 704,19 et 2 695,47 m, sans dénivelé ajouté.
+- En reprise d’une ancienne partie sur la crête, conserver les dénivelés acquis sans facturer le décalage entre les deux grilles. Le test du serveur vérifie aussi la conservation de la descente en attente à la reprise suivante.
 
 - Sur le sentier T5 des Crabioules, suivre les points 175 à 177 du chemin
   OSM 793538869 dans les deux sens, près de 0,53116° E et 42,70216° N.
@@ -127,7 +135,8 @@ Rejouer les deux cas sur ordinateur et téléphone.
   `5/28/20.u16`, puis inverser. La marche doit franchir la jonction sans
   pause ni faux mur, même avant la réception de la tuile manquante.
   Les deux altitudes qui servent à mesurer la pente doivent provenir du
-  même niveau de détail. Vérifier le retour du relief fin après réception.
+  même niveau de détail. À réception, vérifier que les détails lointains se
+  mettent à jour et que le relief sous les pieds reste au niveau 6.
 
 ### Préparer une sortie depuis l’Hospice
 
@@ -454,26 +463,26 @@ La commande précédente inclut aussi [l’expédition de sept jours](../crates/
 cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::seven_days -- --ignored --nocapture
 ```
 
-Du 12 au 18 juillet 2026 dans le jeu, le marcheur part de La Besurta à 55 % d’effort. Deux configurations suivent les mêmes étapes, environ 29,9 km et 2 930 m de dénivelé positif au total. Le serveur valide chaque déplacement et chaque emplacement. Le test reprend la sauvegarde après dix minutes de déconnexion à mi-cuisson puis à mi-sommeil, chaque soir. Il vérifie les stocks, la position au réveil et l’ajout d’une seule étape au journal par nuit.
+Du 12 au 18 juillet 2026 dans le jeu, le marcheur part de La Besurta à 55 % d’effort. Deux configurations suivent les mêmes étapes, 30,02 km et environ 3 039 m de dénivelé positif au total. Le serveur valide chaque déplacement et chaque emplacement. Le test reprend la sauvegarde après dix minutes de déconnexion à mi-cuisson puis à mi-sommeil, chaque soir. Il vérifie les stocks, la position au réveil et l’ajout d’une seule étape au journal par nuit.
 
 Le test compare aussi l’estimation de **Mon itinéraire** aux stocks à chaque réveil. Au départ, le réchaud compact et les 100 g de gaz permettent 12 cuissons, mais les sept rations limitent le bilan à sept repas. Après la septième nuit, la cartouche permet encore cinq cuissons et le sac ne contient plus de repas.
 
 Le joueur dispose déjà du budget pour préparer son sac de 35 L. Il emporte 14 barres, sept risottos, un réchaud, 100 g de gaz, un briquet et une lanterne de poche chargée. Il consomme deux barres et un risotto par jour. Après la septième nuit, il reste 44 g de gaz et 6 h 46 min 30 s d’éclairage. Le test vérifie que le huitième repas est impossible, puis que l’achat et la recharge sont disponibles une fois entré à La Rencluse.
 
-L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Pour chaque sac, le test compare deux prises de quatre gorgées à quatre prises de deux gorgées par étape, en conservant les mêmes quantités de part et d’autre des remplissages. Les deux barres sont prises aux mêmes endroits.
+L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Pour chaque sac, le test compare deux prises de quatre gorgées à quatre prises de deux gorgées par étape, en conservant les mêmes quantités de part et d’autre des remplissages. Les deux barres sont prises aux mêmes endroits. Le premier jour, la seconde est consommée au virage le plus à l’est, vers la moitié de la distance.
 
 La météo est fixée pour comparer les équipements. À 1 800 m, la troisième nuit passe de 14 °C et 3 km/h de vent au sec à 3 °C, 30 km/h de vent et 3 mm/h de pluie. Le moteur tient compte de l’altitude du camp.
 
 | Sac | Prises par étape | Récupération à la 3e nuit | Fatigue des jambes au 3e réveil | Bilan hydrique au 7e réveil | Glycogène au 7e réveil |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Tarp léger, Été, mousse · 9,74 kg | 2 × 4 | 54 % | 20,29 % | +0,11 L | 463 g |
-| Tarp léger, Été, mousse · 9,74 kg | 4 × 2 | 54 % | 19,93 % | +0,12 L | 530 g |
-| Tente Altitude, Montagne, isolant · 11,42 kg | 2 × 4 | 87 % | 5,76 % | +0,06 L | 446 g |
-| Tente Altitude, Montagne, isolant · 11,42 kg | 4 × 2 | 87 % | 5,58 % | +0,10 L | 520 g |
+| Tarp léger, Été, mousse · 9,74 kg | 2 × 4 | 61 % | 18,70 % | −0,500 L | 340 g |
+| Tarp léger, Été, mousse · 9,74 kg | 4 × 2 | 61 % | 18,44 % | −0,221 L | 414 g |
+| Tente Altitude, Montagne, isolant · 11,42 kg | 2 × 4 | 94 % | 3,43 % | −0,625 L | 320 g |
+| Tente Altitude, Montagne, isolant · 11,42 kg | 4 × 2 | 94 % | 3,26 % | −0,338 L | 396 g |
 
-Auparavant, la nuit au bivouac comptait 6 min 30 s de digestion et ne permettait pas de stocker les glucides absorbés. Avec deux prises de quatre gorgées, le marcheur terminait avec 109 g de glycogène et un déficit de 1,11 L sous le tarp, contre 91 g et 1,25 L sous la tente.
+Sur le tracé historique, avant la modification de la digestion, la nuit au bivouac comptait 6 min 30 s de digestion et ne permettait pas de stocker les glucides absorbés. Avec deux prises de quatre gorgées, le marcheur terminait avec 109 g de glycogène et un déficit de 1,11 L sous le tarp, contre 91 g et 1,25 L sous la tente.
 
-Avec 45 minutes de digestion, le cumul des pertes digestives sur la semaine atteint environ 0,55 L et 40 g de glucides avec les prises groupées. Les prises fractionnées évitent ces pertes sur ce parcours. Un déficit hydrique subsiste au troisième réveil après la longue montée. Le test vérifie chaque matin que les quantités consommées correspondent à la somme des quantités absorbées, en attente et rejetées.
+Avec 45 minutes de digestion, le cumul des pertes digestives sur la semaine atteint environ 0,31 L et 22 g de glucides avec les prises groupées. Les prises fractionnées évitent ces pertes sur ce parcours. Avec les prises fractionnées, le déficit hydrique est plus marqué au troisième réveil après la longue montée qu’au septième. Le test vérifie chaque matin que les quantités consommées correspondent à la somme des quantités absorbées, en attente et rejetées.
 
 Ces mesures servent à comparer les deux sacs dans la simulation. Le parcours comporte des passages hors sentier. Il ne valide ni un itinéraire de randonnée réel ni un plan de nutrition.
 
@@ -489,7 +498,7 @@ cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::h
 
 Le marcheur emporte 14 risottos et 28 barres. Le réchaud consomme 8 g par repas. Le treizième soir, les 4 g restants ne permettent plus de cuisiner. Vérifier le refus de cuisson, le refus d’achat hors refuge, le retour à pied à La Rencluse et l’achat d’une cartouche de 100 g. Le marcheur revient au camp et termine les deux dernières étapes avec ses propres rations. Au dernier réveil, il reste 88 g de gaz et 1,4 L d’eau après 15,6 L de remplissages et 16,8 L bus.
 
-**Deux nuits sans duvet ni matelas.** Le second test compare deux passages sous la même tente Altitude. Avec le duvet Montagne et le matelas isolant, la récupération mesurée atteint 90 % puis 93 %. Sans les deux, elle tombe à 19 % puis 27 % et les jambes restent plus fatiguées au deuxième réveil. Le test vérifie le sens de ces écarts pour permettre de futurs réglages.
+**Deux nuits sans duvet ni matelas.** Le second test compare deux passages sous la même tente Altitude. Avec le duvet Montagne et le matelas isolant, la récupération mesurée atteint 87 % puis 93 %. Sans les deux, elle tombe à 16 % puis 27 % et les jambes restent plus fatiguées au deuxième réveil. Le test vérifie le sens de ces écarts pour permettre de futurs réglages.
 
 En évitant le robinet de la première étape, il reste 300 ml dans la flasque après deux nuits. La dernière gorgée de la poche de 2 L ne fournit que 50 ml. Le troisième matin, après les deux dernières gorgées, le serveur refuse de boire à vide et de remplir loin d’une source. Le marcheur rejoint la source du nord. La filtration doit compter une seule fois après reconnexion et la gorgée suivante laisse 2 450 ml.
 
@@ -568,6 +577,15 @@ Lancer `cargo test -p pyren3d-terrain --lib itinerary -- --nocapture`. Les [test
 4. Comparer les stocks et la position avant et après deux estimations. Les quantités du sac réel doivent rester intactes. Vérifier aussi les doses de boisson, les gorgées partielles et les remplissages en fin d’étape.
 5. Franchir un seuil de progression en cours de trajet. Vérifier que les [aptitudes et la VO₂max](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/skills.rs) changent uniquement dans la copie du marcheur et après une nuit autorisée. Les secondes de montage, de cuisson et de sommeil restent exclues de la marche.
 
+### Rejouer une arête et un pas d’escalade hors voie
+
+Les [tests de déplacement](../crates/pyren3d-terrain/src/trail_mode/speed.rs) et de [forme du relief](../crates/pyren3d-terrain/src/trail_mode/exposed.rs) comparent la marche sur pente, les crêtes à deux versants, les vires et le pont de Mahomet. Le test du rocher hors voie dans [la recette navigateur](../scripts/test-escalade-aventure.mjs) utilise les mêmes positions que le [rejeu du serveur](../crates/pyren3d-terrain/src/bin/adventure/camp_tests.rs).
+
+1. En été, au point local (1500, 880), cap nord, avancer sans kit sur le rocher. Le refus à 56,59° doit laisser la distance et le dénivelé à zéro. Un décalage de quelques millimètres de la cible ne doit pas faire avancer de biais.
+2. Rejouer avec le kit complet et une corde de 40 m à 65 % d’effort. Vérifier la montée en qualité Éco et Haute et la descente depuis (1500, 882,5), cap sud, sur téléphone. Le bandeau doit suivre le sens de progression. Sur le serveur, en 60 secondes simulées, le gain atteint 2,85 m en montée et la perte 2,26 m en descente. Depuis (1500, 884), la pente de 66,68° doit aussi arrêter un personnage équipé.
+3. Aux Crabioules, démarrer à (−6838,71, 4668,95), cap 292,27°, retarder le chargement du paysage, puis le libérer pendant un arrêt. Reprendre sur moins d’un mètre. Vérifier que le changement visuel n’ajoute aucun dénivelé et que les coordonnées restent fixes pendant l’arrêt.
+4. Traverser une crête à 45° sur les deux faces avec 10, 20 puis 60 sous-pas par seconde. Un mètre après le sommet, la pente doit être négative. La vitesse horizontale de descente est plafonnée à 0,22 m/s sur cette pente. Pour le pont de Mahomet en jeu, conserver les règles de cordée.
+
 ### Confronter les prévisions au rejeu du serveur sur la Maladeta
 
 Le [test de prévision](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition/forecast.rs) utilise les tuiles de référence de la Maladeta. La CI le lance avec les tests de bivouac. Pour lire les mesures de chaque étape et de chaque réveil, lancer depuis la racine du dépôt
@@ -582,32 +600,34 @@ Le serveur reçoit les directions et les actions, puis simule le trajet seconde 
 
 Chaque ordre du serveur vise un seul point pendant une seconde simulée. Si le marcheur atteint sa cible avant la fin de la seconde, la prévision compte la fraction restante dans l’effort et les provisions. Le [guidage dans le navigateur](../crates/pyren3d-viewer/src/app_adventure.rs) peut changer de cible à chaque sous-pas. Le GPS utilise alors une cadence de référence de 60 images par seconde. Les échantillons de terrain tous les 3 m au maximum ne sont pas des cibles supplémentaires. Les erreurs ci-dessous mesurent le rejeu par ordres entiers.
 
-Le D+ à chaque point du GPS vient de la [session de marche](../crates/pyren3d-terrain/src/physio/session.rs) simulée. La prévision conserve le dernier sommet ou creux et la variation en cours. À chaque point, le D+ restant correspond au total final moins le dénivelé déjà crédité. Les points du profil sont espacés de 3 m au maximum, tandis que le serveur observe la hauteur en fin de seconde. Un sommet étroit peut donc être échantillonné différemment.
+Le D+ à chaque point du GPS vient de la [session de marche](../crates/pyren3d-terrain/src/physio/session.rs) simulée. La prévision conserve le dernier sommet ou creux et la variation en cours. À chaque point, le D+ restant correspond au total final moins le dénivelé déjà crédité.
 
-Pour comparer le D+ avant et après correction, additionner les valeurs de chaque étape arrondies au mètre. Les colonnes de prévision reprennent les plans calculés au départ sur les mêmes itinéraires. Les tests comparent aussi chaque prévision du matin au trajet correspondant.
+Entre deux positions, le GPS et la marche relèvent aussi les altitudes aux [frontières des triangles traversés](../crates/pyren3d-terrain/src/sortie/sim/aventure/terrain.rs). Le filtre conserve son seuil de 5 m et ne déclenche aucun pas physiologique supplémentaire. Sur la première étape depuis La Besurta, le pas de 3 m du GPS manquait un creux juste au-delà de ce seuil. Sur le même relief fin et le même tracé, la prévision et les deux rythmes de marche donnent désormais 376 m de D+ au lieu de 371 ou 376 m selon la cadence.
 
-| Parcours | [Ancien calcul](https://github.com/AMoreaux/Herisson/pull/382) | Prévision avec le filtre de marche | Rejeu du serveur |
+Le tableau additionne les valeurs de chaque étape arrondies au mètre. La première colonne de mesures reprend le rejeu précédant la généralisation du relief fin. Les mesures après correction utilisent `CARGO_PROFILE_TEST_OPT_LEVEL=2`. La durée d’une étape peut varier d’une seconde selon la compilation.
+
+Les circuits imposés conservent leurs points d’eau et leurs étapes, avec des détours autour des ressauts qui bloquaient le marcheur. Sur sept jours, les bivouacs des jours 3, 4, 5 et 7 ont été déplacés respectivement de 3,6 m, 6,3 m, 2 m et 24 m pour trouver des emplacements praticables avec les deux abris et limiter l’exposition au vent pendant la nuit froide. Les écarts sur ces circuits incluent donc aussi les changements de tracé.
+
+| Parcours | D+ vérifié avant | D+ prévu après | D+ vérifié après |
 | --- | ---: | ---: | ---: |
-| 3 jours, tracé imposé | 859 m | 804 m | 804 m |
-| 7 jours, tracé imposé | 3 012 m | 2 933 m | 2 932 m |
-| 3 jours, GPS des Basetas à la Basa del Onso | 601 m | 550 m | 551 m |
-| 2 jours, GPS des Ibonets aux Basetas | 511 m | 479 m | 480 m |
-| 7 jours, bivouacs et refuges | 1 751 m | 1 578 m | 1 579 m |
+| 3 jours, tracé imposé | 804 m | 879 m | 879 m |
+| 7 jours, tracé imposé | 2 932 m | 3 037 m | 3 039 m |
+| 3 jours, GPS des Basetas à la Basa del Onso | 551 m | 546 m | 546 m |
+| 2 jours, GPS des Ibonets aux Basetas | 480 m | 473 m | 473 m |
+| 7 jours, bivouacs et refuges | 1 579 m | 1 571 m | 1 571 m |
 
-Sur ces 22 étapes, le plus grand écart par étape passe de 34 m à 1 m. La limite de 2 m du test s’applique à chaque arrivée, sans compensation entre étapes.
+Sur les 22 étapes, le plus grand écart entre la prévision initiale et le serveur atteint 1 m de D+. La limite de 2 m s’applique à chaque arrivée, sans compensation entre étapes.
 
 #### Tracés imposés
 
 | Parcours depuis La Besurta | Rejeu du serveur | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
 | --- | ---: | ---: | ---: | ---: |
-| 3 jours, tente Altitude, retour vers la Rencluse par le trajet du deuxième jour, 12,25 km | 54 min 45 s | 54 min 40 s | 54 min 41 s | 0,15 % / 0,12 % |
-| 7 jours, tarp léger, circuit de 29,93 km avec nuit froide et pluvieuse après la troisième étape | 2 h 45 min 31 s | 2 h 44 min 03 s | 2 h 44 min 46 s | 0,93 % / 0,55 % |
+| 3 jours, tente Altitude, retour vers la Rencluse par le trajet du deuxième jour, 12,32 km | 1 h 4 min 08 s | 1 h 4 min 26 s | 1 h 4 min 27 s | 0,47 % / 0,49 % |
+| 7 jours, tarp léger, circuit de 30,02 km avec nuit froide et pluvieuse après la troisième étape | 3 h 15 min 51 s | 3 h 15 min 10 s | 3 h 16 min 04 s | 0,88 % / 0,84 % |
 
-Les durées suivent la vitesse du jeu et excluent les arrêts. Le test additionne les écarts absolus de chaque journée et divise par la durée totale de marche vérifiée. Les avances et les retards ne se compensent donc pas. Sur sept jours, le plan initial prévoit 88 secondes de marche de moins que le serveur. La somme des erreurs absolues atteint 92 secondes.
+Les durées suivent la vitesse du jeu et excluent les arrêts. Le test additionne les écarts absolus de chaque journée et divise par la durée totale de marche vérifiée. Les avances et les retards ne se compensent donc pas. Sur sept jours, le plan initial prévoit 41 secondes de marche de moins que le serveur. La somme des erreurs absolues atteint 103 secondes. Les écarts maximaux à l’arrivée sur ce circuit sont de 13 g de glycogène, 80 ml de bilan hydrique et 3 points de fatigue des jambes.
 
-À tracés, effort et météo de rejeu identiques, l’erreur du plan de départ passe de 3,36 % à 0,15 % sur trois jours et de 14,86 % à 0,93 % sur sept jours par rapport à la [référence initiale](https://github.com/AMoreaux/Herisson/pull/359). Le calendrier des prises suit chaque plan, ce qui change aussi les durées vérifiées. Sur sept jours, les écarts maximaux à l’arrivée passent de 63 à 14 g de glycogène, de 362 à 94 ml de bilan hydrique et de 14 à 5 points de fatigue des jambes.
-
-Le plan conserve la météo connue au départ. Après la troisième nuit, la pluie et le froid du rejeu laissent 20 % de fatigue dans les jambes, contre 4 % prévus. La prévision du matin repart de l’état vérifié.
+Le plan conserve la météo connue au départ. Après la troisième nuit, la pluie et le froid du rejeu laissent 18 % de fatigue dans les jambes, contre 4 % prévus. La prévision du matin repart de l’état vérifié.
 
 Les seuils suivants servent à détecter une régression sur ces deux parcours. Ils ne garantissent pas la précision d’une autre expédition.
 
@@ -633,10 +653,10 @@ Le marcheur part de La Besurta avec un GPS de randonnée et le tarp léger. Le t
 
 | Lacs dans l’ordre des visites | Marche vérifiée | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
 | --- | ---: | ---: | ---: | ---: |
-| Basetas del Portillón, Ibonets de Plan d’Estan, Basa del Onso (7 945 m) | 37 min 34 s | 37 min 39 s | 37 min 41 s | 0,22 % / 0,31 % |
-| Ibonets de Plan d’Estan, Basetas del Portillón (4 200 m) | 23 min 43 s | 23 min 48 s | 23 min 48 s | 0,35 % / 0,35 % |
+| Basetas del Portillón, Ibonets de Plan d’Estan, Basa del Onso (7 945 m) | 38 min 11 s | 38 min 25 s | 38 min 26 s | 0,61 % / 0,65 % |
+| Ibonets de Plan d’Estan, Basetas del Portillón (4 200 m) | 23 min 28 s | 23 min 33 s | 23 min 33 s | 0,36 % / 0,36 % |
 
-Sur trois jours, le plan initial surestime la marche de 5 secondes. La descente vers les Ibonets prend 10 min 18 s contre 10 min 19 s prévues. Les écarts maximaux à l’arrivée sur ce parcours sont de 0 g de glycogène, 5 ml de bilan hydrique et 1 point de fatigue des jambes pour la prévision du départ.
+Les deux parcours conservent les mêmes distances qu’avant la généralisation du relief fin. Sur trois jours, le plan initial surestime la marche de 14 secondes. La descente vers les Ibonets prend 10 min 17 s contre 10 min 21 s prévues. Les écarts maximaux à l’arrivée sur ce parcours sont de 0 g de glycogène, 3 ml de bilan hydrique et 1 point de fatigue des jambes pour la prévision du départ.
 
 Les deux parcours vérifient le passage au passeport et les réserves restantes à chaque arrivée, sans remplissage. Le dernier ordre vise la rive à un centimètre du bord côté approche pour éviter les ambiguïtés d’arrondi à la limite du polygone. L’arrivée doit rester à moins de 5 cm de la cible. Pour les deux prévisions, les seuils sont de 2 % par étape et de 1,5 % en cumul absolu, 2 m de distance, 2 m de D+, 6 g de glycogène, 75 ml de bilan hydrique et 4 points de fatigue des jambes. Les mêmes seuils de forme s’appliquent aux réveils prévus au départ.
 
@@ -659,18 +679,14 @@ Depuis La Besurta, le GPS rejoint les Basetas, la Rencluse, les Ibonets, la Renc
 - Le sixième soir, le marcheur parcourt 12 m supplémentaires pour monter le tarp. Le plan du départ attribue l’aller et le retour à la dernière étape. La prévision du matin tient compte du seul retour. Le test compare chaque estimation à la durée mesurée sur le trajet correspondant.
 - À la septième arrivée, les contrôles portent sur la marche et les réserves. L’historique doit toujours compter six nuits.
 
-Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 400 ml. Les masses du sac doivent correspondre au gramme près aux arrivées après remplissage éventuel et aux réveils.
+Le GPS ajoute des lacets pour franchir la dernière liaison hors sentier vers la Basa del Onso. Le serveur enregistre 24 465 m et deux remplissages pour un total de 2 400 ml, dont six gorgées de 150 ml au second passage à la Rencluse. Les masses du sac doivent correspondre au gramme près aux arrivées après remplissage éventuel et aux réveils.
 
 | Prévision | Temps prévu | Marche vérifiée | Erreur absolue cumulée | Écarts maximaux à l’arrivée en glycogène, bilan hydrique et fatigue des jambes |
 | --- | ---: | ---: | ---: | --- |
-| Départ | 1 h 49 min 10 s | 1 h 48 min 35 s | 0,54 % | 2 g, 5 ml, 1 point |
-| Chaque matin | 1 h 49 min 07 s | 1 h 48 min 33 s | 0,52 % | 1 g, 6 ml, 1 point |
+| Départ | 1 h 50 min 29 s | 1 h 49 min 51 s | 0,58 % | 2 g, 4 ml, 1 point |
+| Chaque matin | 1 h 50 min 23 s | 1 h 49 min 47 s | 0,55 % | 1 g, 6 ml, 1 point |
 
-Le plan initial surestime les deux descentes aux Ibonets de 5 et 3 secondes. Sur la semaine, le [calcul des appuis](intensite-allure.md#charge-sur-les-jambes-et-les-bâtons) ajoute 4 secondes de marche vérifiée par rapport au même rejeu sur `6cbe887d`. La somme des erreurs absolues du plan initial passe de 33 à 35 secondes. Le volume des remplissages reste identique.
-
-Sur les 3 167 m de la première étape, comparer deux secondes simulées successives à 55 % d’effort donne 15 variations de pente d’au moins 5 points, contre 135 auparavant. La vitesse calculée par le moteur varie d’au moins 1 km/h à 25 reprises, contre 96 auparavant. La fréquence cardiaque moyenne passe de 162,6 à 162,2 bpm. Ces mesures concernent ce seul rejeu natif.
-
-Sur ces deux descentes, le GPS prévoit désormais 29 m de D+ à chaque passage, pour 29 puis 30 m vérifiés.
+Le plan initial surestime les deux descentes aux Ibonets de 2 et 4 secondes. Le GPS prévoit 19 m de D+ par passage et le serveur enregistre 19 puis 18 m. Sur la semaine, la somme des erreurs absolues du plan initial passe de 45 à 38 secondes.
 
 Les seuils propres à ce parcours sont de 2 m de distance, 2 m de D+, 2 % de temps par étape et 1 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
 
@@ -776,6 +792,13 @@ Sur ordinateur ou téléphone, cocher **Économie de batterie** dans la pause d�
 Le moteur 3D vise au maximum 30 images/s, cadence déjà utilisée sur mobile. Après une seconde sans déplacement du personnage ni mouvement de caméra, la vue ordinaire vise 10 images/s. Le moteur continue à traiter les commandes et la simulation à la cadence active pour réagir au prochain mouvement. Sur mobile, le mode empêche aussi la hausse automatique de résolution à l’arrêt. Les courses en direct et les séquences spéciales comme les prises de vue gardent la cadence active. Les animations indépendantes du moteur 3D ont leur propre cadence.
 
 Pour vérifier, comparer deux essais sur le même appareil à luminosité fixe. Observer la cadence pendant dix secondes en pause sur une vue fixe, puis tourner la caméra et reprendre la marche. Vérifier le retour à la cadence active et la persistance du choix après rechargement. Une baisse du nombre d’images ne suffit pas à chiffrer le gain d’autonomie.
+
+## Vérifier le chargement du relief sur mobile
+
+1. Préparer deux distributions Trunk en mode release sur les mêmes tuiles. Garder la même sauvegarde, le même appareil, la même météo et la même qualité. Alterner les deux versions pour limiter l’effet de l’échauffement.
+2. En Économe, mesurer du début du chargement du moteur jusqu’à la première image du personnage avec `ground.level` à 6, en attendant la fin des commandes WebGPU. Distinguer une première ouverture dans un profil vierge et une seconde ouverture du même profil. Relever le débit, la latence et les octets réellement transférés. Un lien direct `#aventure` peut précharger le module pendant la lecture du catalogue après validation du compte.
+3. Aux Crabioules, basculer entre Économe et Équilibré sans bouger. Contrôler que les appuis, le D+ et le D− restent identiques. Les hauteurs des 341 tuiles régionales restent disponibles en mémoire. Seuls les maillages nécessaires à la vue sont construits au premier rendu. Le total alloué aux tampons au démarrage et le pic de mémoire GPU sont deux mesures distinctes.
+4. Activer la préparation hors ligne après le lancement. Le [service worker](../crates/pyren3d-viewer/race-worker.js) relit le manifeste, vérifie les empreintes des fichiers réutilisables et retente le réseau si une réponse du cache HTTP est périmée. Couper la connexion pendant une installation, reprendre puis contrôler le démarrage hors ligne. Une version incomplète doit laisser la dernière version validée disponible. Les cas de cache interrompu ou périmé se rejouent avec `node --test crates/pyren3d-viewer/adventure-cache.test.mjs`.
 
 ## Mesurer Aventure sur un téléphone physique
 

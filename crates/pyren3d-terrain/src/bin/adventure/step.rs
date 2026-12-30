@@ -2,7 +2,7 @@ use super::*;
 use pyren3d_terrain::{aventure::Party, Difficulty};
 use pyren3d_terrain::{
     physio::thermique::ThermalWeather,
-    trail_mode::speed::{free_step_with, Blocked, FreeRunner, RunKeys},
+    trail_mode::speed::{free_step_with_climbing, Blocked, FreeRunner, RunKeys},
 };
 
 impl State {
@@ -81,6 +81,7 @@ impl State {
         let dt = 1. / f64::from(parts);
         let effort = run.rt.effort(boost).0;
         let mut course = heading;
+        let mut rock_work = None;
         for part in 0..parts {
             let remaining = len - moved_m;
             if remaining < 1e-6
@@ -91,7 +92,9 @@ impl State {
                 break;
             }
             let advance = |candidate: &mut FreeRunner, direction| {
-                free_step_with(
+                let start = [candidate.x, candidate.y];
+                let mut rock = None;
+                let moved = free_step_with_climbing(
                     candidate,
                     RunKeys {
                         forward: true,
@@ -115,13 +118,23 @@ impl State {
                             )
                             .min(remaining / dt)
                     },
-                )
+                    |tx, ty, _, degrees| {
+                        let footholds = [w.flags(start[0], start[1]), w.flags(tx, ty)];
+                        let step = self
+                            .journey
+                            .rock_step(run, &self.pack, footholds, degrees)
+                            .ok()?;
+                        rock = Some(step);
+                        Some(step.horizontal_mps)
+                    },
+                );
+                (moved, rock)
             };
             // A straight chord between successive fixes can cut a switchback.
             // Try one traversable bearing for this tick, never combine speeds
             // or grant distance for rejected probes.
             let before = runner;
-            let mut step = advance(&mut runner, course);
+            let (mut step, rock) = advance(&mut runner, course);
             if matches!(runner.blocked, Some(Blocked::Slope(_))) {
                 if part != 0 || !advancing || len < 0.5 {
                     break;
@@ -131,10 +144,11 @@ impl State {
                     for side in [-1., 1.] {
                         let direction = heading + angle * side;
                         let mut probe = before;
-                        let moved = advance(&mut probe, direction);
+                        let (moved, work) = advance(&mut probe, direction);
                         let pos = [probe.x, probe.y];
                         let gap = distance(pos, aim);
-                        if probe.blocked.is_none()
+                        if work.is_none()
+                            && probe.blocked.is_none()
                             && gap < best
                             && self.journey.strict_segment(run, here, pos).is_ok()
                         {
@@ -156,6 +170,9 @@ impl State {
                 runner = before;
                 break;
             }
+            if step > 0. && rock.is_some() {
+                rock_work = rock;
+            }
             moved_m += step;
             if runner.blocked.is_some() {
                 return Err("Pente ou limite du massif.".into());
@@ -171,19 +188,25 @@ impl State {
         let slope = runner.slope.value();
         self.journey.strict_segment(run, here, pos)?;
         run.manual_ground = Some(w.at(pos).0);
-        let out = self.journey.step_at_site(
-            run,
-            ManualInput {
-                pos: [pos[0], pos[1], w.z(pos)?],
-                moved_m,
-                slope,
-                surface,
-                difficulty,
-                boost,
-            },
-            false,
-            self.book.shelter_access(&w.atlas, pos),
-        );
+        let input = ManualInput {
+            pos: [pos[0], pos[1], w.z(pos)?],
+            moved_m,
+            slope,
+            surface,
+            difficulty,
+            boost,
+        };
+        let out = if let Some(rock) = rock_work {
+            self.journey.step_off_route(run, input, false, rock)
+        } else {
+            self.journey.step_on_ground(
+                run,
+                input,
+                false,
+                self.book.shelter_access(&w.atlas, pos),
+                |x, y| w.height([x, y]),
+            )
+        };
         if out.frame.is_none() {
             return Err("Pas refusé par le simulateur.".into());
         }

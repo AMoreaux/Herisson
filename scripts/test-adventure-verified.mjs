@@ -71,13 +71,14 @@ await assert.rejects(send("begin", { line: "parking:way/1530149422" }));
 await assert.rejects(send("begin", { line: hut }));
 const fresh = await send("begin", { line });
 assert.equal(fresh.display.drops, 300);
-const { simulation, ...legacy } = savedState();
+const { simulation, altitude_revision, ...legacy } = savedState();
+assert.equal(altitude_revision, 2);
 assert.equal(simulation.schema, 1);
 assert.equal(simulation.engine, 1);
 assert.equal(simulation.terrain, "maladeta-4");
 assert.equal(simulation.rules, 1);
 assert.equal(simulation.catalogue, "2026-12-17");
-assert.equal(simulation.terrainCrc, 1_260_681_139);
+assert.equal(simulation.terrainCrc, 1_613_691_179);
 assert.equal(typeof simulation.catalogueCrc, "number");
 assert(!("simulation" in fresh || "simulation" in fresh.display));
 const p = fresh.display.position;
@@ -97,12 +98,17 @@ for (const key of Object.keys(simulation)) {
 }
 replaceState({ ...legacy, simulation: null });
 await assert.rejects(send("walk", { inputs: [walk(p)] }));
-// A walk started before either map correction keeps its original terrain pin.
-for (const terrainCrc of [2_428_989_977, 2_189_853_266]) {
+// Ground is migrated independently from the original terrain pin, including
+// the previous worker's ridge corrections and pre-versioning checkpoints.
+replaceState({ ...legacy, simulation, altitude_revision: altitude_revision + 1 });
+await assert.rejects(send("walk", { inputs: [walk(p)] }), /version/i);
+for (const terrainCrc of [2_428_989_977, 2_189_853_266, 1_260_681_139, 3_814_235_889, 2_019_581_594]) {
   const prior = { ...simulation, terrainCrc };
   replaceState({ ...legacy, simulation: prior });
   await send("walk", { inputs: [walk(p)] });
-  assert.deepEqual(savedState().simulation, prior);
+  const migrated = savedState();
+  assert.deepEqual(migrated.simulation, prior);
+  assert.equal(migrated.altitude_revision, altitude_revision);
 }
 // A save made before climbing, alpine gear or paragliding keeps its original pin.
 for (const catalogueCrc of [2_339_274_905, 2_842_208_545, 477_099_144]) {

@@ -15,6 +15,8 @@ Sur l’accueil, le menu **Rendu** à côté de **Modes de jeu** mémorise ton c
 
 Choisis le rendu avant d’ouvrir le massif. Si le jeu a déjà démarré, termine ta sortie et utilise **Recharger en 2D** ou **Réessayer la 3D** sur l’accueil pour changer de rendu. Modifier le choix seul ne recharge jamais la page. Un lien avec `rendu=2d` ouvre la carte en priorité. Choisir **Auto** ou **3D** dans le menu retire ce paramètre du lien.
 
+En Aventure sur la Maladeta, la marche, le dénivelé et le GPS utilisent la même [grille de relief](mdt05.md#permanent-ridge-detail) espacée de 4,88 m, du mode Économe au mode Ultra. Dans les 80 m autour du personnage, la 3D conserve ce détail et désactive les déformations décoratives. Au loin, le niveau de détail peut varier avec le réglage choisi.
+
 Si la 3D ne démarre pas ou si le navigateur perd le périphérique graphique, le jeu passe en **carte 2D**. En Aventure, touche la carte pour marcher et fais-la glisser pour explorer les alentours. Les règles de découverte et de déplacement restent les mêmes. En course, le tracé, la position, les commandes d’effort et le ravitaillement restent accessibles. Les directs et les bilans conservent leur carte. Les récits de Parenthèses et l’exploration libre en 3D nécessitent WebGPU.
 
 Quand la 3D est indisponible, **Parenthèses** le signale dès l’accueil et propose d’ouvrir directement **Aventure** ou de choisir une course. Les entraînements d’escalade, d’alpinisme et de parapente restent accessibles depuis **Disciplines**.

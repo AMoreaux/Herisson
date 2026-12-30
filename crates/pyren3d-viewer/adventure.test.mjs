@@ -2066,6 +2066,9 @@ test("la barre suit le sens de progression et les fermetures", () => {
   assert.ok(passageInfo(null, { section: 1, total: 4, closed: true }).warning);
   assert.match(passageInfo(null, null, true).detail, /Mains occupées/);
   assert.equal(passageInfo(null, null, false), null);
+  assert.equal(passageInfo(null, null, true, null, true).title, "Escalade hors voie");
+  assert.equal(passageInfo(null, null, true, null, false).title, "Désescalade hors voie");
+  assert.deepEqual(passageInfo(rock, null, true, true, true), ascent);
 });
 
 test("le dépôt vise la poche visible la plus proche et ignore le fond du sac", async () => {
