@@ -1617,7 +1617,7 @@ impl App {
         }
         // Keep nearby airborne subjects in front of the near plane even
         // when the valley floor is hundreds of metres below the camera.
-        let (view_proj, inv_view_proj) = if self.body_camera() {
+        let (view_proj, sky_rays) = if self.body_camera() {
             self.camera.matrices_near(aspect, 0.055)
         } else if paragliding && self.trail.eye_pitch.is_some() {
             // The risers pass either side of the pilot's face. A 40 cm
@@ -1910,7 +1910,7 @@ impl App {
         );
         let rendered = gpu.render(
             view_proj,
-            inv_view_proj,
+            sky_rays,
             self.camera.position,
             &meshes,
             ring,
@@ -2504,7 +2504,7 @@ impl Camera {
             near,
             80_000.0,
         );
-        (view_proj, view_proj.inverse())
+        (view_proj, crate::project::sky_rays(view_proj))
     }
 }
 
