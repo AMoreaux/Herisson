@@ -72,6 +72,12 @@ En Découverte, regarde les faces est au lever du soleil et les faces ouest au c
 
 La lumière suit les versants exposés et les ombres du relief quand elles sont activées. La neige renvoie davantage de lumière. La couverture nuageuse atténue les couleurs, la pluie et les chutes de neige les effacent. L’effet est calculé à chaque image, sans sauvegarde.
 
+## Ciel étoilé
+
+En Aventure, marche de nuit en vue **Poursuite** à cap constant. Les [étoiles du catalogue](../crates/pyren3d-viewer/catalog/README.md), la Lune et la Voie lactée suivent la même orientation. Le jeu calcule directement la direction du regard pour éviter que le ciel tremble à chaque pas. Les nuages continuent de dériver avec le vent.
+
+Le ciel s’assombrit au-dessus des crêtes pour faire ressortir les étoiles dans les trouées. Leur éclat et leur taille sont stylisés pour les garder visibles sur les petits écrans. La brume et le clair de lune atténuent les étoiles. Un ciel entièrement couvert les masque.
+
 ## Ombres des nuages
 
 En Découverte, choisis **Vent fort** en journée et regarde un versant ensoleillé pendant une trentaine de secondes, avec les ombres activées. Les trouées de lumière se déplacent aussi sur les arbres et les refuges. Sous un ciel dégagé ou complètement couvert, le contraste des ombres disparaît.

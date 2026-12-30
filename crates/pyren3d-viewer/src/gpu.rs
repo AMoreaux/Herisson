@@ -56,7 +56,7 @@ fn terrain_source() -> String {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct FrameUniforms {
     view_proj: [[f32; 4]; 4],
-    inv_view_proj: [[f32; 4]; 4],
+    sky_rays: [[f32; 4]; 4],
     camera_pos: [f32; 4],
     sun_dir: [f32; 4],
     /// x time in seconds (the selected track's halo pulses), y and z
@@ -1499,7 +1499,7 @@ impl Gpu {
     pub fn render(
         &mut self,
         view_proj: Mat4,
-        inv_view_proj: Mat4,
+        sky_rays: Mat4,
         camera: glam::Vec3,
         meshes: &[(TileId, &GpuMesh)],
         selected: [f32; 4],
@@ -1639,7 +1639,7 @@ impl Gpu {
         }
         let uniforms = FrameUniforms {
             view_proj: view_proj.to_cols_array_2d(),
-            inv_view_proj: inv_view_proj.to_cols_array_2d(),
+            sky_rays: sky_rays.to_cols_array_2d(),
             camera_pos: [
                 camera.x,
                 camera.y,
