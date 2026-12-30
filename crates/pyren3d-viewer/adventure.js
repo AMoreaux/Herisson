@@ -2215,6 +2215,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   pins.setAttribute("aria-label", "Joueurs et lieux sur la carte");
   const players = document.createElement("div");
   const placesLayer = document.createElement("div");
+  const placePins = new Map();
   pins.append(players, placesLayer);
   document.body.append(pins);
   const flat = fallbackMap(command, name => feed.announce({ kind: "context", name }), () => tutorial.event("map-pan"));
@@ -2653,25 +2654,37 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
       pins.dataset.rev = String(s.journal.rev);
       mapPlaces = places;
-      placesLayer.replaceChildren(...places.map(place => {
-        const pin = document.createElement("button");
-        pin.id = "av-visit-" + place.id;
-        pin.setAttribute("aria-haspopup", "dialog");
-        pin.dataset.id = place.id;
+      // Journal updates can fall between map frames. Keep each button's
+      // projection and keyboard focus until its place leaves the layer.
+      const visible = new Set(places.map(place => place.id));
+      for (const [id, pin] of placePins) {
+        if (visible.has(id) && !pins.hidden) continue;
+        pin.remove();
+        placePins.delete(id);
+      }
+      for (const place of places) {
         const landmark = place.kind === "refuge" || place.kind === "sommet";
-        if ((explored || landmark) && !place.visited) pin.classList.add("av-identified");
-        pin.append(placeIcon(place.kind));
-        if (landmark) {
-          pin.classList.add("av-landmark", "av-" + place.kind);
-          if (place.kind === "sommet" && !place.legendary) pin.classList.add("av-peak");
-          pin.setAttribute("aria-label", place.name);
-          const label = document.createElement("span");
-          label.textContent = place.name;
-          pin.append(label);
-        } else pin.append(place.name);
-        pin.title = "Voir la fiche de " + place.name;
-        return pin;
-      }));
+        let pin = placePins.get(place.id);
+        if (!pin) {
+          pin = document.createElement("button");
+          pin.id = "av-visit-" + place.id;
+          pin.setAttribute("aria-haspopup", "dialog");
+          pin.dataset.id = place.id;
+          pin.append(placeIcon(place.kind));
+          if (landmark) {
+            pin.classList.add("av-landmark", "av-" + place.kind);
+            if (place.kind === "sommet" && !place.legendary) pin.classList.add("av-peak");
+            pin.setAttribute("aria-label", place.name);
+            const label = document.createElement("span");
+            label.textContent = place.name;
+            pin.append(label);
+          } else pin.append(place.name);
+          pin.title = "Voir la fiche de " + place.name;
+          placesLayer.append(pin);
+          placePins.set(place.id, pin);
+        }
+        pin.classList.toggle("av-identified", (!!explored || landmark) && !place.visited);
+      }
     }
     const scale = flat.update(s, mapPlaces);
     if (scale) s.journal.mapScale = scale;

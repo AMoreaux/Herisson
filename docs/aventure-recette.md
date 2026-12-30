@@ -178,6 +178,7 @@ cargo test -p pyren3d-viewer --lib adventure_route -- --include-ignored
 1. Ouvrir la carte d’une partie neuve sur ordinateur et téléphone. À l’échelle de 500 m, cadrer la crête entre le Pico del Alba et la Maladeta. Vérifier que le Pico Cordier et le Pico Sayó sont sélectionnables même dans la brume. La fiche donne l’altitude et la distance sans proposer de trajet.
 2. Zoomer sous 500 m puis sous 200 m. Vérifier l’apparition des autres sommets nommés puis des pointes sans nom. Dézoomer pour vérifier leur disparition. Désactiver puis réactiver **Explorer > Calques et traces > Sommets**. Sur téléphone, choisir **Terrain** et ouvrir **Outils de la carte** pour accéder à ces commandes. Refaire le contrôle en carte 2D.
 3. Dans **Carnet > Collections > Passeport > Sommets**, vérifier les deux listes **À voir**. Compter 85 sommets de 3 000 m ou plus, dont le Pequeño Pico Portillón à exactement 3 000 m, et 343 autres, en incluant les sommets déjà repérés ou visités. Vérifier que la consultation ne change ni les tampons, ni les gouttes, ni le défi **Les quinze géants**.
+4. À l’échelle de 20 m, cadrer le Pico Perdiguero. Garder le focus sur son icône pendant une actualisation du journal. Vérifier que l’icône et son nom restent visibles tant que la place suffit. Le banc mobile simule aussi une première visite entre deux images de la carte. Le bouton doit conserver sa position et le focus quand son contour change.
 
 ### Matériel et secours
 

@@ -66,6 +66,7 @@ async function exercise(samples) {
         { id: "hut", name: "Hospice", kind: "refuge", distance: 45, visited: true },
         { id: "peak", name: "Aneto", kind: "sommet", legendary: true, distance: 7000, referenceOnly: true },
         { id: "cordier", name: "Pico Cordier", kind: "sommet", alt: 3266, distance: 6500, referenceOnly: true },
+        { id: "perdiguero", name: "Pico Perdiguero", kind: "sommet", alt: 3222, visited: visits > 0 },
         { id: "point", name: "Pointe 2293", kind: "sommet", alt: 2293, distance: 800, referenceOnly: true },
         { id: "fog", name: "La Rencluse", kind: "refuge", distance: 6000, referenceOnly: true },
       ];
@@ -172,9 +173,18 @@ async function exercise(samples) {
   tick(live);
   if (observer.takeRecords().length) throw Error("Explorer visibility rewritten on unchanged map");
   observer.disconnect();
+  // The HUD can refresh between two map frames. Keep the last projection
+  // and focus when a summit changes from a reference to a visited place.
+  const perdiguero = at("#av-visit-perdiguero");
+  if (!perdiguero.matches(".av-identified")) throw Error("Missing unvisited peak");
+  perdiguero.style.cssText = "--pin-x:50px;--pin-y:80px;visibility:visible";
+  perdiguero.focus({ preventScroll: true });
   journal.rev++;
   tick(live);
   if (visits !== 2) throw Error("Unexpected pin refresh count");
+  if (at("#av-visit-perdiguero") !== perdiguero || document.activeElement !== perdiguero ||
+      perdiguero.style.visibility !== "visible" || perdiguero.style.getPropertyValue("--pin-x") !== "50px" ||
+      perdiguero.matches(".av-identified")) throw Error("Summit lost its projection, focus or visit state");
   for (const id of ["peak", "cordier", "point", "fog"]) {
     const pin = at("#av-visit-" + id);
     if (!pin.matches(".av-landmark.av-identified") || pin.getAttribute("aria-label") !== pin.textContent)
