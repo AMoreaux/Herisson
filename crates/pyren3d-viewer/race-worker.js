@@ -15,6 +15,8 @@ const publicFile = path => typeof path === "string" && (
   /^\/(?:index\.html|(?!race-worker\.js$)[\w.-]+\.(?:js|css)|pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm)$/.test(path)
   || /^\/(?:terrain-v2\.bin|tiles\/index\.json)\?v=\d+$/.test(path)
   || path === "/assets/adventure-studio.bin"
+  || /^\/assets\/runner-(?:base|vest|alpine|tools|gear|(?:top|middle|jacket|shorts|shoes)-[mf])\.webp$/.test(path)
+  || path === "/assets/athlete-sommet.webp" || path === "/assets/athlete-cretes.webp"
   || /^\/assets\/gear-(?:clothes|alpine|supplies|camp)\.bin$/.test(path)
   || /^\/assets\/adventure-(?:character|skills|techniques|goal|gear)\.webp$/.test(path)
   || /^\/assets\/huts\/[\w-]+\.(?:webp|bin)$/.test(path)

@@ -130,6 +130,11 @@
 .av-portrait {
   position: relative;
   min-height: 0;
+  min-width: 0;
+  isolation: isolate;
+  --switch-top: clamp(10px, 2.4dvh, 26px);
+}
+.av-portrait {
   background: linear-gradient(90deg, transparent 72%, var(--night)),
     url("assets/adventure-character.webp") center 88% / cover;
 }
@@ -151,10 +156,11 @@
   width: 73%;
 }
 .av-character .av-wear > div {
+  pointer-events: auto;
   z-index: 1;
   flex: none;
   gap: clamp(6px, 1.5dvh, 18px);
-  max-height: 89%;
+  max-height: min(89%, 100% - 2 * (var(--switch-top) + 52px));
   overflow-y: auto;
   scrollbar-width: thin;
   padding: 4px;
@@ -210,6 +216,73 @@
   pointer-events: auto;
 }
 .av-turn svg { width: 100%; height: 100%; stroke-width: 2.8; }
+/* Align the soles with the sunlit ledge. Keep the two equipment columns
+   clear of both silhouettes, including on narrow screens. */
+.av-portrait canvas.av-portrait-art {
+  position: absolute;
+  background: none;
+  touch-action: pan-y;
+  border-radius: 0;
+  max-height: none;
+  width: 52%;
+  height: 84%;
+  bottom: 11%;
+  left: 24%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(4px 4px 5px #071a2a66);
+}
+.av-portrait:not([data-outfit]):has([data-painted])::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 11%;
+  transform: translateX(-50%);
+  width: min(42%, 32dvh);
+  height: 5%;
+  background: radial-gradient(ellipse, #341e13cc, transparent 70%);
+}
+.av-portrait-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 42% 24%;
+  mask-image: linear-gradient(black 62%, #0009 81%, transparent 100%),
+    linear-gradient(to right, black 80%, transparent);
+  mask-composite: intersect;
+}
+.av-portrait[data-outfit] canvas.av-portrait-art,
+.av-portrait canvas.av-portrait-art[hidden],
+.av-portrait[data-outfit] .av-portrait-fallback,
+.av-portrait[data-outfit] .av-portrait-switch span:first-child,
+.av-portrait:not([data-outfit]) .av-portrait-switch span:last-child,
+.av-portrait:not([data-outfit]) .av-turn,
+.av-portrait canvas[data-model][hidden],
+.av-portrait .av-portrait-switch[hidden] { display: none; }
+.av-character .av-portrait-switch {
+  position: absolute;
+  z-index: 2;
+  top: var(--switch-top);
+  left: clamp(12px, 2vw, 36px);
+  min-height: 42px;
+  padding: 0 14px;
+  font-size: var(--av-small);
+  font-weight: 600;
+  color: white;
+  border: 1px solid #ffffff59;
+  border-radius: 24px;
+  background: #051729ce;
+}
+.av-portrait-switch span { display: flex; align-items: center; gap: 7px; }
+.av-portrait-switch svg { width: 18px; height: 18px; }
+.av-character .av-portrait-switch:hover { background: #16344c; border-color: var(--av-gold); }
+.av-portrait:not([data-outfit]) .av-wear {
+  pointer-events: none;
+  width: min(88%, 74dvh);
+  --slot: clamp(48px, min(7vw, 10dvh), 98px);
+}
 .av-character-info {
   display: flex;
   flex-direction: column;
@@ -369,10 +442,20 @@
   .av-character .av-levels button { min-height: 42px; font-size: 13px; }
   .av-character-info { padding-right: 12px; }
 }
-@media (max-width: 760px) and (min-height: 511px), (max-width: 620px) {
+@media (max-width: 760px) and (min-height: 511px), (max-width: 620px), (max-aspect-ratio: 4/5) {
   .av-character { display: block; height: auto; }
   .av-portrait {
-    height: clamp(244px, 36dvh, 420px);
+    height: clamp(345px, 57dvh, 575px);
+  }
+  .av-portrait:not([data-outfit]) .av-wear {
+    --slot: clamp(46px, 15vw, 69px);
+    width: min(96%, 520px);
+  }
+  .av-portrait .av-portrait-switch { min-height: 40px; padding-inline: 10px; }
+  .av-portrait-fallback {
+    mask-image: linear-gradient(black 57%, #0009 78%, transparent);
+  }
+  .av-portrait {
     background-image: linear-gradient(transparent 80%, var(--night)), url("assets/adventure-character.webp");
     background-position: center 82%;
   }
@@ -439,7 +522,16 @@
   cursor: grab;
   touch-action: pan-y;
 }
-.av-doll.av-outfit > canvas[data-model]:active { cursor: grabbing; }
+.av-doll.av-outfit > canvas[data-model="3d"]:active { cursor: grabbing; }
+.av-doll.av-outfit > canvas[data-model="2d"] {
+  width: 65%;
+  object-fit: contain;
+  cursor: default;
+  padding-top: 2cqh;
+}
+.av-doll.av-outfit > canvas[hidden],
+.av-doll.av-outfit:not([data-rotating]) [data-angle] { display: none; }
+.av-outfit[data-rotating] .av-face button { padding-inline: clamp(5px, 2cqw, 18px); }
 .av-outfit > canvas:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) {
   position: absolute;

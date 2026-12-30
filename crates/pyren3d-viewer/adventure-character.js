@@ -1,7 +1,9 @@
+import { assetUrl } from "./public-assets.js";
 import { esc } from "./course.js";
 import { metres, num } from "./adventure-ui.js";
 import { adventureIcon as icon, disciplineIcon } from "./adventure-icons.js";
 import { nextGoals } from "./adventure-feed.js";
+import { handQuantity } from "./adventure-drag.js";
 import { fieldCharacter } from "./adventure-inventory.js";
 import { trackedSkill } from "./adventure-skills.js";
 
@@ -78,10 +80,27 @@ export function characterProgress(s) {
     </button>`;
 }
 
+// Stored portions and progress ticks do not affect the pose. A second
+// portion actually held in hand needs a separate layer on the other side.
+export function characterGear(pack) {
+  return JSON.stringify((pack.items || [])
+    .filter(i => i.qty && ["worn","hand","strap","pocket","flaskright","hose"].includes(i.slot))
+    .map(i => [i.slot, i.side, i.kind, i.id, i.capacityMl, i.slot === "hand" && handQuantity(i)]));
+}
+
 export function character(s) {
   const { pack } = s;
   return `<div class="av-character" data-inventory>
     <div class="av-portrait">
+      <canvas class="av-portrait-art" role="img" aria-label="Tenue de ${esc(s.avatar.name)}" width="512" height="1536"></canvas>
+      <img class="av-portrait-fallback" hidden src="${esc(assetUrl("assets/athlete-" + (s.avatar.female ? "cretes" : "sommet") + ".webp"))}"
+        alt="Portrait de ${esc(s.avatar.name)}" width="1698" height="926">
+      <button type="button" class="av-portrait-switch">
+        <span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+          <path d="M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>
+        </svg>Tenue 3D</span>
+        <span>${icon("user")}Tenue 2D</span>
+      </button>
       ${fieldCharacter((pack.items || []).filter(i => i.qty), pack.handsFree ?? 2, true)}
       <div class="av-turn">
         <button data-av="turn" data-id="-1" aria-label="Tourner vers la gauche">${icon("chevron-left")}</button>

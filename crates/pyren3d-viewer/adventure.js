@@ -1,5 +1,7 @@
+import { assetUrl } from "./public-assets.js";
+import { illustratedRunner } from "./adventure-outfit.js";
 import { bindBatterySaver } from "./mobile.js";
-import { characterNav, characterProgress } from "./adventure-character.js";
+import { characterGear, characterNav, characterProgress } from "./adventure-character.js";
 import { skillAction } from "./adventure-skills.js";
 import { mountParaglider } from "./adventure-paraglider.js";
 import { showReturnFlight } from "./adventure-flight.js";
@@ -1001,7 +1003,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       const item = (card.hasAttribute("data-offer") ? state.pack.shop : state.pack.items).find(i => i.id === card.dataset.item);
       card.item = item;
       if (card.querySelector(".av-compare")) compare(card, item);
-      if (card.querySelector("canvas")) inspect(card, false);
+      if (card.querySelector(".av-stage")) inspect(card);
     }
     if (isGear && !at("[data-selected]")) gear.origin = gear.selected = "";
     for (const b of content.querySelectorAll("button[data-av]")) {
@@ -1075,15 +1077,76 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         slot.textContent = e.message;
       }
     }
-    const canvas = content.querySelector("canvas[data-model]");
-    if (canvas && !canvas.hasAttribute("data-mounted"))
-      import("./adventure-avatar.js").then((m) => {
-        if (token !== serial) return;
-        canvas.setAttribute("data-mounted", "");
-        const turn = m.inspect(canvas, state.avatar, state.pack.items, undefined, gear);
-        for (const button of content.querySelectorAll(".av-turn button"))
-          button.onclick = () => turn(Number(button.dataset.id));
-      });
+    const portrait = content.querySelector(".av-portrait, .av-doll.av-outfit");
+    if (portrait) mountOutfit(portrait);
+    else {
+      const field = content.querySelector('.av-wear > canvas[data-model="2d"]');
+      if (field) showOutfit(field, state.pack.items);
+    }
+  }
+
+  // Local inventory updates preserve the panel and its last rotation.
+  // Only mount the turntable when the player explicitly switches to 3D.
+  function mountOutfit(portrait) {
+    if (portrait.hasAttribute("data-mounted")) return;
+    portrait.setAttribute("data-mounted", "");
+    const inventory = portrait.matches(".av-doll");
+    const canvas = portrait.querySelector('canvas[data-model]:not([data-model="2d"])');
+    const art = portrait.querySelector('.av-portrait-art, canvas[data-model="2d"]');
+    const toggle = portrait.querySelector('.av-portrait-switch, [data-av="outfit-view"]');
+    const mount = () => import("./adventure-avatar.js").then(m => {
+      if (!canvas.isConnected || canvas.hidden || canvas.hasAttribute("data-mounted")) return;
+      canvas.setAttribute("data-mounted", "");
+      const turn = m.inspect(canvas, state.avatar, state.pack.items, undefined, inventory ? gear : undefined);
+      for (const button of portrait.querySelectorAll('.av-turn [data-av="turn"]'))
+        button.onclick = () => turn(Number(button.dataset.id));
+    });
+    function switchView(rotating) {
+      portrait.toggleAttribute(inventory ? "data-rotating" : "data-outfit", rotating);
+      canvas.hidden = !rotating;
+      if (inventory) {
+        art.hidden = rotating;
+        gear.rotating = rotating;
+        toggle.textContent = rotating ? "Tenue 2D" : "Tenue 3D";
+      }
+      if (rotating) mount();
+    }
+    toggle.onclick = () => switchView(canvas.hidden);
+    if (inventory && gear.rotating) switchView(true);
+    if (inventory) return showOutfit(art, state.pack.items, () => {
+      switchView(true);
+      toggle.hidden = true;
+    });
+    showOutfit(art, state.pack.items, () => {
+      art.hidden = true;
+      const fallback = portrait.querySelector(".av-portrait-fallback");
+      fallback.hidden = false;
+      fallback.onerror = () => {
+        if (canvas.hidden) switchView(true);
+        toggle.hidden = true;
+      };
+      if (fallback.complete && !fallback.naturalWidth) fallback.onerror();
+    });
+  }
+
+  async function showOutfit(canvas, items, onError) {
+    const avatar = state.avatar || {};
+    try {
+      const { paintOutfit } = await import("./runner-portrait.js");
+      if (canvas.isConnected) await paintOutfit(canvas, avatar, items);
+    } catch {
+      if (!canvas.isConnected) return;
+      if (onError) return onError();
+      // Keep the drop target usable even with an incomplete offline cache.
+      const photo = new Image();
+      photo.onload = () => {
+        const size = photo.height;
+        canvas.width = canvas.height = size;
+        canvas.getContext("2d").drawImage(photo, (photo.width - size) / 2, 0, size, size, 0, 0, size, size);
+      };
+      canvas.setAttribute("aria-label", "Portrait · Tenue indisponible");
+      photo.src = assetUrl("assets/athlete-" + (avatar.female ? "cretes" : "sommet") + ".webp");
+    }
   }
   // A walk continues behind the journal. Sample the engine only when the
   // player moves or the save changes. Keep the 3D canvas and its angle intact.
@@ -1096,7 +1159,14 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const fresh = command("info", { view: page === "athlete" ? "athlete" : "book" });
     if (fresh.status.distress) return load(page, "", true);
     const previous = state.journey;
+    const redress = page === "character" && characterGear(state.pack) !== characterGear(fresh.pack);
     state = fresh;
+    if (redress) {
+      const in3D = at(".av-portrait[data-outfit]");
+      paint(true);
+      if (in3D) at(".av-portrait-switch")?.click();
+      return;
+    }
     const active = document.activeElement;
     if (page === "character") {
       const area = at(".av-character-info");
@@ -1295,15 +1365,48 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     pane.addEventListener("change", update);
     update();
   }
-  async function inspect(card, tryOn) {
-    const { inspect, fittingItem } = await import("./adventure-avatar.js");
+  async function inspect(card, tryOn, slot) {
+    const { inspect, fittingItem, stageZoomLabel } = await import("./adventure-avatar.js");
     if (!card.isConnected) return;
+    const stage = card.querySelector(".av-stage");
     const item = fittingItem(card.item);
-    const canvas = card.querySelector("canvas");
-    const fresh = canvas.cloneNode();
-    canvas.replaceWith(fresh);
-    if (tryOn) inspect(fresh, state.avatar, state.pack.items, item);
-    else inspect(fresh, null, [item]);
+    if (tryOn === undefined) {
+      inspect(stage.querySelector("canvas"), null, [item]);
+      stage.querySelector(".av-zoom-item").addEventListener("click", () => {
+        if (stage.hasAttribute("data-fitting")) stage.closest(".av-info").scrollTop = 0;
+      });
+      return;
+    }
+    stage.querySelector('[data-model="2d"]')?.remove();
+    if (!tryOn) {
+      delete stage.dataset.fitting;
+      stageZoomLabel(stage);
+      return;
+    }
+    const { fittingLayers } = await import("./runner-equipment.js");
+    if (!card.isConnected || stage.querySelector('[data-av="try"]').dataset.trying !== "true") return;
+    if (slot) item.slot = slot;
+    const items = fittingLayers(state.pack.items, item);
+    stage.dataset.fitting = items.at(-1).slot;
+    const toggle = stage.querySelector('[data-av="try-slot"]');
+    if (toggle) {
+      const carrying = item.kind === "crampons" ? "worn" : "hand";
+      toggle.dataset.slot = item.slot === "strap" ? carrying : "strap";
+      toggle.textContent = { hand:"En main", worn:"Aux pieds", strap:"Au sac" }[toggle.dataset.slot];
+    }
+    stageZoomLabel(stage);
+    stage.insertAdjacentHTML("beforeend", illustratedRunner("Essayage · " + item.name));
+    const runner = stage.lastElementChild;
+    stage.closest(".av-info").scrollTop = 0;
+    showOutfit(runner, items, () => {
+      runner.remove();
+      delete stage.dataset.fitting;
+      const button = stage.querySelector('[data-av="try"]');
+      button.dataset.trying = "false";
+      button.textContent = "Essayage indisponible";
+      button.disabled = true;
+      stageZoomLabel(stage);
+    });
   }
   let candidate;
   function showPlacement(id, site) {
@@ -1851,6 +1954,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         gear.selected = id;
         return paint(true, ".av-info", "selection");
       }
+      if (av === "try-slot") return inspect(el.closest(".av-detail"), true, el.dataset.slot);
       if (av === "try") {
         const on = el.dataset.trying !== "true";
         el.dataset.trying = String(on);

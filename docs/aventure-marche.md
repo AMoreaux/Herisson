@@ -132,7 +132,9 @@ Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent
 
 ### Reconnaître ton personnage
 
-Le vestiaire et les scènes de refuge reprennent le modèle du sentier dès qu’il est chargé. Tu peux essayer une veste, vérifier la poche de la flasque ou tourner le personnage sans modifier ton sac. À l’arrivée, les chaussures, les bâtons et le sac se détachent pour rester dans l’entrée. La tenue suit les changements effectués au refuge. Un modèle simplifié prend le relais si le personnage 3D est indisponible.
+À la création d’une aventure, choisis **Coureur** ou **Coureuse**. Dans **Personnage**, tu vois ton personnage en pied, de face. L’illustration 2D suit ta tenue. Si tu enfiles une veste par-dessus une polaire, la veste apparaît. Range-la pour retrouver la polaire. Tu peux passer de **Tenue 2D** à **Tenue 3D** pour tourner le personnage.
+
+Sur la carte, ton personnage reste animé en 3D. Les scènes de refuge reprennent le modèle du sentier dès qu’il est chargé. À l’arrivée, les chaussures, les bâtons et le sac se détachent pour rester dans l’entrée. La tenue suit les changements effectués au refuge. Un modèle simplifié prend le relais si le personnage 3D est indisponible.
 
 Quand tu croises un marcheur, ses pieds et ses bâtons cherchent aussi leurs appuis. Pour les autres joueurs, le jeu estime la foulée à partir des déplacements visibles et du relief. Le contenu du sac et les jauges d’effort de chacun restent privés.
 
@@ -445,6 +447,8 @@ Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pou
 
 Depuis **Personnage**, ouvre **Équipement**. **Sur moi** réunit le personnage et les rangements de la tenue actuelle. Au refuge gardé, tu peux aussi ouvrir **Mes kits**, **Coffre** et **Boutique**. Le retour depuis une fiche conserve ta sélection. Sur un téléphone en portrait, le rangement prend tout l’écran pendant le choix d’une destination.
 
+Au centre de **Sur moi**, la vue 2D montre les vêtements et les objets visibles. La main gauche de ton personnage est à droite de l’image. Les bâtons se déplient en main et se replient sur les fixations du sac. Les crampons se superposent aux chaussures quand tu les portes. Les objets à l’intérieur des poches restent dans les rangements. Touche **Tenue 3D** pour utiliser **Face** et **Dos**, puis **Tenue 2D** pour retrouver l’illustration.
+
 Choisis une poche pleine puis une destination, ou commence par une case libre et choisis ensuite un objet. Vérifie le trajet et le délai avant de valider. Le vert indique la provenance, l’orange la destination. Pour déplacer une barre d’une pile, sélectionne la pile dans sa poche d’origine. Pour préparer une boisson, sélectionne une poudre et la flasque voulue dans l’ordre de ton choix, puis valide avec **Ajouter**. Tu peux aussi glisser l’une sur l’autre pour préparer directement la boisson. Si tu choisis ensuite une destination incompatible avant de valider, le jeu annule la destination précédente. Tu peux réserver la dose dans une flasque vide. L’indication **À remplir** reste visible jusqu’au plein. Au refuge, le plein concerne tous les contenants.
 
 Sur grand écran, la liste à côté d’un kit enregistré montre les objets actuellement portés. Tu peux la filtrer sans fermer le kit. Pour traiter l’eau, sélectionne une pastille puis un contenant vide ou rempli d’eau non traitée. Ce geste concerne le contenant que tu portes et conserve le kit enregistré.
@@ -453,7 +457,7 @@ Pour examiner une seule pièce, touche **Ceinture**, **Sac à dos**, **Veste** o
 
 En changeant de sac, vérifie les poches et fixations. Par exemple, la poche latérale du 12 L disparaît sur le 5 L. Si une barre y est rangée, déplace-la avant d’équiper le nouveau sac, même s’il reste assez de volume. Le jeu conserve l’équipement précédent si un déplacement échoue.
 
-La ceinture, le gilet de trail et le sac de randonnée se présentent de trois quarts. Chaque flasque apparaît sur la bretelle où tu l’as rangée. Le tuyau apparaît lorsque tu branches la poche à eau. Les repères montrent aussi les emplacements vides. Sur le personnage, les accessoires qui demandent une prise en main ou un équipement spécialisé utilisent la pose du sentier. Les vues rapprochées et la marche gardent les mêmes règles de poids, de capacité et de durée des gestes.
+La ceinture, le gilet de trail et le sac de randonnée se présentent de trois quarts. Chaque flasque apparaît sur la bretelle où tu l’as rangée. Le tuyau apparaît lorsque tu branches la poche à eau. Les repères montrent aussi les emplacements vides. Dans **Tenue 3D**, les accessoires qui demandent une prise en main ou un équipement spécialisé utilisent la pose du sentier. Les vues rapprochées et la marche gardent les mêmes règles de poids, de capacité et de durée des gestes.
 
 Pour retravailler les modèles, voir [le studio Blender](trail.md#blender-dressing-room).
 
@@ -553,7 +557,9 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 
 Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Coffre**, sélectionne un article pour le voir en 3D. Dans **Équipement**, sélectionne un objet rangé puis **Fiche**. **Agrandir la vue 3D**, en bas à gauche, donne plus de place au modèle.
 
-Fais glisser l’objet de côté pour le tourner et de haut en bas pour examiner le dessus ou la semelle. Au clavier, place le focus sur le visuel puis utilise les quatre flèches. La vue garde l’échelle de départ quand l’objet passe de profil. Elle recule si nécessaire pour le garder en entier. Après une rotation, **Vue initiale** rétablit l’angle de départ. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
+Fais glisser l’objet de côté pour le tourner et de haut en bas pour examiner le dessus ou la semelle. Au clavier, place le focus sur le visuel puis utilise les quatre flèches. La vue garde l’échelle de départ quand l’objet passe de profil. Elle recule si nécessaire pour le garder en entier. Après une rotation, **Vue initiale** rétablit l’angle de départ.
+
+**Essayer** montre la tenue en 2D sans modifier ton équipement. Si tu essaies un maillot sous une veste, l’aperçu masque la veste. Avec un sac compatible, touche **Au sac** pour voir les fixations, puis **En main** pour les bâtons ou le piolet, ou **Aux pieds** pour les crampons. **Voir l’objet** ramène au modèle 3D de l’article. Le matériel de bivouac et les repas se consultent seuls.
 
 La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Sur les gilets, le marquage indique 5 ou 12 litres. La fiche des grands sacs montre d’abord la face extérieure. Dans **Sac**, utilise **Face** et **Dos** pour atteindre les différentes poches. Les chaussures, les vestes et les sacs gardent leur teinte de base entre la fiche, le sentier et le refuge. Leur aspect varie avec la lumière et le niveau de détail. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
 
@@ -628,7 +634,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 
 ## Essayer la marche
 
-1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
+1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Pour une nouvelle partie, choisir **Coureur** ou **Coureuse**. Vérifier que le changement de pseudo conserve le personnage, y compris dans une partie existante.
 2. Chaque nouveau personnage démarre à côté du van sur le parking de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Collections > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. Choisir **Rejoindre · Hospice de France** dans la barre d’actions. Une direction au clavier ou au joystick reprend la main. Échap interrompt le guidage sans perdre le tracé. Espace met en pause.
@@ -1120,13 +1126,13 @@ Dans **Équipement**, le personnage montre les objets portés. Sélectionner un 
 
 Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvrir ses compartiments. Les chaussures donnent accès aux modèles du coffre. En boutique, choisis un rayon illustré ou utilise la recherche. Pour les consommables payants à emporter, choisis jusqu’à neuf unités dans la limite de ton solde. Chaque achat est validé séparément. Si le sac est plein, le reçu indique la quantité réellement achetée.
 
-Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche le contenu du sac et des poches à gauche, le personnage équipé à droite. Sur téléphone, le personnage apparaît au-dessus du sac. Fais-le pivoter en glissant ou avec les flèches du clavier. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
+Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche le contenu du sac et des poches à gauche, le personnage équipé à droite. Sur téléphone, le personnage apparaît au-dessus du sac. Touche **Tenue 3D** pour le faire pivoter en glissant ou avec les flèches du clavier. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
 Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut.
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
-Sur le sentier ou dans le refuge, ouvre **Personnage** pour retrouver ton équipement, tes quatre disciplines et ton prochain objectif. Fais tourner ton personnage avec les flèches ou en faisant glisser l’image. Touche un objet porté ou tenu pour ouvrir sa fiche. Les quatre onglets gardent leur place en haut de l’écran pour que tu puisses passer de **Personnage** à **Compétences**, **Équipement** ou **Exploits**. Le trait orange indique la page ouverte.
+Sur le sentier ou dans le refuge, ouvre **Personnage** pour retrouver ton équipement, tes quatre disciplines et ton prochain objectif. Dans **Tenue 3D**, fais tourner ton personnage avec les flèches ou en faisant glisser l’image. Touche un objet porté ou tenu pour ouvrir sa fiche. Les quatre onglets gardent leur place en haut de l’écran pour que tu puisses passer de **Personnage** à **Compétences**, **Équipement** ou **Exploits**. Le trait orange indique la page ouverte.
 
 La jauge dorée indique le nombre de succès nécessaires au prochain statut. Les barres bleues suivent l’expérience dans le niveau en cours de chaque discipline. Ces compteurs se mettent à jour pendant la marche. À l’Hospice de France, la carte du personnage peut ouvrir la fiche de la prochaine boucle.
 

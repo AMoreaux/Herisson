@@ -8,6 +8,19 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 
 const studioFiles = [
+  "runner-portrait.js",
+  "runner-equipment.js",
+  "runner-sprites.js",
+  "runner-textiles.js",
+  "assets/runner-base.webp",
+  ...["top", "middle", "jacket", "shorts", "shoes"]
+    .flatMap(kind => ["m", "f"].map(sex => "assets/runner-" + kind + "-" + sex + ".webp")),
+  "assets/runner-vest.webp",
+  "assets/runner-alpine.webp",
+  "assets/runner-tools.webp",
+  "assets/runner-gear.webp",
+  "assets/athlete-sommet.webp",
+  "assets/athlete-cretes.webp",
   "assets/adventure-studio.bin",
   "assets/gear-clothes.bin",
   "assets/gear-alpine.bin",
@@ -271,7 +284,8 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
 test("a manifest cannot download private, signed or third-party resources", async (t) => {
   const { data } = build(t)("terrain");
   for (const path of ["/api/me", "/viewer.js?token=secret", "https://other.test/x.js",
-    "/assets/gear-private.bin", "/assets/adventure-private.webp"]) {
+    "/assets/gear-private.bin", "/assets/adventure-private.webp", "/assets/runner-private.webp",
+    "/assets/athlete-private.webp"]) {
     const sw = worker();
     const seen = [];
     assert.equal(

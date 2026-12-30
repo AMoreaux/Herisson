@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 // A compact, on-demand 3D turntable. Keep the lightweight models for single
 // articles and browsers where the trail skeleton has not loaded yet.
 import { addGear, geometry } from "./gear-models.js";
@@ -300,6 +301,12 @@ export function previewMesh(avatar, items = []) {
   return triangles;
 }
 
+export function stageZoomLabel(stage) {
+  const action = stage.hasAttribute("data-expanded") ? "Réduire" : "Agrandir";
+  const subject = stage.hasAttribute("data-fitting") ? "l’essayage" : "la vue 3D";
+  stage.querySelector(".av-zoom-item").setAttribute("aria-label", action + " " + subject);
+}
+
 export function inspect(canvas, avatar, items, trial, ui) {
   let mesh = avatar
     ? runnerMesh(avatar, null, trial) || previewMesh(avatar, dressed(items, trial))
@@ -346,7 +353,7 @@ export function inspect(canvas, avatar, items, trial, ui) {
     zoom.onclick = () => {
       const open = stage.toggleAttribute("data-expanded");
       zoom.setAttribute("aria-expanded", String(open));
-      zoom.setAttribute("aria-label", open ? "Réduire la vue 3D" : "Agrandir la vue 3D");
+      stageZoomLabel(stage);
       canvas.width = open ? 720 : 800;
       canvas.height = open ? 720 : 480;
       draw(avatar ? 1 : 2);
@@ -486,7 +493,17 @@ export function avatarForm(existing) {
           aria-describedby="av-nick-info" value="${esc(existing?.name ?? "")}">
       </label>
       <small id="av-nick-info">Les autres joueurs verront ce pseudo en multijoueur.</small>
-      ${existing ? "" : `<small>Premier objectif · Hospice de France</small>
+      ${existing ? "" : `<div class="av-departure" role="radiogroup" aria-label="Personnage">
+        <label>
+          <img src="${esc(assetUrl("assets/athlete-sommet.webp"))}" alt="">
+          <input type="radio" name="runner" value="male" checked>Coureur
+        </label>
+        <label>
+          <img src="${esc(assetUrl("assets/athlete-cretes.webp"))}" alt="">
+          <input type="radio" name="runner" value="female">Coureuse
+        </label>
+      </div>
+      <small>Premier objectif · Hospice de France</small>
         <small>Rejoins le refuge pour recevoir ton équipement. Tu disposes de 300 gouttes.</small>`}
     </div>
     <footer>
@@ -523,6 +540,7 @@ export function createAvatar(existing, signal) {
         resolve({
           id: crypto.randomUUID(),
           name,
+          female: f.runner.value === "female",
           skin: 1,
           style: 1,
           hospice: true,

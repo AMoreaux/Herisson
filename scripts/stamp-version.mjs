@@ -27,6 +27,8 @@ function available(file) {
     || file === "climbing/three.core.js" || file === "three-license.txt"
     || file === "wing-school_bg.wasm"
     || file === "assets/adventure-studio.bin"
+    || /^assets\/runner-(?:base|vest|alpine|tools|gear|(?:top|middle|jacket|shorts|shoes)-[mf])\.webp$/.test(file)
+    || file === "assets/athlete-sommet.webp" || file === "assets/athlete-cretes.webp"
     || /^assets\/gear-(?:clothes|alpine|supplies|camp)\.bin$/.test(file)
     || /^pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm$/.test(file)
     || /^assets\/huts\/[\w-]+\.(?:webp|bin)$/.test(file)

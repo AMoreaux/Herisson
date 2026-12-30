@@ -119,13 +119,16 @@ const flask = {
   available: true,
 };
 
-test("le pseudo est le seul réglage du personnage, le départ reste propre aux nouvelles aventures", () => {
+test("le choix du personnage et le départ restent propres aux nouvelles aventures", () => {
   const start = avatarForm();
   const rename = avatarForm({ ...person, cap: true, beard: true });
   const fields = html => Array.from(html.matchAll(/name="([^"]+)"/g), m => m[1]);
   assert.match(start, /300 gouttes/);
   assert.doesNotMatch(rename, /300 gouttes/);
-  assert.deepEqual(fields(start), ["nick"]);
+  assert.deepEqual(fields(start), ["nick","runner","runner"]);
+  assert.match(start, /role="radiogroup" aria-label="Personnage"/);
+  assert.match(start, /value="male" checked>Coureur/);
+  assert.match(start, /value="female">Coureuse/);
   assert.deepEqual(fields(rename), ["nick"]);
   assert.match(start, /Hospice de France/);
   assert.match(rename, /value="&lt;Théo&gt;"/);
@@ -1745,7 +1748,7 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   assert.match(render(), /data-zone="left"[^>]*Main gauche · Flasque/);
   assert.match(render(), /data-av="destination" data-zone="right"[^>]*Main droite/);
   const walker = render().match(/<section[^>]*aria-label="Tenue portée"[^>]*>.*?<\/section>/s)[0];
-  assert.match(walker, /data-model/);
+  assert.match(walker, /data-model="2d" role="img" aria-label="Ma tenue actuelle"/);
   assert.match(walker, /aria-label="Haut · T-shirt"[^>]*>\s*<canvas/);
   assert.match(walker, /data-product="shirt"[^>]*><\/canvas><span>Haut<\/span>/);
   items[2].side = "right";

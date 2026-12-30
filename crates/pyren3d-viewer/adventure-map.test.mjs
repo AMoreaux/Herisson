@@ -108,6 +108,18 @@ test("Les exploits respectent les conditions alternatives et la vérification de
   assert.match(renderBook("feats",data,{completed:true}), /Obtenu/);
 });
 
+test("Personnage présente la tenue en 2D et garde le portrait de départ en secours", () => {
+  for (const [female, image] of [[false, "sommet"], [true, "cretes"]]) {
+    const avatar = { name:'Alex "Trail"', female };
+    const html = renderBook("character", { ...state, avatar, pack:{items:[]} });
+    assert.match(html, /av-portrait-art" role="img" aria-label="Tenue de Alex &quot;Trail&quot;"/);
+    assert.ok(html.includes(`src="assets/athlete-${image}.webp"`));
+    assert.match(html, /alt="Portrait de Alex &quot;Trail&quot;"/);
+    assert.match(html, /Tenue 3D/);
+    assert.match(html, /<canvas data-model hidden/);
+  }
+});
+
 test("Le personnage ne présente que les objets portés ou tenus", () => {
   const html = renderBook("character",{...state,avatar:{name:"Anne"},pack:{handsFree:1,items:[
     {id:"hat",name:"Chapeau",kind:"cap",slot:"worn",qty:1},
