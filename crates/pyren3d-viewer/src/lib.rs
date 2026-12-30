@@ -86,6 +86,8 @@ mod nature;
 #[cfg(any(target_arch = "wasm32", test))]
 mod near_relief;
 #[cfg(any(target_arch = "wasm32", test))]
+mod ortho_archive;
+#[cfg(any(target_arch = "wasm32", test))]
 mod outfit;
 #[cfg(any(target_arch = "wasm32", test))]
 mod parenthese;

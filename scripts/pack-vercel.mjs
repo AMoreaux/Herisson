@@ -246,6 +246,7 @@ for (const file of [
   "supabase/functions/_shared/coros/ratings.js",
   "supabase/functions/_shared/coros/population.js",
   "assets/home-routes.json",
+  "assets/ortho-index.json",
   "assets/home-mobile.webp",
   "assets/home-desktop.webp",
   "assets/maladeta.webp",

@@ -631,6 +631,84 @@ moteur. Le paquet de production contrôle les tailles et empreintes des fichiers
 La dalle `3072_-1664.bin` contient le point pilote. Les données de la carte
 autonome et les sources brutes restent locales.
 
+## Photos aériennes de la Maladeta
+
+Le mode Réaliste charge les photos des zooms 13 à 18 depuis le même bucket
+privé que le LiDAR, via CloudFront. Les [JPEG espagnols](pnoa.md) restent
+prioritaires. Le jeu complète leurs zones vides avec les [photos de l’IGN
+France](ign-france.md). Les vues d’ensemble aux zooms 9 à 12, dont les
+images satellite, restent sur les services d’origine.
+
+La version du 30 décembre 2026 contient 42 770 JPEG espagnols et 15 054
+JPEG français, soit 764 291 345 octets dans 531 fichiers. Les 6 560 réponses
+françaises sans données ne prennent aucune place dans ces fichiers. Les
+crédits du jeu indiquent le millésime PNOA 2024 et la révision du catalogue
+BD ORTHO du 21 décembre 2026.
+
+Chaque fichier `public/<sha256>/assets/ortho/<es|fr>/<zoom>/<ligne>.bin`
+contient les JPEG d’une rangée, d’ouest en est, sans réencodage.
+[L’index](../crates/pyren3d-viewer/assets/ortho-index.json) indique la
+première colonne, les tailles en octets et le SHA-256 de la rangée. Une
+taille nulle correspond à une absence de données confirmée par l’IGN France.
+Le navigateur ne charge l’index qu’à la première demande de photo. Une
+requête HTTP `Range` lit ensuite uniquement les octets du JPEG voulu.
+La [sélection des images](../crates/pyren3d-viewer/src/ortho_archive.rs)
+conserve les mêmes coordonnées que les services WMTS.
+
+Si l’index ou une plage est indisponible, le navigateur utilise le service
+d’origine. Il rejette une rangée entière renvoyée par erreur à la place du
+JPEG demandé. Les photos et leur index restent hors du téléchargement
+hors ligne. Dans une vue fixe du massif, vérifier dans la console que
+`JSON.parse(window.pyren3dOrthoInfo())` indique une hausse de `cdnLoaded`,
+puis que `missing`, `fallback`, `pending` et `frenchPending` retombent à zéro.
+
+### Actualiser les photos
+
+Utiliser Python 3 dans un environnement virtuel avec `Pillow>=10,<14`,
+`aiohttp>=3.9,<4` et une version de `boto3[crt]` compatible avec la session
+AWS. Le [script de préparation](../scripts/prepare-ortho.py) lit le terrain
+`data/tiles/maladeta/index.json` et couvre sa racine carrée avec la marge
+d’un pixel du moteur. Il limite les requêtes simultanées à cinq en Espagne
+et quatre en France. Conserver le cache pour reprendre une collecte
+interrompue. Pour un nouveau millésime, utiliser un nouveau cache et un
+nouveau dossier de sortie. Sans `--fetch`, la préparation reste locale.
+
+```sh
+python3 -B scripts/prepare-ortho.py data/ortho-cache data/ortho-pack --fetch
+AWS_PROFILE=herisson python3 -B scripts/publish-ortho.py data/ortho-pack
+```
+
+La deuxième commande compare le paquet avec S3 en lecture seule. Elle
+contrôle les empreintes, les chemins, la taille et la limite totale de
+4,8 Go. Après autorisation de la publication, ajouter les rangées manquantes
+et vérifier un JPEG de chaque source à chaque zoom sur CloudFront.
+
+```sh
+AWS_PROFILE=herisson python3 -B scripts/publish-ortho.py data/ortho-pack --upload
+python3 -B scripts/publish-ortho.py data/ortho-pack --verify-only
+cp data/ortho-pack/ortho-index.json crates/pyren3d-viewer/assets/ortho-index.json
+```
+
+Le [script de publication](../scripts/publish-ortho.py) n’écrase aucune
+rangée. Le contrôle `--verify-only` compare le corps des réponses HTTP 206,
+la plage, le type, les en-têtes CORS et le cache immuable. Il fonctionne sans
+session AWS. Pour les tests sans réseau, lancer les commandes suivantes.
+
+```sh
+python3 -B scripts/test_prepare_ortho.py
+python3 -B scripts/test_publish_ortho.py
+python3 -B scripts/test_publish_assets.py
+cargo test -p pyren3d-viewer --lib ortho_archive
+```
+
+Vérifier ensemble l’index et les crédits avant chaque mise à jour.
+Le déploiement du site versionne le petit index avec les autres ressources
+publiques et vérifie la présence et la taille des rangées dans S3. Les
+rangées ne sont pas incluses dans le paquet Vercel. Pour revenir au jeu
+précédent, rétablir son index et ses crédits. Lors d’un nettoyage du bucket,
+préserver les rangées référencées par les versions encore utilisées, même
+si leurs adresses ne figurent pas directement dans le HTML.
+
 ## Crédits
 
 Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es, MDT50cm,

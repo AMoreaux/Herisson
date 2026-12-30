@@ -3,8 +3,10 @@
 PNOA (see [`pnoa.md`](pnoa.md)) has no photo north of the border: its tiles
 show an olive placeholder there, which the PNOA detector turns into zero
 coverage. On that side the terrain now takes the IGN France orthophotos
-(BD ORTHO, « Photographies aériennes »). Like PNOA, the tiles are fetched **at
-run time by the browser**; nothing is stored in the repository or the deploy.
+(BD ORTHO, « Photographies aériennes »). The [CloudFront archive](massif.md#photos-aériennes-de-la-maladeta)
+stores the original French JPEGs separately, using the same Google-compatible
+tile coordinates as PNOA. Only the small index ships with the viewer.
+Unindexed tiles and failed CDN requests go to the original WMTS.
 The stylised relief shading still shows wherever neither service has a photo
 (tile not loaded yet, failed, or outside both coverages).
 
@@ -137,12 +139,15 @@ composited the same way, so they show the French photo too.
 - **Abort.** French requests no longer wanted are aborted, like PNOA ones.
 - **Health.** IGN France has its own `FetchHealth` (per-tile back-off 2 s,
   8 s, 30 s then 15 min; breaker after 8 failures in a row). A 404 counts as a
-  success (no photo), so it never trips anything. Nothing on the French side
+  success (no photo), so it never trips anything. Confirmed French no-data
+  responses occupy zero bytes in the archive and need no network request. Nothing on the French side
   feeds PNOA's health: a French outage leaves PNOA exactly as in US-17, and the
   French side shows the relief as before.
 - **Memory.** Decoded halves waiting for their partner are kept on the CPU
   only while wanted or drawn, at most 64 tiles (16 MiB); tiles already shown
-  alone go first.
+  alone go first. If the camera moves away before the French image arrives,
+  the provisional GPU layer stays marked incomplete. When the tile becomes
+  visible again the viewer can reload the pair, even if the CPU copy was dropped.
 - Nothing is fetched in « Relief ».
 
 ## Viewer behavior
@@ -161,10 +166,12 @@ BD ORTHO dataset on data.gouv.fr is « Licence Ouverte / Open Licence version
 one:
 
 ```
-© IGN – Photographies aériennes
+BD ORTHO® © IGN France · Révision du 21/12/2026 · Licence Ouverte 2.0
 ```
 
-(`#credit-ign-fr`, `lang="fr"`). It shows only while a French photo
+The date is the national dataset revision in the
+[IGN metadata](https://data.geopf.fr/csw?REQUEST=GetRecordById&SERVICE=CSW&VERSION=2.0.2&OUTPUTSCHEMA=http://standards.iso.org/iso/19115/-3/mdb/2.0&elementSetName=full&ID=IGNF_BD-ORTHO).
+Acquisition dates vary by location. The credit (`#credit-ign-fr`, `lang="fr"`) shows only while a French photo
 contributes to the image: habillage share > 0 and at least one visible tile
 whose composite takes some pixel (≥ 1/255) from IGN France
 (`french_credit_visible`). The PNOA credit keeps its own rule and now counts
