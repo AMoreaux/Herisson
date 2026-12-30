@@ -16,7 +16,7 @@ fn milky_way(dir: vec3<f32>) -> vec3<f32> {
     let veil = (0.32*exp(-20.*b*b)+0.68*exp(-88.*b*b))*(1.-0.85*lane);
     let grain = max(0.,1.+1.45*folds+0.68*dust);
     let glow = vec3<f32>(0.022,0.033,0.062)+vec3<f32>(0.11,0.073,0.042)*pow(core,12.);
-    return (1.-0.74*lunar_power())*glow*veil*grain*darkness*smoothstep(0.,0.23,dir.y)*(1.-smoothstep(0.65,0.99,frame.atmosphere.x));
+    return (1.-0.74*frame.night.lunar_power)*glow*veil*grain*darkness*smoothstep(0.,0.23,dir.y)*(1.-smoothstep(0.65,0.99,frame.atmosphere.x));
 }
 
 struct StarOut {
@@ -43,7 +43,7 @@ fn vs_star(@location(0) data: vec4<f32>, @builtin(vertex_index) i: u32) -> StarO
         trans *= 1.-smoothstep(-0.09,0.09,cloud_bank(frame.camera_pos.xyz,dir));
     }
     trans *= 1.-valley_cloud(frame.camera_pos.xyz+dir*30000.).a;
-    trans *= 1.-lunar_power()*(0.2+0.58*faint);
+    trans *= 1.-frame.night.lunar_power*(0.2+0.58*faint);
     let quad = array<vec2<f32>,6>(vec2<f32>(-1.,-1.),vec2<f32>(1.,-1.),vec2<f32>(1.,1.),
                                   vec2<f32>(-1.,-1.),vec2<f32>(1.,1.),vec2<f32>(-1.,1.));
     out.uv = quad[i];
@@ -66,14 +66,6 @@ fn fs_star(in: StarOut) -> @location(0) vec4<f32> {
 // enough pixels to read at the viewer's wide field of view.
 fn lunar_radius() -> f32 {
     return frame.moon.w*mix(1.,3.6,smoothstep(0.,0.07,frame.moon.y));
-}
-
-// A narrow crescent contributes very little light to the landscape.
-fn lunar_power() -> f32 {
-    let fraction = frame.moon_light.w;
-    return fraction*fraction*fraction*smoothstep(0.,0.22,frame.moon.y)
-        *(1.-smoothstep(-0.15,-0.035,frame.sun_dir.y))
-        *(1.-smoothstep(0.1,0.98,frame.atmosphere.x));
 }
 
 fn lunar_sky(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
@@ -105,7 +97,7 @@ fn lunar_sky(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
 }
 
 fn moonlight(world: vec3<f32>, n: vec3<f32>, snow: f32) -> vec3<f32> {
-    let power = lunar_power();
+    let power = frame.night.beam;
     let m = frame.moon.xyz;
     let beam = power*max(0.,dot(n,m));
     if beam < 0.0001 { return vec3<f32>(0.); }
@@ -131,7 +123,7 @@ fn meteor_streak(dir: vec3<f32>) -> vec3<f32> {
     let glow = exp(-d*d*0.095)*fade*0.085;
     let tip = exp(-0.3*dot(dir-head.xyz,dir-head.xyz)/(width*width));
     let visibility = (1.-smoothstep(-0.24,-0.07,frame.sun_dir.y))*smoothstep(0.,0.22,dir.y)
-        *(1.-0.65*lunar_power())*(1.-smoothstep(0.56,0.98,frame.atmosphere.x));
+        *(1.-0.65*frame.night.lunar_power)*(1.-smoothstep(0.56,0.98,frame.atmosphere.x));
     return (vec3<f32>(0.56,0.81,1.)*(core+glow)+vec3<f32>(1.,0.95,0.83)*tip)*head.w*visibility;
 }
 

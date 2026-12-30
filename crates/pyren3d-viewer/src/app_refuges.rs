@@ -473,6 +473,13 @@ impl App {
         if let Some(a) = self.trail.adventure.as_ref().filter(|a| {
             walking && self.dawn.is_none() && !a.book.indoors && a.tent_seconds().is_none()
         }) {
+            // Aim at the surface the boots stand on. The terrain mesh can be
+            // several metres below a bridge or dam, even on a level crossing.
+            let support = |p| {
+                gpu.buildings
+                    .deck_height(p)
+                    .or_else(|| self.relief.contact_height(p))
+            };
             let eyes = self.trail.eye_pitch.is_some();
             let local = if self.trail.free.swimming
                 || self.trail.swim.blend > 0.1
@@ -483,15 +490,20 @@ impl App {
             {
                 None
             } else {
+                let head = if eyes { None } else { a.head };
+                let mut feet = Vec3::from_array(self.trail.feet.map(|x| x as f32));
+                if head.is_none() {
+                    feet.y = support(feet.xz()).unwrap_or(feet.y);
+                }
                 crate::adventure_headlamps::Lamp::new(
                     a.pack.light(),
-                    Vec3::from_array(self.trail.feet.map(|x| x as f32)),
+                    feet,
                     if eyes {
                         self.camera.heading_deg
                     } else {
                         self.trail.heading as f32
                     },
-                    if eyes { None } else { a.head },
+                    head,
                 )
             };
             gpu.headlamps = crate::adventure_headlamps::prepare(
@@ -499,14 +511,16 @@ impl App {
                 &mut self.mp.lamps,
                 eye,
                 |p| {
-                    drawn_ground(
-                        &self.layout,
-                        &self.heights,
-                        &self.trail.drawn,
-                        self.relief.stride(),
-                        p.x.into(),
-                        p.y.into(),
-                    )
+                    support(p).or_else(|| {
+                        drawn_ground(
+                            &self.layout,
+                            &self.heights,
+                            &self.trail.drawn,
+                            self.relief.stride(),
+                            p.x.into(),
+                            p.y.into(),
+                        )
+                    })
                 },
                 lights,
             );
