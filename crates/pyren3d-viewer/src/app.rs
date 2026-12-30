@@ -1890,50 +1890,21 @@ impl App {
             .adventure
             .as_ref()
             .filter(|_| self.nav.overview());
-        if let Some(a) = exploration {
-            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                let from = [self.trail.free.x, self.trail.free.y];
-                let width = self.canvas.client_width() as f32;
-                let height = self.canvas.client_height() as f32;
-                use crate::adventure_labels::{self, Tier};
-                self.nav.layers.draw(view_proj, width, height);
-                let exploring = !self.nav.layers.is_empty();
-                let mut targets: Vec<_> = a
-                    .people
-                    .map_pins()
-                    .map(|(id, point)| (Tier::Active, id, point))
-                    .collect();
-                for site in &a.atlas.sites {
-                    let tier = Tier::site(site, a.journey.objective());
-                    if tier == Tier::Landmark
-                        || a.journey.visited(&site.id)
-                        || (exploring && a.visible(&site.id))
-                    {
-                        targets.push((tier, format!("av-visit-{}", site.id), site.target(from)));
-                    }
-                }
-                if exploring {
-                    for (xy, source) in self.water.local.iter().zip(&self.water.points) {
-                        let id = format!("eau:{}", source.id);
-                        if a.book.known.contains(&id) {
-                            targets.push((Tier::Detail, format!("av-visit-{id}"), *xy));
-                        }
-                    }
-                }
-                use pyren3d_terrain::aventure::Journey;
-                targets.push((
-                    Tier::Detail,
-                    "av-visit-sacs".to_owned(),
-                    Journey::SACS_START,
-                ));
-                targets.extend(Journey::rock_pins().map(|(id, point)| (Tier::Detail, id, point)));
-                let scale = self.map_metres_per_pixel().unwrap_or(f64::INFINITY);
-                adventure_labels::draw(&doc, [width, height], scale, targets, |point| {
+        if exploration.is_some() {
+            let width = self.canvas.client_width() as f32;
+            let height = self.canvas.client_height() as f32;
+            self.nav.layers.draw(view_proj, width, height);
+            let scale = self.map_metres_per_pixel().unwrap_or(f64::INFINITY);
+            self.draw_adventure_labels(
+                [width, height],
+                scale,
+                !self.nav.layers.is_empty(),
+                |point| {
                     let [x, y] = point.map(|v| v as f32);
                     let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
                     project_css(view_proj, world, width, height)
-                });
-            }
+                },
+            );
         }
         let Some(gpu) = &mut self.gpu else { return };
         gpu.exploration(

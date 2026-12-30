@@ -41,6 +41,70 @@ impl Layers {
 }
 
 impl App {
+    // Use the same zoom thresholds and collision handling on the WebGPU
+    // terrain and on the north-up map. Only the projection differs.
+    pub(super) fn draw_adventure_labels(
+        &self,
+        screen: [f32; 2],
+        scale: f64,
+        exploring: bool,
+        project: impl Fn([f64; 2]) -> Option<(f32, f32)>,
+    ) {
+        use crate::adventure_labels::{self, Tier};
+        let Some(a) = self.trail.adventure.as_ref() else {
+            return;
+        };
+        let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        let from = [self.trail.free.x, self.trail.free.y];
+        // Most of the 428 summits are outside the viewport. Project before
+        // allocating button IDs, sorting or reading the DOM.
+        let visible = |point| {
+            project(point)
+                .filter(|&(x, y)| (0.0..screen[0]).contains(&x) && (0.0..screen[1]).contains(&y))
+        };
+        let mut targets: Vec<_> = a
+            .people
+            .map_pins()
+            .filter_map(|(id, point)| Some((Tier::Active, id, visible(point)?)))
+            .collect();
+        for site in &a.atlas.sites {
+            let tier = Tier::site(site, a.journey.objective());
+            if !tier.visible(scale)
+                || !(adventure_labels::landmark(site)
+                    || a.journey.visited(&site.id)
+                    || (exploring && a.visible(&site.id)))
+            {
+                continue;
+            }
+            if let Some(anchor) = visible(site.target(from)) {
+                targets.push((tier, format!("av-visit-{}", site.id), anchor));
+            }
+        }
+        if Tier::Detail.visible(scale) {
+            use pyren3d_terrain::aventure::Journey;
+            if exploring {
+                for (xy, source) in self.water.local.iter().zip(&self.water.points) {
+                    if let Some(anchor) = visible(*xy) {
+                        let id = format!("eau:{}", source.id);
+                        if a.book.known.contains(&id) {
+                            targets.push((Tier::Detail, format!("av-visit-{id}"), anchor));
+                        }
+                    }
+                }
+            }
+            if let Some(anchor) = visible(Journey::SACS_START) {
+                targets.push((Tier::Detail, "av-visit-sacs".to_owned(), anchor));
+            }
+            targets.extend(
+                Journey::rock_pins()
+                    .filter_map(|(id, point)| Some((Tier::Detail, id, visible(point)?))),
+            );
+        }
+        adventure_labels::draw(&doc, screen, scale, targets);
+    }
+
     pub(super) fn set_map_layers(&mut self, data: &Value) {
         self.nav.layers = Layers::default();
         let Some(doc) = web_sys::window().and_then(|w| w.document()) else {

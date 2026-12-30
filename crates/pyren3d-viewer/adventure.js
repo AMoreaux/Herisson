@@ -851,7 +851,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       nightPlan = stayPlan(state.avatar?.id, state.status.room);
     if (previousTarget && !state.journey.pin) state.interruptedObjective = previousTarget;
     state.dailyRoute = adventureRoute;
-    if (view === "passport") state.discovery = id;
+    if (view === "passport") {
+      state.discovery = id;
+      if (id && !keep) readings.delete(view);
+    }
     if (view === "guide" || view === "incident") state.tutorial = tutorial.progress();
     if (state.status.distress) {
       // The SOS panel replaces the open page without closing its parent dialog.
@@ -2213,6 +2216,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   pins.setAttribute("aria-label", "Joueurs et lieux sur la carte");
   const players = document.createElement("div");
   const placesLayer = document.createElement("div");
+  const placePins = new Map();
   pins.append(players, placesLayer);
   document.body.append(pins);
   const flat = fallbackMap(command, name => feed.announce({ kind: "context", name }), () => tutorial.event("map-pan"));
@@ -2641,7 +2645,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
     const explored = explorer.sync(overview, s?.journal);
     if (!overview && placeCard.open) placeCard.close();
-    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev) || pins.hasAttribute("data-flat") !== s.map2d)) {
+    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
       const places = [...(explored || command("visited").places)];
       const { xy, name, routes = [] } = command("sacs-map");
       rockPins = routes.map(r => ({ ...r, kind: "rock" }));
@@ -2651,31 +2655,42 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         places.push(sacsPin);
       }
       pins.dataset.rev = String(s.journal.rev);
-      pins.toggleAttribute("data-flat", s.map2d);
       mapPlaces = places;
-      placesLayer.replaceChildren(...places.map(place => {
-        const pin = document.createElement("button");
-        pin.id = "av-visit-" + place.id;
-        pin.setAttribute("aria-haspopup", "dialog");
-        pin.dataset.id = place.id;
-        const landmark = place.kind === "refuge" || place.legendary;
-        if ((explored || landmark) && !place.visited) pin.classList.add("av-identified");
-        pin.append(placeIcon(place.kind));
-        if (landmark || s.map2d) {
-          pin.classList.add("av-landmark", "av-" + place.kind);
-          pin.setAttribute("aria-label", place.name);
-          const label = document.createElement("span");
-          label.textContent = place.name;
-          pin.append(label);
-        } else pin.append(place.name);
-        pin.title = "Voir la fiche de " + place.name;
-        return pin;
-      }));
+      // Journal updates can fall between map frames. Keep each button's
+      // projection and keyboard focus until its place leaves the layer.
+      const visible = new Set(places.map(place => place.id));
+      for (const [id, pin] of placePins) {
+        if (visible.has(id) && !pins.hidden) continue;
+        pin.remove();
+        placePins.delete(id);
+      }
+      for (const place of places) {
+        const landmark = place.kind === "refuge" || place.kind === "sommet";
+        let pin = placePins.get(place.id);
+        if (!pin) {
+          pin = document.createElement("button");
+          pin.id = "av-visit-" + place.id;
+          pin.setAttribute("aria-haspopup", "dialog");
+          pin.dataset.id = place.id;
+          pin.append(placeIcon(place.kind));
+          if (landmark) {
+            pin.classList.add("av-landmark", "av-" + place.kind);
+            if (place.kind === "sommet" && !place.legendary) pin.classList.add("av-peak");
+            pin.setAttribute("aria-label", place.name);
+            const label = document.createElement("span");
+            label.textContent = place.name;
+            pin.append(label);
+          } else pin.append(place.name);
+          pin.title = "Voir la fiche de " + place.name;
+          placesLayer.append(pin);
+          placePins.set(place.id, pin);
+        }
+        pin.classList.toggle("av-identified", (!!explored || landmark) && !place.visited);
+      }
     }
-    const scale = flat.update(s, placesLayer, mapPlaces);
+    const scale = flat.update(s, mapPlaces);
     if (scale) s.journal.mapScale = scale;
     compass.update(s);
-    pins.toggleAttribute("data-wide", !!overview && s.journal.mapScale * 94 >= 1000);
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     else syncParty?.(s);

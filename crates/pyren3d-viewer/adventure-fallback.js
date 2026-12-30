@@ -61,7 +61,7 @@ function marker(ctx, x, y, colour, radius) {
 
 export function fallbackMap(command, notify, gesture) {
   let canvas, ctx, live, snapshot, version, layers, pins, overview, frame;
-  let centre, metres, origin, mouse, painted, bounds, peers = [];
+  let centre, metres, origin, mouse, painted, bounds;
   const enabled = () => document.documentElement.dataset.renderMode === "2d";
   const project = () => projection(centre || live.journal.position, origin, metres);
   function invalidate() {
@@ -204,32 +204,18 @@ export function fallbackMap(command, notify, gesture) {
     ctx.arc(px, py, 7, 0, Math.PI * 2);
     ctx.fill();
     if (!overview) return;
-    // Keep the notebook's accessible buttons and their regular place dialogs.
-    function pin(button, xy) {
-      if (!button) return;
-      const [x, y] = xy ? screen(...xy) : [-100, -100];
-      const visible = x > 0 && x < w && y > 0 && y < h;
-      button.classList.toggle("av-on-map", visible);
-      if (visible) {
-        button.style.setProperty("--flat-x", x + "px");
-        button.style.setProperty("--flat-y", y + "px");
-      }
-    }
-    const places = new Map((snapshot?.places || []).map(p => [p.id, p.xy]));
-    for (const place of pins.places) if (place.xy) places.set(place.id, place.xy);
-    for (const button of pins.host.children) pin(button, places.get(button.dataset.id));
-    for (const peer of peers) if (peer.outdoors) pin(document.getElementById("av-peer-" + peer.id), [peer.x, peer.y]);
+    // The Rust layout keeps close peaks individually selectable, as in 3D.
+    command("map-labels", { screen: [w, h], origin: [u, v], metres, exploring: !!layers });
   }
   function reset() {
     if (canvas) canvas.hidden = true;
     live = snapshot = version = layers = bounds = centre = overview = mouse = origin = painted = null;
   }
   window.addEventListener("pyren3d-render-mode", reset);
-  window.addEventListener("adventure-people", ({ detail }) => {
-    peers = detail?.peers || [];
+  window.addEventListener("adventure-people", () => {
     if (overview) invalidate();
   });
-  function update(s, host, places) {
+  function update(s, places) {
     if (!enabled() || !s?.adventure || !s.journal?.position || s.journal.room) {
       if (live) reset();
       return;
@@ -237,8 +223,8 @@ export function fallbackMap(command, notify, gesture) {
     if (!canvas) mount();
     canvas.hidden = false;
     live = s;
-    const newPins = pins?.places !== places;
-    pins = { host, places };
+    const newPins = pins !== places;
+    pins = places;
     const j = s.journal;
     if (overview !== (s.camera === "map")) {
       overview = s.camera === "map";
@@ -275,7 +261,8 @@ export function fallbackMap(command, notify, gesture) {
       }
       invalidate();
     }
-    const view = [j.position, j.partners, j.objective?.xy, j.goal?.xy, origin].join("/");
+    // Remeasure the scale bar once the HUD catches up with a zoom gesture.
+    const view = [j.position, j.partners, j.objective?.xy, j.goal?.xy, origin, metres].join("/");
     if (newPins || view !== painted) invalidate();
     painted = view;
     return metres;

@@ -27,6 +27,9 @@ test("each translation retains the original variables and can be matched on scre
 });
 
 test("live labels keep their separators, quantities and names", () => {
+  assert.equal(translated("À voir · 3 000 m et plus · 85", "en"), "To visit · 3,000 m and above · 85");
+  assert.equal(translated("À voir · Autres sommets · 343", "es"), "Por visitar · Otras cimas · 343");
+  assert.equal(translated("Voir la fiche de Pico Perdiguero", "es"), "Ver la ficha de Pico Perdiguero");
   assert.equal(translated("  Parcours du jour · Été\n", "en"), "  Route of the day · Summer\n");
   assert.equal(translated("Météo du jour indisponible · ", "es"), "Tiempo de hoy no disponible · ");
   assert.equal(translated("Rosa $& <3 prend la tête", "en"), "Rosa $& <3 takes the lead");
