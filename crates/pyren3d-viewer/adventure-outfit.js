@@ -1,6 +1,10 @@
 import { bagLabel } from "./adventure-storage.js";
 import { esc } from "./course.js";
 
+export function illustratedRunner(label) {
+  return `<canvas data-model="2d" role="img" aria-label="${esc(label)}" width="512" height="1536"></canvas>`;
+}
+
 const slots = [
   ["lamp", "Frontale", "light"], ["top", "Haut", "layers"],
   ["middle", "Isolation", "insulation"], ["shoes", "Pieds", "shoes"],
@@ -38,10 +42,12 @@ export function outfit(s, ui, art) {
   }
   return `<section class="av-doll av-outfit" aria-label="Tenue portée">
     <strong>${esc(s.avatar?.name || "Ma tenue")}</strong>
-    <canvas width="380" height="520" data-model tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>
+    ${illustratedRunner("Ma tenue actuelle")}
+    <canvas width="380" height="520" data-model="3d" hidden tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>
     <div class="av-outfit-left">${columns[0].join("")}</div>
     <div class="av-outfit-right">${columns[1].join("")}</div>
-    <div class="av-face" role="group" aria-label="Orientation du personnage">
+    <div class="av-face" role="group" aria-label="Vue du personnage">
+      <button type="button" data-av="outfit-view">Tenue 3D</button>
       <button type="button" data-angle="0">Face</button><button type="button" data-angle="1">Dos</button>
     </div>
   </section>`;

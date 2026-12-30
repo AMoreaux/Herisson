@@ -356,9 +356,29 @@ so even at 64× the runner stays at the chosen distance.
   the ground by up to 42 % and fades as the sun drops from 8° to 2°. Illustrated
   and Diorama keep their soft contact shadow on marked and unmarked paths.
 
+### Illustrated inventory
+
+The player chooses **Coureur** or **Coureuse** when starting an adventure. Both **Personnage** and **Équipement > Sur moi** open with a [full-length illustration](../crates/pyren3d-viewer/runner-portrait.js). Each pose uses a 512 × 1536 frame. The [clothing sheets](../crates/pyren3d-viewer/runner-textiles.js) group one family per body so the browser only needs the visible pieces. It draws the shorts, the outermost top and the shoes in that order. The base portrait supplies the head, hands, uncovered arms and legs. The shoes overlap the ankles at row 1390. Crampon bindings go over the shoes.
+
+The [accessory layers](../crates/pyren3d-viewer/runner-equipment.js) place strapped gear behind the shoulders, the hose and flasks over the bag and each grip between thumb and fingers. Leave 128 pixels on either side of the frame for extended tools. **Essayer** previews a temporary copy of the equipment. **Tenue 3D** opens the rotating model described below. The map uses its own animated character.
+
+#### Rebuilding the layers
+
+Run these commands from the repository root with Node 24, Cargo, Blender 5.3, ImageMagick 7 and Playwright Chromium installed.
+
+```sh
+node tools/build_runner_clothes.mjs
+node tools/build_runner_layers.mjs
+node scripts/bench-adventure-mobile.cjs
+```
+
+The [clothing builder](../tools/build_runner_clothes.mjs) checks the tile list against the in-game shop and passes the catalogue colours to Blender. The [textile renderer](../tools/runner_clothes.py) projects the illustrated folds onto shaped panels, adds seams and insulation, then renders each cut twice with an orthographic camera in Cycles. The [footwear renderer](../tools/runner_shoes.py) fits pairs from the studio shoe meshes. The 52 transparent cutouts cover 26 products in two fixed front poses and ship in ten WebP sheets. Adding a product requires a pattern and a tile entry. Keep `runner-shell.webp` and `runner-trail.webp` as source art for the renders.
+
+The [equipment builder](../tools/build_runner_layers.mjs) uses the Rust catalogue and Playwright Chromium to rebuild [runner-gear.webp](../crates/pyren3d-viewer/assets/runner-gear.webp) and [its crop coordinates](../crates/pyren3d-viewer/runner-sprites.js). Folded poles use the studio geometry. Extended poles use the equipment models. The GPS uses `runner-tools.webp`. After running the mobile tests, inspect the neckline and cuffs in the enlarged fitting view.
+
 ### Blender dressing room
 
-The Adventure portrait and pack can show more detail than the animated trail runner. The [Blender scene](../tools/studio.py) groups the [face](../tools/studio_head.py), [clothes](../tools/studio_runner.py), [belt and vest](../tools/studio_pack.py) and [alpine pack](../tools/studio_load.py) into removable layers. Open the saved file to change materials or geometry. Keep the collection names, material roles and origin intact. Only enable one of `bare`, `shirt` and `jacket` in the preview. Switch between `shoes` and `feet` in the same way.
+The 3D Adventure portrait and pack can show more detail than the animated trail runner. The [Blender scene](../tools/studio.py) groups the [face](../tools/studio_head.py), [clothes](../tools/studio_runner.py), [belt and vest](../tools/studio_pack.py) and [alpine pack](../tools/studio_load.py) into removable layers. Open the saved file to change materials or geometry. Keep the collection names, material roles and origin intact. Only enable one of `bare`, `shirt` and `jacket` in the preview. Switch between `shoes` and `feet` in the same way.
 
 Run these commands from the repository root with Blender 5.3.1. The last one replaces the game asset from the edited scene. The scripts alone reproduce the checked-in geometry with `--bake` instead of `--save` in the first command.
 

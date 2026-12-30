@@ -206,7 +206,9 @@ test("au refuge, le rangement 3D garde la fiche de la barre et ramène à la ten
   assert.match(outfit, /Sur moi.*Coffre.*Boutique/s);
   assert.match(outfit, /data-av="focus-gear" data-id="sac"[^>]*>Sac à dos/);
   assert.match(outfit, /data-av="focus-gear" data-id="short"[^>]*>Short/);
-  assert.match(outfit, /data-model tabindex="0" aria-label="[^"]*flèches/);
+  assert.match(outfit, /data-model="2d" role="img" aria-label="Ma tenue actuelle"/);
+  assert.match(outfit, /data-av="outfit-view">Tenue 3D/);
+  assert.match(outfit, /data-model="3d" hidden tabindex="0" aria-label="[^"]*flèches/);
 });
 
 test("le glisser vise la poche sur le modèle, même si sa légende est décalée", () => {

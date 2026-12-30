@@ -1,5 +1,5 @@
 import { equipment, contentsLabel, replacementIssues, selectedCargo } from "./adventure-equipment.js";
-import { outfit } from "./adventure-outfit.js";
+import { illustratedRunner, outfit } from "./adventure-outfit.js";
 import { bagLabel, storagePanel, zoneLabel } from "./adventure-storage.js";
 import { acceptsDose, acceptsTablet, dilution, sequenceEditor } from "./adventure-sequence.js";
 import { bothHands, dropChoices, storageLabels } from "./adventure-drag.js";
@@ -1028,7 +1028,9 @@ function describe(i, s, ui, group) {
   const manage = shop && stock && !s.store && !s.pack.busyS
     ? button("manage", stock.qty ? "Voir dans l’équipement" : "Voir dans le coffre", i.id,
       'data-stock="' + (stock.qty ? "pack" : "reserve") + '"') : "";
-  const canTry = !["meal", "camp"].includes(i.kind) && !i.consumable && i.slots?.some(slot => ["worn", "hand", "strap", "pocket"].includes(slot));
+  const canTry = i.slots?.some(slot => ["worn", "hand", "strap", "pocket", "flaskright", "hose"].includes(slot));
+  const canAttach = i.slots?.includes("strap") && s.pack.items?.some(row =>
+    row.qty && row.slot === "worn" && row.kind === "bag" && row.straps?.includes(i.kind));
   const worn = !shop && !reserve && i.qty && i.slot === "worn";
   const shortcut = worn && s.pack.storage?.some(model => model.id === i.id)
     ? button("storage", "Voir les compartiments", i.id)
@@ -1046,6 +1048,7 @@ function describe(i, s, ui, group) {
          <path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6"/>
        </svg>
      </button>
+     ${canAttach ? button("try-slot", "Au sac", i.id) : ""}
      ${canTry ? button("try", "Essayer", i.id) : ""}`;
   const choices = group.length < 2 ? "" :
     `<select data-variant aria-label="Choisir le goût">${group.map(a =>
@@ -1373,7 +1376,9 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
     ${portrait ? "" : "<h3>Sur moi</h3>"}
     <div class="av-wear">
       <div>${clothes.slice(0, split).join("")}</div>
-      <canvas data-model width="380" height="520" tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>
+      ${portrait
+        ? '<canvas data-model hidden width="380" height="520" tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>'
+        : illustratedRunner("Ma tenue actuelle")}
       <div>${clothes.slice(split).join("")}</div>
     </div>
     ${portrait ? "" : `<h3>En main</h3><div class="av-hands">${held}</div>`}

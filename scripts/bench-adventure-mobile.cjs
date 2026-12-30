@@ -310,7 +310,7 @@ async function checkPlayerTabs(page) {
       await page.locator(`.av-roster [data-id="${id}"]`).tap();
       assert.equal(await page.locator(".av-roster [aria-current]").getAttribute("data-id"), id);
       if (id === "pack") {
-        await page.locator(".av-equipment[data-inventory] .av-outfit canvas[data-model]").waitFor();
+        await page.locator('.av-equipment[data-inventory] .av-outfit canvas[data-model="2d"][data-painted]').waitFor();
         assert.equal(await page.locator(".av-material-tabs, .av-storage-tabs").count(), 0);
       }
       const positions = await tabs.evaluateAll(buttons => buttons.map(button => {
@@ -327,6 +327,127 @@ async function checkPlayerTabs(page) {
   await page.locator('.av-roster [data-id="character"]').tap();
 }
 
+async function checkIllustratedGear(page) {
+  const count = await page.evaluate(async catalogue => {
+    const { paintOutfit } = await import("/runner-portrait.js");
+    const { fittingLayers } = await import("/runner-equipment.js");
+    const { garmentLayer } = await import("/runner-textiles.js");
+    const slots = ["worn","hand","strap","pocket","flaskright","hose"];
+    const cases = catalogue.flatMap(row => row.slots.filter(s => slots.includes(s))
+      .map(slot => ({...row, slot, qty:1})));
+    const canvas = document.createElement("canvas");
+    canvas.hidden = true;
+    document.body.append(canvas);
+    const sample = document.createElement("canvas");
+    sample.width = 192;
+    sample.height = 384;
+    const ctx = sample.getContext("2d",{willReadFrequently:true});
+    const fingerprint = async rgba =>
+      new Uint32Array(await crypto.subtle.digest("SHA-256", rgba)).join(",");
+    // Observe just this test portrait. Inspect the decoded crop it actually
+    // used, before the straps and pack can hide a missing or reused textile.
+    const body = canvas.getContext("2d", {willReadFrequently:true});
+    const draw = body.drawImage.bind(body);
+    const crops = new Map();
+    body.drawImage = (image, ...rect) => {
+      if (image instanceof HTMLImageElement)
+        crops.set([new URL(image.src).pathname, ...rect].join(), image);
+      draw(image, ...rect);
+    };
+    const fabric = document.createElement("canvas");
+    fabric.width = 512;
+    fabric.height = 1536;
+    const layer = fabric.getContext("2d", {willReadFrequently:true});
+    const garments = new Set(catalogue.filter(i => ["top","middle","jacket","shorts","shoes"].includes(i.kind))
+      .map(i => i.id));
+    const textiles = new Map();
+    const checkGarment = async (item, female, key) => {
+      const location = garmentLayer(item.id, female);
+      if (!location) throw Error("Missing garment: " + key);
+      const {sheet, sx, sy, w, h, x, y} = location;
+      const image = crops.get(["/assets/runner-" + sheet + ".webp", sx, sy, w, h, x, y, w, h].join());
+      if (!image) throw Error("Garment not drawn: " + key);
+      if (![sx,sy,w,h,x,y].every(Number.isInteger) || Math.min(sx,sy,x,y) < 0 ||
+          w <= 0 || h <= 0 || sx+w > image.naturalWidth || sy+h > image.naturalHeight ||
+          x+w > fabric.width || y+h > fabric.height) throw Error("Clipped garment: " + key);
+      layer.clearRect(0,0,w,h);
+      layer.drawImage(image,sx,sy,w,h,0,0,w,h);
+      const rgba = layer.getImageData(0,0,w,h).data;
+      let clear = false, solid = false;
+      for (let i=3;i<rgba.length && !(clear && solid);i+=4) {
+        clear ||= rgba[i] === 0;
+        solid ||= rgba[i] > 127;
+      }
+      if (!clear || !solid) throw Error("Empty or fully opaque garment crop: " + key);
+      // A collar cut applied to the entire jacket can erase both sleeves
+      // while leaving a unique, nonempty torso. Sample each wrist or ankle.
+      const opaqueAt = (px,py) => rgba[((py-y)*w+px-x)*4+3] > 127;
+      const noPair = (x1,x2,py) => !opaqueAt(x1,py) || !opaqueAt(x2,py);
+      if (["jacket","middle"].includes(item.kind) && noPair(74,454,705))
+        throw Error("Missing cuff: " + key);
+      if (item.kind === "shoes" && noPair(144,380,1390))
+        throw Error("Exposed ankle: " + key);
+      const hash = await fingerprint(rgba);
+      if (textiles.has(hash)) throw Error("Shared garment: " + key + " and " + textiles.get(hash));
+      textiles.set(hash,key);
+    };
+    const render = async (female,items) => {
+      crops.clear();
+      await paintOutfit(canvas, {female}, items);
+      // Compare in a constant body frame regardless of margins for poles.
+      const w = canvas.width/4;
+      ctx.clearRect(0,0,192,384);
+      ctx.drawImage(canvas,96-w/2,0,w,384);
+      const rgba = ctx.getImageData(0,0,192,384).data;
+      for (let y=0;y<384;y++) {
+        const offset = y*192*4;
+        if (rgba[offset+3] || rgba[offset+767]) throw Error("Clipped layer: " + items.at(-1)?.id);
+      }
+      // Fingerprint the actual pixels, including alpha, so two references
+      // cannot pass by changing only the button label or canvas margins.
+      return fingerprint(rgba);
+    };
+    const seen = new Map();
+    for (const female of [false,true]) {
+      const pack = cases.filter(row => row.id === "sac-alpinisme-35");
+      const plain = await render(female,[]);
+      const bag = await render(female,pack);
+      for (const item of cases) {
+        const kit = item.kind === "bag" ? [] : pack;
+        const photo = await render(female, fittingLayers(kit,item));
+        const key = [female,item.id,item.slot].join("/");
+        if (item.slot === "worn" && garments.has(item.id)) await checkGarment(item, female, key);
+        if (photo === (kit.length ? bag : plain)) throw Error("Invisible layer: " + key);
+        if (seen.has(photo)) throw Error("Identical layers: " + key + " and " + seen.get(photo));
+        seen.set(photo,key);
+      }
+    }
+    canvas.remove();
+    if (textiles.size !== 2 * garments.size) throw Error("Incomplete garment coverage");
+    return { products:new Set(cases.map(i=>i.id)).size, views:seen.size, garments:textiles.size };
+  }, snapshots.shop.shop);
+  assert.ok(count.products >= 108 && count.views >= 268 && count.garments >= 52);
+  console.log("2D", count);
+}
+
+async function checkRunnerChoice(page) {
+  for (const female of [false, true]) {
+    await page.evaluate(async () => {
+      const { createAvatar } = await import("/adventure-avatar.js");
+      window.runnerChoice = createAvatar();
+    });
+    const form = page.locator(".av-create");
+    const portrait = form.locator("label").filter({ hasText: female ? "Coureuse" : "Coureur" });
+    await portrait.locator("img").evaluate(img => img.decode());
+    await portrait.tap();
+    assert.ok(await portrait.getByRole("radio").isChecked());
+    await form.getByRole("button", { name: "Commencer l’aventure" }).tap();
+    const avatar = await page.evaluate(() => window.runnerChoice);
+    assert.equal(avatar.female, female);
+    assert.equal(avatar.style, 1);
+  }
+}
+
 async function exerciseProgress(page) {
   await page.evaluate(async () => {
     const { adventureDesk } = await import("/adventure.js");
@@ -336,6 +457,8 @@ async function exerciseProgress(page) {
     const belt = { id: "ceinture-trail-2", name: "Ceinture", massG: 100 };
     const bag = { id: "salomon-adv-skin-5", kind: "bag", name: "Salomon ADV Skin 5", massG: 200, price: 0,
       requirement: "1 km", available: true, unlocked: true, defaultSlot: "reserve", replace: belt };
+    const jacket = { id:"kiprun-run-100-vent-h", kind:"jacket", name:"Veste", slot:"bag", qty:1 };
+    window.wearJacket = slot => { jacket.slot = slot; journal.rev++; };
     window.pyren3dCourse = raw => {
       const action = JSON.parse(raw);
       if (action.op === "compare") return JSON.stringify({ before: {}, after: {}, wait: 0 });
@@ -349,7 +472,7 @@ async function exerciseProgress(page) {
         journey: { drops: journal.drops, disciplines: [trek], skills: [], distanceM: journal.lifetime[0],
           achievements: firstKm ? ["1 km"] : [] },
         here: firstKm ? { guarded: true } : null,
-        pack: { items: [], shop: firstKm ? [bag] : [], plans: [], capacityMl: 2000 },
+        pack: { items: [jacket], shop: firstKm ? [bag] : [], plans: [], capacityMl: 2000 },
       });
     };
     const tick = adventureDesk();
@@ -365,11 +488,38 @@ async function exerciseProgress(page) {
     };
   });
   await checkPlayerTabs(page);
+  const portrait = page.locator(".av-portrait-art");
+  await page.locator(".av-portrait-art[data-painted]").waitFor();
+  assert.ok(await portrait.isVisible());
+  // A change of clothing updates the illustration while the tab stays open.
+  // Compare only the chest. Unrelated equipment thumbnails cannot satisfy it.
+  const chest = () => portrait.evaluate(canvas =>
+    canvas.getContext("2d").getImageData(256,415,1,1).data.slice(0,3).join(","));
+  const bare = await chest();
+  for (const slot of ["worn","bag"]) {
+    await page.evaluate(slot => window.wearJacket(slot), slot);
+    await page.waitForFunction(worn => {
+      window.advanceWalk(0);
+      return !!document.querySelector('.av-wear [data-kind="jacket"]') === worn &&
+        !!document.querySelector(".av-portrait-art[data-painted]");
+    }, slot === "worn");
+    assert.equal((await chest()) === bare, slot === "bag");
+  }
   const canvas = await page.locator(".av-character canvas[data-model]").elementHandle();
+  assert.ok(await canvas.isHidden());
+  assert.equal(await canvas.getAttribute("data-studio"), null);
+  const outfit = page.locator(".av-portrait-switch");
+  await outfit.tap();
+  assert.ok(await portrait.isHidden());
   await page.locator('.av-character canvas[data-studio="ready"]').waitFor();
   const firstView = await canvas.evaluate(node => node.toDataURL());
   await canvas.press("ArrowRight");
   assert.notEqual(await canvas.evaluate(node => node.toDataURL()), firstView);
+  await outfit.tap();
+  assert.ok(await portrait.isVisible());
+  assert.ok(await canvas.isHidden());
+  await outfit.tap();
+  assert.ok(await canvas.isVisible());
   const trek = page.locator(".av-levels button");
   await trek.focus();
   await page.waitForFunction(() => {
@@ -441,6 +591,43 @@ async function exerciseStorageDrag(page, engine) {
   const starter = { pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" } };
   await openPack(starter);
   const equipment = page.locator(".av-equipment[data-inventory]");
+  const doll = equipment.locator(".av-doll.av-outfit");
+  const model = doll.locator('canvas[data-model="2d"][data-painted]');
+  await model.waitFor();
+  const toggle = doll.locator('[data-av="outfit-view"]');
+  const volume = doll.locator('canvas[data-model="3d"]');
+  assert.ok(await volume.isHidden());
+  await toggle.tap();
+  await volume.waitFor();
+  assert.ok(await model.isHidden());
+  for (const angle of [1, 0]) {
+    const face = doll.locator(`[data-angle="${angle}"]`);
+    await face.tap();
+    assert.equal(await face.getAttribute("aria-pressed"), "true");
+  }
+  await toggle.tap();
+  await model.waitFor();
+  assert.ok(await volume.isHidden());
+  const chest = canvas => canvas.evaluate(node =>
+    node.getContext("2d").getImageData(256,415,1,1).data.join(","));
+  const jacketColour = await chest(model);
+  await doll.locator('[data-kind=top]').tap();
+  await page.locator('.av-stage [data-av=try]').tap();
+  const fitting = page.locator('.av-stage canvas[data-model="2d"][data-painted]');
+  await fitting.waitFor();
+  assert.notEqual(await chest(fitting), jacketColour);
+  await page.getByRole("button", { name: "Agrandir l’essayage" }).tap();
+  assert.ok(await fitting.evaluate(node => {
+    const bounds = node.getBoundingClientRect();
+    const area = node.closest(".av-info").getBoundingClientRect();
+    return bounds.top >= area.top && bounds.bottom <= area.bottom;
+  }), "The full outfit should remain visible after zoom");
+  await page.locator('.av-stage [data-av=try]').tap();
+  await page.getByRole("button", { name: "Réduire la vue 3D" }).tap();
+  await page.locator('.av-stage canvas[data-studio=ready]').waitFor();
+  await page.locator('#av-dialog [data-av=back]').tap();
+  await model.waitFor();
+  assert.equal(await chest(model), jacketColour);
   const carried = id => equipment.locator(`.av-list [data-av=stow][data-id="${id}"]`);
   const flaskId = "salomon-soft-flask-500-42";
   await equipment.locator('.av-outfit [data-av=focus-gear][data-id="ceinture-trail-2"]').tap();
@@ -686,6 +873,7 @@ async function exerciseStorageDrag(page, engine) {
     await page.reload();
     if (!session) await page.setViewportSize({ width: 1440, height: 1000 });
     await openPack(snapshots.stackedFood);
+    await model.waitFor();
     const { take } = snapshots.stackedFood;
     const stack = equipment.locator(`.av-list [data-av=stow][data-id="${take.id}"][data-from=bag]`);
     const right = equipment.locator(".av-hands [data-zone=right]");
@@ -961,6 +1149,8 @@ async function run(engine, device) {
     await page.setViewportSize(viewport);
     await page.locator(".av-detail").waitFor({ state: "detached" });
     await page.reload();
+    await checkIllustratedGear(page);
+    await checkRunnerChoice(page);
     await exerciseProgress(page);
     await page.reload();
     await exerciseStorageDrag(page, engine);

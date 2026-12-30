@@ -197,8 +197,8 @@ function linkTargets(dialog, root, item, choices, pack) {
     bind(el, zone === "hand" && el.dataset.side ? el.dataset.side : zone);
   }
   const body = choices.has("worn") ? "worn" : ["hand", "left", "right"].find(side => choices.get(side)?.op && !choices.get(side).error);
-  bind(area.querySelector(".av-wear > canvas"), body);
-  bind(area.querySelector(".av-doll > canvas"), "worn");
+  bind(area.querySelector(".av-portrait:not([data-outfit]) [data-painted], .av-wear > canvas:not([hidden])"), body);
+  bind(area.querySelector(".av-doll > canvas:not([hidden])"), "worn");
   for (const el of area.querySelectorAll(".av-wear button, .av-doll .av-anchor")) {
     if (el.dataset.zone) continue;
     if (el.dataset.kind === "bag" && item.kind !== "bag") bind(el, "bag");

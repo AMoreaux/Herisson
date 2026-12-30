@@ -21,6 +21,10 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/d
 
 Lancer `node scripts/bench-adventure-mobile.cjs` depuis la racine. Le scénario du sac utilise des inventaires générés par le moteur, le toucher sous Chromium et la souris sous WebKit. Il contrôle la sélection simple, le refus sur un porte-flasque, l’annulation, le dépôt unique d’une barre dans la poche de veste et la prise en main d’une purée parmi trois.
 
+Le même test vérifie les deux silhouettes pour chaque article visible et chaque emplacement autorisé. Il contrôle que le jeu dessine le bon calque de vêtement, que chaque découpe a un fond transparent et que ses pixels diffèrent des autres.
+
+Sur ordinateur et téléphone, tester **Coureur** puis **Coureuse**. Dans **Personnage** et **Équipement > Sur moi**, vérifier la vue 2D en pied. Passer à **Tenue 3D**, essayer **Face** et **Dos** dans **Sur moi**, puis revenir à **Tenue 2D**. Essayer une polaire sous une veste. Vérifier le col, les poignets et les chevilles en vue agrandie. Avec un sac compatible, essayer les bâtons en alternant **En main** et **Au sac**. Fermer la fiche et vérifier que la tenue et le rangement d’origine restent intacts.
+
 Ouvrir **Équipement** sans sac puis avec une ceinture. Vérifier la vue d’ensemble et les deux mains. Au refuge, ouvrir puis fermer le coffre et la boutique avec **Échap**. Sur un 12 L, placer une barre en poche latérale. Essayer un 5 L et vérifier que le conflit est expliqué avant le remplacement. Tester aussi le passage au 5 L après avoir déplacé la barre.
 
 Avec deux flasques, garder l’eau à gauche et préparer une boisson à droite. Vérifier le nom, les glucides et le volume sur la bonne bretelle. Refaire le test en choisissant la flasque avant la poudre, puis par glisser-déposer dans les deux sens. Sélectionner une poudre et une flasque compatible, puis une flasque contenant déjà une boisson. Vérifier que la confirmation disparaît et qu’aucune dose ne part dans la première flasque. Les bâtons dans les mains en marche, vérifier que le tuyau permet de boire et que la préparation réclame une main libre.
