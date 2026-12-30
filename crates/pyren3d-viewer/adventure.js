@@ -3,6 +3,7 @@ import { illustratedRunner } from "./adventure-outfit.js";
 import { bindBatterySaver } from "./mobile.js";
 import { characterGear, characterNav, characterProgress } from "./adventure-character.js";
 import { skillAction } from "./adventure-skills.js";
+import { refreshFeats, toggleFavorite } from "./adventure-feats.js";
 import { mountParaglider } from "./adventure-paraglider.js";
 import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
@@ -857,16 +858,18 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
     const guide = tutorial.progress();
+    const backFromGains = dialog.open && page === "rewards" && view === "feats" && !selection;
     const firstKm = !keep && view === "feats" && state.journey.achievements?.includes("1 km") &&
-      (section === "first-km" || (guide.mode === "playing" && guide.step === 9));
+      (section === "first-km" || (!selection && !backFromGains && guide.mode === "playing" && guide.step === 9));
     if (!keep) {
       sections = {};
-      const completed = firstKm || ((view === "rewards" || (page === "rewards" && view === "feats")) && gear.completed);
+      const medals = view === "rewards" || backFromGains ? { completed: gear.completed, feat: gear.feat }
+        : view === "feats" ? { feat: firstKm ? "1 km" : selection } : {};
       if (firstKm) section = "first-km";
       const sleepHours = (dialog.open && serviceView(view) && serviceView(page) ? gear.sleepHours : undefined)
         ?? nightPlan?.hours;
       if (view === "advice" && !quest && state.status.room) quest = nightPlan?.id || "";
-      gear = { section, quest, completed, sleepHours };
+      gear = { section, quest, ...medals, sleepHours };
       if (view === "athlete" && selection) gear.discipline = selection;
     }
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
@@ -889,9 +892,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           !state.traverses?.some(t => t.id === gear.quest) && !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
     }
     paint(keep);
+    if (view === "feats" && (firstKm || selection)) feed.dismissReward();
     if (firstKm) {
-      feed.dismissReward();
-      at('.av-achievements [data-first-km] [aria-pressed="true"]')?.focus({ preventScroll: true });
+      at('.av-achievements [data-first-km] [data-av=loot][aria-pressed="true"]')?.focus();
     }
   }
   // Keep this breakpoint in sync with .av-workbench in adventure.css.
@@ -970,7 +973,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       explorer.start(state);
     }
     dialog.toggleAttribute("data-layers", layers);
-    if (page === "outings") state.moments = feed.moments;
+    if (page === "outings" || page === "feats") state.moments = feed.moments;
     const markup = layers ? explorer.panel(state) : renderBook(page, state, compact ? { ...gear, compact, panelOnly } : gear, command);
     if (panelOnly) {
       // Only a local selection changed. The grid and its drawn canvases remain valid.
@@ -1138,6 +1141,17 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const fresh = command("info", { view: page === "athlete" ? "athlete" : "book" });
     if (fresh.status.distress) return load(page, "", true);
     const previous = state.journey;
+    if (page === "feats") {
+      if (previous.achievements?.length !== fresh.journey.achievements?.length ||
+          previous.stamps?.length !== fresh.journey.stamps?.length ||
+          previous.animals?.length !== fresh.journey.animals?.length ||
+          previous.autonomousReturns !== fresh.journey.autonomousReturns)
+        return load(page, "", true);
+      state.status = fresh.status;
+      state.journey = fresh.journey;
+      refreshFeats(content, fresh.journey);
+      return;
+    }
     const redress = page === "character" && characterGear(state.pack) !== characterGear(fresh.pack);
     state = fresh;
     if (redress) return paint(true);
@@ -1892,16 +1906,37 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (el.closest(".av-equipment")) return arrange(av, el, state, gear, paint, moveInventory, notice);
         return;
       }
+      if (av === "loot-step") {
+        const row = el.closest(".av-loot").querySelector(".av-prizes");
+        const current = row.querySelector('[aria-pressed="true"]');
+        const next = id === "right" ? current.nextElementSibling || row.firstElementChild
+          : current.previousElementSibling || row.lastElementChild;
+        next.click();
+        return;
+      }
       if (av === "loot") {
         const group = el.closest(".av-loot");
         group.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
         el.setAttribute("aria-pressed", "true");
         group.querySelector("small").textContent = el.getAttribute("aria-label");
+        el.scrollIntoView({ block: "nearest", inline: "nearest" });
         return;
       }
       if (av === "feat-list") {
         gear.completed = id === "done";
+        gear.feat = undefined;
         return paint(false, '.av-feat-switch [aria-pressed="true"]');
+      }
+      if (av === "feat" || av === "feat-favorite") {
+        gear.feat = id;
+        if (av === "feat-favorite") toggleFavorite(state, id);
+        paint(true, av === "feat" ? '.av-feat[aria-pressed="true"]' : ".av-favorite");
+        const detail = at(".av-showcase");
+        if (detail && av === "feat" && detail.getBoundingClientRect().top < at(".av-feat-switch").getBoundingClientRect().bottom - 1) {
+          detail.focus({ preventScroll: true });
+          detail.scrollIntoView({ block: "start" });
+        }
+        return;
       }
       if (av === "pick") {
         if (page === "character") {
@@ -2141,6 +2176,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
       if (Object.hasOwn(names, av)) {
         if (dialog.open && (page === "guide" || page === "collections" || page === "outings" || page === "character" || page === "map")) originPage = page;
+        if (av === "feats" && el.dataset.feat)
+          return load(av, "", false, el.dataset.feat === "1 km" ? "first-km" : "feats", "", el.dataset.feat);
         if (Object.hasOwn(chapters, av)) {
           load(av, "");
           at(".av-pages [aria-current]")?.focus({ preventScroll: true });
@@ -2434,7 +2471,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   });
   placement.addEventListener("click", action);
   window.addEventListener("adventure-shop-progress", () => {
-    if (dialog.open && (page === "shop" || gear.section === "reserve")) load(page, remote, true);
+    if (dialog.open && (page === "shop" || page === "feats" || gear.section === "reserve")) load(page, remote, true);
   });
   window.addEventListener("keydown", event => {
     if (!candidate || event.key !== "Escape") return;
@@ -2754,7 +2791,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           risk.parentElement.hidden = !progress;
         }
       }
-      if (page === "character" || page === "athlete") refreshProgress(j);
+      if (page === "character" || page === "athlete" || page === "feats") refreshProgress(j);
       if (page === "outings") {
         if (!!state.status.recording !== !!j.recording) return load("outings", "");
         if ((j.trip && state.trip !== j.trip) || state.status.climbRev !== j.climbRev) return load("outings", "", true);

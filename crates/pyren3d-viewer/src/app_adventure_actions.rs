@@ -1846,6 +1846,9 @@ impl App {
         }
         if op == "enter" && journey.pending_return() > 0 {
             feed("homecoming", "Retour autonome", journey.pending_return());
+            if let Some(a) = self.trail.adventure.as_mut() {
+                a.announce_badges();
+            }
         }
         if matches!(op, "pitch" | "enter") || departure.is_some() {
             if let Some(a) = self.trail.adventure.as_mut() {

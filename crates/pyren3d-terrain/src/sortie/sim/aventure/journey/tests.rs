@@ -892,11 +892,12 @@ fn repeat_visits_only_pay_once_per_day_without_the_objective_bonus() {
 fn difficult_badges_require_both_thresholds_in_the_same_outing() {
     let mut run = new();
     let mut j = Journey::default();
-    let titles: BTreeSet<_> = discoveries::BADGES
+    let titles = discoveries::BADGES
         .iter()
-        .flat_map(|(_, names)| names.iter().copied())
-        .collect();
-    assert_eq!(titles.len(), 42);
+        .flat_map(|(_, names)| names.iter().copied());
+    assert_eq!(titles.clone().count(), 52);
+    let titles: BTreeSet<_> = titles.collect();
+    assert_eq!(titles.len(), 52);
     let traverse = "30 km et 2 000 m D+ en une sortie";
     j.distance_m = 1000000.;
     j.ascent_m = 50000.;
@@ -933,6 +934,102 @@ fn existing_summits_count_once_when_resuming_a_save() {
     assert!(j.earned("10 sommets"));
     assert!(!j.earned("20 sommets"));
     assert_eq!(j.drops, balance);
+}
+
+fn check_badge_backfill(mut j: Journey, run: &Sortie, badges: [&str; 2]) {
+    j.achievements.insert("Ancien titre".into());
+    let expected = j.achievements.clone();
+    for title in badges {
+        assert!(j.achievements.remove(title), "{title}");
+    }
+    j.previous_unlocks = None;
+    let (mut resumed, _) = reload(&j, run);
+    for _ in 0..2 {
+        resumed.resume_progression();
+        assert_eq!(resumed.achievements, expected);
+        assert_eq!(resumed.previous_unlocks.as_ref(), Some(&j.achievements));
+        assert_eq!(resumed.drops, j.drops);
+        assert_eq!(resumed.pending_return(), j.pending_return());
+        assert_eq!(resumed.autonomous_returns, j.autonomous_returns);
+    }
+}
+
+#[test]
+fn passport_badges_count_distinct_stamps_and_only_legendary_peaks() {
+    for (kind, first, last, target) in [
+        ("lac", "Miroirs d’altitude", "Dix lacs d’azur", 10),
+        ("col", "Par-delà les cols", "Dix passages", 10),
+        ("sommet", "Trio légendaire", "Les quinze géants", 15),
+    ] {
+        let mut run = new();
+        let mut j = Journey::default();
+        j.outing.last_move = Some(run.clock_s);
+        j.visit(&run, "ordinary", "Pic", "sommet", 3100., false, false);
+        let legendary = kind == "sommet";
+        for n in 1..=target {
+            let id = format!("{kind}-{n}");
+            for _ in 0..2 {
+                let x = f64::from(run.clock_s + 1);
+                j.step(&mut run, stride(x, START[2]));
+                j.visit(&run, &id, &id, kind, 3100., legendary, false);
+                assert_eq!(j.earned(first), n >= 3, "{first} at {n}");
+                assert_eq!(j.earned(last), n == target, "{last} at {n}");
+                assert_eq!(j.cap, legendary && n == 15);
+            }
+        }
+        check_badge_backfill(j, &run, [first, last]);
+    }
+}
+
+#[test]
+fn tours_require_each_family_whichever_is_visited_last() {
+    let mut families = ["lac", "col", "sommet", "refuge"];
+    let titles = ["Tour d’horizon", "Grand tour du massif"];
+    for _ in 0..families.len() {
+        families.rotate_left(1);
+        let run = new();
+        let mut j = Journey::default();
+        j.outing.last_move = Some(run.clock_s);
+        j.visit(&run, "hut", "Abri", "cabane", 1800., false, false);
+        for n in 1..=3 {
+            for (i, kind) in families.into_iter().enumerate() {
+                let id = format!("{kind}-{n}");
+                j.visit(&run, &id, &id, kind, 2100., false, kind == "refuge");
+                let complete = i == families.len() - 1;
+                assert_eq!(j.earned(titles[0]), n > 1 || complete);
+                assert_eq!(j.earned(titles[1]), n == 3 && complete);
+                if n == 3 && !complete {
+                    let goals = j.passport_goals();
+                    assert_eq!(goals[titles[0]], json!(["tour", 4, 4]));
+                    assert_eq!(goals[titles[1]], json!(["tour", 9 + i, 12]));
+                }
+            }
+        }
+        check_badge_backfill(j, &run, titles);
+    }
+}
+
+#[test]
+fn return_badges_count_paid_homecomings_once_per_bonus() {
+    let titles = ["Retour au bercail", "Le chemin du refuge"];
+    let mut j = Journey::default();
+    let mut run = new();
+    let mut pack = crate::aventure::pack::Pack::default();
+    j.outing.last_move = Some(run.clock_s);
+    for n in 1..=5 {
+        let id = format!("peak-{n}");
+        j.visit(&run, &id, &id, "sommet", 2900., false, false);
+        j.visit(&run, "hut", "Refuge", "refuge", 1800., false, true);
+        assert_eq!(j.earned(titles[0]), n > 1);
+        assert!(!j.earned(titles[1]));
+        for _ in 0..2 {
+            j.enter_hut(&mut run, &mut pack, "hut").unwrap();
+            assert_eq!(j.autonomous_returns, n);
+            assert!(j.earned(titles[0]));
+            assert_eq!(j.earned(titles[1]), n == 5);
+        }
+    }
+    check_badge_backfill(j, &run, titles);
 }
 
 #[test]
@@ -1164,6 +1261,7 @@ fn summit_bonus_requires_a_door_once_and_survives_rest_but_not_rescue() {
     assert_eq!(injured.history()[0]["returnLost"], 40);
     assert_eq!(injured.drops, 200);
     assert_eq!(injured.autonomous_returns, 0);
+    assert!(!injured.earned("Retour au bercail"));
     let (mut dead, mut casualty) = reload(&j, &run);
     casualty.rt.resilience.retired = Some(crate::physio::resilience::Cause::Exhaustion);
     assert!(dead.advance_distress(&casualty, 61.));

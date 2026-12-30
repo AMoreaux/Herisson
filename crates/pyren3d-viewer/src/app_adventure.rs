@@ -236,6 +236,23 @@ impl Adventure {
         true
     }
 
+    fn announce_badges(&mut self) {
+        let badges = self.journey.achievements();
+        if badges.len() == self.announced.len() {
+            return;
+        }
+        let mut count = self
+            .journey
+            .guide_progress()
+            .saturating_sub(badges.difference(&self.announced).count());
+        for title in badges.difference(&self.announced) {
+            count += 1;
+            publish_feed(json!({"kind":"badge","name":title,"amount":0,
+                "count":count,"target":Journey::GUIDE_TARGET,"promotion":Journey::promotion(count)}));
+        }
+        self.announced.clone_from(badges);
+    }
+
     pub(in crate::app) fn replay_anchor(&self) -> Option<[f64; 2]> {
         self.orders.as_ref().map(|session| session.anchor)
     }
@@ -883,19 +900,7 @@ impl App {
                 }
                 *previous = rank;
             }
-            let badges = a.journey.achievements();
-            if badges.len() != a.announced.len() {
-                let mut count = a
-                    .journey
-                    .guide_progress()
-                    .saturating_sub(badges.difference(&a.announced).count());
-                for title in badges.difference(&a.announced) {
-                    count += 1;
-                    publish_feed(json!({"kind":"badge","name":title,"amount":0,
-                        "count":count,"target":Journey::GUIDE_TARGET,"promotion":Journey::promotion(count)}));
-                }
-                a.announced.clone_from(badges);
-            }
+            a.announce_badges();
         }
         match self.write_adventure() {
             Ok(()) => notify("adventure-checkpoint"),

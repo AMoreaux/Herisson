@@ -127,6 +127,7 @@ for (const file of [
   "adventure-hud.js",
   "adventure-feed.js",
   "adventure-carnet.js",
+  "adventure-feats.js",
   "adventure-flight.js",
   "adventure-paraglider.js",
   "adventure-flight-log.js",

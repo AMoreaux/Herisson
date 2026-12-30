@@ -449,7 +449,7 @@ async function checkRunnerChoice(page) {
 }
 
 async function exerciseProgress(page) {
-  await page.evaluate(async () => {
+  await page.evaluate(async rewards => {
     const { adventureDesk } = await import("/adventure.js");
     const journal = { drops: 37, position: [0, 0], lifetime: [0, 0], rev: 0 };
     const trek = { name: "Trek", level: 1, grade: "Débutant", xp: 0, start: 0, next: 100,
@@ -467,12 +467,18 @@ async function exerciseProgress(page) {
         return "{}";
       }
       const firstKm = journal.lifetime[0] >= 1000;
+      const lakes = journal.lifetime[0] >= 1200 ? 2 : firstKm ? 1 : 0;
       return JSON.stringify({
         avatar: { id: "local", name: "Camille", skin: 1, hair: 1, shorts: 1 }, status: journal,
         journey: { drops: journal.drops, disciplines: [trek], skills: [], distanceM: journal.lifetime[0],
-          achievements: firstKm ? ["1 km"] : [] },
+          badgeGroups: [["Distance cumulée", ["1 km", "3 km"]], ["Découvertes", ["Premier lac"]],
+            ["Exploration", ["Miroirs d’altitude"]]],
+          stamps: Array.from({ length: lakes }, (_, id) => ({ id, kind: "lac" })),
+          passportGoals: { "Miroirs d’altitude": ["lac", lakes, 3] },
+          nextBadges: { distance: firstKm ? { title: "3 km", limit: 3000 } : { title: "1 km", limit: 1000 } },
+          achievements: firstKm ? ["1 km", "Premier lac"] : [] },
         here: firstKm ? { guarded: true } : null,
-        pack: { items: [jacket], shop: firstKm ? [bag] : [], plans: [], capacityMl: 2000 },
+        pack: { items: [jacket], shop: firstKm ? [bag, ...rewards] : [], plans: [], capacityMl: 2000 },
       });
     };
     const tick = adventureDesk();
@@ -486,7 +492,7 @@ async function exerciseProgress(page) {
       journal.lifetime[0] = xp * 30;
       tick(live);
     };
-  });
+  }, snapshots.shop.shop.filter(item => item.requirement === "1 km" && item.id !== "salomon-adv-skin-5"));
   await checkPlayerTabs(page);
   const portrait = page.locator(".av-portrait-art");
   await page.locator(".av-portrait-art[data-painted]").waitFor();
@@ -528,9 +534,47 @@ async function exerciseProgress(page) {
   await page.locator(".av-profile-goal").tap();
   assert.equal(await page.locator('[data-av="skill-pin"]').getAttribute("aria-pressed"), "true");
   await page.locator('[data-av="skill-pin"]').tap();
-  await page.evaluate(() => window.advanceWalk(35));
+  await page.locator('.av-roster [data-id="feats"]').tap();
+  await page.waitForFunction(() => {
+    window.advanceWalk(20);
+    return document.querySelector(".av-showcase progress")?.value === 600;
+  });
+  assert.match(await page.locator(".av-showcase").innerText(), /Encore 400 m/);
+  await page.waitForFunction(() => {
+    window.advanceWalk(35);
+    return document.querySelector('.av-feat-switch [data-id=done]')?.getAttribute("aria-pressed") === "true";
+  });
+  await page.locator('.av-feat[data-id="Premier lac"]').tap();
+  await page.locator('[data-av="feat-favorite"]').tap();
+  await page.locator('.av-roster [data-id="character"]').tap();
+  assert.match(await page.locator(".av-profile-feat").innerText(), /Premier lac/);
+  await page.locator(".av-profile-feat").tap();
+  assert.equal(await page.locator(".av-showcase h3").innerText(), "Premier lac");
+  await page.locator('#av-dialog [data-av=back]').tap();
+  await page.locator(".av-profile-feat").tap();
+  await page.locator('.av-feat-switch [data-id=todo]').tap();
+  assert.equal(await page.locator(".av-showcase h3").innerText(), "3 km");
+  await page.locator('.av-feat[data-id="Miroirs d’altitude"]').tap();
+  assert.match(await page.locator(".av-showcase").innerText(), /1 \/ 3 lacs/);
+  await page.waitForFunction(() => {
+    window.advanceWalk(40);
+    return document.querySelector(".av-showcase progress")?.value === 2;
+  });
+  assert.match(await page.locator(".av-showcase").innerText(), /2 \/ 3 lacs/);
+  await page.locator('#av-dialog [data-av=rewards]').tap();
+  await page.evaluate(() => {
+    const detail = JSON.stringify({ kind: "badge", name: "Premier lac", count: 2, target: 30 });
+    window.dispatchEvent(new CustomEvent("adventure-feed", { detail }));
+  });
+  await page.locator('#av-celebration [data-av="feats"]').tap();
+  assert.equal(await page.locator(".av-showcase h3").innerText(), "Premier lac");
+  assert.match(await page.locator(".av-proof").innerText(), /Cette sortie/);
   await page.locator('.av-roster [data-id="character"]').tap();
   await page.locator('[data-av="reward-bag"]').tap();
+  assert.match(await page.locator(".av-loot small").innerText(), /Sac de 5 L/);
+  await page.locator('[data-av=loot-step][data-id=left]').tap();
+  assert.ok(await page.locator('.av-loot [data-av="manage"]').isHidden());
+  await page.locator('[data-av=loot-step][data-id=right]').tap();
   await page.locator('.av-loot [data-av="manage"]').tap();
   const pay = page.locator('[data-av="pay"]');
   const swap = page.locator(".av-compare input");
@@ -1136,7 +1180,8 @@ async function run(engine, device) {
     assert.equal(await page.locator(".av-reset-item").count(), 0);
     await page.getByRole("button", { name: "Réduire l’image" }).tap();
     assert.equal(await zoom.getAttribute("aria-expanded"), "false");
-    assert.equal(await height(), original);
+    // Fractional viewport scaling can round a restored DOMRect by 1/32768 CSS px.
+    assert.ok(Math.abs(await height() - original) < 0.001, "Zoom should restore the original image height");
     await page.locator('[data-av="pay"]:enabled').waitFor();
     const checkBalance = async () => {
       await page.evaluate(() => window.setShopBalance(0));

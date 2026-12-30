@@ -69,6 +69,20 @@ badges! {
         ROPE: "Première cordée",
         TOGETHER: "Premier sommet en cordée",
     },
+    "Exploration" => {
+        LAKES_3: "Miroirs d’altitude",
+        LAKES_10: "Dix lacs d’azur",
+        PASSES_3: "Par-delà les cols",
+        PASSES_10: "Dix passages",
+        TOUR: "Tour d’horizon",
+        GRAND_TOUR: "Grand tour du massif",
+        LEGENDS_3: "Trio légendaire",
+        LEGENDS_15: "Les quinze géants",
+    },
+    "Retours au refuge" => {
+        RETURN: "Retour au bercail",
+        RETURNS_5: "Le chemin du refuge",
+    },
 }
 
 // Keep stage warnings and awards on the same thresholds. Cumulative badges
@@ -128,7 +142,86 @@ pub(super) fn game_day(at: f64) -> i64 {
     i64::from(c.year) * 10000 + i64::from(c.month) * 100 + i64::from(c.day)
 }
 
+// Stamps are keyed by site, so revisiting a place cannot advance the collection.
+#[derive(Default)]
+struct Passport {
+    lakes: usize,
+    passes: usize,
+    peaks: usize,
+    huts: usize,
+    legendary: usize,
+    returns: usize,
+}
+
+impl Passport {
+    const LEGENDARY_PEAKS: usize = 15;
+
+    // Both the simulation and the medal display use these same counters and goals.
+    fn goals(&self) -> [(&'static str, &'static str, usize, usize); 10] {
+        let tour = |n: usize| {
+            [self.lakes, self.passes, self.peaks, self.huts]
+                .into_iter()
+                .map(|count| count.min(n))
+                .sum()
+        };
+        [
+            (LAKES_3, "lac", self.lakes, 3),
+            (LAKES_10, "lac", self.lakes, 10),
+            (PASSES_3, "col", self.passes, 3),
+            (PASSES_10, "col", self.passes, 10),
+            (TOUR, "tour", tour(1), 4),
+            (GRAND_TOUR, "tour", tour(3), 12),
+            (LEGENDS_3, "legendary", self.legendary, 3),
+            (
+                LEGENDS_15,
+                "legendary",
+                self.legendary,
+                Self::LEGENDARY_PEAKS,
+            ),
+            (RETURN, "return", self.returns, 1),
+            (RETURNS_5, "return", self.returns, 5),
+        ]
+    }
+}
+
 impl Journey {
+    fn passport(&self) -> Passport {
+        let mut counts = Passport {
+            returns: self.autonomous_returns as usize,
+            ..Passport::default()
+        };
+        for stamp in self.stamps.values() {
+            match stamp.kind.as_str() {
+                "lac" => counts.lakes += 1,
+                "col" => counts.passes += 1,
+                "refuge" => counts.huts += 1,
+                "sommet" => {
+                    counts.peaks += 1;
+                    counts.legendary += usize::from(stamp.rarity == "Légendaire");
+                }
+                _ => {}
+            }
+        }
+        counts
+    }
+
+    pub(super) fn passport_goals(&self) -> Value {
+        self.passport()
+            .goals()
+            .into_iter()
+            .map(|(title, kind, value, target)| (title.to_owned(), json!([kind, value, target])))
+            .collect()
+    }
+
+    pub(super) fn passport_awards(&mut self) {
+        let passport = self.passport();
+        self.summit_awards(passport.peaks);
+        for (title, _, value, target) in passport.goals() {
+            self.award(value >= target, title);
+        }
+        self.cap |= passport.legendary >= Passport::LEGENDARY_PEAKS;
+    }
+
     pub fn last_success(&self) -> &(u64, String) {
         &self.last_success
     }
@@ -350,19 +443,11 @@ impl Journey {
                 last_visit: visit,
             },
         );
-        let count = self.stamps.values().filter(|s| s.kind == kind).count();
+        self.passport_awards();
         match kind {
-            "sommet" => {
-                self.summit_awards(count);
-                self.cap |= self
-                    .stamps
-                    .values()
-                    .filter(|s| s.rarity == "Légendaire")
-                    .count()
-                    >= 15;
-            }
             "refuge" => {
-                self.award(count >= 1, HUT);
+                let count = self.stamps.values().filter(|s| s.kind == kind).count();
+                self.award(true, HUT);
                 self.award(count >= 3, HUTS_3);
             }
             "lac" => {
@@ -456,7 +541,7 @@ impl Journey {
         }
     }
 
-    pub(super) fn summit_awards(&mut self, count: usize) {
+    fn summit_awards(&mut self, count: usize) {
         self.award(count >= 1, PEAK);
         self.award(count >= 3, PEAKS_3);
         self.award(count >= 5, PEAKS_5);

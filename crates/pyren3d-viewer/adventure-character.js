@@ -6,6 +6,7 @@ import { nextGoals } from "./adventure-feed.js";
 import { handQuantity } from "./adventure-drag.js";
 import { fieldCharacter } from "./adventure-inventory.js";
 import { trackedSkill } from "./adventure-skills.js";
+import { favoriteFeat } from "./adventure-feats.js";
 
 const tabs = [
   ["character", "user", "Personnage"], ["athlete", "mountain", "Compétences"],
@@ -20,12 +21,15 @@ export function characterNav() {
 }
 
 function identity({ avatar, journey: j }) {
+  const favorite = favoriteFeat({ avatar, journey: j });
   const next = j.level?.next;
   const count = j.guideCount || 0;
   const rank = j.level ? `<span title="Parcours · Niv. ${j.level.number} · ${esc(j.level.title)}">
     ${icon("mountain")}${esc(j.level.title)}</span>` : "";
   return `<div class="av-identity">
     <div><h3>${esc(avatar.name)}</h3>${rank}</div>
+    ${favorite ? `<button class="av-profile-feat" data-av="feats" data-feat="${esc(favorite)}" aria-label="Exploit à l’honneur · ${esc(favorite)}">
+      ${icon("trophy")}${esc(favorite)}${icon("chevron-right")}</button>` : ""}
     ${next ? `<button data-av="feats" aria-label="Prochain statut · ${esc(next[1])} · ${count} / ${next[0]} succès">
       ${esc(next[1])} · ${count}/${next[0]} succès
       <progress aria-label="Progression vers ${esc(next[1])}" max="${next[0]}" value="${count}"></progress>

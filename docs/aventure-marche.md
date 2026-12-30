@@ -672,7 +672,27 @@ Dans **Carnet > Collections**, quatre cartes indiquent les lieux visités, les e
 
 Pour retrouver le sac de 5 L, ouvre **Exploits > Accomplis > 1 km cumulé**. Dans un refuge gardé, une fois le succès validé, choisis **Retirer au coffre**. Vérifie la destination du sac, puis confirme avec **Retirer gratuitement**.
 
-Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Choisis **Accomplis** pour retrouver tes succès. Touche une vignette sous un exploit pour voir le matériel associé et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+Dans **Carnet > Collections > Exploits**, le palmarès s’ouvre sur **Accomplis** dès ta première médaille. La barre dorée mesure ta collection entière. La ligne en dessous indique combien d’exploits te séparent du prochain statut. Par exemple, avec 23 succès reconnus, tu es Expert et il t’en manque 3 pour devenir Vétéran.
+
+Touche une médaille, puis **Mettre à l’honneur** pour l’afficher en tête du palmarès et sur ta fiche **Personnage**. Touche à nouveau l’étoile pour la retirer de la fiche. Ce choix reste dans ton navigateur pour ce personnage, le temps de la session si le stockage est bloqué. Il ne change ni les gains ni la sauvegarde synchronisée.
+
+La fiche des premières découvertes reprend le nom et la date du premier tampon ou de la première observation correspondante. Pour les collections de lacs, de cols et de sommets légendaires, elle indique le lieu et la date du tampon qui complète la série. Le jeu ne conserve pas de date pour chaque exploit. **Cette sortie** signale les médailles encore présentes dans les douze derniers temps forts de la session.
+
+Un petit sac indique que du matériel est associé à l’exploit. Touche une vignette ou utilise les flèches pour voir chaque objet et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes.
+
+Avant ta première médaille, tu arrives sur **À accomplir**. Les défis sont regroupés par thème, avec les défis difficiles en dernier. Les jauges bleues indiquent ce qu’il te reste pour les prochains succès de distance et de dénivelé cumulés. Ces compteurs se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+
+Les dix médailles d’**Exploration** et de **Retours au refuge** récompensent des parcours que tu peux réaliser en plusieurs sorties. Tes tampons et tes retours déjà enregistrés comptent à la reprise de ta sauvegarde. Ces succès peuvent te faire changer de statut sans verser à nouveau les primes.
+
+| Collection | Première médaille | Deuxième médaille |
+| --- | --- | --- |
+| Lacs distincts | **Miroirs d’altitude** à 3 lacs | **Dix lacs d’azur** à 10 |
+| Cols distincts | **Par-delà les cols** à 3 cols | **Dix passages** à 10 |
+| Diversité des lieux | **Tour d’horizon** avec 1 lac, 1 col, 1 sommet et 1 refuge | **Grand tour du massif** avec 3 lieux distincts de chaque catégorie |
+| Sommets légendaires distincts | **Trio légendaire** à 3 sommets | **Les quinze géants** pour les 15 sommets emblématiques, dont certains exigent une cordée |
+| Retours autonomes | **Retour au bercail** à la première prime de retour encaissée | **Le chemin du refuge** au cinquième retour primé |
+
+Pour les deux tours, tu peux choisir l’ordre des visites. Les cabanes et les gîtes ne remplacent pas un refuge. Pour compter un retour, entre au refuge avec une prime de sommet en attente. Plusieurs sommets suivis d’une seule entrée au refuge comptent pour un seul retour. Les secours annulent la prime en attente.
 
 Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Collections > Faune** et les lieux découverts dans **Passeport**.
 
@@ -1176,11 +1196,11 @@ La jauge dorée indique le nombre de succès nécessaires au prochain statut. Le
 
 Après le premier kilomètre, la carte peut aussi proposer le retrait du sac de 5 L. Si tu portes encore la ceinture de départ, **Retirer et équiper le sac de 5 L** range la ceinture au coffre. Décoche la case pour garder la ceinture sur toi et laisser le sac au coffre.
 
-Dans **Exploits**, choisis **À accomplir** pour voir les prochains succès et le matériel à débloquer, ou **Accomplis** pour retrouver tes réussites. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Touche le bandeau d’un succès pour ouvrir sa médaille dans **Exploits**. Un second message confirme l’activation du rang après un sommeil complet.
 
 Le carnet assombrit le décor 3D sans le flouter pour limiter les clignotements pendant le défilement. Le décor reste visible et peut continuer à bouger.
 
-À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
+À **30 succès distincts** parmi les 52 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 
 La **Boutique** affiche les consommables en vente au refuge, même à zéro goutte. Si le prix dépasse ton solde, tu peux consulter la fiche pour voir combien de gouttes il te manque. Le bouton **Acheter** reste désactivé. Les articles restent dans leur rayon quand ton solde change. Le coffre conserve tes stocks et le matériel à débloquer.
 

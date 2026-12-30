@@ -241,25 +241,33 @@ function celebrations(controls) {
     timer = null;
     box.replaceChildren();
     if (!queue.length) return;
-    const { kind, labels, family, reward } = queue.shift();
+    const { kind, labels, family, badge } = queue.shift();
     const card = document.createElement("div");
-    const icon = family ? questArt(family) : `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>`;
-    card.innerHTML = icon + "<small></small><strong></strong>" + (reward
-      ? '<button type="button" data-av="feats" data-section="first-km" aria-label="1 km cumulé · Voir le sac de 5 L"></button>'
+    const icon = badge ? '<svg aria-hidden="true" viewBox="0 0 160 148"><use href="assets/refuge-quests.svg#laureate"/></svg>'
+      : family ? questArt(family) : `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>`;
+    card.innerHTML = icon + "<small></small><strong></strong>" + (badge
+      ? '<button type="button" data-av="feats"></button>'
       : "<span></span>");
+    if (badge) {
+      card.className = "av-award";
+      const link = card.querySelector("button");
+      link.dataset.feat = badge;
+      link.setAttribute("aria-label", badge === "1 km" ? "1 km cumulé · Voir le sac de 5 L" : "Voir la médaille · " + badge);
+    }
     if (family) {
       card.className = "av-stamp";
       window.dispatchEvent(new Event("adventure-stamp"));
     }
     if (kind === "visit") card.className = "av-welcome";
     labels.forEach((text, index) => card.children[index + 1].textContent = text);
+    if (badge && badge !== "1 km") card.lastElementChild.textContent = (labels[2] || "Voir la médaille") + " ›";
     box.append(card);
     timer = setTimeout(next, 4200);
   }
   return {
     box,
-    push(kind, labels, family, reward) {
-      queue.push({ kind, labels, family, reward });
+    push(kind, labels, family, badge) {
+      queue.push({ kind, labels, family, badge });
       if (!timer) next();
     },
     dismissReward() {
@@ -367,7 +375,7 @@ export function mountFeed(controls, progress) {
       if (moments.length > 12) moments.pop();
     }
     const labels = event && highlight(event);
-    if (labels) return awards.push(event.kind, labels, event.family, firstKm(event.kind, event.name));
+    if (labels) return awards.push(event.kind, labels, event.family, event.kind === "badge" && event.name);
     clearTimeout(timer);
     const now = performance.now();
     advanceFeed(rows, now, event);

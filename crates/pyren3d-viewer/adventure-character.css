@@ -247,7 +247,7 @@
   border-left: 1px solid #b5c9d8;
   font-weight: 600;
 }
-.av-identity svg {
+.av-identity > div svg {
   background: #153855;
   width: 2em;
   height: 1.35em;
@@ -270,6 +270,13 @@
   color: #ffe4a3;
   font-size: var(--av-label);
 }
+.av-identity .av-profile-feat {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  overflow-wrap: anywhere;
+}
+.av-profile-feat svg { flex: none; width: 1.3em; height: 1.3em; color: #ffca60; }
 :is(.av-character, .av-achievements, .atlas-layout) progress {
   display: block;
   width: 100%;
@@ -339,16 +346,6 @@
 .av-profile-links { justify-content: space-between; flex-wrap: wrap; }
 .av-character .av-profile-links button { color: #c2dcec; width: auto; font-size: var(--av-small); }
 .av-profile-links svg { width: 1.5em; height: 1.5em; }
-.av-achievements { margin: 0 auto; max-width: 880px; padding: 20px; }
-.av-achievement-head b { font-size: var(--av-section); letter-spacing: -.02em; }
-.av-dialog .av-achievements > progress { margin-top: 12px; }
-.av-dialog .av-achievements .av-loot button[data-av=loot] {
-  padding: 6px;
-  background: var(--av-tile);
-}
-.av-dialog .av-achievements .av-loot button[aria-pressed=true] {
-  box-shadow: inset 0 0 0 1px var(--av-gold);
-}
 @media (hover: hover) {
   .av-dialog .av-character-info button:hover:not(:disabled),
   .av-dialog .av-tabs button:hover:not(:disabled),
@@ -401,8 +398,6 @@
   .av-dialog .av-identity button { margin: 2px 0 0; font-size: 14px; }
   .av-character .av-levels button { min-height: 46px; font-size: clamp(12px, 3.5vw, 16px); }
   .av-character .av-levels h3 { margin-bottom: 0; }
-  .av-achievements { padding: 14px; }
-  .av-achievement-head b { font-size: 16px; }
 }
 @media (max-width: 760px), (max-height: 510px) {
   .av-dialog .av-scroll > .av-tabs button { font-size: 13px; padding: 4px 2px; }
@@ -518,4 +513,250 @@
   .av-doll.av-outfit > strong { display: none; }
   .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) { inset-block: 0; gap: 2px; }
   .av-doll.av-outfit .av-anchor { min-height: clamp(32px, 18cqh, 38px); }
+}
+
+/* Palmarès */
+.av-achievements {
+  --edge: max(4vw, (100% - 1152px) / 2);
+  --honey: #ffce6b;
+  --switch: 52px;
+  min-height: 100%;
+}
+.av-honours {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2.5vw, 44px);
+  padding: clamp(20px, 3dvh, 36px) var(--edge);
+  background: linear-gradient(90deg, #041622f2, #061d31e8 28%, #062139a8 48%, transparent 76%),
+    linear-gradient(0deg, #071b2b99, transparent 35%),
+    url("assets/adventure-skills.webp") center 7% / cover;
+  border-bottom: 1px solid var(--av-line);
+  text-shadow: 0 2px 6px #041422;
+}
+.av-honours > svg {
+  flex: none;
+  width: clamp(116px, min(15vw, 19dvh), 190px);
+  filter: drop-shadow(0 6px 9px #01081799);
+}
+.av-honours[data-level="1"] > svg, .av-honours[data-level="2"] > svg {
+  filter: grayscale(.85) drop-shadow(0 6px 9px #01081799);
+}
+.av-honours[data-level="8"] > svg { filter: drop-shadow(0 4px 15px #ffae4499); }
+.av-honours > div { width: min(390px, 42vw); }
+.av-dialog .av-honours h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 .4em;
+  font-size: clamp(32px, 3.2vw, 52px);
+  letter-spacing: -.035em;
+  line-height: 1.05;
+  margin-bottom: 12px;
+}
+.av-dialog .av-honours small, .av-honours strong { color: var(--honey); }
+.av-dialog .av-honours small { font-size: var(--av-label); letter-spacing: normal; font-weight: 600; }
+.av-achievements .av-honours progress {
+  --fill: linear-gradient(90deg,#ff982e,#ffdf81);
+  background: #041628;
+  border-color: #9ab0bb85;
+  margin: 7px 0 9px;
+  height: 9px;
+}
+.av-feat-switch {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  justify-content: start;
+  background: #0c2436;
+  padding-inline: var(--edge);
+  height: var(--switch);
+  border-bottom: 1px solid var(--av-line);
+}
+.av-dialog .av-feat-switch [data-av=rewards] {
+  flex: none;
+  margin-left: auto;
+  gap: 8px;
+  font-size: var(--av-small);
+}
+.av-feat-switch svg { width: 20px; height: 20px; }
+.av-trophies {
+  display: grid;
+  grid-template-columns: minmax(270px, 30%) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 2.5vw, 40px);
+  padding: clamp(20px, 3dvh, 38px) var(--edge) 60px;
+}
+.av-medals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(126px, 100%), 1fr));
+  align-items: stretch;
+  gap: 14px 10px;
+}
+.av-dialog .av-medals h3 { grid-column: 1/-1; margin: 14px 0 0; }
+.av-medals h3 small { margin-left: .55em; letter-spacing: 0; }
+.av-dialog .av-feat {
+  display: flex;
+  position: relative;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 6px 12px;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: none;
+  font-size: var(--av-body);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  scroll-margin-top: calc(var(--switch) + 10px);
+}
+.av-dialog .av-feat[aria-pressed=true] {
+  border-color: var(--honey);
+  color: #ffe4a3;
+  background: linear-gradient(#fabc4c1f, #fabc4c0a);
+}
+.av-feat > svg { position: absolute; width: 18px; height: 18px; fill: var(--honey); top: 6px; right: 6px; }
+.av-prize-mark {
+  position: absolute;
+  top: 6px;
+  left: 4px;
+  color: var(--ice);
+}
+.av-prize-mark svg { width: 1.1em; height: 1.1em; }
+.av-dialog .av-feat small { font-weight: 600; line-height: 1.25; color: var(--ice); }
+.av-feat progress { max-width: 100px; }
+.av-achievements .av-feat progress { height: 6px; border: 0; background: #29485d; }
+.av-medal {
+  display: block;
+  position: relative;
+  width: min(88%, 108px);
+  aspect-ratio: 100 / 104;
+  color: #bb461b;
+  filter: drop-shadow(0 5px 5px #0006);
+}
+.av-medal[data-tone=wild] { color: #076451; }
+.av-medal[data-tone=water] { color: #14649c; }
+.av-medal[data-tone=rope] { color: #6740a2; }
+.av-medal[data-tone=effort], .av-medal[data-tone=summit] { color: #a12536; }
+.av-medal > span {
+  position: absolute;
+  inset: 5.77% 11% auto;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 50% 70%, currentColor, #071b2b 82%);
+  border-radius: 50%;
+  overflow: hidden;
+}
+.av-medal > span svg { height: 100%; width: 118%; margin-left: -9%; }
+.av-medal > svg, .av-pin-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.av-pin-art {
+  background: url("assets/adventure-techniques.webp") no-repeat;
+  background-size: 400% 300%;
+}
+[data-earned=false] .av-medal { filter: grayscale(1) sepia(.35) hue-rotate(155deg) saturate(1.7); }
+[data-earned=false] .av-feat:not([aria-pressed=true]) .av-medal { opacity: .63; }
+.av-dialog .av-showcase {
+  position: sticky;
+  top: calc(var(--switch) + 16px);
+  scroll-margin-top: calc(var(--switch) + 12px);
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  gap: clamp(9px, 1.4dvh, 15px);
+  border: 1px solid #456076;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 23%, #25516b, transparent 65%), #0e273b;
+  padding: clamp(18px, 2.5dvh, 32px) 18px;
+}
+.av-showcase .av-medal { width: clamp(112px, 18dvh, 182px); }
+.av-showcase .av-proof { overflow-wrap: anywhere; min-width: 0; text-wrap: balance; }
+.av-showcase .av-proof > span { font-size: var(--av-small); color: var(--av-muted); }
+.av-showcase .av-proof strong { color: var(--honey); }
+.av-showcase .av-proof > div { margin-top: 10px; }
+.av-showcase .av-proof small { font-size: var(--av-body); color: var(--ice); }
+.av-showcase .av-proof progress { margin-top: 6px; }
+.av-showcase .av-proof progress + .av-criteria { margin-top: 8px; }
+.av-tour {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 12px;
+  font-size: var(--av-small);
+  text-align: left;
+}
+.av-tour span { text-wrap: balance; }
+.av-tour span::first-letter { text-transform: uppercase; }
+.av-dialog .av-favorite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--av-small);
+  gap: 8px;
+  border-color: #f9cc7f7a;
+  color: var(--honey);
+  background: #071b2bad;
+}
+.av-favorite svg { stroke: currentColor; stroke-width: 1.8; fill: none; width: 18px; height: 18px; }
+.av-favorite[aria-pressed=true] svg { fill: currentColor; }
+.av-achievements .av-loot {
+  min-width: 0;
+  width: 100%;
+  justify-content: center;
+  gap: 4px;
+  border-top: 1px solid var(--av-line);
+  margin: 0;
+  padding-top: 14px;
+}
+.av-prizes {
+  display: flex;
+  gap: 5px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  max-width: 100%;
+}
+.av-loot:has([data-av=loot-step]) .av-prizes { max-width: calc(100% - 92px); }
+.av-dialog .av-loot button[data-av=loot-step] { border: 0; background: none; width: 42px; height: 46px; }
+.av-loot [data-av=loot-step] svg { width: 24px; height: 24px; }
+.av-dialog .av-achievements .av-loot button[data-av=loot] { flex: none; background: var(--av-tile); }
+.av-dialog .av-achievements .av-loot button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--av-gold); }
+@media (hover: hover) {
+  .av-dialog .av-feat:hover { background-color: #98caff12; border-color: #a5c3de80; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .av-showcase .av-medal { animation: av-present .46s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes av-present { from { transform: translateY(8px) scale(.8) rotate(-8deg); opacity: .55; } }
+}
+@media (max-width: 790px), (max-height: 560px) {
+  .av-achievements { --edge: 14px; --switch: 46px; }
+  .av-honours { padding-block: 16px; gap: 12px; }
+  .av-honours > svg { width: min(24vw, 104px); }
+  .av-honours > div { width: min(320px, 100%); font-size: 13px; }
+  .av-dialog .av-honours h3 { font-size: 28px; margin-bottom: 6px; }
+  .av-dialog .av-honours small { font-size: 13px; }
+  .av-achievements .av-honours progress { margin: 5px 0; height: 7px; }
+  .av-dialog .av-feat-switch button { font-size: 13px; }
+  .av-trophies { display: block; padding-block: 14px 48px; }
+  .av-dialog .av-showcase {
+    position: static;
+    grid-template-columns: auto minmax(0,1fr);
+    justify-items: start;
+    align-items: center;
+    text-align: left;
+    gap: 8px 14px;
+    padding: 14px;
+    margin-bottom: 16px;
+  }
+  .av-showcase .av-medal { width: min(25vw, 106px); grid-row: 1 / 3; }
+  .av-showcase .av-proof:not(:has(+ .av-favorite)) { grid-row: 1 / 3; }
+  .av-showcase .av-proof > div { margin-top: 4px; }
+  .av-dialog .av-showcase h3 { margin-bottom: 4px; }
+  .av-showcase .av-favorite { padding: 6px 9px; }
+  .av-showcase .av-loot { text-align: center; padding-top: 10px; }
+  .av-medals { grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr)); gap: 8px 4px; }
+  .av-dialog .av-feat { font-size: 13px; padding: 8px 3px; }
+  .av-feat .av-medal { width: min(82px, 84%); }
+}
+@media (max-width: 540px) {
+  .av-honours { background-image: linear-gradient(90deg,#05162780,#051627bf), url("assets/adventure-skills.webp"); background-position: center 13%; }
+  .av-dialog .av-feat-switch [data-av=rewards] { width: 44px; }
+  .av-feat-switch [data-av=rewards] span { display: none; }
+  .av-medals { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }

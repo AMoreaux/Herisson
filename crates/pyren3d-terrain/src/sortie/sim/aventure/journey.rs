@@ -201,7 +201,7 @@ impl Journey {
         }
         self.distance_awards();
         self.ascent_awards();
-        self.summit_awards(self.stamps.values().filter(|s| s.kind == "sommet").count());
+        self.passport_awards();
     }
 
     pub(super) fn earned_before_rebalance(&self, goal: &str) -> bool {
@@ -249,6 +249,7 @@ impl Journey {
         let bonus = std::mem::take(&mut self.pending_return);
         if bonus > 0 {
             self.autonomous_returns += 1;
+            self.passport_awards();
             self.outing.return_paid += bonus;
             self.credit(bonus * DROP);
         }
@@ -626,6 +627,7 @@ impl Journey {
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),
             "nextBadges":self.next_badges(), "badgeGroups":discoveries::BADGES,
+            "passportGoals":self.passport_goals(),
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,"ascentPaid":self.ascent_paid,
             "solidarity":self.can_request_meal(run), "rest":self.rest_info(), "rescueCost":self.rescue_cost(run),
             "destination":destination,
