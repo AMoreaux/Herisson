@@ -553,7 +553,7 @@ function preparation(r, course, rematch) {
  <div id="an-bib" role="tabpanel" aria-labelledby="an-bib-tab" hidden>
  ${edit ? `<h2>Dossard n° ${r.rows.find(row => row.me).bib}</h2>` : ""}
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>
- <p class="an-identity"><span data-bib-avatar></span> <b data-bib-name></b> <a class="an-link" href="#athlete">Modifier dans Athlète</a></p>`}
+ <p class="an-identity"><span data-bib-avatar></span> <b data-bib-name translate="no"></b> <a class="an-link" href="#athlete">Modifier dans Athlète</a></p>`}
  <p data-load></p>
  <div data-forecast role="status"><strong></strong><p></p><button class="an-link" type="button" hidden>Relancer la simulation</button></div>
  <div class="tl-sheet">
@@ -687,7 +687,7 @@ function leaders(r) {
  ${r.rows
    .map(
      (p) => `<div class="an-row ${p.me ? "an-self" : ""}">
- <b>${p.rank ? ordinal(p.rank) : "#" + p.bib}</b>${avatarIcon(p.badge)}<span>${escape(p.name)}${p.me ? " · toi" : ""}
+ <b>${p.rank ? ordinal(p.rank) : "#" + p.bib}</b>${avatarIcon(p.badge)}<span><bdi translate="no">${escape(p.name)}</bdi>${p.me ? " · toi" : ""}
  ${waiting ? "" : `<small>Dossard ${p.bib} · ${p.aid ? "Ravito " + timer(p.aid) : "En course"}${p.summit ? " · Point haut " + timer(p.summit) : ""}</small>`}</span>
  <strong>${waiting ? "" : p.status === "out" ? (p.withdrawn ? "Abandon" : p.blocked ? "Passage bloqué" : "Hors délai") : p.status === "finished" ? timer(p.time) : km(p.m)}<small>${gap(p, r.rows[0])}</small></strong></div>`,
    )

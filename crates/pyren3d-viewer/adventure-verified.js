@@ -1,3 +1,4 @@
+import { gameText } from "./language.js";
 import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // A verification belongs to the active avatar and outlives the records
 // dialog. Never upload an offline backlog or an untrusted local checkpoint.
@@ -367,7 +368,7 @@ export async function installVerified(host, { owner, command, notice, visible, r
           if (
             !d ||
             window.confirm(
-              "Recommencer le suivi vérifié sans matériel ? Le carnet personnel et les résultats acquis sont conservés.",
+              gameText("Recommencer le suivi vérifié sans matériel ? Le carnet personnel et les résultats acquis sont conservés."),
             )
           )
             controller.begin(true);

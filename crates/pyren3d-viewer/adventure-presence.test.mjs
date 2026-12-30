@@ -260,6 +260,7 @@ test("localization, muted players, unknown IDs, replay and reconnect are handled
   const message = { ...motion(1, 2), kind: "gesture", to: ["p-0"], gesture: "help" };
   assert.equal(translate("help", "fr-FR"), "J’ai besoin d’aide");
   assert.equal(translate("help", "en-US"), "I need help");
+  assert.equal(translate("help", "es-ES"), "Necesito ayuda");
   assert.equal(translate("__proto__", "en"), null);
   for (const junk of [{ gesture: "pay" }, { from: "unknown" }, { to: ["p-8"] }, { epoch: "old" }])
     assert.equal(a.receive({ ...message, ...junk }, 2200), undefined);

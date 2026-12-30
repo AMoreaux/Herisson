@@ -1,3 +1,4 @@
+import { startLanguage } from "./language.js";
 import { assetUrl } from "./public-assets.js";
 import { bindBatterySaver } from "./mobile.js";
 import { startFrames } from "./course-pip.js";
@@ -22,6 +23,7 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
 export async function start(jsUrl, wasmUrl) {
   window.addEventListener("solo-forget", () => forgetSolo(accountId()).catch(() => {}));
   try {
+    await startLanguage();
     await boot(jsUrl, wasmUrl);
   } finally {
     delete document.documentElement.dataset.launch;

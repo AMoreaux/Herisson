@@ -1,3 +1,4 @@
+import { gameText } from "./language.js";
 import { refreshPanel } from "./live-panel.js";
 import { assetUrl } from "./public-assets.js";
 import { illustratedRunner } from "./adventure-outfit.js";
@@ -149,7 +150,7 @@ export function wallPlan(plan, gps) {
 
 export function mapPlayer(peer) {
   const heading = '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
-    esc(metres(peer.distance)) + ' à vol d’oiseau</small><h2 id="av-place-title">' +
+    esc(metres(peer.distance)) + ' à vol d’oiseau</small><h2 id="av-place-title" translate="no">' +
     esc(peer.name) + '</h2>';
   if (Number.isFinite(peer.altitude))
     return heading + '<p>Parapente à ' + Math.round(peer.altitude) + ' m d’altitude. Tu pourras le rejoindre après son atterrissage.</p>';
@@ -567,7 +568,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   };
   finish.onclick = () => {
     if (adventurePauseLocked() || !live?.journal?.recording ||
-        !window.confirm("Terminer l’enregistrement de cette sortie ? Ton aventure continue.")) return;
+        !window.confirm(gameText("Terminer l’enregistrement de cette sortie ? Ton aventure continue."))) return;
     try {
       finishOuting(load, command, notice, live.journal.quest);
       idleDialog.close();
@@ -1462,7 +1463,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   }
   async function travel(id, op = "gps", { activate, path, record } = {}) {
     const current = live.suspendedWalk || (live.walkRemaining != null && live.walkName !== "À vue" && live.walkName);
-    if (current && !window.confirm("Remplacer l’itinéraire « " + current + " » par ce trajet ?")) return;
+    if (current && !window.confirm(gameText("Remplacer l’itinéraire « " + current + " » par ce trajet ?"))) return;
     let activated = false;
     try {
       if (live.journal?.room && !await checkDeparture()) return;
@@ -2236,6 +2237,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         pin = document.createElement("button");
         pin.id = "av-peer-" + peer.id;
         pin.className = "av-player";
+        pin.translate = false;
         pin.type = "button";
         pin.setAttribute("aria-haspopup", "dialog");
         pin.append(placeIcon("player"), document.createElement("span"));

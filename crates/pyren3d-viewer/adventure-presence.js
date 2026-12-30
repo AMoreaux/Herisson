@@ -1,3 +1,5 @@
+import { gestures, translate } from "./locales/gestures.js";
+export { gestures, translate };
 import { moveRow, setText } from "./live-panel.js";
 import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Player positions are advisory. Transfers, party membership and summit
@@ -7,27 +9,6 @@ import { currentClient } from "./auth.js";
 import { MassifRelay } from "./adventure-relay.js";
 import { member } from "./project.js";
 
-export const gestures = Object.freeze({
-  hello: ["Salut !", "Hi!"],
-  nice: ["Bien joué !", "Well done!"],
-  thanks: ["Merci !", "Thanks!"],
-  rope: ["On s’encorde ?", "Rope up?"],
-  wait: ["Attends-moi", "Wait for me"],
-  follow: ["Suis-moi", "Follow me"],
-  slow: ["Ralentis", "Slow down"],
-  pause: ["Faisons une pause", "Take a break"],
-  lead: ["Je prends la tête ?", "Can I lead?"],
-  back: ["Faisons demi-tour", "Turn back"],
-  danger: ["Attention, danger !", "Danger!"],
-  water: ["J’ai besoin d’eau", "I need water"],
-  food: ["Je n’ai plus de nourriture", "Out of food"],
-  tired: ["Je suis épuisé", "I’m exhausted"],
-  help: ["J’ai besoin d’aide", "I need help"],
-});
-export const translate = (key, locale) =>
-  typeof key === "string" && Object.hasOwn(gestures, key)
-    ? gestures[key][locale?.toLowerCase().startsWith("en") ? 1 : 0]
-    : null;
 const uid = (id) => typeof id === "string" && /^[a-z0-9-]{1,80}$/i.test(id);
 const text = (value, limit) =>
   typeof value === "string" &&
@@ -446,12 +427,17 @@ function overlay() {
   return svg;
 }
 
-function notify(message, action) {
+function notify(message, action, sender) {
   document.getElementById("av-message")?.remove();
   const toast = document.createElement(action ? "button" : "div");
   toast.id = "av-message";
   toast.setAttribute("role", action ? "button" : "status");
-  toast.textContent = message;
+  if (sender) {
+    const name = document.createElement("bdi");
+    name.translate = false;
+    name.textContent = sender;
+    toast.append(name, " · ", message);
+  } else toast.textContent = message;
   if (action)
     toast.onclick = () => {
       toast.remove();
@@ -463,9 +449,9 @@ function notify(message, action) {
 
 function showMessage(state, from, gesture) {
   const peer = state.world?.peers.get(from);
-  const label = translate(gesture, navigator.language);
+  const label = translate(gesture);
   if (!peer || state.muted.has(from) || !label) return;
-  notify(peer.name + " · " + label);
+  notify(label, null, peer.name);
 }
 
 export function connectPeople(owner, lifetime, eligible) {
@@ -568,7 +554,7 @@ export function connectPeople(owner, lifetime, eligible) {
     for (const peer of peers) {
       const label =
         document.getElementById("av-tag-" + peer.id) ||
-        element("text", svg, { id: "av-tag-" + peer.id, transform: "translate(-999 -999)" });
+        element("text", svg, { id: "av-tag-" + peer.id, translate: "no", transform: "translate(-999 -999)" });
       const name = peer.wing ? peer.name + " · " + Math.round(peer.wing.altitude) + " m" : peer.name;
       if (label.textContent !== name) label.textContent = name;
     }
@@ -663,10 +649,10 @@ export function connectPeople(owner, lifetime, eligible) {
       if (action?.kind === "site") {
         try {
           const { name } = sample("site", { id: action.site });
-          notify(world.peers.get(action.id).name + " · Découvrir « " + name + " » ?", () => {
+          notify("Découvrir « " + name + " » ?", () => {
             if (check() && people().peers.some(p => p.id === action.id && p.nearby))
               sample("site", { id: action.site, accept: true });
-          });
+          }, world.peers.get(action.id).name);
         } catch {}
       }
       render();
@@ -1077,7 +1063,7 @@ function messages(dialog, root, state, site) {
         for (const b of tabs.children) b.setAttribute("aria-pressed", String(b === tab));
         choices.replaceChildren();
         for (const gesture of keys)
-          button(choices, translate(gesture, navigator.language), () => send("gesture", { gesture }));
+          button(choices, translate(gesture), () => send("gesture", { gesture }));
       });
     }
     tabs.firstChild.click();
@@ -1097,7 +1083,11 @@ function messages(dialog, root, state, site) {
     const previous = to.value;
     const lost = to.options.length > 0 && !options.some(([id]) => id === previous);
     if (lost) options.unshift(["", "Choisis un destinataire"]);
-    to.replaceChildren(...options.map(([id, label]) => new Option(label, id)));
+    to.replaceChildren(...options.map(([id, label]) => {
+      const option = new Option(label, id);
+      if (nearby.includes(id)) option.translate = false;
+      return option;
+    }));
     if (previous && !lost) to.value = previous;
     note.textContent = lost ? "Ce destinataire n’est plus disponible." : "";
     if (heading) {
@@ -1113,6 +1103,7 @@ function neighbour(dialog, row, state, id) {
   row.className = "av-neighbour";
   const info = add(row, "div");
   const name = add(info, "strong");
+  name.translate = false;
   const position = add(info, "span");
   const profile = add(info, "small");
   const actions = add(row, "div");
