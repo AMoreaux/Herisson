@@ -196,6 +196,7 @@ impl App {
         let walking_3d = walking && !self.nav.overview();
         let now = js_sys::Date::now();
         let adventure_time = self.massif_time(now);
+        let seasonal_snow = self.trail.adventure.is_some() && self.dawn.is_none();
         let landscape = walking_3d
             || (self.race.is_none()
                 && matches!(self.mode, CameraMode::Ground | CameraMode::Flight));
@@ -468,7 +469,10 @@ impl App {
             } else {
                 speed
             };
-            w.snowpack.advance(dt * speed, |z| {
+            let month = adventure_time
+                .filter(|_| seasonal_snow)
+                .map(|s| pyren3d_terrain::utc_to_madrid(s * 1000.).month);
+            w.snowpack.advance(dt * speed, month, |z| {
                 resolved.map(|r| conditions_at(MeteoParams::v1(), &r.values, r.source, z))
             });
         } else {
@@ -551,10 +555,11 @@ impl App {
                 if reduced { 0. } else { dt },
                 landscape,
             );
-            // Preserve the landscape flag for cloud lighting, and indicate
-            // whether there is an observer to project onto the mist.
+            // Walking and seated views are 2 and 3. In Adventure (4 and 5)
+            // the snowpack already includes the seasonal background snow.
             if walking_3d {
-                gpu.cloud_sheet[3] = if self.seat.is_some() { 3. } else { 2. };
+                let walking_view = if seasonal_snow { 4. } else { 2. };
+                gpu.cloud_sheet[3] = walking_view + f32::from(self.seat.is_some());
             }
             // Resolve humidity at a fixed valley altitude so climbing through
             // the cloud deck does not move it with the viewer.

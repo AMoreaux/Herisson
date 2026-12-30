@@ -123,6 +123,7 @@ pub fn forecast_profile(
                     flags,
                     false,
                 );
+                let ground = super::super::seasonal_ground(ground, [a, b], run.scene_unix_s());
                 let impact = run.gear_eval(ground, height);
                 let exempt = map
                     .first_approach()

@@ -4177,8 +4177,7 @@ impl App {
                     let land = !flags.water && !flags.glacier;
                     let rocky = land
                         && (flags.scree || flags.bare_rock)
-                        && crate::footprints::winter_footing(depth, altitude, false, None)
-                            .is_none();
+                        && crate::footprints::winter_footing(depth, false, None).is_none();
                     a.poles.plant(foot, land && in_stream, rocky);
                     if !flags.water && crate::footprints::loose(depth) > 0. {
                         pole_hole = Some(glam::Vec2::new(tip.x, tip.z));

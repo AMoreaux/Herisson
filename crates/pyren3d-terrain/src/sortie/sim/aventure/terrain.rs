@@ -183,6 +183,7 @@ pub fn terrain_at(
         flags,
         false,
     );
+    let ground = super::seasonal_ground(ground, p, run.scene_unix_s());
     TerrainReading::classify(
         flags,
         run.gear_eval(ground, map.elevation(x, y)).class,
@@ -440,6 +441,93 @@ mod tests {
         assert_eq!(bank.slope_deg, Some(-45.));
         assert_eq!(angle(&Traverse, [0.61, 0.], 90.), Some(-45.));
         assert!(passage < ledge && ledge >= 9. / 0.18);
+    }
+
+    struct Hollow;
+    impl ForecastTerrain for Hollow {
+        fn elevation(&self, x: f64, y: f64) -> f64 {
+            let (dx, dy) = (x + 7285., y - 4579.);
+            2975. - 0.4 * dy + 0.012 * (dx * dx + dy * dy)
+        }
+        fn surface_height(&self, x: f64, y: f64) -> Option<f32> {
+            Some(self.elevation(x, y) as f32)
+        }
+        fn flags(&self, _: f64, _: f64) -> AreaFlags {
+            AreaFlags {
+                bare_rock: true,
+                ..Default::default()
+            }
+        }
+        fn difficulty(&self, _: [f64; 2]) -> Option<Difficulty> {
+            None
+        }
+        fn weather(&self, _: f64) -> Option<weather::Conditions> {
+            None
+        }
+    }
+
+    #[test]
+    fn a_cold_dry_august_night_does_not_turn_a_hollow_into_a_snowfield() {
+        use crate::physio::materiel::Winter;
+        let [x, y] = [-7285., 4579.];
+        let z = Hollow.elevation(x, y);
+        let raw = ground_at(
+            x,
+            y,
+            &|a, b| Some(Hollow.elevation(a, b)),
+            Hollow.flags(x, y),
+            false,
+        );
+        assert_eq!(raw.winter, Winter::Neve);
+        assert!((15.0..30.0).contains(&raw.theta_deg));
+        // 19 August at 03:32 in the game. Cold air, no recent precipitation.
+        let night = 1_787_103_120.;
+        let mut run = aventure::start([x, y, z], night, aventure::climate::simulation(night));
+        let wx = run.wx_now().unwrap().wx(z);
+        assert!((-1.5..-0.5).contains(&wx.t_c) && !wx.wet_ground);
+        let dry = aventure::seasonal_ground(raw, [x, y], night);
+        let impact = run.gear_eval(dry, z);
+        assert_eq!(impact.class, Class::Dry);
+        assert_eq!(impact.missing, None);
+        assert_eq!(impact.v_max, None);
+        assert!(!impact.precarious);
+        assert_eq!(
+            terrain_at(&Hollow, &run, [x, y], 90.).surface,
+            Surface::Rock
+        );
+        let line = [[x - 2., y], [x, y]];
+        let mut journey = Journey::default();
+        journey.prepare(&mut run, 2, 1);
+        let (_, supplies) = forecast_profile(&Hollow, &line, &mut run, |_, _, _, _| {});
+        let info = journey.route_plan(&run, &line, &Pack::default(), supplies.gear);
+        assert_eq!(info["gear"]["crampons"], false);
+        assert_eq!(info["gear"]["axe"], false);
+    }
+
+    #[test]
+    fn winter_hollows_and_mapped_ice_keep_their_gear_requirements() {
+        use crate::physio::materiel::{Ground, Missing, Winter};
+        let p = [-7285., 4579.];
+        let raw = Ground {
+            winter: Winter::Neve,
+            theta_deg: 24.,
+        };
+        let january = 1_768_435_200.;
+        let run = aventure::start(
+            [p[0], p[1], 2975.],
+            january,
+            aventure::climate::simulation(january),
+        );
+        let winter = aventure::seasonal_ground(raw, p, january);
+        assert_eq!(winter, raw);
+        let impact = run.gear_eval(winter, 2975.);
+        assert_eq!(impact.class, Class::Frozen);
+        assert_eq!(impact.missing, Some(Missing::Crampons));
+        let august = 1_787_103_120.;
+        for winter in [Winter::Snow, Winter::Glacier] {
+            let mapped = Ground { winter, ..raw };
+            assert_eq!(aventure::seasonal_ground(mapped, p, august), mapped);
+        }
     }
 
     struct Ledge;

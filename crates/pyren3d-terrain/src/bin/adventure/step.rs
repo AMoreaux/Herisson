@@ -37,7 +37,7 @@ impl State {
         let heading = (aim[0] - here[0]).atan2(aim[1] - here[1]).to_degrees();
         let mut runner = FreeRunner::new(here[0], here[1], heading);
         runner.slope = self.slope;
-        let (ground, surface, swimming) = w.at(here);
+        let (ground, surface, swimming) = w.at(here, run.scene_unix_s());
         let impact = run.gear_eval(ground, h);
         let wx = run
             .setup
@@ -187,7 +187,7 @@ impl State {
         self.slope = runner.slope;
         let slope = runner.slope.value();
         self.journey.strict_segment(run, here, pos)?;
-        run.manual_ground = Some(w.at(pos).0);
+        run.manual_ground = Some(w.at(pos, run.scene_unix_s()).0);
         run.on_trail_bed = w.walking_paths().bed(pos[0], pos[1]).is_some();
         let input = ManualInput {
             pos: [pos[0], pos[1], w.z(pos)?],

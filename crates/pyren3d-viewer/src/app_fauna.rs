@@ -828,7 +828,7 @@ impl App {
                 let winter = if adventure && !ground.water {
                     use pyren3d_terrain::weather::{atmo::temperature_at, MeteoParams};
                     let temp = weather.map(|w| temperature_at(MeteoParams::v1(), w.t_c, w.altitude_m, feet[1]));
-                    crate::footprints::winter_footing(self.weather.snowpack.cover(person.y), person.y, ground.glacier, temp)
+                    crate::footprints::winter_footing(self.weather.snowpack.cover(person.y), ground.glacier, temp)
                 } else if !adventure && (scene.snow || ground.glacier) {
                     Some("snow")
                 } else { None };

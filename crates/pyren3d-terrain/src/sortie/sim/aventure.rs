@@ -37,7 +37,8 @@ mod supplies;
 mod terrain;
 pub use crate::ridges::RIDGE_DATA;
 pub use journey::{
-    ClimbOrder, Discipline, DisciplineProgress, Fall, Journey, OffRoute, Party, RockAction,
+    seasonal_ground, ClimbOrder, Discipline, DisciplineProgress, Fall, Journey, OffRoute, Party,
+    RockAction,
 };
 pub use supplies::{forecast_profile, ForecastTerrain, Itinerary, Supplies};
 pub use terrain::{reference_height, terrain_at, TerrainReading, REFERENCE_LEVEL};
