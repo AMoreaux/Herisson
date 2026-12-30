@@ -44,7 +44,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
         <link rel="stylesheet" href="adventure-storage.css"><link rel="stylesheet" href="adventure-tutorial.css">
         <body data-account="alice" data-adventure ${mobile ? "data-mobile" : ""}>
           <dialog id="av-dialog" class="av-dialog" data-book><header><button data-av="back">‹</button>Carnet</header><div class="av-scroll">Journal</div></dialog>` });
-      if (!/^(adventure(-tutorial|-guide|-storage|-character|-ui)?|course-ui|live-panel)\.(js|css)$/.test(file)) return route.abort();
+      if (!/^(adventure(-tutorial|-guide|-storage|-character|-ui)?|course-ui|live-panel|language)\.(js|css)$/.test(file)) return route.abort();
       return route.fulfill({ contentType: file.endsWith(".js") ? "text/javascript" : "text/css",
         body: await readFile(new URL(file, viewer)) });
     });

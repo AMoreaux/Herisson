@@ -1,7 +1,9 @@
+import { matchesSource } from "./language.js";
+
 // Live updates must not unmount the pane being read. Even a temporary collapse
 // can clamp the scroll position or cancel an ongoing touch gesture.
 export function setText(node, value) {
-  if (node.textContent !== value) node.textContent = value;
+  if (node.textContent !== value && !matchesSource(node.firstChild ?? node, value)) node.textContent = value;
 }
 
 // Only move a row that actually changed rank. Older browsers detach the row
@@ -67,14 +69,14 @@ function reconcileChildren(parent, next) {
 
 function updateNode(current, next) {
   if (current.nodeType !== Node.ELEMENT_NODE) {
-    current.data = next.data;
+    if (!matchesSource(current, next.data)) current.data = next.data;
     return;
   }
   for (const name of current.getAttributeNames()) {
     if (name !== "open" && !next.hasAttribute(name)) current.removeAttribute(name);
   }
   for (const { name, value } of next.attributes) {
-    if (current.getAttribute(name) !== value) current.setAttribute(name, value);
+    if (current.getAttribute(name) !== value && !matchesSource(current, value, name)) current.setAttribute(name, value);
   }
   reconcileChildren(current, next);
 }

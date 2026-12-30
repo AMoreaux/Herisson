@@ -367,6 +367,7 @@ const source = readFileSync(worker, "utf8");
 const revision = createHash("sha256");
 for (const file of [
   "offline.html", "offline.css", "offline.js", "itineraries.js",
+  "language.js", "locales/common.js", "locales/translate.js",
   "assets/itineraries.json", "assets/cretes-panorama.webp", "assets/app/mark.png",
 ]) {
   revision.update(readFileSync(join(dist, file)));

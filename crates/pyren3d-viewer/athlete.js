@@ -1,3 +1,4 @@
+import { mountLanguageChoice } from "./language.js";
 import { accountId, mountSignIns, takePrefill } from "./access.js";
 import { bibWarning, defaultBibName } from "./bib-account.js";
 import { zonesMarkup, mountZones } from "./heart-zones.js";
@@ -51,6 +52,7 @@ function writeDraft(input, value) {
 function identity(root, avatar, raceId, conflict) {
   const box = root.querySelector("#runner-identity");
   box.innerHTML = identityMarkup(avatar.appearance.sex, avatar.badge);
+  mountLanguageChoice(box);
   const alias = box.querySelector("#runner-name");
   const fallback = defaultBibName(accountId());
   alias.value = avatar.alias || fallback;
