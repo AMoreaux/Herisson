@@ -552,7 +552,7 @@ function renderTrip(parent, s, name, rows) {
     for (const row of rows.filter(r => r.propose)) {
       const guest = element(box, "div");
       guest.className = "party-member";
-      element(guest, "b", row.name);
+      element(guest, "b", row.name).translate = false;
       if (pending.has(row.id)) element(guest, "em", "Invitation envoyée");
       else {
         const send = button(guest, "Inviter", () => invite(row.id));
@@ -991,7 +991,10 @@ function renderMembers(parent, s, name) {
     row.dataset.member = m.id;
     const label = own ? "Moi" : name(m.id);
     initials(row, label);
-    element(row, "b", label + (m.id === s.leader ? " · chef" : ""));
+    const member = element(row, "b");
+    if (own) member.textContent = label;
+    else element(member, "bdi", label).translate = false;
+    if (m.id === s.leader) member.append(" · chef");
     const gear = own && (!s.expedition || s.expedition.states[m.id] === "walking");
     const state = element(row, "em", gear ? equipment(m) : memberStatus(s, m));
     if (!own) state.dataset.gap = m.id;
@@ -1058,7 +1061,7 @@ function renderMember(s, member, name, rows) {
   identity.className = "party-identity";
   initials(identity, name(id));
   const person = element(identity, "span");
-  element(person, "strong", name(id));
+  element(person, "strong", name(id)).translate = false;
   const status = element(person, "small");
   const gear = equipment(member) + (member.rope ? " · Corde 30 m" : "");
   if (id === s.leader) element(status, "span", "Chef du groupe");

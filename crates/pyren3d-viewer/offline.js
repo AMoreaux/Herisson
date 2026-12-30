@@ -1,6 +1,13 @@
 // Only static, public route data is available here, without any account code.
 import { catalogue, selectEntries, types, escape, distance, climb } from "./itineraries.js";
 
+import { savedLanguage } from "./language.js";
+import { createTranslator, localizePage } from "./locales/translate.js";
+import common from "./locales/common.js";
+
+const language = savedLanguage();
+if (language !== "fr") localizePage(document, createTranslator(common))(language);
+
 const results = document.querySelector("section");
 const count = document.querySelector("h2");
 const search = document.querySelector("input");
@@ -77,7 +84,7 @@ try {
     const matches = selectEntries(entries, { query: search.value, range: range.value });
     count.textContent = matches.length > 1 ? matches.length + " parcours" : matches.length ? "1 parcours" : "Aucun parcours";
     results.innerHTML = matches.map(r => `<article>
-      <div><strong>${escape(r.dest)}</strong><small>Depuis ${escape(r.from)}</small>
+      <div><strong translate="no">${escape(r.dest)}</strong><small>Depuis ${escape(r.from)}</small>
         <small>${types[r.kind]} · ${escape(r.grade)}</small></div>
       <div>${distance(r.m)}<small>${climb(r.up)}</small></div>
     </article>`).join("");

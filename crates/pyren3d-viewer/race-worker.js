@@ -2,6 +2,7 @@
 // independent. Never cache requests from player sessions or API responses.
 const files = [
   "/offline.html", "/offline.css", "/offline.js", "/itineraries.js",
+  "/language.js", "/locales/common.js", "/locales/translate.js",
   "/assets/itineraries.json", "/assets/cretes-panorama.webp", "/assets/app/mark.png",
 ];
 const prefix = "pyrenees3d-trails-";
@@ -22,7 +23,7 @@ const publicFile = path => typeof path === "string" && (
   || /^\/assets\/huts\/[\w-]+\.(?:webp|bin)$/.test(path)
   || /^\/assets\/climbing\/[\w-]+\.webp$/.test(path)
   || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief|style-illustre|style-diorama|style-realiste)\.webp|(?:relief-loading|navigation|race-pack|refuge-quests|refuge-services)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3|sons\/massif\.mp3|tampon\.mp3)$/.test(path)
-  || /^\/(?:climbing|sports)\/[\w-]+\.js$/.test(path)
+  || /^\/(?:climbing|sports|locales)\/[\w-]+\.js$/.test(path)
   || path === "/wing-school_bg.wasm"
   || path === "/climbing/three.core.js" || path === "/three-license.txt"
   || /^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(path)

@@ -1,3 +1,5 @@
+import { gameText } from "./language.js";
+import { setText } from "./live-panel.js";
 import { mountStudio } from "./adventure-studio.js";
 import { effortPreview, hungerAdvice } from "./adventure-guide.js";
 import { coursePip } from "./course-pip.js";
@@ -76,10 +78,7 @@ function updateSlider(el, n) {
 }
 const by = (id) => document.getElementById(id);
 const read = (id) => by(id)?.textContent || "";
-const set = (id, value) => {
-  const el = by(id);
-  if (el.textContent !== String(value)) el.textContent = value;
-};
+const set = (id, value) => setText(by(id), String(value));
 const call = (cmd, intensity, extra) =>
   JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-" + cmd, intensity, ...extra })));
 const control = (name, value) => call("control", undefined, { name, value });
@@ -1616,7 +1615,7 @@ function init() {
         panel("");
         return by("mp-toggle")?.click();
       case "cancel-action":
-        if (read("rh-undo") !== "Confirmer") return set("rh-undo", "Confirmer");
+        if (read("rh-undo") !== gameText("Confirmer")) return set("rh-undo", "Confirmer");
         call("use", undefined, { kind: "cancel-stop" });
         set("rh-undo", "Annuler");
         clearEta();

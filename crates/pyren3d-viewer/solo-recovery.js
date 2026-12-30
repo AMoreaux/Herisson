@@ -1,3 +1,4 @@
+import { gameText } from "./language.js";
 import { accountId } from "./access.js";
 
 const week = 7 * 86400000;
@@ -182,7 +183,7 @@ export async function showSoloResume(root, signal) {
     <button type="button">Effacer</button>`;
   banner.querySelector("span").textContent = saveSummary(previous);
   banner.querySelector("button").onclick = async () => {
-    if (accountId() !== id || !confirm("Effacer la reprise de cette sortie sur cet appareil ?")) return;
+    if (accountId() !== id || !confirm(gameText("Effacer la reprise de cette sortie sur cet appareil ?"))) return;
     try {
       const removed = await storage(id, previous.writer, null);
       banner.remove();

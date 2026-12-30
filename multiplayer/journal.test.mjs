@@ -163,7 +163,7 @@ async function fixture(t, native = false, viewer = false) {
       return res.end('<meta name="aventure-cloud" content="1"><body data-adventure></body>');
     }
     if (
-      /^\/(adventure-(cloud|handoff|sync|verified|records|records-board|presence|party|relay)|project)\.js$/.test(
+      /^\/(adventure-(cloud|handoff|sync|verified|records|records-board|presence|party|relay)|language|project)\.js$/.test(
         req.url,
       )
     ) {
