@@ -22,6 +22,7 @@ mod climb_log;
 mod cold;
 mod conditioning;
 mod conditions;
+pub use conditions::seasonal_ground;
 mod disciplines;
 mod discoveries;
 pub use disciplines::{Discipline, DisciplineProgress};

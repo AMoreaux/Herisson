@@ -1407,7 +1407,8 @@ async function checkFollowAlert(page) {
     document.body.insertAdjacentHTML("beforeend",
       '<div id="race-hud" data-view="adventure"><div id="rh-mobile" style="height:100dvh">' +
       '<div id="rh-dots"><button data-page="terrain" aria-current="false">Terrain</button></div></div></div>' +
-      '<div id="av-quick"><div id="av-celebration"><div>Succès débloqué</div></div></div>' +
+      '<div id="av-quick"><button data-av="pack" hidden>Frontale · 87 %</button>' +
+      '<div id="av-celebration"><div>Succès débloqué</div></div></div>' +
       '<div id="trail-pill" class="is-alert">Suivi interrompu · pente trop raide</div>');
     return navigation(() => ({}), () => {});
   });
@@ -1417,11 +1418,18 @@ async function checkFollowAlert(page) {
       await page.evaluate(({ compass, watch }) => {
         compass.update({ adventure: true, journal: { position: [0, 0], heading: 0, watch } });
         const message = document.querySelector("#trail-pill");
+        const lamp = document.querySelector('#av-quick [data-av="pack"]');
+        lamp.hidden = innerHeight < innerWidth;
+        // The toolbar above the status takes one row in portrait.
+        lamp.style.marginTop = "48px";
+        message.textContent = lamp.hidden ? "Suivi interrompu · pente trop raide"
+          : watch ? "Neige fraîche sur un versant à 41°. Utilise des crampons et un piolet adaptés."
+          : "Névé gelé sur un versant à 23°. Chausse des crampons.";
         // Exercise wrapping even when the host platform has a narrow fallback font.
         message.style.letterSpacing = watch && innerWidth === 320 ? "1.5px" : "";
         const pill = message.getBoundingClientRect();
         if (!pill.width || pill.left < 0 || pill.right > innerWidth) throw Error("Follow alert off screen");
-        for (const control of document.querySelectorAll("#av-compass button:not([hidden]), #rh-mobile, #av-celebration")) {
+        for (const control of document.querySelectorAll("#av-compass button:not([hidden]), #rh-mobile, #av-celebration, #av-quick [data-av=pack]")) {
           const box = control.getBoundingClientRect();
           if (box.width && pill.right > box.left && pill.left < box.right && pill.top < box.bottom && pill.bottom > box.top)
             throw Error(`Follow alert overlaps ${control.id || control.className} at ${innerWidth}x${innerHeight}, watch=${watch}, alert=${pill.width}x${pill.height}, top=${box.top}`);

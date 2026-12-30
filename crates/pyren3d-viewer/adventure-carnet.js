@@ -191,7 +191,10 @@ export function summitGoal(s, edit = false) {
     ["Cumuler 3 km", earned("3 km")],
     ["Cumuler 500 m de D+", earned("500 m D+")],
     ...(high ? [["Atteindre un premier sommet", earned("Premier sommet")]] : []),
-    ...(high || goal.access?.crampons ? [["Obtenir des crampons au refuge", items.some(i => i.kind === "crampons" && (i.qty || i.reserve))]] : []),
+    ...(goal.access?.crampons ? [[
+      "Obtenir des crampons au refuge pour " + (goal.access.partyIce ? "le passage glaciaire" : "la pente enneigée"),
+      items.some(i => i.kind === "crampons" && (i.qty || i.reserve)),
+    ]] : []),
     ...(minimum > 1 || high ? [[minimum > 1 ? "Réunir une cordée de " + minimum + " ou plus" : "Faire une première cordée", minimum > 1 ? s.status.size >= minimum : earned("Première cordée")]] : []),
     ["Atteindre " + goal.name, goal.done],
   ] : [];

@@ -1740,11 +1740,18 @@ body[data-mobile][data-adventure]:not(:has(#race-hud[data-map])) {
   }
   &:has(#trail-pill:not([hidden])) {
     & #av-quick #av-feed { margin-top: 64px; }
+    @media (orientation: portrait) {
+      /* The headlamp status can wrap onto the first line of the gear alert. */
+      &:has(#av-quick [data-av="pack"]:not([hidden])) {
+        --pack-offset: 48px;
+        & #trail-pill { margin-top: var(--pack-offset); }
+      }
+    }
     /* Allow extra wrapping with the watch and wider fallback fonts. */
-    --alert-clearance: 178px;
+    --alert-clearance: calc(220px + var(--pack-offset, 0px));
     @media (orientation: portrait) and (max-width: 380px) {
       & #trail-pill { font-size: 13px; padding-inline: 8px; }
-      &:has(#av-compass.with-map:not([hidden])) { --alert-clearance: 220px; }
+      &:has(#av-compass.with-map:not([hidden])) { --alert-clearance: calc(250px + var(--pack-offset, 0px)); }
     }
     @media (orientation: landscape) and (max-height: 540px) {
       --alert-clearance: 110px;
