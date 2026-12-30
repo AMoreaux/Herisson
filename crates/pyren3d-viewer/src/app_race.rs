@@ -270,7 +270,7 @@ impl App {
         let eye = self.camera.position;
         self.race = Some(scene);
         let ground = self.ground_at(eye.x, eye.z);
-        let (vp, inv) = self.camera.matrices(self.gpu_aspect(), ground);
+        let (vp, sky_rays) = self.camera.matrices(self.gpu_aspect(), ground);
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
         self.refuge_terrain();
@@ -316,8 +316,14 @@ impl App {
             .filter_map(|id| self.meshes.get(id).map(|m| (*id, m)))
             .collect();
         if self.gpu.as_mut().is_some_and(|gpu| {
-            gpu.render(vp, inv, eye, &meshes, [0.; 4], self.render_ratio as f32)
-                && gpu.runner.loaded()
+            gpu.render(
+                vp,
+                sky_rays,
+                eye,
+                &meshes,
+                [0.; 4],
+                self.render_ratio as f32,
+            ) && gpu.runner.loaded()
         }) && !self.canvas.has_attribute("data-filming")
         {
             self.canvas.set_attribute("data-filming", "").ok();

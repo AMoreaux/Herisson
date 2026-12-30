@@ -11,7 +11,7 @@ struct NightLight {
 
 struct Frame {
     view_proj: mat4x4<f32>,
-    inv_view_proj: mat4x4<f32>,
+    sky_rays: mat4x4<f32>,
     camera_pos: vec4<f32>, // w: -1 landscape lakes, 0 local only, 1 map
     // w = 0 for standard shading, 1..2 from illustrated trail to atlas.
     sun_dir: vec4<f32>,
@@ -364,23 +364,45 @@ fn sun_air(color: vec3<f32>, dir: vec3<f32>, dist: f32) -> vec3<f32> {
     return mix(color,exposed-excess+excess/(1.+3.6*excess),weight);
 }
 
+struct CloudMask {
+    density: f32, // Local thickness for the sunlit rim.
+    opacity: f32, // Shared by the sky and the separate star pass.
+}
+
+// These colours are already dark. Soften the lunar and cloud attenuation
+// to keep the silhouette of the peaks visible on moonless nights.
+fn night_sky_gain() -> f32 {
+    return sqrt(frame.night.sky);
+}
+
+fn cloud_mask(field: f32, height: f32) -> CloudMask {
+    // Merge grazing rays into the horizon to avoid thin, flickering stripes.
+    let resolved = smoothstep(0.08,0.36,height);
+    let width = mix(0.46,0.09,resolved);
+    let day = smoothstep(-width,width,field);
+    let veil = smoothstep(-0.31,0.63,field);
+    let density = mix(day,veil,night());
+    return CloudMask(density,density*resolved*smoothstep(0.,0.14,frame.atmosphere.x));
+}
+
 fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let cover = frame.atmosphere.x;
     if cover <= 0.0 || dir.y <= 0.0 { return sky; }
     let field = cloud_bank(frame.camera_pos.xyz,dir);
     let bank = field - 1.35*(cover-0.5);
-    // A grazing ray spans many cloud cells in a single pixel. Merge them
-    // into the horizon instead of drawing thin, flickering stripes.
-    let resolved = smoothstep(0.08,0.36,dir.y);
-    let width = mix(0.46,0.09,resolved);
-    let mask = smoothstep(-width,width,field);
+    let mask = cloud_mask(field,dir.y);
     let edge = 1.0-0.55*smoothstep(-0.24,-0.15,bank)-0.45*smoothstep(0.06,0.18,bank);
     let tone = mix(frame.fog.rgb,frame.horizon.rgb,edge) * vec3<f32>(0.82,0.9,1.0);
     let sunset = mix(vec3<f32>(0.76,0.61,0.69),vec3<f32>(1.0),daylight());
-    let cloud = tone*sunset*(0.76+0.37*edge)*(1.0-night()*0.72) + 0.3*frame.atmosphere.w;
+    let cloud = tone*sunset*(0.76+0.37*edge);
+    // At night the dense underside is darker than the wisps around it.
+    let wisps = 1.-smoothstep(-0.2,0.65,field);
+    let moonlit = mix(vec3<f32>(0.009,0.015,0.041),vec3<f32>(0.041,0.068,0.15),wisps)
+        * night_sky_gain();
     let lining = (1.-smoothstep(0.,0.16,abs(field)))*max(dot(dir,frame.sun_dir.xyz),0.);
-    var backlit = cloud + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
-    if frame.photo_gain.w > 0. && mask > 0. && resolved > 0. {
+    var backlit = mix(cloud,moonlit,night()) + 0.3*frame.atmosphere.w
+        + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
+    if frame.photo_gain.w > 0. && mask.opacity > 0. {
         // Probe the sun-facing side of the drifting volume above the
         // visible cloud base. Dense columns screen the direct component.
         let sun = frame.sun_dir.xyz;
@@ -391,12 +413,12 @@ fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
         let far = ridge_noise(cloud_uv(base + 2. * step_sun));
         let column = max(0., 0.64 * near + 0.36 * far + 1.35 * (cover - 0.5) + 0.2);
         let transmission = exp(-1.65 * column);
-        let silver = pow(max(0., dot(dir, sun)), 12.) * (1. - mask);
+        let silver = pow(max(0., dot(dir, sun)), 12.) * (1. - mask.density);
         backlit *= mix(vec3<f32>(0.69,0.75,0.84), vec3<f32>(1.09), transmission);
         backlit += frame.sun_light.rgb * transmission * silver * 0.58;
     }
     let ivory = mix(vec3<f32>(0.62,0.44,0.48),vec3<f32>(1.,0.86,0.68),step(0.42,edge));
-    return mix(sky,mix(backlit,ivory,diorama()*0.68),mask*resolved*smoothstep(0.0,0.14,cover));
+    return mix(sky,mix(backlit,ivory,diorama()*0.68),mask.opacity);
 }
 
 // Preserve colour separation in shade, but let overcast conditions cool
@@ -894,7 +916,7 @@ fn through_valley(source: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 
 struct SkyOut {
     @builtin(position) clip: vec4<f32>,
-    @location(0) clip_xy: vec2<f32>,
+    @location(0) ray: vec3<f32>,
 }
 
 @vertex
@@ -905,8 +927,9 @@ fn vs_sky(@builtin(vertex_index) vertex_index: u32) -> SkyOut {
         vec2<f32>(-1.0, 3.0),
     );
     var out: SkyOut;
-    out.clip_xy = positions[vertex_index];
-    out.clip = vec4<f32>(out.clip_xy, 0.999, 1.0);
+    let xy = positions[vertex_index];
+    out.clip = vec4<f32>(xy, 0.999, 1.0);
+    out.ray = (frame.sky_rays * vec4<f32>(xy, 1., 0.)).xyz;
     return out;
 }
 
@@ -939,11 +962,22 @@ fn convective_clouds(color: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
     return sky;
 }
 
+// Above the ridges a clear patch quickly deepens to indigo, even on a
+// partly cloudy night. Keep the terrain's fog colour at the horizon.
+fn sky_background(dir: vec3<f32>) -> vec3<f32> {
+    var base: vec3<f32>;
+    if cretes() { base = ridge_sky(dir); } else { base = sky_gradient(dir); }
+    let dark = (1.-smoothstep(-0.22,-0.065,frame.sun_dir.y))*smoothstep(-0.03,0.09,dir.y);
+    if dark <= 0. { return base; }
+    let rim = exp(-7.*max(0.,dir.y));
+    let blue = mix(vec3<f32>(0.002,0.004,0.018),vec3<f32>(0.053,0.082,0.17),rim);
+    return mix(base,blue*night_sky_gain()+0.30*frame.atmosphere.w,dark);
+}
+
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
-    let world = frame.inv_view_proj * vec4<f32>(in.clip_xy, 1.0, 1.0);
-    let dir = normalize(world.xyz / world.w - frame.camera_pos.xyz);
-    let stars = milky_way(dir) + meteor_streak(dir);
+    let dir = normalize(in.ray);
+    let background = sky_background(dir) + milky_way(dir) + meteor_streak(dir);
     if frame.film.w == 1. {
         // An imaginary eclipse over the southern ridge. The two disks are
         // in world space so the camera can look away during totality.
@@ -957,12 +991,11 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let ray = atan2(dir.y-axis.y,dir.x);
         let stream = 0.7+0.18*sin(ray*5.)+0.12*cos(ray*13.);
         let corona = exp(-max(0.,r-0.064)*29.*stream)+0.14*exp(-r*4.);
-        let sky = select(sky_gradient(dir),ridge_sky(dir),cretes()) + stars;
         let bead = 1.-smoothstep(0.002,0.046,abs(travel-0.032));
         let rim = normalize(axis-vec3<f32>(0.064,0.,0.));
         let diamond = vec3<f32>(1.,0.82,0.47)*bead*exp(-distance(dir,rim)*31.);
         let light = diamond + vec3<f32>(1.,0.86,0.61)*face*2. + vec3<f32>(0.88,0.93,1.)*corona*(1.-daylight*0.62);
-        let color = mix(sky+light,sky*0.13+vec3<f32>(0.003,0.005,0.012),moon*face+moon*(1.-face)*(1.-daylight));
+        let color = mix(background+light,background*0.13+vec3<f32>(0.003,0.005,0.012),moon*face+moon*(1.-face)*(1.-daylight));
         return vec4<f32>(through_valley(color,frame.camera_pos.xyz+dir*30000.),1.);
     }
     if cretes() {
@@ -971,15 +1004,14 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let radius = 0.033+0.021*frame.ridge_rim.w;
         let disc = 1.-smoothstep(radius-0.002,radius+0.002,d);
         let halo = 1.-smoothstep(radius,0.42,d);
-        let sky = high_clouds(ridge_sky(dir)+stars + frame.disc.rgb*(disc+0.58*halo*halo)*frame.disc.w,dir);
+        let sky = high_clouds(background + frame.disc.rgb*(disc+0.58*halo*halo)*frame.disc.w,dir);
         return vec4<f32>(through_valley(rainbow(sun_air(convective_clouds(ridge_clouds(lunar_sky(sky,dir),dir),dir),dir,30000.),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
-    var sky = sky_gradient(dir) + stars;
     let sun = normalize(frame.sun_dir.xyz);
     let alignment = max(dot(dir, sun), 0.0);
     let disc = smoothstep(0.9992, 0.9997, alignment);
     let halo = pow(alignment, 64.0) * 0.45;
-    sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
+    var sky = background + frame.disc.rgb * (disc + halo) * frame.disc.w;
     sky = lunar_sky(sky,dir);
     if frame.cloud_sheet.w > 0.5 || frame.sun_dir.y < -0.035 || frame.moon.y > 0. { sky = ridge_clouds(sky,dir); }
     sky = convective_clouds(sky,dir);
@@ -1359,7 +1391,7 @@ fn lake_view(world: vec3<f32>, ray: vec3<f32>, spread: f32) -> vec3<f32> {
 
 fn lake_sky(ray: vec3<f32>) -> vec3<f32> {
     let sun = frame.sun_dir.xyz;
-    let sky = select(sky_gradient(ray),ridge_sky(ray),cretes()) + milky_way(ray);
+    let sky = sky_background(ray) + milky_way(ray);
     let alignment = clamp(dot(ray,sun),0.,1.);
     let shine = (1.55*smoothstep(0.9983,0.9997,alignment)+0.29*pow(alignment,58.))
         *frame.disc.w*(1.-smoothstep(0.58,0.95,frame.atmosphere.x));

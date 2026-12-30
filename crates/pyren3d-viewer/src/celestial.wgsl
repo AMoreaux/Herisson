@@ -38,20 +38,23 @@ fn vs_star(@location(0) data: vec4<f32>, @builtin(vertex_index) i: u32) -> StarO
     let dark = 1.-smoothstep(-0.15-0.14*faint,-0.035-0.13*faint,frame.sun_dir.y);
     if dark <= 0. || dir.y <= 0. || clip.w <= 0. || any(abs(clip.xy)>vec2<f32>(clip.w*1.1)) { return out; }
     if distance(dir,frame.moon.xyz) < lunar_radius() { return out; }
-    var trans = smoothstep(0.,0.24,dir.y)*(1.-smoothstep(0.58,0.99,frame.atmosphere.x));
+    var trans = smoothstep(0.,0.19,dir.y)*(1.-smoothstep(0.58,0.99,frame.atmosphere.x));
     if frame.atmosphere.x > 0. {
-        trans *= 1.-smoothstep(-0.09,0.09,cloud_bank(frame.camera_pos.xyz,dir));
+        let field = cloud_bank(frame.camera_pos.xyz,dir);
+        trans *= 1.-cloud_mask(field,dir.y).opacity;
     }
     trans *= 1.-valley_cloud(frame.camera_pos.xyz+dir*30000.).a;
     trans *= 1.-frame.night.lunar_power*(0.2+0.58*faint);
     let quad = array<vec2<f32>,6>(vec2<f32>(-1.,-1.),vec2<f32>(1.,-1.),vec2<f32>(1.,1.),
                                   vec2<f32>(-1.,-1.),vec2<f32>(1.,1.),vec2<f32>(-1.,1.));
     out.uv = quad[i];
-    let radius = (2.1 + 3.2*(1.-faint))*clamp(frame.params.w,1.,2.);
+    // Keep even the faint cores wide enough to cross pixel boundaries
+    // smoothly when the camera turns on a single-density display.
+    let radius = (3.0 + 2.3*(1.-faint))*clamp(frame.params.w,1.,2.);
     let offset = out.uv*2.*radius/frame.params.yz;
     out.clip = vec4<f32>(clip.xy+offset*clip.w,0.998*clip.w,clip.w);
-    let tint = mix(vec3<f32>(0.59,0.76,1.),vec3<f32>(1.,0.65,0.37),smoothstep(-0.18,1.65,data.w));
-    out.color = tint*dark*trans*1.65*exp2(-0.64*data.z);
+    let tint = mix(vec3<f32>(0.66,0.82,1.),vec3<f32>(1.,0.76,0.52),smoothstep(-0.18,1.65,data.w));
+    out.color = tint*dark*trans*3.1*exp2(-0.57*data.z);
     return out;
 }
 
