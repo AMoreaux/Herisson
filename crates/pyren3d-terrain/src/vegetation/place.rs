@@ -591,6 +591,31 @@ pub fn exclusion_factor(kind: ExclusionKind, distance: f32) -> f32 {
 const FIELD_BUCKET_M: f64 = 32.0;
 const MAX_RAMP_M: f64 = 40.0;
 
+/// Horizontal footprint of a draped trail. Re-draping changes only its height.
+pub struct TrailFootprint {
+    lo: [f32; 2],
+    hi: [f32; 2],
+}
+
+impl TrailFootprint {
+    pub fn new(points: &[[f32; 3]]) -> Self {
+        let mut lo = [f32::INFINITY; 2];
+        let mut hi = [f32::NEG_INFINITY; 2];
+        if points.len() >= 2 {
+            for &[x, _, z] in points {
+                lo = [lo[0].min(x), lo[1].min(z)];
+                hi = [hi[0].max(x), hi[1].max(z)];
+            }
+        }
+        Self { lo, hi }
+    }
+
+    /// Keep the original inclusive 60 m margin for exclusions near a tile.
+    pub fn near(&self, lo: [f64; 2], hi: [f64; 2]) -> bool {
+        (0..2).all(|i| f64::from(self.hi[i]) >= lo[i] - 60. && f64::from(self.lo[i]) <= hi[i] + 60.)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Shape {
     Segment([f64; 2], [f64; 2]),
@@ -821,6 +846,16 @@ impl TileJob {
         let mut job = Self::new(col, row, kind == JobKind::Clasts, rule);
         job.single = true;
         job.stage = kind.stage();
+        job
+    }
+
+    /// For an environment using the Maladeta canopy, an empty tree tile is
+    /// already complete. No ground, photo or exclusion lookup is needed.
+    pub fn with_mapped_canopy(kind: JobKind, col: i32, row: i32, rule: PhotoRule) -> Self {
+        let mut job = Self::of_kind(kind, col, row, rule);
+        if kind == JobKind::Trees && canopy::tile(col, row).len() == 0 {
+            job.stage = Stage::Done;
+        }
         job
     }
 
@@ -1419,6 +1454,35 @@ mod tests {
             items.sort_by_key(|p| (p.model, p.grid));
         }
         assert_eq!(nearby, full);
+    }
+
+    #[test]
+    fn trail_footprint_keeps_crossings_and_both_exclusion_edges_after_redrape() {
+        let near = |points: &[[f32; 3]]| TrailFootprint::new(points).near([-256., 0.], [0., 256.]);
+        assert!(!near(&[]));
+        assert!(!near(&[[-100., 0., 1.]]));
+        assert!(near(&[[-500., 3000., 7.], [300., 2000., 7.]]));
+        assert!(near(&[[-316., 3000., -60.], [-400., 0., -90.]]));
+        assert!(near(&[[60., 0., 316.], [100., 3000., 317.]]));
+        assert!(!near(&[[-316.01, 0., -60.], [-400., 0., -90.]]));
+        assert!(!near(&[[60., 0., 316.01], [100., 0., 317.]]));
+    }
+
+    #[test]
+    fn mapped_canopy_shortcut_only_completes_empty_tree_tiles() {
+        let mut world = flat(1450.);
+        world.mapped = true;
+        for rule in [PhotoRule::Cretes, PhotoRule::Relief, PhotoRule::FollowPhoto] {
+            for (col, row, empty) in [(-27, 18, true), (15, -15, true), (10, 28, false)] {
+                let job = TileJob::with_mapped_canopy(JobKind::Trees, col, row, rule);
+                assert_eq!(job.done(), empty);
+                let original = TileJob::of_kind(JobKind::Trees, col, row, rule);
+                assert_eq!(generate(job, &world), generate(original, &world));
+                for kind in [JobKind::Clasts, JobKind::Blocks, JobKind::Neves] {
+                    assert!(!TileJob::with_mapped_canopy(kind, col, row, rule).done());
+                }
+            }
+        }
     }
 
     #[test]

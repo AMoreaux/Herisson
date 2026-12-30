@@ -23,18 +23,20 @@ Lancer `node scripts/bench-adventure-mobile.cjs` depuis la racine. Le scénario 
 
 Le même test vérifie les deux silhouettes pour chaque article visible et chaque emplacement autorisé. Il contrôle que le jeu dessine le bon calque de vêtement, que chaque découpe a un fond transparent et que ses pixels diffèrent des autres.
 
-Sur ordinateur et téléphone, tester **Coureur** puis **Coureuse**. Dans **Personnage** et **Équipement > Sur moi**, vérifier la vue 2D en pied. Passer à **Tenue 3D**, essayer **Face** et **Dos** dans **Sur moi**, puis revenir à **Tenue 2D**. Essayer une polaire sous une veste. Vérifier le col, les poignets et les chevilles en vue agrandie. Avec un sac compatible, essayer les bâtons en alternant **En main** et **Au sac**. Fermer la fiche et vérifier que la tenue et le rangement d’origine restent intacts.
+Sur ordinateur et téléphone, tester **Coureur** puis **Coureuse**. Dans **Personnage** et **Équipement > Sur moi**, vérifier la vue 2D en pied. Vérifier l’absence de commande de rotation et de changement de vue. Ouvrir la fiche d’un article, agrandir son image puis la réduire. Essayer une polaire sous une veste. Vérifier le col, les poignets et les chevilles en vue agrandie. Avec un sac compatible, essayer les bâtons en alternant **En main** et **Au sac**. Fermer la fiche et vérifier que la tenue et le rangement d’origine restent intacts.
 
 Ouvrir **Équipement** sans sac puis avec une ceinture. Vérifier la vue d’ensemble et les deux mains. Au refuge, ouvrir puis fermer le coffre et la boutique avec **Échap**. Sur un 12 L, placer une barre en poche latérale. Essayer un 5 L et vérifier que le conflit est expliqué avant le remplacement. Tester aussi le passage au 5 L après avoir déplacé la barre.
+
+Au refuge gardé, avec un déficit hydrique de 13 ml et 45 g de glucides emportés, vérifier que **Sur moi** affiche les glucides et un seul trait avant **Vestiaire**. Le déficit reste visible dans la préparation du trajet. Vider la réserve d’eau et vérifier que le sac le signale.
 
 Avec deux flasques, garder l’eau à gauche et préparer une boisson à droite. Vérifier le nom, les glucides et le volume sur la bonne bretelle. Refaire le test en choisissant la flasque avant la poudre, puis par glisser-déposer dans les deux sens. Sélectionner une poudre et une flasque compatible, puis une flasque contenant déjà une boisson. Vérifier que la confirmation disparaît et qu’aucune dose ne part dans la première flasque. Les bâtons dans les mains en marche, vérifier que le tuyau permet de boire et que la préparation réclame une main libre.
 
 Au refuge sur grand écran, ouvrir un kit enregistré et chercher une barre dans la liste. Effacer la recherche et filtrer sur l’eau. Sélectionner une pastille puis une flasque vide. Vérifier que seule cette flasque attend une pastille et que le kit reste ouvert.
 
-Avec une purée en main et deux dans le sac, ouvrir **Fiche** depuis le sac. Déplacer une portion vers la ceinture avant. Vérifier le délai du sac et la présence d’une purée à chaque endroit. Avec deux purées identiques en main, sélectionner la main droite puis ouvrir le sac en 3D et y ranger la portion. La main gauche doit rester occupée.
+Avec une purée en main et deux dans le sac, ouvrir **Fiche** depuis le sac. Déplacer une portion vers la ceinture avant. Vérifier le délai du sac et la présence d’une purée à chaque endroit. Avec deux purées identiques en main, sélectionner la main droite puis ouvrir les rangements du sac et y ranger la portion. La main gauche doit rester occupée.
 
-1. Sur le gilet 5 L, sélectionner la barre puis saisir la flasque sans la sélectionner. Vérifier que les repères correspondent à la flasque. Viser le point sur la bretelle libre puis sa légende. Vérifier que les deux mettent en évidence le même raccourci.
-2. Saisir une ration dans une poche du sac. Maintenir le doigt sur **Dos**, viser une poche du short depuis le plateau et relâcher. Vérifier l’emplacement, le délai et la quantité restante. Refaire le geste en relâchant hors cible. Le contenu doit rester inchangé.
+1. Sur le gilet 5 L, sélectionner la barre puis saisir la flasque sans la sélectionner. Vérifier que les destinations correspondent à la flasque. Viser la case de la bretelle libre puis sa ligne dans la liste. Vérifier que les deux mettent en évidence le même raccourci.
+2. Vérifier que la poche arrière est accessible en même temps que les bretelles. Saisir une ration dans une poche du sac, viser une poche du short depuis le plateau et relâcher. Vérifier l’emplacement, le délai et la quantité restante. Refaire le geste en relâchant hors cible. Le contenu doit rester inchangé.
 3. Dans **Équipement**, sous **Sur moi**, glisser la barre vers une main, changer de côté puis remettre la barre dans le sac. Vérifier aussi le déplacement par les boutons de la fiche. Au refuge, déposer et reprendre un objet déjà possédé via le coffre.
 4. Hors refuge, glisser une pile de trois purées Baouw du compartiment principal du sac de 5 L vers la main droite. Après les 12 secondes de jeu annoncées, vérifier que la main gauche est libre et que deux purées restent dans le sac. Manger celle de droite doit libérer la main sans nouvel accès au sac.
 5. Avec trois purées, en placer une dans la ceinture avant du sac de 5 L, une en main et garder la dernière dans le compartiment principal. Vérifier **Manger ×1** en main et **×1** dans la barre. Manger les deux portions accessibles et vérifier que le raccourci disparaît. Les bâtons sur les fixations du 5 L doivent rester visibles.
@@ -799,6 +801,22 @@ Pour vérifier, comparer deux essais sur le même appareil à luminosité fixe. 
 2. En Économe, mesurer du début du chargement du moteur jusqu’à la première image du personnage avec `ground.level` à 6, en attendant la fin des commandes WebGPU. Distinguer une première ouverture dans un profil vierge et une seconde ouverture du même profil. Relever le débit, la latence et les octets réellement transférés. Un lien direct `#aventure` peut précharger le module pendant la lecture du catalogue après validation du compte.
 3. Aux Crabioules, basculer entre Économe et Équilibré sans bouger. Contrôler que les appuis, le D+ et le D− restent identiques. Les hauteurs des 341 tuiles régionales restent disponibles en mémoire. Seuls les maillages nécessaires à la vue sont construits au premier rendu. Le total alloué aux tampons au démarrage et le pic de mémoire GPU sont deux mesures distinctes.
 4. Activer la préparation hors ligne après le lancement. Le [service worker](../crates/pyren3d-viewer/race-worker.js) relit le manifeste, vérifie les empreintes des fichiers réutilisables et retente le réseau si une réponse du cache HTTP est périmée. Couper la connexion pendant une installation, reprendre puis contrôler le démarrage hors ligne. Une version incomplète doit laisser la dernière version validée disponible. Les cas de cache interrompu ou périmé se rejouent avec `node --test crates/pyren3d-viewer/adventure-cache.test.mjs`.
+
+### Comparer la fluidité en marche et en escalade
+
+Reprendre les deux distributions et les mêmes tuiles. En Économe, garder la caméra en Poursuite, le GPS en enregistrement et le recalage sur sentier désactivé. Fixer la date du jeu et avancer la simulation par pas de 1/30 s. Refaire au moins quatre paires en alternant la version qui passe en premier.
+
+| Parcours | Départ local (x, y) en mètres | Cap | Contrôle en mouvement |
+| --- | --- | --- | --- |
+| Arête des Crabioules | −6858,14 et 4676,91 | 292,27° | Avancer 8 s, sans faire varier la caméra |
+| Face des Crabioules | −6853,92652 et 4662,2 | 0° | Avec le kit d’escalade, avancer 45 s hors voie en été, sur plus de 50° |
+| Dalles claires | 2576,92 et 5589,85 | 270° | Lancer la montée sur la première longueur équipée pendant 20 s |
+
+1. Relever séparément le temps de calcul avant soumission et le temps jusqu’à la fin des commandes WebGPU. Comparer les médianes et les 95ᵉ percentiles par parcours. Distinguer les 30 premières images de la suite. Refaire un passage à 30 Hz en comptant les images terminées après l’échéance de 33,33 ms, retard de départ compris.
+2. Toutes les dix images, comparer les coordonnées, le cap, l’altitude, les appuis, le D+, le D− et la fatigue des bras en escalade. Le sol doit rester au niveau 6. Sur la longueur équipée, comparer séparément la position sur la corde et le sol sous la voie. La corde droite entre deux ancrages peut s’écarter de la paroi.
+3. Vérifier la continuité du dessin des sentiers en dépassant 48 m de déplacement puis en revenant sur ses pas. Tester un changement de qualité à l’arrêt et contrôler les pierres de gué au chargement du relief. Les tests de [sélection des tronçons](../crates/pyren3d-viewer/src/trail_window.rs) couvrent les traversées du rayon visible et les lacets. Les [tests de végétation](../crates/pyren3d-terrain/src/vegetation/place.rs) contrôlent les bords des exclusions et les tuiles sans arbres.
+
+Une fenêtre tactile émulée permet de reproduire les commandes et la taille de rendu. Pour évaluer la cadence à l’écran et l’effet de la chauffe, poursuivre sur téléphone.
 
 ## Mesurer Aventure sur un téléphone physique
 

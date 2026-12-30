@@ -1,6 +1,4 @@
 import { assetUrl } from "./public-assets.js";
-// A compact, on-demand 3D turntable. Keep the lightweight models for single
-// articles and browsers where the trail skeleton has not loaded yet.
 import { addGear, geometry } from "./gear-models.js";
 import { renderMesh, viewAngles } from "./gear-render.js";
 import { loadStudio, studioMesh } from "./gear-studio.js";
@@ -15,13 +13,11 @@ const steel = "#a9c5d5",
 const layers = ["top", "middle", "jacket"];
 const visible = new Set(["hand", "pocket", "flaskright", "strap", "worn"]);
 
-// Only a local turntable supplies an avatar id. A room portrait (even one
-// with missing data) must never borrow a local player's private equipment.
-function runnerMesh(avatar, guest, trial, part = "body") {
+// A room portrait must never borrow a local player's private equipment.
+function runnerMesh(look, part = "body") {
   const snapshot = globalThis.wasmBindings?.adventurePortrait;
-  if (!snapshot || (!avatar?.id && !guest)) return;
-  const mesh = snapshot(avatar?.id || "", guest ? JSON.stringify(guest) : "",
-    trial?.id || "", trial?.slot || "", part);
+  if (!snapshot || !look) return;
+  const mesh = snapshot("", JSON.stringify(look), "", "", part);
   if (!mesh) return;
   const [positions, indices, paint] = mesh;
   if (!indices.length) return;
@@ -45,7 +41,7 @@ export function npcLook(style, shirt, shoes = "") {
 }
 
 export function runnerHead(look, asleep) {
-  const mesh = runnerMesh(null, look, null, asleep ? "asleep" : "head");
+  const mesh = runnerMesh(look, asleep ? "asleep" : "head");
   return mesh && avatarFaces(mesh);
 }
 
@@ -60,7 +56,7 @@ export function avatarFaces(mesh) {
   ]);
 }
 
-// Decode the public appearance once for the room and the fallback turntable.
+// Decode the public appearance for the room and its visitor portraits.
 // The two pockets and hands are independent even when only the right is used.
 export function roomLook(look) {
   const [female, tone, hair, style, beard, fabric, cap] = look.style;
@@ -97,7 +93,7 @@ export function roomLook(look) {
 }
 
 export function visitorMesh(look) {
-  const mesh = runnerMesh(null, look);
+  const mesh = runnerMesh(look);
   if (mesh) return mesh;
   const { avatar, items } = roomLook(look);
   return previewMesh(avatar, items);
@@ -108,24 +104,7 @@ export function fittingItem(item) {
   return { ...item, slot };
 }
 
-function dressed(items, trial) {
-  const clothes = items.filter(i => i.qty !== 0 && visible.has(i.slot));
-  const top = trial && layers.includes(trial.kind) ? trial : clothes.reduce((best, i) =>
-    layers.indexOf(i.kind) > layers.indexOf(best?.kind) ? i : best, null);
-  const worn = clothes.filter(i => {
-    if (layers.includes(i.kind)) return i === top;
-    if (!trial) return true;
-    if (i.id === trial.id) return false;
-    if (i.slot !== trial.slot) return true;
-    if (i.slot === "hand") return !["poles","rope"].includes(trial.kind)
-      && !["poles","rope"].includes(i.kind) && i.side !== (trial.side || (trial.kind === "axe" ? "right" : "left"));
-    return !["pocket","flaskright"].includes(i.slot) && i.kind !== trial.kind;
-  });
-  if (trial) worn.push(trial);
-  return worn;
-}
-
-// Use the same face in the turntable and in a room without a loaded trail rig.
+// Use the same face when the trail rig has not loaded in the refuge.
 // The neck belongs to the torso, which moves independently of the portrait.
 export function previewHead(a, asleep = false, helmet = false) {
   const triangles = [], g = geometry(triangles);
@@ -301,134 +280,10 @@ export function previewMesh(avatar, items = []) {
   return triangles;
 }
 
-export function stageZoomLabel(stage) {
-  const action = stage.hasAttribute("data-expanded") ? "Réduire" : "Agrandir";
-  const subject = stage.hasAttribute("data-fitting") ? "l’essayage" : "la vue 3D";
-  stage.querySelector(".av-zoom-item").setAttribute("aria-label", action + " " + subject);
-}
-
-export function inspect(canvas, avatar, items, trial, ui) {
-  let mesh = avatar
-    ? runnerMesh(avatar, null, trial) || previewMesh(avatar, dressed(items, trial))
-    : previewMesh(null, items);
-  const bag = !avatar && items[0]?.kind === "bag";
-  let [angle, pitch] = avatar ? [.51, -.025] : bag ? [.49, .1] : viewAngles(items[0]?.kind);
-  const faces = canvas.closest?.(".av-outfit")?.querySelectorAll("[data-angle]");
-  if (faces) angle = ui?.outfitYaw ?? .22;
-  const initialAngle = angle, initialPitch = pitch;
-  const stage = canvas.closest?.(".av-stage");
-  const reset = stage?.querySelector(".av-reset-item");
-  let px = null, py = null,
-    frame;
-  const draw = (quality = 1) => {
-    if (canvas.onpointerdown !== start) return;
-    renderMesh(canvas, mesh, angle, pitch, quality);
-    if (faces) {
-      if (ui) ui.outfitYaw = angle;
-      for (const button of faces)
-        button.setAttribute("aria-pressed", String((Math.cos(angle) < 0) === !!Number(button.dataset.angle)));
-    }
-  };
-  function start(e) {
-    if (!e.isPrimary || e.button !== 0 || canvas.closest?.("[data-dragging]")) return;
-    px = e.clientX;
-    py = e.clientY;
-    canvas.setPointerCapture(e.pointerId);
-  }
-  canvas.onpointerdown = start;
-  for (const button of faces || []) button.onclick = () => {
-    angle = Number(button.dataset.angle) * Math.PI;
-    draw();
-  };
-  if (stage) {
-    delete canvas.dataset.studio;
-    reset.hidden = true;
-    reset.onclick = () => {
-      [angle, pitch] = mesh.angle || [initialAngle, initialPitch];
-      reset.hidden = true;
-      canvas.focus({ preventScroll:true });
-      draw(avatar ? 1 : 2);
-    };
-    const zoom = stage.querySelector(".av-zoom-item");
-    zoom.onclick = () => {
-      const open = stage.toggleAttribute("data-expanded");
-      zoom.setAttribute("aria-expanded", String(open));
-      stageZoomLabel(stage);
-      canvas.width = open ? 720 : 800;
-      canvas.height = open ? 720 : 480;
-      draw(avatar ? 1 : 2);
-    };
-  }
-  draw(avatar ? 1 : 2);
-  if (canvas.isConnected) {
-    // The equipment view can reuse the folded poles from the inventory
-    // thumbnail. Keep held tools on the trail rig, which owns their grip.
-    const mounted = faces && items.some(i => i.qty && i.slot === "strap" && i.kind === "poles")
-      && !items.some(i => i.qty && i.slot === "hand");
-    const model = loadStudio(avatar ? undefined : items[0]?.kind);
-    Promise.all([model, mounted ? loadStudio("poles") : null]).then(([studio, alpine]) => {
-      if (!studio || !canvas.isConnected || canvas.onpointerdown !== start) return;
-      const shades = avatar && { skin: skin[avatar.skin], hair: hair[avatar.hair], shorts: shorts[avatar.shorts] };
-      const visibleItems = avatar ? dressed(items, trial) : items;
-      if (avatar && items.some(i => i.slot === "hose" && i.qty)) visibleItems.push({ slot:"hose" });
-      const closeUp = studioMesh(studio, avatar, visibleItems, shades, alpine);
-      if (!closeUp) return;
-      mesh = closeUp;
-      if (mesh.angle) {
-        angle += mesh.angle[0] - initialAngle;
-        pitch += mesh.angle[1] - initialPitch;
-      }
-      canvas.dataset.studio = "ready";
-      if (avatar && canvas.hasAttribute("data-model")) {
-        canvas.width = 760;
-        canvas.height = 1040;
-      }
-      draw(avatar ? 1 : 2);
-    });
-  }
-  function turn(direction) {
-    if (reset) reset.hidden = false;
-    angle += direction * Math.PI / 8;
-    draw(avatar ? 1 : 2);
-  }
-  canvas.onkeydown = (e) => {
-    if (!avatar && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-      e.preventDefault();
-      if (reset) reset.hidden = false;
-      pitch += (e.key === "ArrowUp" ? 1 : -1) * Math.PI / 12;
-      draw(2);
-      return;
-    }
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    turn(e.key === "ArrowRight" ? 1 : -1);
-  };
-  canvas.onpointermove = (e) => {
-    if (px == null) return;
-    if (reset) reset.hidden = false;
-    angle += (e.clientX - px) * 0.021;
-    if (!avatar) pitch += (e.clientY - py) * .014;
-    px = e.clientX;
-    py = e.clientY;
-    if (!frame)
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        draw();
-      });
-  };
-  canvas.onpointercancel = canvas.onlostpointercapture = canvas.onpointerup = () => {
-    if (px == null) return;
-    px = null;
-    cancelAnimationFrame(frame);
-    frame = null;
-    draw(avatar ? 1 : 2);
-  };
-  return turn;
-}
-
 // Share only the finished image between cards, the hotbar and the wardrobe.
 // Spread initial renders across frames when a whole shelf enters the viewport.
 const previews = new Map(), queue = new Map();
+const thumbnailSize = 240;
 function copyPreview(canvas, image) {
   const ctx = canvas.getContext("2d");
   ctx.save();
@@ -438,25 +293,36 @@ function copyPreview(canvas, image) {
   canvas.dataset.studio = "ready";
 }
 
+function drawPreview(canvas, studio, item) {
+  // Do not enlarge a cached thumbnail or retain full-size item sheets.
+  const detail = canvas.width > thumbnailSize;
+  const cached = !detail && previews.get(item.id);
+  if (cached) return copyPreview(canvas, cached);
+
+  const mesh = studioMesh(studio, null, [item]);
+  if (!mesh) {
+    canvas.dataset.studio = "fallback";
+    return;
+  }
+  if (detail) {
+    renderMesh(canvas, mesh, ...mesh.angle);
+    canvas.dataset.studio = "ready";
+    return;
+  }
+  const image = document.createElement("canvas");
+  image.width = image.height = thumbnailSize;
+  renderMesh(image, mesh, ...mesh.angle);
+  if (previews.size >= 48) previews.delete(previews.keys().next().value);
+  previews.set(item.id, image);
+  copyPreview(canvas, image);
+}
+
 function drawPreviews() {
   const deadline = performance.now() + 6;
   for (const [canvas, { studio, item }] of queue) {
     queue.delete(canvas);
     if (!canvas.isConnected || canvas.dataset.preview !== item.id) continue;
-    let image = previews.get(item.id);
-    if (!image) {
-      const mesh = studioMesh(studio, null, [item]);
-      if (!mesh) {
-        canvas.dataset.studio = "fallback";
-        continue;
-      }
-      image = document.createElement("canvas");
-      image.width = image.height = 240;
-      renderMesh(image, mesh, ...mesh.angle);
-      if (previews.size >= 48) previews.delete(previews.keys().next().value);
-      previews.set(item.id, image);
-    }
-    copyPreview(canvas, image);
+    drawPreview(canvas, studio, item);
     if (performance.now() >= deadline) break;
   }
   if (queue.size) requestAnimationFrame(drawPreviews);
@@ -465,7 +331,7 @@ function drawPreviews() {
 export function thumbnail(canvas, item) {
   if (canvas.isConnected) {
     canvas.dataset.preview = item.id;
-    const cached = previews.get(item.id);
+    const cached = canvas.width <= thumbnailSize && previews.get(item.id);
     if (cached) return copyPreview(canvas, cached);
     canvas.dataset.studio = "loading";
     loadStudio(item.kind).then(studio => {

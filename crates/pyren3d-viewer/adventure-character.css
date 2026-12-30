@@ -132,14 +132,10 @@
   min-height: 0;
   min-width: 0;
   isolation: isolate;
-  --switch-top: clamp(10px, 2.4dvh, 26px);
-}
-.av-portrait {
   background: linear-gradient(90deg, transparent 72%, var(--night)),
     url("assets/adventure-character.webp") center 88% / cover;
 }
 .av-character .av-walker {
-  --slot: clamp(65px, min(8.8vw, 14dvh), 138px);
   height: 100%;
   padding: 0;
   border: none;
@@ -153,26 +149,19 @@
   justify-content: space-between;
   height: 100%;
   margin: 0 auto;
-  width: 73%;
+  pointer-events: none;
+  width: min(88%, 74dvh);
+  --slot: clamp(48px, min(7vw, 10dvh), 98px);
 }
 .av-character .av-wear > div {
   pointer-events: auto;
   z-index: 1;
   flex: none;
   gap: clamp(6px, 1.5dvh, 18px);
-  max-height: min(89%, 100% - 2 * (var(--switch-top) + 52px));
+  max-height: 92%;
   overflow-y: auto;
   scrollbar-width: thin;
   padding: 4px;
-}
-.av-character .av-wear canvas[data-model] {
-  position: absolute;
-  height: 90%;
-  width: 92%;
-  object-fit: contain;
-  top: 0;
-  left: 4%;
-  filter: drop-shadow(4px 6px 6px #03121c66);
 }
 .av-character .av-wear button {
   position: relative;
@@ -195,27 +184,6 @@
   border-radius: 0 0 10px 10px;
 }
 .av-character .av-wear button:is(:hover, :focus-visible) span { opacity: 1; }
-.av-turn {
-  position: absolute;
-  bottom: 13%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 44%;
-  display: flex;
-  justify-content: space-between;
-  pointer-events: none;
-}
-.av-character .av-turn button {
-  display: grid;
-  place-items: center;
-  padding: 5px;
-  width: 44px;
-  height: 44px;
-  background: #06162399;
-  border-radius: 50%;
-  pointer-events: auto;
-}
-.av-turn svg { width: 100%; height: 100%; stroke-width: 2.8; }
 /* Align the soles with the sunlit ledge. Keep the two equipment columns
    clear of both silhouettes, including on narrow screens. */
 .av-portrait canvas.av-portrait-art {
@@ -232,7 +200,7 @@
   object-position: center bottom;
   filter: drop-shadow(4px 4px 5px #071a2a66);
 }
-.av-portrait:not([data-outfit]):has([data-painted])::before {
+.av-portrait:has([data-painted])::before {
   content: "";
   position: absolute;
   left: 50%;
@@ -253,36 +221,7 @@
     linear-gradient(to right, black 80%, transparent);
   mask-composite: intersect;
 }
-.av-portrait[data-outfit] canvas.av-portrait-art,
-.av-portrait canvas.av-portrait-art[hidden],
-.av-portrait[data-outfit] .av-portrait-fallback,
-.av-portrait[data-outfit] .av-portrait-switch span:first-child,
-.av-portrait:not([data-outfit]) .av-portrait-switch span:last-child,
-.av-portrait:not([data-outfit]) .av-turn,
-.av-portrait canvas[data-model][hidden],
-.av-portrait .av-portrait-switch[hidden] { display: none; }
-.av-character .av-portrait-switch {
-  position: absolute;
-  z-index: 2;
-  top: var(--switch-top);
-  left: clamp(12px, 2vw, 36px);
-  min-height: 42px;
-  padding: 0 14px;
-  font-size: var(--av-small);
-  font-weight: 600;
-  color: white;
-  border: 1px solid #ffffff59;
-  border-radius: 24px;
-  background: #051729ce;
-}
-.av-portrait-switch span { display: flex; align-items: center; gap: 7px; }
-.av-portrait-switch svg { width: 18px; height: 18px; }
-.av-character .av-portrait-switch:hover { background: #16344c; border-color: var(--av-gold); }
-.av-portrait:not([data-outfit]) .av-wear {
-  pointer-events: none;
-  width: min(88%, 74dvh);
-  --slot: clamp(48px, min(7vw, 10dvh), 98px);
-}
+.av-portrait canvas.av-portrait-art[hidden] { display: none; }
 .av-character-info {
   display: flex;
   flex-direction: column;
@@ -421,8 +360,6 @@
   .av-dialog .av-roster button { font-size: clamp(13px, 1.7vw, 15px); gap: .35em; padding-inline: 1px; }
   .av-brand { font-size: 0; gap: 0; }
   .av-brand img { height: 38px; }
-  .av-character .av-wear { width: 92%; }
-  .av-turn { width: 53%; }
 }
 @media (max-width: 760px) and (min-height: 511px), (max-width: 499px) {
   .av-dialog[data-roster] > header { grid-template-columns: 42px 1fr auto 42px; gap: 0 6px; height: 94px; }
@@ -438,7 +375,6 @@
   .av-dialog .av-roster { grid-column: 2; }
   .av-dialog .av-roster button { font-size: 13px; gap: .3em; padding-inline: 0; }
   .av-character { grid-template-columns: minmax(0,1fr) minmax(360px,1fr); }
-  .av-character .av-walker { --slot: 54px; }
   .av-character .av-levels button { min-height: 42px; font-size: 13px; }
   .av-character-info { padding-right: 12px; }
 }
@@ -447,11 +383,6 @@
   .av-portrait {
     height: clamp(345px, 57dvh, 575px);
   }
-  .av-portrait:not([data-outfit]) .av-wear {
-    --slot: clamp(46px, 15vw, 69px);
-    width: min(96%, 520px);
-  }
-  .av-portrait .av-portrait-switch { min-height: 40px; padding-inline: 10px; }
   .av-portrait-fallback {
     mask-image: linear-gradient(black 57%, #0009 78%, transparent);
   }
@@ -459,11 +390,11 @@
     background-image: linear-gradient(transparent 80%, var(--night)), url("assets/adventure-character.webp");
     background-position: center 82%;
   }
-  .av-character .av-walker { --slot: clamp(50px, min(15vw, 8dvh), 82px); }
-  .av-character .av-wear { width: min(85%, 438px); }
+  .av-character .av-wear {
+    --slot: clamp(46px, 15vw, 69px);
+    width: min(96%, 520px);
+  }
   .av-character .av-wear > div { gap: 6px; }
-  .av-turn { width: min(51%, 262px); }
-  .av-character .av-turn button { width: 42px; height: 42px; }
   .av-character-info { overflow: visible; padding: 0 16px 16px; gap: 14px; }
   .av-identity > div { justify-content: space-between; }
   .av-identity > div span { font-size: 15px; padding: 0; border: 0; }
@@ -481,13 +412,11 @@
   .av-dialog[data-roster] > header strong { font-size: 13px; }
 }
 
-/* The turntable uses the whole panel. Only the two strips of equipment
-   intercept taps, so the player can rotate the model between the buttons. */
 .av-equipment > .av-outfit { display: grid; }
 .av-doll.av-outfit {
   container: outfit / size;
   position: relative;
-  grid-template: minmax(0, 1fr) auto / 100%;
+  grid-template: minmax(0, 1fr) / 100%;
   place-items: center;
   width: 100%;
   height: 100%;
@@ -514,25 +443,15 @@
   text-shadow: 0 2px 6px #000;
   pointer-events: none;
 }
-.av-doll.av-outfit > canvas[data-model] {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  background: none;
-  cursor: grab;
-  touch-action: pan-y;
-}
-.av-doll.av-outfit > canvas[data-model="3d"]:active { cursor: grabbing; }
 .av-doll.av-outfit > canvas[data-model="2d"] {
   width: 65%;
+  height: 100%;
+  max-height: none;
+  padding-block: 3cqh 5cqh;
+  background: none;
   object-fit: contain;
-  cursor: default;
-  padding-top: 2cqh;
+  touch-action: pan-y;
 }
-.av-doll.av-outfit > canvas[hidden],
-.av-doll.av-outfit:not([data-rotating]) [data-angle] { display: none; }
-.av-outfit[data-rotating] .av-face button { padding-inline: clamp(5px, 2cqw, 18px); }
-.av-outfit > canvas:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) {
   position: absolute;
   inset-block: max(32px, 12cqh) 6cqh;
@@ -574,27 +493,6 @@
   top: 4px;
   left: 4px;
 }
-.av-doll.av-outfit > .av-face {
-  display: flex;
-  gap: 0;
-  margin-bottom: clamp(6px, 3cqh, 24px);
-  border: 1px solid #8199ae;
-  background: #050f1ae8;
-}
-.av-outfit .av-face button {
-  min-height: 40px;
-  padding: 5px clamp(14px, 4.5cqw, 36px);
-  margin: -1px;
-  color: white;
-  font-size: var(--av-body);
-  border: 2px solid transparent;
-  background: transparent;
-}
-.av-outfit .av-face button[aria-pressed=true] {
-  color: var(--av-gold);
-  background: var(--av-selected);
-  border-color: var(--av-gold);
-}
 @container outfit (max-width: 480px) or (max-height: 380px) {
   .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) {
     inset-block: max(29px, 10cqh) 4px;
@@ -603,12 +501,10 @@
   }
   .av-doll.av-outfit .av-anchor { font-size: 12px; min-height: 38px; padding: 3px; gap: 3px; }
   .av-outfit .av-anchor .av-art { width: 24px; height: 24px; }
-  .av-outfit .av-face button { min-height: 36px; font-size: 13px; padding: 3px 3.5cqw; }
 }
 @container outfit (max-width: 360px) {
   .av-doll.av-outfit .av-anchor { justify-content: center; font-size: 11px; }
   .av-outfit .av-anchor .av-art { width: 20px; height: 20px; }
-  .av-outfit .av-face button { padding-inline: 2.5cqw; }
 }
 @container outfit (max-width: 310px) {
   .av-doll.av-outfit .av-anchor { flex-direction: column; padding: 1px; gap: 0; }
@@ -618,8 +514,9 @@
   .av-doll.av-outfit .av-anchor { flex-direction: column; padding: 4px 1px; }
   .av-outfit .av-anchor .av-art { width: 8cqw; height: 8cqw; }
 }
-@container outfit (max-height: 205px) {
+/* Fit five controls per side before the columns need to scroll. */
+@container outfit (max-height: 247px) {
   .av-doll.av-outfit > strong { display: none; }
   .av-doll.av-outfit > :is(.av-outfit-left, .av-outfit-right) { inset-block: 0; gap: 2px; }
-  .av-doll.av-outfit .av-anchor { min-height: 34px; }
+  .av-doll.av-outfit .av-anchor { min-height: clamp(32px, 18cqh, 38px); }
 }

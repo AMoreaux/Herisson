@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fieldCharacter, inventory } from "./adventure-inventory.js";
 import { mountStorage, storagePanel, storageChoices } from "./adventure-storage.js";
-import { dropChoices, nearbyPocket, storageItems, stowChoice } from "./adventure-drag.js";
+import { dropChoices, storageItems, stowChoice } from "./adventure-drag.js";
 
 function fixture() {
   const carrier = { id: "sac", name: "Sac de trail", slot: "worn", kind: "bag", qty: 1 };
@@ -188,7 +188,7 @@ test("occupé ou sans objet, le sac ne propose aucun déplacement actif", () => 
   assert.doesNotMatch(empty, /data-transfer|NaN|undefined/);
 });
 
-test("au refuge, le rangement 3D garde la fiche de la barre et ramène à la tenue sans sous-menu", () => {
+test("au refuge, le rangement illustré garde la fiche de la barre et ramène à la tenue sans sous-menu", () => {
   const { pack } = fixture();
   pack.items[1] = {
     id:"clif-bar-chocolate-chip", name:"Clif Bar", qty:1, slot:"bag", kind:"food",
@@ -201,26 +201,35 @@ test("au refuge, le rangement 3D garde la fiche de la barre et ramène à la ten
   assert.doesNotMatch(html, /av-material-tabs|av-storage-tabs|data-av="section"/);
   assert.match(html, /38 g de glucides/);
   assert.match(html, /data-av="pick" data-id="clif-bar-chocolate-chip"/);
-  assert.match(html, /data-angle="0">Face.*data-angle="1">Dos/);
+  assert.match(html, /class="av-storage-view"[^>]*>.*?data-product="sac"/s);
+  assert.doesNotMatch(html, /data-angle|Tourner|av-storage-turn|3D/);
   const outfit = inventory({pack, here:{guarded:true}}, "pack", {});
   assert.match(outfit, /Sur moi.*Coffre.*Boutique/s);
   assert.match(outfit, /data-av="focus-gear" data-id="sac"[^>]*>Sac à dos/);
   assert.match(outfit, /data-av="focus-gear" data-id="short"[^>]*>Short/);
   assert.match(outfit, /data-model="2d" role="img" aria-label="Ma tenue actuelle"/);
-  assert.match(outfit, /data-av="outfit-view">Tenue 3D/);
-  assert.match(outfit, /data-model="3d" hidden tabindex="0" aria-label="[^"]*flèches/);
+  assert.doesNotMatch(outfit, /data-av="outfit-view"|data-model="3d"|data-angle|3D/);
 });
 
-test("le glisser vise la poche sur le modèle, même si sa légende est décalée", () => {
-  const left = {dataset:{x:".3",y:".8"}};
-  const right = {dataset:{x:".6",y:".15"}};
-  const view = {
-    clientWidth:400, clientHeight:300, querySelectorAll:() => [left,right],
-    getBoundingClientRect:() => ({left:70,top:50,width:400,height:300}),
-  };
-  assert.equal(nearbyPocket(view,190,290),left);
-  assert.equal(nearbyPocket(view,310,95),right);
-  assert.equal(nearbyPocket(view,76,57),undefined);
+test("les rangements affichent ensemble les poches avant et arrière et leurs contenus", () => {
+  const { pack, bag } = fixture();
+  bag.zones.push({slot:"rear", label:"Poche arrière", ml:650, quick:false});
+  const html = inventory({pack}, "pack", {storage:"sac"});
+  const slots = html.split('class="av-storage-slots"')[1].split('</div>')[0];
+  assert.equal(slots.match(/data-zone=/g).length, bag.zones.length);
+  assert.doesNotMatch(slots, /<button[^>]* hidden|data-pin/);
+  assert.match(slots, /data-zone="pocket" data-equipped="flasque"[^>]*>.*?Bretelle gauche<small>350 ml<\/small>/s);
+  assert.match(slots, /data-zone="bag" data-equipped="fruit" data-from="bag"/);
+  assert.match(slots, /Poche arrière<small>Libre<\/small>/);
+});
+
+test("un compartiment avec plusieurs piles indique la quantité sans choisir un objet à déplacer", () => {
+  const { pack } = fixture();
+  pack.items[2].slot = "bag";
+  const html = inventory({pack}, "pack", {storage:"sac"});
+  const main = html.match(/<button data-zone="bag".*?<\/button>/s)[0];
+  assert.match(main, /Compartiment principal<small>3 objets<\/small>/);
+  assert.doesNotMatch(main, /data-equipped|Glisser pour déplacer/);
 });
 
 test("la tenue ouvre le rangement du sac, le portrait et les chaussures ouvrent leurs fiches", () => {
@@ -240,7 +249,7 @@ test("la tenue ouvre le rangement du sac, le portrait et les chaussures ouvrent 
   assert.doesNotMatch(inventory({pack}, "pack", { selected:"trail" }), /Chaussures du coffre/);
 });
 
-test("les lignes et les repères sélectionnent, seul le bouton valide un déplacement", async () => {
+test("les lignes et les rangements sélectionnent, seul le bouton valide un déplacement", () => {
   const { pack, bag } = fixture();
   const moves = pack.items[2].moves;
   moves.push({slot:"waist"});
@@ -252,10 +261,7 @@ test("les lignes et les repères sélectionnent, seul le bouton valide un dépla
     toggleAttribute(name, value) { this[name] = value; },
     closest(selector) { if (selector === "button") return this; },
   });
-  const pins = bag.zones.map(z => button(z.slot));
-  pins[1].hidden = true;
-  let turns = 0;
-  const turn = { click: () => { turns++; } };
+  const slots = bag.zones.map(z => button(z.slot));
   const rows = bag.zones.map(z => button(z.slot));
   const submit = button();
   let visible;
@@ -264,31 +270,29 @@ test("les lignes et les repères sélectionnent, seul le bouton valide un dépla
     querySelector:() => ({scrollIntoView:() => { visible = rows.find(row => row["aria-pressed"] === "true"); }}),
   };
   const detail = {querySelector:() => zones};
-  // Skip the WebGL-independent drawing pass. All controls must be live before it runs.
   const root = {
     isConnected:false,
-    querySelector:selector => selector === ".av-store-detail" ? detail : selector.startsWith(".av-face") ? turn : submit,
-    querySelectorAll:selector => selector === "[data-zone]" ? [...pins,...rows] : pins,
+    querySelector:selector => selector === ".av-store-detail" ? detail : submit,
+    querySelectorAll:selector => selector === "[data-zone]" ? [...slots,...rows] : slots,
     addEventListener(name, fn) { this[name] = fn; },
   };
-  await mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),msg => notices.push(msg));
+  mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),msg => notices.push(msg));
   assert.equal(submit.disabled,true);
-  assert.equal(pins[2]["data-current"],true);
-  assert.match(pins[0]["aria-label"], /Arrêt 12 s · Choisir la destination$/);
-  assert.doesNotMatch(pins[0]["aria-label"], /Déplacer ici/);
+  assert.equal(slots[2]["data-current"],true);
+  assert.match(slots[0]["aria-label"], /Arrêt 12 s · Choisir la destination$/);
+  assert.doesNotMatch(slots[0]["aria-label"], /Déplacer ici/);
   root.click({target:rows[1]});
   assert.equal(requests.length,0);
-  assert.equal(turns,1);
-  assert.equal(pins[1]["aria-pressed"],"true");
+  assert.equal(slots[1]["aria-pressed"],"true");
   assert.equal(submit.disabled,false);
   assert.equal(submit.textContent,"Déplacer vers Ceinture avant");
-  root.click({target:pins[2]});
+  root.click({target:slots[2]});
   assert.deepEqual(notices,["Emplacement actuel"]);
   assert.equal(submit.disabled,true);
-  assert.equal(pins[1]["aria-pressed"],"false");
+  assert.equal(slots[1]["aria-pressed"],"false");
   root.click({target:submit});
   assert.deepEqual(requests,[]);
-  root.click({target:pins[0]});
+  root.click({target:slots[0]});
   assert.deepEqual(requests, []);
   assert.equal(rows[1]["aria-pressed"], "false");
   assert.equal(rows[0]["aria-pressed"], "true");
@@ -301,7 +305,7 @@ test("les lignes et les repères sélectionnent, seul le bouton valide un dépla
   pack.items.push({id:"puree",kind:"food",name:"Purée",qty:2,slot:"hand",side:"left",
     portions:[{slot:"hand",qty:2,moves:[{slot:"bag"}]}]});
   ui.stow = {id:"puree",fromSlot:"hand",side:"right"};
-  await mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),assert.fail);
+  mountStorage(root,pack,ui,(op,data) => requests.push([op,data]),assert.fail);
   root.click({target:rows[0]});
   root.click({target:submit});
   assert.deepEqual(requests.at(-1),["move",{id:"puree",fromSlot:"hand",side:"right",slot:"bag"}]);

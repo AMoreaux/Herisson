@@ -16,7 +16,7 @@ const accessories = {
 };
 
 // Show worn equipment here. Hands, flasks and pocket contents each have their
-// own destinations in the inventory, even when the 3D model hides them.
+// own destinations in the inventory.
 export function outfit(s, ui, art) {
   const worn = (s.pack.items || []).filter(i => i.slot === "worn" && i.qty !== 0);
   const destination = ui.destination && s.pack.storage?.find(model =>
@@ -43,17 +43,12 @@ export function outfit(s, ui, art) {
   return `<section class="av-doll av-outfit" aria-label="Tenue portée">
     <strong>${esc(s.avatar?.name || "Ma tenue")}</strong>
     ${illustratedRunner("Ma tenue actuelle")}
-    <canvas width="380" height="520" data-model="3d" hidden tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>
     <div class="av-outfit-left">${columns[0].join("")}</div>
     <div class="av-outfit-right">${columns[1].join("")}</div>
-    <div class="av-face" role="group" aria-label="Vue du personnage">
-      <button type="button" data-av="outfit-view">Tenue 3D</button>
-      <button type="button" data-angle="0">Face</button><button type="button" data-angle="1">Dos</button>
-    </div>
   </section>`;
 }
 
-// Keep the orientation, focus and already rendered thumbnails on local updates.
+// Keep the focus and already rendered thumbnails on local updates.
 export function syncOutfit(current, next) {
   const previous = current.querySelector(".av-outfit [aria-current]");
   const id = next.querySelector(".av-outfit [aria-current]")?.dataset.equipped;
