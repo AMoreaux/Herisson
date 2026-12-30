@@ -583,8 +583,20 @@ async function exerciseStorageDrag(page, engine) {
   const equipment = page.locator(".av-equipment[data-inventory]");
   const doll = equipment.locator(".av-doll.av-outfit");
   const model = doll.locator('canvas[data-model="2d"][data-painted]');
-  await model.waitFor();
-  assert.equal(await doll.locator('[data-av="outfit-view"], [data-model="3d"], [data-angle]').count(), 0);
+  async function checkOutfit() {
+    await model.waitFor();
+    assert.equal(await doll.locator('[data-av="outfit-view"], [data-model="3d"], [data-angle]').count(), 0);
+    assert.ok(await model.evaluate(canvas => {
+      const area = canvas.parentElement.getBoundingClientRect();
+      const bounds = canvas.getBoundingClientRect();
+      const style = getComputedStyle(canvas);
+      const top = bounds.top + parseFloat(style.paddingTop) - area.top;
+      const bottom = area.bottom - bounds.bottom + parseFloat(style.paddingBottom);
+      return style.objectFit === "contain" && top >= 0 && bottom >= 0
+        && Math.abs(top - bottom) < 1 && top + bottom <= area.height * .05;
+    }), "The full 2D outfit should be centered and use at least 95% of the panel height");
+  }
+  await checkOutfit();
   const provisions = equipment.locator(".av-provisions");
   assert.match(await provisions.innerText(), /Glucides\s+45 g/);
   assert.doesNotMatch(await provisions.innerText(), /Déficit|13 ml/);
@@ -611,7 +623,7 @@ async function exerciseStorageDrag(page, engine) {
   await page.getByRole("button", { name: "Réduire l’image" }).tap();
   await page.locator('.av-stage canvas[data-studio=ready]').waitFor();
   await page.locator('#av-dialog [data-av=back]').tap();
-  await model.waitFor();
+  await checkOutfit();
   assert.equal(await chest(model), jacketColour);
   const carried = id => equipment.locator(`.av-list [data-av=stow][data-id="${id}"]`);
   const flaskId = "salomon-soft-flask-500-42";

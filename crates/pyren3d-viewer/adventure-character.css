@@ -445,9 +445,8 @@
 }
 .av-doll.av-outfit > canvas[data-model="2d"] {
   width: 65%;
-  height: 100%;
+  height: 96%;
   max-height: none;
-  padding-block: 3cqh 5cqh;
   background: none;
   object-fit: contain;
   touch-action: pan-y;
