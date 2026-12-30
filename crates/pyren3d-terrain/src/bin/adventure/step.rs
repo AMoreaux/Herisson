@@ -188,6 +188,7 @@ impl State {
         let slope = runner.slope.value();
         self.journey.strict_segment(run, here, pos)?;
         run.manual_ground = Some(w.at(pos).0);
+        run.on_trail_bed = w.walking_paths().bed(pos[0], pos[1]).is_some();
         let input = ManualInput {
             pos: [pos[0], pos[1], w.z(pos)?],
             moved_m,
@@ -204,7 +205,7 @@ impl State {
                 input,
                 false,
                 self.book.shelter_access(&w.atlas, pos),
-                |x, y| w.height([x, y]),
+                |x, y| w.walking_height([x, y]),
             )
         };
         if out.frame.is_none() {
@@ -220,7 +221,7 @@ impl State {
             return;
         };
         let pos = self.at;
-        let altitude = w.height(pos).unwrap_or(start.h);
+        let altitude = w.walking_height(pos).unwrap_or(start.h);
         let origin = self
             .book
             .current

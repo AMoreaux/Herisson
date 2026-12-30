@@ -199,26 +199,28 @@ Sur les glaciers cartographiés, des fissures bleutées
 s’estompent sous la neige fraîche. Ces détails sont décoratifs et ne
 localisent aucune crevasse réelle.
 
-En Réaliste sur ordinateur, les sentiers OpenStreetMap visibles près du sol
-forment un passage d’environ un mètre de large. Pour évoquer l’usure des
-traversées, le maillage réduit le dévers en creusant le talus amont et en
-rehaussant le bord aval. Le sol sous les pieds suit la hauteur du centre du
-sentier, quelle que soit sa direction. Dans les lacets serrés et aux
-croisements, un petit replat permet de pivoter. Deux branches voisines
-restent distinctes tant qu’elles ne se rejoignent pas.
+Sur un sentier OpenStreetMap coté **T1 à T4**, le jeu aménage une bande
+de 1,20 m de large. À hauteur égale le long du chemin, les deux bords
+prennent l’altitude de l’axe. Le sentier conserve donc ses montées et
+ses descentes quand il traverse un versant raide. Le maillage creuse
+le talus amont et relève le bord aval, puis rejoint progressivement le
+relief naturel sur 55 cm de chaque côté. Dans un lacet serré ou à une
+intersection, un petit replat permet de pivoter. Des branches parallèles
+gardent chacune leur altitude.
 
-La largeur et la profondeur varient selon la position dans le massif.
-Le gravier et quelques pierres enchâssées remplacent les
-marches régulièrement espacées qui apparaissaient sur les pentes fortes.
-Au loin, la trace s’estompe et laisse transparaître la roche.
+Le [profil du sentier](../crates/pyren3d-terrain/src/trail_mode/tread.rs)
+utilise le tracé d’origine, même si le calque est masqué ou si le guidage
+est désactivé. Les T5, T6 et chemins non cotés gardent le dévers naturel,
+comme le hors-sentier. Un itinéraire GPS ne crée aucun chemin. Les eaux,
+les glaciers et les ouvrages de franchissement conservent leurs appuis.
 
-Le jeu applique cette forme au relief LiDAR ou, en son absence, aux seules
-cellules du relief régional proches des sentiers. La correction s’atténue
-en bordure du maillage et laisse intacts les lacs et glaciers cartographiés.
-Les appuis visibles suivent les triangles dessinés. Le tracé, la pente de
-marche, le dénivelé enregistré et les conditions de passage continuent
-d’utiliser les données de navigation. Un itinéraire GPS hors sentier ne
-crée aucun chemin dans le paysage.
+Près du marcheur, sur ordinateur et téléphone, la 3D affine les triangles
+qui bordent le sentier. La correction visuelle s’atténue aux limites du
+maillage. Les chaussures suivent les triangles affichés et les pierres
+peuvent encore modifier un appui. En Aventure, le jeu local et le suivi
+vérifié calculent la marche et le dénivelé sur le relief permanent avec
+le même profil de sentier, indépendamment de la caméra et de la qualité
+graphique. La largeur et les talus sont des conventions de jeu.
 
 En exploration, le dessin du réseau sur le versant devient transparent
 à 900 m du personnage, en distance horizontale. Le moteur conserve les

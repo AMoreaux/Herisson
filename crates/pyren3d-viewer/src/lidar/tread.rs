@@ -1,110 +1,33 @@
-//! Worn cross-sections on mapped paths. All distances are horizontal metres.
-//! Neither snapping nor the player's GPS itinerary defines the terrain.
+//! Fit the displayed ground to the same cross-section as the walker.
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use pyren3d_terrain::{trail_mode::snap::SnapIndex, vegetation::smoothstep, OsmAreas};
-
-#[derive(Clone, Copy)]
-struct Segment {
-    start: Vec2,
-    axis: Vec2,
-    length: f32,
-}
-
-impl Segment {
-    fn offset(self, p: Vec2) -> Vec2 {
-        let v = p - self.start;
-        v - self.axis * v.dot(self.axis).clamp(0., self.length)
-    }
-
-    // A small turning area belongs only to two runs that actually meet.
-    // Nearby parallel branches of a switchback must stay independent.
-    fn turn(self, other: Self) -> Option<Vec2> {
-        // Use the directions pointing away from the node to distinguish a
-        // tight hairpin from a nearly straight continuation in either order.
-        let ends = |s: Self| [(s.start, s.axis), (s.start + s.axis * s.length, -s.axis)];
-        for (a, out) in ends(self) {
-            for (b, next) in ends(other) {
-                if a.distance_squared(b) < 0.002_f32.powi(2) {
-                    return (out.dot(next) > -0.86).then_some(a);
-                }
-            }
-        }
-        let det = self.axis.perp_dot(other.axis);
-        if det.abs() < 0.5 {
-            return None;
-        }
-        let v = other.start - self.start;
-        let a = v.perp_dot(other.axis) / det;
-        let b = v.perp_dot(self.axis) / det;
-        // Allow millimetre rounding of survey coordinates at shared endpoints.
-        if !(-0.002..=self.length + 0.002).contains(&a)
-            || !(-0.002..=other.length + 0.002).contains(&b)
-        {
-            return None;
-        }
-        Some(self.start + a * self.axis)
-    }
-}
+use pyren3d_terrain::{
+    trail_mode::{snap::SnapIndex, tread},
+    OsmAreas,
+};
 
 #[derive(Default)]
 pub struct Tread<'a> {
-    segments: Vec<Segment>,
-    turns: Vec<Vec2>,
+    paths: tread::Tread,
     areas: Option<&'a OsmAreas>,
 }
 
 impl<'a> Tread<'a> {
-    // One spatial query per mesh. Never allocate or search the whole network per vertex.
     pub fn new(index: &SnapIndex, areas: &'a OsmAreas, center: Vec2, radius: f32) -> Self {
-        let mut hits = index.near(center.as_dvec2().to_array(), f64::from(radius + 2.));
-        // SnapIndex normally sorts by distance to the camera.
-        hits.sort_unstable_by_key(|hit| hit.segment);
-        let segments = hits
-            .into_iter()
-            .map(|hit| {
-                let s = index.segment(hit.segment);
-                let start = Vec2::from(s.a.map(|d| d as f32));
-                let ab = Vec2::from(s.b.map(|d| d as f32)) - start;
-                Segment {
-                    start,
-                    axis: ab.normalize_or_zero(),
-                    length: ab.length(),
-                }
-            })
-            .collect();
         Self {
-            segments,
+            paths: tread::Tread::new(index, center.as_dvec2().to_array(), radius.into()),
             areas: Some(areas),
-            turns: Vec::new(),
         }
     }
 
     pub fn cell(&self, mid: Vec2, step: f32) -> Self {
-        // Circumradius of the cell plus the full transition into the bank.
-        let reach = step * std::f32::consts::FRAC_1_SQRT_2 + 1.2;
-        let segments: Vec<_> = self
-            .segments
-            .iter()
-            .copied()
-            .filter(|s| s.offset(mid).length_squared() < reach * reach)
-            .collect();
-        let mut turns = Vec::new();
-        for (i, segment) in segments.iter().enumerate() {
-            for other in &segments[..i] {
-                if let Some(point) = segment.turn(*other) {
-                    turns.push(point);
-                }
-            }
-        }
         Self {
-            segments,
-            turns,
+            paths: self.paths.cell(mid.as_dvec2().to_array(), step.into()),
             areas: self.areas,
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.segments.is_empty()
+        self.paths.is_empty()
     }
 
     pub fn shape(
@@ -114,67 +37,24 @@ impl<'a> Tread<'a> {
         relief: f32,
         delta: impl FnOnce(Vec2) -> Option<f32>,
     ) -> f32 {
-        if self.is_empty() || normal.y < 0.30 {
+        let Some(areas) = self.areas else {
             return relief;
-        }
-        let nearest = self
-            .segments
-            .iter()
-            .map(|s| s.offset(p).length_squared())
-            .fold(1.2_f32.powi(2), f32::min);
-        if nearest >= 1.2_f32.powi(2) {
+        };
+        let point = p.as_dvec2().to_array();
+        let Some(section) = self.paths.section(point, areas) else {
             return relief;
-        }
-        let d = nearest.sqrt();
-        // Coherent wear at two scales, fixed to the hillside across tile reloads.
-        let bend = (p.x * 0.83 + p.y * 0.59).sin();
-        let gravel = (p.y * 2.52 - p.x * 1.69 + bend).sin();
-        let half = 0.54 + 0.045 * bend + 0.025 * gravel;
-        let weight = 1. - smoothstep(half, half + 0.57, d);
-        if weight == 0. || crate::buildings::parking::clearing(p.x, p.y) {
-            return relief;
-        }
-        if let Some(areas) = self.areas {
-            let flags = areas.flags_at(p.x.into(), p.y.into());
-            if flags.water || flags.glacier {
-                return relief;
+        };
+        let center = Vec2::from(section.project(point).map(|v| v as f32));
+        // Match the triangle at the centre, even across a diagonal.
+        // Only use the lighting normal when the centre is outside the patch.
+        let bed = delta(center).unwrap_or_else(|| {
+            if normal.y > 0. {
+                normal.xz().dot(p - center) / normal.y
+            } else {
+                0.
             }
-        }
-
-        // Blend the transverse directions at bends and junctions. Projecting
-        // along either path past its end would flatten the climb itself.
-        let mut across = Vec2::ZERO;
-        let mut sum = 0.;
-        for s in &self.segments {
-            let v = s.offset(p);
-            let w = 1. - smoothstep(nearest, nearest + 0.06, v.length_squared());
-            across += w * (v - s.axis * v.dot(s.axis));
-            sum += w;
-        }
-        across /= sum;
-
-        // At a bend or junction both feet need a common height while turning.
-        // Ease back into the grade of each branch beyond the stance.
-        let mut pivot = Vec2::ZERO;
-        let mut total = 0.;
-        let mut strength = 0_f32;
-        for &point in &self.turns {
-            let v = p - point;
-            let w = 1. - smoothstep(0.39, 1.10, v.length());
-            pivot += v * w;
-            total += w;
-            strength = strength.max(w);
-        }
-        if total > 0. {
-            across = across.lerp(pivot / total, strength);
-        }
-
-        // Match the actual triangle at the centre, even across a diagonal.
-        // Smoothed lighting normals only approximate the grade at a tile edge.
-        let crossfall = delta(p - across).unwrap_or_else(|| normal.xz().dot(across) / normal.y);
-        let wear = 0.045 + 0.008 * bend + 0.003 * gravel;
-        let bed = (0.97 * crossfall - wear + 0.10 * relief).clamp(-0.72, 0.65);
-        relief + (bed - relief) * weight
+        });
+        bed + relief * (1. - section.weight as f32)
     }
 }
 
@@ -186,8 +66,12 @@ mod tests {
         AreaKind, AreaPolygon, LocalProjection, OsmAreasExtract, TerrainMesh, TerrainVertex,
     };
 
+    fn graded(ways: &[Vec<[f64; 2]>]) -> SnapIndex {
+        SnapIndex::new(ways).with_grades(vec![pyren3d_terrain::Difficulty::T4; ways.len()])
+    }
+
     fn crossing() -> SnapIndex {
-        SnapIndex::new(&[vec![[0., -10.], [0., 10.]]])
+        graded(&[vec![[0., -10.], [0., 10.]]])
     }
 
     fn slope() -> Vec3 {
@@ -227,7 +111,7 @@ mod tests {
                 assert!(ground(-0.25, 0.) > base(-0.25, 0.) + 0.10);
                 let across = (ground(0.25, 0.) - ground(-0.25, 0.)) / 0.5;
                 let climb = (ground(0., 1.) - ground(0., -1.)) / 2.;
-                assert!((0.0..0.15).contains(&across), "{across}");
+                assert!(across.abs() < 0.002, "{across}");
                 assert!((climb - 0.30).abs() < 0.02, "{climb}");
                 assert_eq!(dem, &mesh.vertices[..4]);
                 assert_eq!(&mesh.indices[mesh.surface_count as usize..], &[0, 2, 1]);
@@ -255,7 +139,7 @@ mod tests {
                 let p = Vec2::new(ix as f32 * 0.1, iz as f32 * 0.1);
                 let h = a.shape(p, slope(), 0.10, |_| None);
                 assert_eq!(h, b.shape(p, slope(), 0.10, |_| None));
-                assert!((-0.72..=0.65).contains(&h));
+                assert!(h.abs() < 0.72);
                 if p.x.abs() > 1.18 {
                     assert_eq!(h, 0.10);
                 }
@@ -266,7 +150,7 @@ mod tests {
     #[test]
     fn a_bend_keeps_its_shape_when_the_nearest_segment_changes() {
         let areas = OsmAreas::default();
-        let ways = SnapIndex::new(&[vec![[-5., 0.], [0., 0.], [0., 5.]]]);
+        let ways = graded(&[vec![[-5., 0.], [0., 0.], [0., 5.]]]);
         let bed = |eye| {
             Tread::new(&ways, &areas, eye, 18.)
                 .cell(Vec2::ZERO, 4.)
@@ -302,14 +186,14 @@ mod tests {
     }
 
     #[test]
-    fn both_directions_keep_a_small_crossfall_at_any_bearing() {
+    fn both_directions_keep_a_level_cross_section_at_any_bearing() {
         let areas = OsmAreas::default();
         for detail in [Detail::Standard, Detail::Cinema] {
             for i in 0..16 {
                 let along = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 16.);
                 let across = along.perp();
                 let origin = 0.13 * across;
-                let ways = SnapIndex::new(&[vec![
+                let ways = graded(&[vec![
                     (origin - 6. * along).as_dvec2().to_array(),
                     (origin + 6. * along).as_dvec2().to_array(),
                 ]]);
@@ -319,7 +203,7 @@ mod tests {
                 for z in [-1., -0.5, 0., 0.5, 1.] {
                     let tilt = (h(0.23, z) - h(-0.23, z)) / 0.46;
                     assert!(
-                        tilt.abs() < 0.10,
+                        tilt.abs() < 0.003,
                         "bearing {i}, station {z}, crossfall {tilt}"
                     );
                 }
@@ -331,14 +215,19 @@ mod tests {
     #[test]
     fn a_straight_segment_split_or_a_nearby_branch_does_not_make_a_landing() {
         let areas = OsmAreas::default();
-        let ways = SnapIndex::new(&[
+        let ways = graded(&[
             vec![[-3., 0.], [0., 0.]],
             vec![[3., 0.], [0., 0.]],
             vec![[-3., 1.], [3., 1.]],
             vec![[0., -3.], [0., -0.4]],
         ]);
         let paths = Tread::new(&ways, &areas, Vec2::ZERO, 10.).cell(Vec2::ZERO, 8.);
-        assert!(paths.turns.is_empty());
+        // Even within a metre of a second branch, the bed follows its own axis.
+        for x in [-0.2, 0., 0.2] {
+            let at = Vec2::new(x, 0.2);
+            let projected = paths.shape(at, slope(), 0., |_| None);
+            assert!((projected + 0.06).abs() < 0.0001);
+        }
     }
 
     #[test]
@@ -349,13 +238,34 @@ mod tests {
             vec![vec![[-3., 0.], [0., 0.], [-3., 0.6]]],
             vec![vec![[-3., 0.], [3., 0.]], vec![[0., -3.], [0., 3.]]],
         ] {
-            let paths = Tread::new(&SnapIndex::new(&ways), &areas, Vec2::ZERO, 10.);
+            let paths = Tread::new(&graded(&ways), &areas, Vec2::ZERO, 10.);
             let ground = plane(&paths, Vec2::new(0.75, 0.42), Detail::Standard);
             for i in 0..16 {
                 let delta = 0.22 * Vec2::from_angle(i as f32 * std::f32::consts::TAU / 16.);
                 let tilt =
                     (ground.sample(delta).unwrap().0 - ground.sample(-delta).unwrap().0) / 0.44;
                 assert!(tilt.abs() < 0.10, "bearing {i}, crossfall {tilt}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_rated_trails_through_t4_cut_the_hillside() {
+        use pyren3d_terrain::Difficulty::*;
+        let areas = OsmAreas::default();
+        for grade in [T1, T2, T3, T4, T5, T6, Unrated] {
+            let index = crossing().with_grades([grade]);
+            let paths = Tread::new(&index, &areas, Vec2::ZERO, 10.);
+            for x in [-0.45, 0., 0.45] {
+                let p = Vec2::new(x, 0.);
+                let relief = x * 0.17;
+                let offset = paths.shape(p, slope(), relief, |center| Some(2. * (center.x - x)));
+                if matches!(grade, T1 | T2 | T3 | T4) {
+                    assert!((offset + 2. * x).abs() < 0.0001);
+                } else {
+                    assert!(paths.is_empty());
+                    assert_eq!(offset, relief);
+                }
             }
         }
     }

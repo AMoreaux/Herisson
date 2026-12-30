@@ -36,9 +36,11 @@ thread_local! {
     static INBOX: RefCell<Vec<Arrival>> = const { RefCell::new(Vec::new()) };
 }
 
+#[derive(Default)]
 struct NearTile {
     eye: glam::Vec3,
     ways: usize,
+    shelves: bool,
     trail_budget: Option<lidar::Budget>,
     trails: Option<lidar::Surface>,
     added: usize,
@@ -122,6 +124,14 @@ impl ReliefState {
         self.nearby.clear();
     }
 
+    fn replace_nearby(&mut self, id: TileId, tile: NearTile) {
+        let refined = tile.trails.is_some();
+        let old = self.nearby.insert(id, tile);
+        if refined || old.is_some_and(|t| t.trails.is_some()) {
+            self.lidar.revision += 1;
+        }
+    }
+
     pub(super) fn refined_sample(&self, p: glam::Vec2) -> Option<(f32, glam::Vec3)> {
         self.lidar.sample(p).or_else(|| {
             self.nearby
@@ -165,22 +175,31 @@ impl ReliefState {
 }
 
 impl App {
+    // Keep the entire stance inside the tread even when orbiting the walker.
+    pub(super) fn relief_focus(&self) -> glam::Vec3 {
+        if self.mode == super::CameraMode::Trail && !self.nav.detached() {
+            glam::Vec3::from_array(self.trail_feet().map(|v| v as f32))
+        } else {
+            self.camera.position
+        }
+    }
+
     /// At most one replacement upload per frame. Never rebuild the resident
     /// DEM cache on a style change or a quality downgrade.
     pub(super) fn update_nearby(&mut self, selected: &[TileId], ground: f32, sculpt: bool) {
-        // Cosmetic path and rock sculpting cannot move the contact surface.
-        if self.trail.adventure.is_some() {
-            self.relief.clear_nearby();
-            return;
-        }
-        let eye = self.camera.position;
+        let eye = self.relief_focus();
+        let altitude = self.camera.position.y - ground;
         let level = self.relief_cap();
         let span = self.layout.tile_size(level) as f32;
         let stride = self.relief.stride;
         let segments = self.layout.segments / stride;
         let step = span / segments as f32;
-        let shelves = self.relief.level >= 2 && stride == 1 && (4.0..=10.).contains(&step);
-        let trail_budget = (sculpt && eye.y - ground < 65. && step <= 45.).then(|| {
+        // Adventure keeps its permanent terrain and only cuts the rated paths.
+        let shelves = self.trail.adventure.is_none()
+            && self.relief.level >= 2
+            && stride == 1
+            && (4.0..=10.).contains(&step);
+        let trail_budget = (sculpt && altitude < 65. && step <= 45.).then(|| {
             // Refine only quads bordering a path on the regional DEM.
             let mut budget = self.relief.lidar.budget;
             budget.radius = budget.radius.min(34.);
@@ -188,7 +207,7 @@ impl App {
         });
         if self.relief.lidar.patch().is_some()
             || (!shelves && trail_budget.is_none())
-            || eye.y - ground > 85.
+            || altitude > 85.
             || span < 200.
         {
             self.relief.clear_nearby();
@@ -209,12 +228,18 @@ impl App {
             (dx - dx.clamp(0., span)).powi(2) + (dz - dz.clamp(0., span)).powi(2)
         };
         let ways = self.trail_state.world.len();
+        let range = if shelves {
+            82.
+        } else {
+            trail_budget.map_or(0., |b| b.radius)
+        };
         let mut removed_trails = false;
         self.relief.nearby.retain(|id, t| {
             let keep = eligible(*id)
                 && selected.contains(id)
-                && distance(*id) < 95. * 95.
+                && distance(*id) < (range + 13.).powi(2)
                 && t.ways == ways
+                && t.shelves == shelves
                 && t.trail_budget == trail_budget;
             removed_trails |= !keep && t.trails.is_some();
             keep
@@ -222,13 +247,15 @@ impl App {
         if removed_trails {
             self.relief.lidar.revision += 1;
         }
-        let refresh = if trail_budget.is_some() { 8. } else { 16. };
+        // Allow for the six-metre fade plus a metre around the feet, even
+        // with the smallest mobile budget.
+        let refresh = trail_budget.map_or(16., |b| (b.radius - 7.).clamp(1., 8.));
         let Some(id) = selected
             .iter()
             .copied()
             .filter(|id| {
                 eligible(*id)
-                    && distance(*id) < 82. * 82.
+                    && distance(*id) < range * range
                     && self
                         .relief
                         .nearby
@@ -239,62 +266,56 @@ impl App {
         else {
             return;
         };
-        self.trail_snap_index();
+        let index = self.trail_state.path_index(&self.layout);
+        let mut tile = NearTile {
+            eye,
+            ways,
+            shelves,
+            trail_budget,
+            ..Default::default()
+        };
+        let center = glam::vec2(eye.x, eye.z);
+        let paths = trail_budget.and_then(|budget| {
+            let areas = self.trail_state.areas.as_deref()?;
+            let paths = lidar::Tread::new(index?, areas, center, budget.radius);
+            (!paths.is_empty()).then_some((budget, paths))
+        });
+        // Off trail, cache the empty window without rebuilding the base mesh.
+        if !shelves && paths.is_none() {
+            self.relief.replace_nearby(id, tile);
+            return;
+        }
         let Some(heights) = self.heights.get(&id) else {
             return;
         };
         let Ok(mut cpu) = build_mesh_strided(&self.layout, id, heights, stride) else {
             return;
         };
+        // Eco requests half resolution, but Adventure still draws every L6 post.
+        let segments =
+            self.layout.segments / pyren3d_terrain::mesh_stride(&self.layout, id, stride);
         let first_new = cpu.vertices.len();
         let shelves_added = if shelves && id.level == level {
             crate::near_relief::refine(&mut cpu, (segments + 1).pow(2), eye, |p| {
                 let (x, z) = (p.x as f64, p.z as f64);
                 self.trail_state.lakes.in_water(x, z)
-                    || self.trail.snap_index.as_ref().is_some_and(|(_, idx)| {
+                    || index.is_some_and(|idx| {
                         idx.nearest([x, z], f64::from(step * 0.75 + 1.25)).is_some()
                     })
             })
         } else {
             0
         };
-        let surface =
+        tile.surface =
             (shelves_added > 0).then(|| crate::near_relief::Surface::from_mesh(&cpu, first_new));
         let before = cpu.surface_count;
-        let trails = trail_budget.and_then(|budget| {
-            let center = glam::vec2(eye.x, eye.z);
-            let (_, index) = self.trail.snap_index.as_ref()?;
-            let areas = self.trail_state.areas.as_deref()?;
-            let paths = lidar::Tread::new(index, areas, center, budget.radius);
-            if paths.is_empty() {
-                return None;
-            }
+        tile.trails = paths.and_then(|(budget, paths)| {
             lidar::refine(&mut cpu, segments, center, budget, &paths, None)
         });
-        let count = shelves_added + ((cpu.surface_count - before) / 3) as usize;
+        tile.added = shelves_added + ((cpu.surface_count - before) / 3) as usize;
         let Some(gpu) = &self.gpu else { return };
-        let mesh = (count > 0).then(|| gpu.upload_mesh(&cpu));
-        if trails.is_some()
-            || self
-                .relief
-                .nearby
-                .get(&id)
-                .is_some_and(|t| t.trails.is_some())
-        {
-            self.relief.lidar.revision += 1;
-        }
-        self.relief.nearby.insert(
-            id,
-            NearTile {
-                eye,
-                ways,
-                added: count,
-                trail_budget,
-                trails,
-                surface,
-                mesh,
-            },
-        );
+        tile.mesh = (tile.added > 0).then(|| gpu.upload_mesh(&cpu));
+        self.relief.replace_nearby(id, tile);
     }
 
     fn relief_cap(&self) -> u32 {

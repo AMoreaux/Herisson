@@ -43,6 +43,7 @@ use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
     find_start, wrap_deg, Blocked, FreeRunner, RunKeys, Terrain, WalkPath,
 };
+use pyren3d_terrain::trail_mode::tread::{Bed, WalkingPaths};
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, AreaBounds, CameraMode, DrapedPoint, OsmAreas,
     QuadtreeLayout, TileId, EYE_HEIGHT_M, GROUND_FOV_DEG,
@@ -77,6 +78,7 @@ thread_local! {
 
 /// The terrain as the free run sees it.
 pub(super) struct World<'a> {
+    paths: WalkingPaths<'a>,
     walls: &'a crate::buildings::walls::Walls,
     layout: &'a QuadtreeLayout,
     adventure: bool,
@@ -89,6 +91,11 @@ impl World<'_> {
     // Aventure uses the same fixed surface for routing and movement as
     // the server. Other modes keep their streaming terrain probes.
     pub(super) fn elevation(&self, x: f64, y: f64) -> Option<f64> {
+        let [x, y] = self.paths.project([x, y]);
+        self.natural_height(x, y)
+    }
+
+    pub(super) fn natural_height(&self, x: f64, y: f64) -> Option<f64> {
         if self.adventure {
             aventure::reference_height(self.layout, self.heights, x, y)
         } else {
@@ -107,16 +114,28 @@ impl Terrain for World<'_> {
     fn height(&self, x: f64, y: f64) -> Option<f32> {
         self.elevation(x, y).map(|h| h as f32)
     }
+    fn trail_bed(&self, x: f64, y: f64) -> Option<Bed> {
+        self.paths.bed(x, y)
+    }
     fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+        let [x, y] = self.paths.project([x, y]);
+        self.probe_height_and_level(x, y)
+    }
+    fn probe_height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
         if self.adventure {
-            return self.height(x, y).map(|h| (h, aventure::REFERENCE_LEVEL));
+            return self
+                .natural_height(x, y)
+                .map(|h| (h as f32, aventure::REFERENCE_LEVEL));
         }
         pyren3d_terrain::ground_height_and_level(self.layout, self.heights, x, y)
     }
     fn height_pair(&self, points: [[f64; 2]; 2]) -> Option<[f32; 2]> {
         if self.adventure {
             let [[ax, ay], [bx, by]] = points;
-            return Some([self.height(ax, ay)?, self.height(bx, by)?]);
+            return Some([
+                self.natural_height(ax, ay)? as f32,
+                self.natural_height(bx, by)? as f32,
+            ]);
         }
         pyren3d_terrain::common_ground_heights(self.layout, self.heights, points).map(|(h, _)| h)
     }
@@ -455,6 +474,7 @@ fn esc(text: &str) -> String {
 impl App {
     pub(super) fn trail_world(&self) -> World<'_> {
         World {
+            paths: self.trail_state.walking_paths(&self.layout),
             walls: &self.refuge_state.walls,
             layout: &self.layout,
             adventure: self.trail.adventure.is_some(),
@@ -472,6 +492,7 @@ impl App {
     fn trail_ground(&self, x: f64, y: f64) -> f64 {
         // Joining, resuming and changing quality can all precede the
         // first selection of terrain triangles around the new position.
+        let [x, y] = self.trail_state.walking_paths(&self.layout).project([x, y]);
         if self.trail.adventure.is_some() {
             if let Some(h) = aventure::reference_height(&self.layout, &self.heights, x, y) {
                 return h;
@@ -571,7 +592,7 @@ impl App {
         // already be loaded without being visible at this detail level.
         let stride = self.relief.stride();
         // Camera clearance uses the actual surface even as the focus eases.
-        let detail = self.trail.adventure.is_some() || !crate::ortho::illustrated();
+        let detail = self.mode == CameraMode::Trail || !crate::ortho::illustrated();
         let sample = |x, z| {
             let p = glam::vec2(x as f32, z as f32);
             if let Some(h) = self

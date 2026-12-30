@@ -27,6 +27,9 @@ impl ForecastTerrain for Map<'_> {
     fn surface_height(&self, x: f64, y: f64) -> Option<f32> {
         self.world.height([x, y]).map(|z| z as f32)
     }
+    fn trail_bed(&self, x: f64, y: f64) -> Option<pyren3d_terrain::trail_mode::tread::Bed> {
+        pyren3d_terrain::trail_mode::speed::Terrain::trail_bed(self.world, x, y)
+    }
     fn flags(&self, x: f64, y: f64) -> AreaFlags {
         self.world.flags(x, y)
     }
@@ -284,7 +287,7 @@ fn check_stage(label: &str, planned: &Value, actual: &Value, limits: Limits) -> 
         100. * error / seconds
     );
     assert!(delta("metres").abs() <= 2., "{label}: distance");
-    // Same elevation filter, different samples (three metres vs one second).
+    // Same elevation filter, different samples (one metre vs one second).
     let climb_error = delta("up");
     assert!(
         climb_error.abs() <= 2.,
@@ -548,9 +551,9 @@ fn interrupted_stage() {
     for (day, route) in DAYS.iter().take(2).enumerate() {
         t.now = START + DAY * day as i64;
         t.hike(day, route, Drinks::FourStops);
-        // The second night's clock seeds day three. With the slower exposed
-        // sections, this offset reproduces the live fall on descending scree.
-        t.now += 12 * 3600 * 1000 + 618_998 * day as i64;
+        // The second night's clock seeds day three. This offset reproduces
+        // the live fall on descending scree at 7,980 simulated seconds.
+        t.now += 12 * 3600 * 1000 + 272_173 * day as i64;
         t.pitch(day, LIGHT[0]);
         t.cook(7 - day as u32);
         t.sleep(LIGHT[0]);

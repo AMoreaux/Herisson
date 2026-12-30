@@ -86,6 +86,10 @@ impl pyren3d_terrain::aventure::ForecastTerrain for App {
             .map(|h| h as f32)
     }
 
+    fn trail_bed(&self, x: f64, y: f64) -> Option<pyren3d_terrain::trail_mode::tread::Bed> {
+        self.trail_state.walking_paths(&self.layout).bed(x, y)
+    }
+
     fn flags(&self, x: f64, y: f64) -> pyren3d_terrain::AreaFlags {
         self.trail_state
             .areas

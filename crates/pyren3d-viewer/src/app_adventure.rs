@@ -388,6 +388,7 @@ impl App {
     // The base tiles are loaded before play. Unlike the visual mesh, these
     // heights do not change with camera zoom, graphics settings or streaming.
     pub(in crate::app) fn adventure_ground(&self, x: f64, y: f64) -> f64 {
+        let [x, y] = self.trail_state.walking_paths(&self.layout).project([x, y]);
         aventure::reference_height(&self.layout, &self.heights, x, y)
             .unwrap_or(f64::from(self.elevation_min))
     }
@@ -453,6 +454,7 @@ impl App {
             return Err(INVALID);
         }
         if journey.resume_ground(run, revision, |x, y| {
+            let [x, y] = self.trail_state.walking_paths(&self.layout).project([x, y]);
             aventure::reference_height(&self.layout, &self.heights, x, y)
         })? {
             runner.slope.reset();
@@ -1231,6 +1233,12 @@ impl App {
         {
             let scene = climate::game_time(now);
             aventure::refresh(run, scene, climate::simulation(scene));
+            run.on_trail_bed = !a.journey.on_climb()
+                && self
+                    .trail_state
+                    .walking_paths(&self.layout)
+                    .bed(self.trail.free.x, self.trail.free.y)
+                    .is_some();
             a.journey.prepare_with_pack(run, &a.pack, a.party.size());
         }
         if a.journey.distress_cause(run).is_some() {
@@ -1492,6 +1500,11 @@ impl App {
                     p.boost = false;
                     result.step
                 } else {
+                    p.run.on_trail_bed = self
+                        .trail_state
+                        .walking_paths(&self.layout)
+                        .bed(x, y)
+                        .is_some();
                     let input = ManualInput {
                         pos: [x, y, h],
                         moved_m,
@@ -1509,7 +1522,11 @@ impl App {
                             input,
                             a.orders.is_some(),
                             a.book.shelter_access(&a.atlas, [x, y]),
-                            |x, y| aventure::reference_height(&self.layout, &self.heights, x, y),
+                            |x, y| {
+                                let [x, y] =
+                                    self.trail_state.walking_paths(&self.layout).project([x, y]);
+                                aventure::reference_height(&self.layout, &self.heights, x, y)
+                            },
                         )
                     };
 

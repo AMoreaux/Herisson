@@ -48,7 +48,9 @@ pub fn build_mesh(
     build_mesh_strided(layout, id, heights, 1)
 }
 
-fn mesh_stride(layout: &QuadtreeLayout, id: TileId, stride: u32) -> u32 {
+/// Actual grid stride used by `build_mesh_strided`, including full-resolution
+/// contact tiles. Refinements must use the same row length as the base mesh.
+pub fn mesh_stride(layout: &QuadtreeLayout, id: TileId, stride: u32) -> u32 {
     let mut stride = crate::ridges::stride(layout, id, stride).clamp(1, layout.segments.max(1));
     while stride > 1 && (layout.segments / stride) * stride != layout.segments {
         stride -= 1;
@@ -283,10 +285,7 @@ pub fn mesh_height(
     if !layout.contains_tile(id) || heights.len() != (full_samples * full_samples) as usize {
         return None;
     }
-    let mut stride = crate::ridges::stride(layout, id, stride).clamp(1, layout.segments.max(1));
-    while stride > 1 && (layout.segments / stride) * stride != layout.segments {
-        stride -= 1;
-    }
+    let stride = mesh_stride(layout, id, stride);
     let segments = layout.segments / stride;
     let (ox, oy) = layout.tile_origin(id);
     let size = layout.tile_size(id.level);

@@ -134,7 +134,9 @@ fn simulate_with(
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())
             .ok_or("État vérifié expiré.")?;
         if s.journey
-            .resume_ground(&mut run, s.altitude_revision, |x, y| w.height([x, y]))?
+            .resume_ground(&mut run, s.altitude_revision, |x, y| {
+                w.walking_height([x, y])
+            })?
         {
             s.slope.reset();
         }
@@ -234,6 +236,8 @@ fn simulate_with(
         let ms = time.round() as i64;
         let (scene, weather) = conditions(now);
         aventure::refresh(&mut run, scene, weather);
+        run.on_trail_bed =
+            !s.journey.on_climb() && w.walking_paths().bed(s.at[0], s.at[1]).is_some();
         s.journey
             .prepare_with_pack(&mut run, &s.pack, usize::from(b.team));
         // A reconnect can leave the viewer awake while the verified rest is

@@ -43,9 +43,9 @@ pub use supplies::{forecast_profile, ForecastTerrain, Itinerary, Supplies};
 pub use terrain::{reference_height, terrain_at, TerrainReading, REFERENCE_LEVEL};
 
 // Revision 0 used the regional or displayed DEM, 1 refined selected ridges,
-// 2 uses the permanent fine surface across the massif. The original terrain
+// 2 added permanent fine terrain, 3 levels rated hiking paths. The original terrain
 // fingerprint stays with a verified trip even after its last step is migrated.
-pub const ALTITUDE_REVISION: u8 = 2;
+pub const ALTITUDE_REVISION: u8 = 3;
 
 pub const SPEED: f64 = 3.25;
 /// Ignore quick reloads, brief frame stalls and delays between server batches.

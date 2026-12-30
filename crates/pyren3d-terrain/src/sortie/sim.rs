@@ -742,6 +742,9 @@ pub struct Sortie {
     /// US-34, by hand: the class and θ under the runner (the viewer's
     /// 2 m cache), read by the next step.
     pub manual_ground: Option<Ground>,
+    /// Measured at the exact walking position, independently of the
+    /// equipment grid and its much wider estimate of hillside exposure.
+    pub on_trail_bed: bool,
     /// US-34: the matrix at the runner during the last step.
     pub gear_impact: Option<Impact>,
     /// US-34: the refusal in force (the persistent pill), and all of them.
@@ -937,6 +940,7 @@ impl Sortie {
             mode_s: [0; 7],
             real_played_s: 0.0,
             manual_ground: None,
+            on_trail_bed: false,
             gear_impact: None,
             gear_block: None,
             blocks: Vec::new(),

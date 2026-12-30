@@ -64,7 +64,7 @@ impl<'a> CampGround<'a> {
                     .collect()
             })
             .collect();
-        SnapIndex::new(&lines)
+        SnapIndex::new(&lines).with_grades(trails.iter().map(|t| t.difficulty))
     }
 
     /// Build once for all eight sectors and all carried shelters. Private

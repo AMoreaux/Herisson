@@ -73,6 +73,7 @@ impl App {
         let keys = self.trail_steer(dt);
         let elapsed = dt * self.trail_time_multiplier();
         let world = World {
+            paths: self.trail_state.walking_paths(&self.layout),
             walls: &self.refuge_state.walls,
             layout: &self.layout,
             adventure: false,

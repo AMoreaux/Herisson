@@ -72,7 +72,7 @@ await assert.rejects(send("begin", { line: hut }));
 const fresh = await send("begin", { line });
 assert.equal(fresh.display.drops, 300);
 const { simulation, altitude_revision, ...legacy } = savedState();
-assert.equal(altitude_revision, 2);
+assert.equal(altitude_revision, 3);
 assert.equal(simulation.schema, 1);
 assert.equal(simulation.engine, 1);
 assert.equal(simulation.terrain, "maladeta-4");

@@ -255,7 +255,7 @@ impl App {
                     point,
                     areas,
                     &height,
-                    trails.camp_index(&self.layout),
+                    trails.path_index(&self.layout),
                     &incomplete,
                 )
             },
