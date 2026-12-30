@@ -16,7 +16,6 @@ pub struct World {
     dem: HashMap<TileId, Vec<u16>>,
     areas: OsmAreas,
     paths: trail_mode::snap::SnapIndex,
-    grades: Vec<Difficulty>,
     bounds: AreaBounds,
     channels: OsmAreas,
     waterways: waterways::Waterways,
@@ -80,7 +79,6 @@ impl World {
         )))?;
         let springs = sources.iter().map(|p| local(p.lon, p.lat)).collect();
         let trails = parse_trails(asset(TRAILS))?;
-        let grades = trails.iter().map(|t| t.difficulty).collect();
         let paths = aventure::pack::CampGround::path_index(projection, &trails);
         let mut extract = parse_osm_areas(asset(include_str!(
             "../../../../pyren3d-viewer/assets/osm-areas.geojson"
@@ -125,7 +123,6 @@ impl World {
             atlas,
             areas,
             paths,
-            grades,
         })
     }
     pub fn height(&self, [x, y]: Point) -> Option<f64> {
@@ -148,11 +145,16 @@ impl World {
     pub fn difficulty(&self, p: Point) -> Option<Difficulty> {
         self.paths
             .nearest(p, 3.)
-            .and_then(|c| self.grades.get(c.way))
-            .copied()
+            .and_then(|c| self.paths.difficulty(c.way))
+    }
+    pub(super) fn walking_paths(&self) -> trail_mode::tread::WalkingPaths<'_> {
+        trail_mode::tread::WalkingPaths::new(Some(&self.paths), Some(&self.areas))
+    }
+    pub fn walking_height(&self, p: Point) -> Option<f64> {
+        self.height(self.walking_paths().project(p))
     }
     pub fn z(&self, p: Point) -> Result<f64, String> {
-        self.height(p)
+        self.walking_height(p)
             .ok_or_else(|| "Hors du terrain de référence.".into())
     }
     pub fn river(&self, p: Point) -> bool {
@@ -221,7 +223,14 @@ impl World {
 
 impl pyren3d_terrain::trail_mode::speed::Terrain for World {
     fn height(&self, x: f64, y: f64) -> Option<f32> {
+        let [x, y] = self.walking_paths().project([x, y]);
         aventure::reference_height(&self.layout, &self.dem, x, y).map(|h| h as f32)
+    }
+    fn trail_bed(&self, x: f64, y: f64) -> Option<trail_mode::tread::Bed> {
+        self.walking_paths().bed(x, y)
+    }
+    fn probe_height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+        aventure::reference_height(&self.layout, &self.dem, x, y).map(|h| (h as f32, 0))
     }
     fn in_bounds(&self, x: f64, y: f64) -> bool {
         self.bounds.contains(x, y)

@@ -3,7 +3,7 @@ use super::{ForecastTerrain, Sortie};
 use crate::physio::materiel::{ground_at, Class};
 use crate::trail_mode::{
     spec::MAX_SLOPE_DEG,
-    speed::{slope_along, SLOPE_TOLERANCE_DEG},
+    speed::{slope_from_pair, SLOPE_TOLERANCE_DEG},
 };
 use crate::{AreaFlags, Difficulty};
 use serde::Serialize;
@@ -161,7 +161,10 @@ impl TerrainReading {
 }
 
 pub(super) fn angle(map: &impl ForecastTerrain, [x, y]: [f64; 2], heading: f64) -> Option<f64> {
-    slope_along(x, y, heading, &|a, b| map.surface_height(a, b)).map(|s| s.atan().to_degrees())
+    slope_from_pair(x, y, heading, map.trail_bed(x, y), |[[ax, ay], [bx, by]]| {
+        Some([map.surface_height(ax, ay)?, map.surface_height(bx, by)?])
+    })
+    .map(|s| s.atan().to_degrees())
 }
 
 /// Read the terrain facing the avatar, independently of camera and speed.
@@ -173,7 +176,13 @@ pub fn terrain_at(
 ) -> TerrainReading {
     let [x, y] = p;
     let flags = map.flags(x, y);
-    let ground = ground_at(x, y, &|a, b| Some(map.elevation(a, b)), flags, false);
+    let ground = ground_at(
+        x,
+        y,
+        &|a, b| map.surface_height(a, b).map(f64::from),
+        flags,
+        false,
+    );
     let ground = super::seasonal_ground(ground, p, run.scene_unix_s());
     TerrainReading::classify(
         flags,
@@ -379,6 +388,59 @@ mod tests {
             assert_eq!(r.passage.is_some(), technical);
             assert!(r.slope_deg.is_none());
         }
+    }
+
+    struct Traverse;
+
+    impl ForecastTerrain for Traverse {
+        fn trail_bed(&self, x: f64, y: f64) -> Option<crate::trail_mode::tread::Bed> {
+            (x.abs() <= 0.5).then_some(crate::trail_mode::tread::Bed {
+                center: [0., y],
+                axis: [0., 1.],
+            })
+        }
+        fn elevation(&self, x: f64, _: f64) -> f64 {
+            if x.abs() <= 0.5 {
+                1500.
+            } else {
+                1500. - x
+            }
+        }
+        fn surface_height(&self, x: f64, _: f64) -> Option<f32> {
+            Some((1500. - x) as f32)
+        }
+        fn flags(&self, _: f64, _: f64) -> AreaFlags {
+            AreaFlags::default()
+        }
+        fn difficulty(&self, _: [f64; 2]) -> Option<Difficulty> {
+            // The grade is visible within three metres of the trail.
+            Some(Difficulty::T4)
+        }
+        fn weather(&self, _: f64) -> Option<weather::Conditions> {
+            None
+        }
+    }
+
+    #[test]
+    fn forecast_and_local_angle_use_the_tread_only_underfoot() {
+        let at = |x| {
+            let mut run = aventure::start(
+                [x, 0., Traverse.elevation(x, 0.)],
+                1_783_843_200.,
+                SimWeather::None,
+            );
+            let reading = terrain_at(&Traverse, &run, [x, 0.], 90.);
+            let (profile, _) =
+                forecast_profile(&Traverse, &[[x, 0.], [x, 9.]], &mut run, |_, _, _, _| {});
+            (reading, profile.last().unwrap()[2])
+        };
+        let (bed, passage) = at(0.25);
+        let (bank, ledge) = at(2.);
+        assert_eq!(bed.slope_deg, Some(0.));
+        assert_eq!(bed.passage, Some(Passage::TechnicalTrail));
+        assert_eq!(bank.slope_deg, Some(-45.));
+        assert_eq!(angle(&Traverse, [0.61, 0.], 90.), Some(-45.));
+        assert!(passage < ledge && ledge >= 9. / 0.18);
     }
 
     struct Hollow;

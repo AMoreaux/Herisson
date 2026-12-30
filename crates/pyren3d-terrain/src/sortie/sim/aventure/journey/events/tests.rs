@@ -739,3 +739,24 @@ fn touchdown_uses_persistent_injury_and_rescue_decisions() {
         assert_eq!(loaded.stopped(&run), severity > 0.);
     }
 }
+
+#[test]
+fn the_bank_does_not_trigger_a_traverse_warning_on_a_level_tread() {
+    let mut run = runner();
+    run.clock_s = 45;
+    run.manual_ground = Some(Ground {
+        theta_deg: 45.,
+        ..Default::default()
+    });
+    let mut j = Journey::default();
+    j.events.cooldown = 600;
+    let mut env = Environment::default();
+    env.visibility = 1.;
+    j.events.observe(&run, env, 2., 0.1, 0., 2000., 1.);
+    assert!(j.footing_warning().unwrap().contains("dévers"));
+    run.on_trail_bed = true;
+    j.events.observe(&run, env, 2., 0.1, 0., 2000., 1.);
+    assert_eq!(j.footing_warning(), None);
+    j.events.observe(&run, env, 2., -0.8, 0., 2000., 1.);
+    assert!(j.footing_warning().unwrap().contains("descente"));
+}

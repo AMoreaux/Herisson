@@ -149,6 +149,7 @@ impl App {
             }
         }
         let world = World {
+            paths: self.trail_state.walking_paths(&self.layout),
             walls: &self.refuge_state.walls,
             layout: &self.layout,
             adventure,
@@ -245,7 +246,10 @@ impl App {
         let height = |x: f64, y: f64| world.elevation(x, y);
         let areas = world.areas;
         let flags = |x: f64, y: f64| areas.map(|a| a.footing(x, y)).unwrap_or_default();
-        let sampler = |x: f64, y: f64| app_materiel::sample(&height, &flags, x, y, false);
+        // The equipment and snow model reads the surrounding hillside.
+        let sampler = |x: f64, y: f64| {
+            app_materiel::sample(&|x, y| world.natural_height(x, y), &flags, x, y, false)
+        };
         let scene = adventure.then(|| physio.run.scene_unix_s());
         // A two-metre cache cell can straddle a narrow walkway and the bank.
         let mut ground = |x, y| {

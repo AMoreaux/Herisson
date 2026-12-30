@@ -294,8 +294,8 @@ impl App {
     }
 
     pub(super) fn update_lidar(&mut self, selected: &[TileId], ground: f32, sculpt: bool) {
-        let eye = self.camera.position;
-        let pos = Vec2::new(eye.x, eye.z);
+        let focus = self.relief_focus();
+        let pos = Vec2::new(focus.x, focus.z);
         let stride = self.relief.stride();
         let detail = crate::relief::detail();
         let mobile = self.mobile.is_some();
@@ -336,7 +336,7 @@ impl App {
         if self.trail.adventure.is_some()
             || crate::ortho::illustrated()
             || self.mode == super::CameraMode::Map
-            || eye.y - ground > 65.
+            || self.camera.position.y - ground > 65.
             || pos.x.abs() > 9430.
             || pos.y.abs() > 9998.
         {
@@ -399,15 +399,15 @@ impl App {
             return;
         };
         let count = cpu.surface_count;
-        let paths = match (&self.trail.snap_index, &self.trail_state.areas) {
-            (Some((_, idx)), Some(areas)) if sculpt => {
-                lidar::Tread::new(idx, areas, pos, budget.radius)
-            }
-            _ => lidar::Tread::default(),
-        };
+        let paths = sculpt
+            .then(|| self.trail_state.path_index(&self.layout))
+            .flatten()
+            .zip(self.trail_state.areas.as_deref())
+            .map(|(index, areas)| lidar::Tread::new(index, areas, pos, budget.radius))
+            .unwrap_or_default();
         let surface = lidar::refine(
             &mut cpu,
-            self.layout.segments / stride,
+            self.layout.segments / pyren3d_terrain::mesh_stride(&self.layout, id, stride),
             pos,
             budget,
             &paths,

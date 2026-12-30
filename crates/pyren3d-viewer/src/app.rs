@@ -1783,8 +1783,10 @@ impl App {
                 && !ridge_view
                 && trail_view.ground(self.trail_state.toggle.visible)
                 && (local_paths || self.discover.guide.len() < 2));
-        let sculpt =
-            network && !illustrated && self.mobile.is_none() && self.trail_state.areas.is_some();
+        // A rated path supports the walker even when its map overlay is hidden.
+        let sculpt = !overview
+            && (self.mode == CameraMode::Trail || free_camera)
+            && self.trail_state.areas.is_some();
         self.update_lidar(&selected, ground, sculpt);
         self.update_nearby(&selected, ground, sculpt);
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);

@@ -1,4 +1,5 @@
 //! Ground shared by the speed limit and the hiker's balance pose.
+use super::tread::Bed;
 use crate::{LocalProjection, MAHOMET_AXIS, MAHOMET_START};
 use glam::Vec2;
 
@@ -80,14 +81,26 @@ pub(crate) fn footing(
     x: f64,
     y: f64,
     course_deg: f64,
-    h: f32,
+    bed: Option<Bed>,
     height: impl Fn(f64, f64) -> Option<f32>,
 ) -> Footing {
+    // Use the same surface for the centre and the two probes. On the bank,
+    // a corrected centre between two natural samples would invent a step.
+    let [cx, cy] = bed.map_or([x, y], |b| b.center);
+    let Some(h) = height(cx, cy) else {
+        return Footing::default();
+    };
     let (s, c) = (course_deg as f32).to_radians().sin_cos();
     let along = Vec2::new(s, c);
     let right = Vec2::new(c, -s);
     let rise = |d: Vec2| height(x + f64::from(d.x), y + f64::from(d.y)).map(|z| z - h);
-    let (Some(ahead), Some(behind)) = (rise(along), rise(-along)) else {
+    let probes = if let Some(bed) = bed {
+        let [[ax, ay], [bx, by]] = bed.probe(course_deg, 1.);
+        (height(ax, ay).map(|z| z - h), height(bx, by).map(|z| z - h))
+    } else {
+        (rise(along), rise(-along))
+    };
+    let (Some(ahead), Some(behind)) = probes else {
         return Footing::default();
     };
     let steepest = ahead.abs().max(behind.abs());
@@ -96,6 +109,14 @@ pub(crate) fn footing(
         steepest: f64::from(steepest),
         ..Default::default()
     };
+    // The two- and five-metre probes see the hillside beyond both edges
+    // of the tread. Only the explicitly mapped crest overrides the bed.
+    if bed.is_some() {
+        if mahomet(x, y, along) {
+            result.exposure = Exposure::Ridge;
+        }
+        return result;
+    }
     let (Some(l), Some(r)) = (rise(-right * 2.), rise(right * 2.)) else {
         return result;
     };
@@ -125,9 +146,7 @@ pub fn exposure(
     course_deg: f64,
     height: impl Fn(f64, f64) -> Option<f32>,
 ) -> Exposure {
-    height(x, y).map_or(Exposure::None, |h| {
-        footing(x, y, course_deg, h, height).exposure
-    })
+    footing(x, y, course_deg, None, height).exposure
 }
 
 #[cfg(test)]
@@ -178,6 +197,13 @@ mod tests {
                 assert_eq!(check(0., heading + 180.), Exposure::Ridge);
                 assert_eq!(check(0., heading + 90.), Exposure::None);
                 assert_eq!(check(4., heading), Exposure::None);
+                let center = [x + f64::from(p.x), y + f64::from(p.y)];
+                let bed = Bed {
+                    center,
+                    axis: d.normalize().as_dvec2().to_array(),
+                };
+                let on_path = footing(center[0], center[1], heading, Some(bed), |_, _| Some(3350.));
+                assert_eq!(on_path.exposure, Exposure::Ridge);
             }
         }
     }

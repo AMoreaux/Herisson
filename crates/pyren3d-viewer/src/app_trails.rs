@@ -27,7 +27,7 @@ pub(super) struct TrailState {
     pub toggle: TrailsToggle,
     pub immersive: bool,
     pub trails: Vec<Trail>,
-    pub camp_paths: std::cell::OnceCell<pyren3d_terrain::trail_mode::snap::SnapIndex>,
+    paths: std::cell::OnceCell<pyren3d_terrain::trail_mode::snap::SnapIndex>,
     pub parties: Vec<crate::buildings::night::Party>,
     /// Draped ways, viewer frame, lifted like the GPX ribbons.
     pub world: Vec<Vec<[f32; 3]>>,
@@ -55,12 +55,37 @@ pub(super) struct TrailState {
 }
 
 impl TrailState {
+    /// Original OSM geometry, independent of draping, camera and layer visibility.
+    pub(super) fn path_index(
+        &self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+    ) -> Option<&pyren3d_terrain::trail_mode::snap::SnapIndex> {
+        self.loaded.then(|| {
+            self.paths.get_or_init(|| {
+                pyren3d_terrain::aventure::pack::CampGround::path_index(
+                    &layout.projection,
+                    &self.trails,
+                )
+            })
+        })
+    }
+
+    pub(super) fn walking_paths(
+        &self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+    ) -> pyren3d_terrain::trail_mode::tread::WalkingPaths<'_> {
+        pyren3d_terrain::trail_mode::tread::WalkingPaths::new(
+            self.path_index(layout),
+            self.areas.as_deref(),
+        )
+    }
+
     pub fn new() -> Self {
         Self {
             toggle: TrailsToggle::default(),
             immersive: false,
             trails: Vec::new(),
-            camp_paths: std::cell::OnceCell::new(),
+            paths: std::cell::OnceCell::new(),
             parties: Vec::new(),
             world: Vec::new(),
             footprints: Vec::new(),
@@ -177,7 +202,7 @@ impl App {
             .filter(|(trail, _)| matches!(trail.highway.as_str(), "path" | "footway"))
             .filter_map(|(trail, path)| crate::buildings::night::Party::on_path(trail.osm_id, path))
             .collect();
-        state.camp_paths.take();
+        state.paths.take();
         state.trails = list;
         state.footprints = world.iter().map(|line| TrailFootprint::new(line)).collect();
         state.world = world;

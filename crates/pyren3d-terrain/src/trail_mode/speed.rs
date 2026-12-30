@@ -7,6 +7,7 @@
 
 use super::exposed::{self, Exposure};
 use super::spec::*;
+use super::tread::Bed;
 
 // Elevations are f32. On a 50° plane, rounding the two metre-spaced
 // samples at 2,500 m can give a reading of 50.00045°.
@@ -52,20 +53,28 @@ pub fn slope_along(
     dir_deg: f64,
     sample: &impl Fn(f64, f64) -> Option<f32>,
 ) -> Option<f64> {
-    slope_from_pair(x, y, dir_deg, |[[ax, ay], [bx, by]]| {
+    slope_from_pair(x, y, dir_deg, None, |[[ax, ay], [bx, by]]| {
         Some([sample(ax, ay)?, sample(bx, by)?])
     })
 }
 
-fn slope_from_pair(
+pub(crate) fn slope_from_pair(
     x: f64,
     y: f64,
     dir_deg: f64,
+    bed: Option<Bed>,
     sample: impl FnOnce([[f64; 2]; 2]) -> Option<[f32; 2]>,
 ) -> Option<f64> {
-    let h = dir_deg.to_radians();
-    let (dx, dy) = (h.sin() * SLOPE_PROBE_M, h.cos() * SLOPE_PROBE_M);
-    let [ahead, behind] = sample([[x + dx, y + dy], [x - dx, y - dy]])?;
+    // The metre-long probes would otherwise reach both banks when facing
+    // across a narrow path. Keep the denominator in metres of actual travel.
+    let points = if let Some(bed) = bed {
+        bed.probe(dir_deg, SLOPE_PROBE_M)
+    } else {
+        let h = dir_deg.to_radians();
+        let (dx, dy) = (h.sin() * SLOPE_PROBE_M, h.cos() * SLOPE_PROBE_M);
+        [[x + dx, y + dy], [x - dx, y - dy]]
+    };
+    let [ahead, behind] = sample(points)?;
     Some(f64::from(ahead - behind) / (2.0 * SLOPE_PROBE_M))
 }
 
@@ -144,14 +153,26 @@ pub trait Terrain {
         None
     }
     fn height(&self, x: f64, y: f64) -> Option<f32>;
+    /// Only the walking surface itself, independent of guidance and proximity.
+    fn trail_bed(&self, _x: f64, _y: f64) -> Option<Bed> {
+        None
+    }
     /// Grid of the current altitude for the rolling grade. Static surfaces
     /// keep the same reference for the entire walk.
     fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
         self.height(x, y).map(|height| (height, 0))
     }
+    /// Probe the original hillside, without picking up a neighbouring path.
+    /// On a tread, the caller has already projected the sample onto its axis.
+    fn probe_height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+        self.height_and_level(x, y)
+    }
     /// Streaming terrain must measure both ends of a slope on the same grid.
     fn height_pair(&self, [[ax, ay], [bx, by]]: [[f64; 2]; 2]) -> Option<[f32; 2]> {
-        Some([self.height(ax, ay)?, self.height(bx, by)?])
+        Some([
+            self.probe_height_and_level(ax, ay)?.0,
+            self.probe_height_and_level(bx, by)?.0,
+        ])
     }
     /// The DEM may describe a stream bed or cliff under a level walkway.
     fn on_deck(&self, _x: f64, _y: f64) -> bool {
@@ -161,7 +182,9 @@ pub trait Terrain {
         if self.on_deck(x, y) {
             return Some(0.);
         }
-        slope_from_pair(x, y, dir_deg, |points| self.height_pair(points))
+        slope_from_pair(x, y, dir_deg, self.trail_bed(x, y), |points| {
+            self.height_pair(points)
+        })
     }
     fn in_bounds(&self, x: f64, y: f64) -> bool;
     fn in_water(&self, x: f64, y: f64) -> bool;
@@ -677,8 +700,8 @@ fn move_runner<const DISCOVERY: bool>(
     } else if DISCOVERY {
         terrain.slope_along(x, y, dir).unwrap_or_default()
     } else if let Some((z, level)) = terrain.height_and_level(x, y) {
-        footing = exposed::footing(x, y, dir, z, |u, v| {
-            let (height, grid) = terrain.height_and_level(u, v)?;
+        footing = exposed::footing(x, y, dir, terrain.trail_bed(x, y), |u, v| {
+            let (height, grid) = terrain.probe_height_and_level(u, v)?;
             (grid == level).then_some(height)
         });
         slope
@@ -792,6 +815,85 @@ pub(crate) mod tests {
         }
         fn in_glacier(&self, _x: f64, y: f64) -> bool {
             y < -100.0
+        }
+    }
+
+    /// A 1.2 m wide path along the north axis of a steep east face.
+    struct Traverse(f64);
+
+    impl Terrain for Traverse {
+        fn trail_bed(&self, x: f64, y: f64) -> Option<Bed> {
+            (x.abs() <= 0.6).then_some(Bed {
+                center: [0., y],
+                axis: [0., 1.],
+            })
+        }
+        fn height(&self, x: f64, y: f64) -> Option<f32> {
+            let x = if x.abs() <= 0.61 { 0. } else { x };
+            Some(self.probe_height_and_level(x, y)?.0)
+        }
+        fn probe_height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+            Some(((1800. + self.0 * y - 1.2 * x) as f32, 0))
+        }
+        fn in_bounds(&self, _: f64, _: f64) -> bool {
+            true
+        }
+        fn in_water(&self, _: f64, _: f64) -> bool {
+            false
+        }
+        fn in_glacier(&self, _: f64, _: f64) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn only_the_along_path_component_affects_a_step_on_the_bed() {
+        let trail = Traverse(0.1);
+        for dir in [0_f64, 45., 90., 180., 270.] {
+            let grade = dir.to_radians().cos() * 0.1;
+            let mut runner = FreeRunner::new(0.2, 0., dir);
+            let keys = RunKeys::from_codes(["ArrowUp"]);
+            free_step_with(&mut runner, keys, dir, None, 0.1, &trail, |s, _, _, _| {
+                assert!((s - grade).abs() < 0.0001);
+                2.
+            });
+            assert_eq!(runner.exposure, Exposure::None);
+            assert_eq!(runner.speed, 2.);
+            assert!(
+                (runner.local_slope_deg(&trail).unwrap() - grade.atan().to_degrees()).abs() < 0.01
+            );
+        }
+        // The destination owns the slope test, even when starting on the tread.
+        assert!(matches!(
+            check_step(&trail, 0.55, 0., 0.61, 0., 90.),
+            Err(Blocked::Slope(d)) if d < -50.
+        ));
+        for degrees in [50_f64, 50.01, -50., -50.01] {
+            let steep = Traverse(degrees.to_radians().tan());
+            assert_eq!(
+                check_step(&steep, 0.2, 0., 0.2, 0.1, 0.).is_ok(),
+                degrees.abs() <= 50.
+            );
+        }
+    }
+
+    #[test]
+    fn lateral_probes_on_a_ledge_ignore_a_nearby_level_path() {
+        // At -1.41 m the right probe lands on the path. At -0.61 m the
+        // walker is on the bank, still raised but outside the level tread.
+        for x in [-1.41, -0.61] {
+            let mut runner = FreeRunner::new(x, 0., 0.);
+            free_step_with(
+                &mut runner,
+                RunKeys::from_codes(["ArrowUp"]),
+                0.,
+                None,
+                0.1,
+                &Traverse(0.),
+                |_, _, _, _| 2.,
+            );
+            assert_eq!(runner.exposure, Exposure::Ledge(1));
+            assert_eq!(runner.speed, 0.18);
         }
     }
 

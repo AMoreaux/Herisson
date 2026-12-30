@@ -36,19 +36,6 @@ pub(super) fn camp_height<'a>(
     }
 }
 
-impl crate::app::app_trails::TrailState {
-    pub(super) fn camp_index(
-        &self,
-        layout: &pyren3d_terrain::QuadtreeLayout,
-    ) -> Option<&pyren3d_terrain::trail_mode::snap::SnapIndex> {
-        self.loaded.then(|| {
-            self.camp_paths.get_or_init(|| {
-                aventure::pack::CampGround::path_index(&layout.projection, &self.trails)
-            })
-        })
-    }
-}
-
 impl Adventure {
     pub(in crate::app) fn hand_context(&self, hut: bool) -> HandContext {
         if self.sight.is_some() {
@@ -1128,7 +1115,7 @@ impl App {
         let height = || camp_height(&self.layout, &self.heights, &self.bounds, &incomplete);
         let trails = &self.trail_state;
         let areas = trails.areas.as_deref().filter(|_| self.refuge_state.loaded);
-        let paths = || trails.camp_index(&self.layout);
+        let paths = || trails.path_index(&self.layout);
         let here = shelter.filter(|s| s.guarded());
         let overnight = shelter.map(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());

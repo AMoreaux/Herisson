@@ -165,6 +165,12 @@ struct View<'a> {
 }
 
 impl View<'_> {
+    fn natural_height(&self, x: f64, y: f64) -> Option<f64> {
+        self.app
+            .bounds
+            .contains(x, y)
+            .then(|| self.app.trail_world().natural_height(x, y))?
+    }
     fn flags(&self, x: f64, y: f64) -> pyren3d_terrain::AreaFlags {
         self.app
             .trail_state
@@ -193,7 +199,7 @@ impl Terrain for View<'_> {
     }
 
     fn need(&self, x: f64, y: f64) -> Need {
-        let h = |x: f64, y: f64| self.height(x, y);
+        let h = |x: f64, y: f64| self.natural_height(x, y);
         let g = pyren3d_terrain::physio::materiel::ground_at(x, y, &h, self.flags(x, y), false);
         match self.height(x, y) {
             Some(z) => need_now(g, z, self.wx.as_ref()),
@@ -349,7 +355,7 @@ impl App {
                 Some(pts) => route_need_now(pts, view.wx.as_ref()),
                 None => {
                     let edge = &g.edges[e];
-                    let h = |x: f64, y: f64| view.height(x, y);
+                    let h = |x: f64, y: f64| view.natural_height(x, y);
                     let f = |x: f64, y: f64| view.flags(x, y);
                     let mut pts = super::app_materiel::sample_edge(
                         &edge.line,
