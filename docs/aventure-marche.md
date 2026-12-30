@@ -1124,6 +1124,14 @@ Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la port
 
 Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
+## Rencontrer d’autres joueurs
+
+Avec un compte connecté, ouvre **Personnage > Rencontres**. La touche **G** ouvre aussi cette fenêtre quand aucun menu n’est ouvert. Le massif accueille jusqu’à dix joueurs, toi compris. La liste compte uniquement les autres joueurs visibles dans le massif et s’actualise avec les positions reçues. Tu peux donc voir un joueur dans la liste même s’il est trop loin pour le saluer.
+
+À moins de 30 m, dehors ou dans le même refuge, choisis une phrase pour l’envoyer aussitôt. Vérifie le destinataire si vous êtes plusieurs. Tu peux aussi écrire à ton groupe à distance. Le message « On s’encorde ? » ne crée pas de groupe. Utilise **Inviter** pour proposer à un joueur de te rejoindre. Dehors, **Suivre** permet de marcher derrière lui. Ces interactions de proximité demandent que vous soyez tous les deux au sol, voile repliée.
+
+Dans **Ce que je partage**, désactive **Ma progression** pour garder ton statut, ton rang en montée et ton nombre de sommets privés. Ton nom, ta tenue et ta position restent visibles. Désactive **Mon personnage** pour devenir invisible. Tu ne vois alors plus les autres joueurs et ta cordée peut se retrouver en attente. **Masquer** à côté d’un nom retire seulement ce joueur de ton affichage.
+
 ## Gérer ses kits
 
 Au refuge gardé, ouvre **Équipement > Mes kits**. Si tu as déjà un kit, choisis **Nouveau**. La sélection reprend ta tenue, tes objets et leur rangement. Pour partir de zéro, choisis **Tout décocher**. Nomme le kit, puis ajuste les objets, leur emplacement et leur quantité. **Créer le kit** laisse ta tenue et ton sac intacts.
@@ -1138,7 +1146,7 @@ Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvr
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche la tenue illustrée et le contenu du sac et des poches. Sur téléphone, le personnage apparaît au-dessus du sac. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
-Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut.
+Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson.
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
@@ -1287,7 +1295,7 @@ La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe p
 
 ### Passer du téléphone à l’ordinateur
 
-Ouvre Aventure avec le même compte et choisis **Reprendre ici** si une session est active. L’autre appareil met le jeu en pause et tente d’envoyer tes derniers pas. Si tu vois **Derniers pas non confirmés**, tu peux annuler et rouvrir le jeu sur le premier appareil. Dans **Carnet**, touche le statut en bas puis **Synchroniser maintenant**. Attends **Synchronisé à…** avant de changer d’appareil.
+Ouvre Aventure avec le même compte et choisis **Reprendre ici** si une session est active. L’autre appareil met le jeu en pause et tente d’envoyer tes derniers pas. Si tu vois **Derniers pas non confirmés**, tu peux annuler et rouvrir le jeu sur le premier appareil. Dans **Carnet**, touche le statut en bas puis **Sauvegarder**. Attends **Sauvegardé à…** avant de changer d’appareil.
 
 Si tu choisis **Reprendre la dernière sauvegarde**, tu repars de la copie du compte. Les pas encore sur le téléphone peuvent manquer sur l’ordinateur. Si les deux progressions diffèrent au retour, compare le lieu, l’altitude, la distance, la durée et les gouttes avant de choisir. L’heure de l’appareil ne décide jamais de la version à garder. Le statut donne aussi accès à **Historique des sauvegardes**.
 

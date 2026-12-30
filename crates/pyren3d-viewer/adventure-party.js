@@ -2,7 +2,7 @@ import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Invitations go through public presence. Every decision about the group
 // comes back privately from the server with the character and seat pinned.
 import { currentClient } from "./auth.js";
-import { people, partyRelay, sendInvite, gestures, meetingDelays, meetingFields, sendMeeting } from "./adventure-presence.js";
+import { people, partyRelay, groupCanInvite, sendInvite, gestures, meetingDelays, meetingFields, sendMeeting } from "./adventure-presence.js";
 import { partySync, partyChanged } from "./adventure-sync.js";
 import { product } from "./race-catalog.js";
 
@@ -1082,7 +1082,7 @@ function renderMember(s, member, name, rows) {
 // Tracking only uses positions already shared in the massif. The 30 m
 // threshold applies to starting it, not to keeping a moving partner in view.
 export function encounters(peers, group, following, incoming) {
-  const canInvite = !incoming && (!group.expedition || group.expedition.phase === "preparing") && (!group.members.length || (group.self === group.leader && group.members.length < 4));
+  const canInvite = !incoming && groupCanInvite(group);
   return peers.flatMap((p) => {
     if (p.altitude != null) return [];
     const watching = p.outdoors && p.id === following;

@@ -400,6 +400,10 @@ export function people() {
 export function setParty(ids) {
   if (current) current.party = new Set(ids.filter(uid).slice(0, 4));
 }
+export function groupCanInvite(group) {
+  return (!group.expedition || group.expedition.phase === "preparing") &&
+    (!group.members.length || (group.self === group.leader && group.members.length < 4));
+}
 export function sendInvite(id, nonce) {
   if (uid(id) && uid(nonce)) return current?.send("invite", [id], { nonce });
   return false;
@@ -471,6 +475,7 @@ export function connectPeople(owner, lifetime, eligible) {
     owner,
     session: crypto.randomUUID(),
     party: new Set(),
+    canInvite: true,
     members: [],
     muted: new Set(),
     visible: false,
@@ -780,11 +785,14 @@ export function connectPeople(owner, lifetime, eligible) {
     if (!joining && now >= renew) void admit(now);
     const world = state.world;
     if (!state.online || !world) return;
-    const firstPosition = !world.me;
-    const wasFlying = !!world.me?.wing;
+    const previous = world.me;
+    const wasFlying = !!previous?.wing;
     const packet = world.move(me, Date.now(), state.profile);
     if (world.expirePilots(now)) render();
-    if (firstPosition && world.me) state.updateDialog?.();
+    if (world.me && (previous?.x !== world.me.x || previous?.y !== world.me.y ||
+        previous?.room !== world.me.room || wasFlying !== !!world.me.wing)) {
+      state.updateDialog?.();
+    }
     if (packet) broadcast(packet);
     // Drop stale invitations at launch, even before our next public slot.
     if (wasFlying !== !!world.me?.wing || (packet && world.peers.size))
@@ -812,6 +820,7 @@ export function connectPeople(owner, lifetime, eligible) {
     (e) => {
       const { ids, members, confirmed, leader } = e.detail;
       setParty(ids);
+      state.canInvite = groupCanInvite(e.detail);
       state.members = members;
       state.line = confirmed ? members.map((m) => (m.absent ? "" : m.id)) : [];
       state.leader = confirmed ? leader : "";
@@ -974,65 +983,209 @@ function board(dialog, state, selected) {
   dialog.addEventListener("close", () => clearInterval(timer), { once: true });
 }
 
-function wheel(dialog, state, site) {
-  const peers = people().peers.filter((p) => p.nearby);
-  const partners = [...state.party].filter((id) => id !== state.id);
-  if (!peers.length && (!partners.length || site)) {
-    add(dialog, "p", "Aucun aventurier visible à moins de 30 m.");
-    return;
-  }
-  const options = [];
-  if (peers.length) options.push(["all", "À proximité · " + peers.length]);
-  if (partners.length && !site) options.push(["party", "Mon groupe uniquement"]);
-  for (const peer of peers) options.push([peer.id, peer.name + " · " + Math.round(peer.distance) + " m"]);
-  const to = select(dialog, "Destinataire", options);
-  const targets = () => (to.value === "all" ? peers.map((p) => p.id) : [to.value]);
+function messages(dialog, state, site) {
+  const panel = add(dialog, "section");
+  panel.className = "av-messages";
+  const heading = !site && add(panel, "h3");
+  const to = select(panel, "Destinataire", []);
+  const note = add(panel, "p");
+  note.setAttribute("role", "status");
+  to.onchange = () => { note.textContent = ""; };
+  let recipients, nearby;
   const send = (kind, values) => {
+    if (!to.value) {
+      note.textContent = "Choisis un destinataire.";
+      return;
+    }
     if (to.value === "party") {
       signal("adventure-party-gesture", values);
-    } else if (!state.send(kind, targets(), values)) {
+    } else if (!state.send(kind, to.value === "all" ? nearby : [to.value], values)) {
       note.textContent = "Attends un instant ou vérifie la proximité du destinataire.";
       return;
     }
     dialog.close();
   };
-  const note = add(dialog, "p");
-  note.setAttribute("role", "status");
   if (site) {
-    add(dialog, "p", "Repère proposé · " + sample("site", { id: site }).name);
-    button(dialog, "Partager ce repère", () => send("site", { site })).className = "av-send";
-    return;
+    add(panel, "p", "Repère proposé · " + sample("site", { id: site }).name);
+    button(panel, "Partager ce repère", () => send("site", { site })).className = "av-send";
+  } else {
+    const categories = {
+      Saluer: ["hello", "nice", "thanks", "rope"],
+      Coordination: ["wait", "follow", "slow", "pause", "lead", "back", "danger"],
+      Besoins: ["water", "food", "tired", "help"],
+    };
+    const tabs = add(panel, "div");
+    tabs.className = "av-categories";
+    add(panel, "p", "Choisis une phrase pour l’envoyer. Les messages ne déclenchent aucune action de jeu.");
+    const choices = add(panel, "div");
+    choices.className = "av-phrases";
+    for (const [label, keys] of Object.entries(categories)) {
+      const tab = button(tabs, label, () => {
+        for (const b of tabs.children) b.setAttribute("aria-pressed", String(b === tab));
+        choices.replaceChildren();
+        for (const gesture of keys)
+          button(choices, translate(gesture, navigator.language), () => send("gesture", { gesture }));
+      });
+    }
+    tabs.firstChild.click();
   }
-  const categories = {
-    Rencontres: ["hello", "nice", "thanks", "rope"],
-    Coordination: ["wait", "follow", "slow", "pause", "lead", "back", "danger"],
-    Besoins: ["water", "food", "tired", "help"],
-  };
-  const ring = add(dialog, "div");
-  ring.className = "av-wheel";
-  const choices = add(dialog, "div");
-  choices.className = "av-phrases";
-  const show = (items) => {
-    choices.replaceChildren();
-    const cancel = button(choices, "Annuler", () => dialog.close());
-    cancel.className = "av-cancel";
-    // Keep a full touch target between the two lower spokes, even when
-    // the translated labels wrap over three lines on a small phone.
-    const xs = items.length === 7 ? [50, 82, 84, 67, 33, 16, 18] : [50, 84, 50, 16];
-    const ys = items.length === 7 ? [11, 29, 60, 86, 86, 60, 29] : [13, 50, 87, 50];
-    for (const [i, gesture] of items.entries()) {
-      const b = button(choices, translate(gesture, navigator.language), () => send("gesture", { gesture }));
-      b.style.left = xs[i] + "%";
-      b.style.top = ys[i] + "%";
+  return (peers) => {
+    nearby = peers.map(p => p.id);
+    const options = [];
+    if (peers.length > 1) options.push(["all", "Tous les joueurs proches (" + peers.length + ")"]);
+    for (const peer of peers) options.push([peer.id, peer.name]);
+    if (!site && [...state.party].some(id => id !== state.id)) options.push(["party", "Mon groupe uniquement"]);
+    const key = JSON.stringify(options);
+    if (key === recipients) return;
+    recipients = key;
+    panel.hidden = !options.length;
+    if (panel.hidden) return;
+    // Never redirect a private choice to everyone when someone moves away.
+    const previous = to.value;
+    const lost = to.options.length > 0 && !options.some(([id]) => id === previous);
+    if (lost) options.unshift(["", "Choisis un destinataire"]);
+    to.replaceChildren(...options.map(([id, label]) => new Option(label, id)));
+    if (previous && !lost) to.value = previous;
+    note.textContent = lost ? "Ce destinataire n’est plus disponible." : "";
+    if (heading) {
+      const single = options.length === 1;
+      to.parentElement.hidden = single;
+      heading.textContent = !single ? "Envoyer un message" :
+        to.value === "party" ? "Message à mon groupe" : "Message à " + options[0][1];
     }
   };
-  for (const [label, keys] of Object.entries(categories))
-    button(ring, label, (e) => {
-      for (const b of ring.children) b.setAttribute("aria-pressed", String(e.target === b));
-      show(keys);
+}
+
+function neighbour(dialog, list, state, peer) {
+  const row = add(list, "div");
+  row.className = "av-neighbour";
+  const info = add(row, "div");
+  add(info, "strong", peer.name);
+  const position = add(info, "span");
+  const stats = state.world.peers.get(peer.id).profile;
+  if (stats) add(info, "small", (stats.title ? stats.title + " · " : "") +
+    "Montée " + stats.rank + " · " + stats.summits + (stats.summits > 1 ? " sommets" : " sommet"));
+  const actions = add(row, "div");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", peer.name);
+  if (peer.nearby && state.canInvite && !state.party.has(peer.id)) {
+    button(actions, "Inviter", async () => {
+      dialog.close();
+      try {
+        await (await import("./adventure-party.js")).invite(peer.id);
+      } catch (error) {
+        notify(error.message);
+      }
+    }).className = "av-send";
+  }
+  if (peer.nearby && peer.outdoors) {
+    button(actions, "Suivre", async () => {
+      const party = await import("./adventure-party.js");
+      dialog.close();
+      party.followPlayer(peer.id);
     });
-  ring.firstChild.click();
-  add(dialog, "p", "Les messages ne déclenchent aucune action de jeu.");
+  }
+  button(actions, "Masquer", () => {
+    state.muted.add(peer.id);
+    state.world?.agreed.delete(peer.id);
+    const cached = state.world?.peers.get(peer.id);
+    if (cached) {
+      delete cached.handling;
+      delete cached.cue;
+      delete cached.handlingSeq;
+    }
+    state.store();
+    state.render();
+  }).setAttribute("aria-label", "Masquer " + peer.name + " pour moi");
+  return position;
+}
+
+function contacts(dialog, state, site) {
+  const count = add(dialog, "h3");
+  count.setAttribute("aria-live", "polite");
+  const hint = add(dialog, "p");
+  const list = !site && add(dialog, "div");
+  const updateMessages = messages(dialog, state, site);
+  let signature;
+  const positions = new Map();
+  return () => {
+    const { peers, room, flying } = people();
+    const nearby = peers.filter(p => p.nearby);
+    const n = peers.length;
+    const title = !n ? "Aucun autre joueur visible" :
+      n === 1 ? "1 autre joueur visible" : n + " autres joueurs visibles";
+    if (count.textContent !== title) count.textContent = title;
+    const action = site ? "lui proposer ce repère" : state.canInvite ? "le saluer ou l’inviter dans ton groupe" : "le saluer";
+    const help = nearby.length ? "" : flying ? "Replie ta voile au sol pour rencontrer les autres marcheurs." :
+      room ? "Si un joueur se trouve à moins de 30 m dans ce refuge, tu peux " + action + "." :
+      "Si un marcheur passe à moins de 30 m, tu peux " + action + ".";
+    if (hint.textContent !== help) hint.textContent = help;
+    updateMessages(nearby);
+    if (site) return;
+    // Keep controls in place while players move. Only rebuild for changes
+    // to the roster, public profiles or available actions.
+    const key = JSON.stringify(peers.map(p => [p.id, p.name, p.nearby, p.outdoors,
+      state.canInvite, state.party.has(p.id), state.world.peers.get(p.id).profile]));
+    if (key !== signature) {
+      signature = key;
+      list.replaceChildren();
+      positions.clear();
+      for (const peer of peers.sort((a, b) => a.distance - b.distance))
+        positions.set(peer.id, neighbour(dialog, list, state, peer));
+    }
+    for (const peer of peers) {
+      const position = positions.get(peer.id);
+      const where = state.world.peers.get(peer.id).room;
+      const place = peer.altitude != null ? "En parapente à " + Math.round(peer.altitude) + " m d’altitude" :
+        where ? (where === room ? "Dans ce refuge" : "Au refuge") : "Dehors";
+      const label = Math.floor(peer.distance) + " m · " + place;
+      if (position.textContent !== label) position.textContent = label;
+    }
+  };
+}
+
+function sharing(dialog, state, refresh) {
+  const unmute = button(dialog, "Réafficher les joueurs masqués", () => {
+    state.muted.clear();
+    state.store();
+    state.render();
+  });
+  const section = add(dialog, "section");
+  section.className = "av-sharing";
+  add(section, "h3", "Ce que je partage");
+  function setting(label, detail, key, change) {
+    const toggle = button(section, "", change);
+    toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-label", label);
+    toggle.setAttribute("aria-checked", String(state[key]));
+    add(toggle, "strong", label);
+    const description = add(toggle, "small", detail);
+    description.id = "av-share-" + key;
+    toggle.setAttribute("aria-describedby", description.id);
+    return toggle;
+  }
+  const character = setting("Mon personnage", state.online ? "Les autres voient ton nom, ta tenue et ta position." :
+    "Partager mon nom, ma tenue et ma position dans le jeu.", "visible", () => {
+    state.updateDialog = null;
+    state.toggle();
+    refresh();
+  });
+  const warning = add(character, "small");
+  warning.id = "av-party-warning";
+  character.setAttribute("aria-describedby", "av-share-visible av-party-warning");
+  if (state.online) {
+    const profile = setting("Ma progression", "Statut, rang en montée et nombre de sommets.", "profile", () => {
+      state.profile = !state.profile;
+      state.store();
+      profile.setAttribute("aria-checked", String(state.profile));
+    });
+  }
+  return () => {
+    const hide = !state.muted.size;
+    if (unmute.hidden !== hide) unmute.hidden = hide;
+    const caution = state.online && state.party.size > 1 ? "Devenir invisible met ta cordée en attente." : "";
+    if (warning.textContent !== caution) warning.textContent = caution;
+  };
 }
 
 export function openPeople(view = "people", site) {
@@ -1041,26 +1194,33 @@ export function openPeople(view = "people", site) {
   document.getElementById("av-social")?.remove();
   const dialog = add(document.body, "dialog");
   dialog.id = "av-social";
-  dialog.setAttribute("aria-label", "Rencontres");
+  const title = view === "board" ? "Tableau des départs" : site ? "Partager un repère" : "Rencontres";
+  dialog.setAttribute("aria-label", title);
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
   dialog.onclose = () => {
     if (state?.updateDialog === update) state.updateDialog = null;
     dialog.remove();
   };
-  add(dialog, "h2", view === "board" ? "Tableau des départs" : site ? "Partager un repère" : "Rencontres");
+  const main = view !== "board" && !site;
+  const header = add(dialog, "header");
+  if (main) {
+    const icon = element("svg", header, { "aria-hidden": true, viewBox: "0 0 24 24" });
+    element("use", icon, { href: "assets/navigation.svg#users" });
+  }
+  add(header, "h2", title);
+  if (main) button(header, "", () => dialog.close()).setAttribute("aria-label", "Fermer");
   const refresh = () => {
-    dialog.remove();
+    dialog.close();
     openPeople(view, site);
   };
-  // The first position can arrive after the subscription. Once the wheel
-  // is in use, don't reset a player's chosen recipient on incoming moves.
   const online = state?.online;
-  const awaitingPeers = view !== "board" && online && !people().peers.length;
-  let note, reconnect;
+  let note, reconnect, updateContacts, updateSharing;
   const update = () => {
     if (!dialog.open || document.getElementById("av-social") !== dialog || current !== state) return;
-    if (state.online !== online || (awaitingPeers && people().peers.length)) return refresh();
+    if (state.online !== online) return refresh();
     if (view === "board") return;
+    updateSharing?.();
+    updateContacts?.();
     if (!online && state.visible) {
       if (note.textContent !== state.reason) note.textContent = state.reason;
       if (reconnect) {
@@ -1070,102 +1230,27 @@ export function openPeople(view = "people", site) {
     }
   };
   if (!state) {
-    add(dialog, "p", "Les rencontres et les annonces demandent une connexion à ton compte.");
+    add(dialog, "p", "Connecte-toi à ton compte pour rencontrer d’autres joueurs et consulter les annonces.");
   } else if (view === "board") {
-    state.updateDialog = update;
     board(dialog, state, site);
   } else {
-    state.updateDialog = update;
-    note = add(
-      dialog,
-      "p",
-      !state.visible
-        ? "Tu es invisible. Aucune position n’est partagée."
-        : state.online
-          ? people().peers.length + 1 + " / 10 dans le massif · G pour les gestes"
-          : state.reason,
-    );
-    if (state.visible && !state.online) {
+    if (!state.visible) {
+      add(dialog, "h3", "Tu es invisible");
+      add(dialog, "p", "Tu ne vois pas les autres joueurs et ils ne te voient pas." +
+        (site ? " Active le partage de ton personnage dans Rencontres pour proposer un repère." : ""));
+    } else if (!state.online) {
+      note = add(dialog, "p", state.reason);
       note.setAttribute("role", "status");
       add(dialog, "p", "Le jeu réessaie automatiquement.");
       reconnect = button(dialog, "Réessayer", state.reconnect);
+    } else {
+      if (main) add(header, "p", "Jusqu’à 10 joueurs dans le massif, toi compris.");
+      updateContacts = contacts(dialog, state, site);
     }
-    if (!site)
-      button(dialog, state.visible ? "Rester invisible" : "Me rendre visible", () => {
-        state.updateDialog = null;
-        state.toggle();
-        refresh();
-      });
-    if (state.visible && state.online) {
-      wheel(dialog, state, site);
-      if (!site) {
-        for (const peer of people().peers.sort((a, b) => a.distance - b.distance)) {
-          const stats = state.world.peers.get(peer.id)?.profile;
-          const row = add(dialog, "div");
-          row.className = "av-neighbour";
-          add(
-            row,
-            "span",
-            peer.name +
-              " · " +
-              Math.round(peer.distance) +
-              " m" +
-              (peer.altitude == null ? "" : " · Parapente à " + Math.round(peer.altitude) + " m d’altitude") +
-              (stats?.title ? " · " + stats.title : "") +
-              (stats ? " · Montée " + stats.rank + " · " + stats.summits + " sommets" : ""),
-          );
-          if (peer.nearby && !state.party.has(peer.id)) {
-            button(row, "Inviter", async () => {
-              dialog.close();
-              try {
-                await (await import("./adventure-party.js")).invite(peer.id);
-              } catch (error) {
-                notify(error.message);
-              }
-            });
-          }
-          if (peer.nearby && peer.outdoors) {
-            button(row, "Suivre", async () => {
-              const party = await import("./adventure-party.js");
-              dialog.close();
-              party.followPlayer(peer.id);
-            });
-          }
-          button(row, "Masquer", () => {
-            state.muted.add(peer.id);
-            state.world?.agreed.delete(peer.id);
-            const cached = state.world?.peers.get(peer.id);
-            if (cached) {
-              delete cached.handling;
-              delete cached.cue;
-              delete cached.handlingSeq;
-            }
-            state.store();
-            state.render();
-            refresh();
-          });
-        }
-        button(
-          dialog,
-          state.profile ? "Masquer mon statut, mon rang et mes sommets" : "Partager mon statut, mon rang et mon nombre de sommets",
-          () => {
-            state.profile = !state.profile;
-            state.store();
-            refresh();
-          },
-        );
-      }
-    }
-    if (!site && state.muted.size)
-      button(dialog, "Réafficher les joueurs masqués", () => {
-        state.muted.clear();
-        state.store();
-        state.render();
-        refresh();
-      });
-    if (state.online && !site) button(dialog, "Actualiser", refresh);
+    if (main) updateSharing = sharing(dialog, state, refresh);
   }
-  button(dialog, "Fermer", () => dialog.close());
+  if (!main) button(dialog, "Fermer", () => dialog.close());
+  if (state) state.updateDialog = update;
   dialog.showModal();
   state?.updateDialog?.();
 }

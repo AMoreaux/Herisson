@@ -45,46 +45,106 @@ button#av-message {
 }
 #av-social {
   box-sizing: border-box;
-  width: min(390px, calc(100vw - 20px));
+  width: min(460px, calc(100vw - 20px));
   max-height: 92dvh;
   overflow: auto;
-  padding: 18px;
+  overscroll-behavior: contain;
+  --social-pad: clamp(16px, 4vw, 24px);
+  padding: var(--social-pad);
   border: 1px solid #ffffff36;
   border-radius: 20px;
-  font:
-    500 14px/1.4 Inter,
-    system-ui,
-    sans-serif;
+  font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  scrollbar-color: #476177 transparent;
+  scrollbar-width: thin;
   color: #fffaf4;
   background: #10253b;
+  box-shadow: 0 16px 42px #00122255;
 }
 #av-social::backdrop {
-  background: #00122277;
+  background: #00122288;
+}
+#av-social header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  position: sticky;
+  top: calc(-1 * var(--social-pad));
+  z-index: 1;
+  background: #10253b;
+  margin: calc(-1 * var(--social-pad)) 0 10px;
+  padding: calc(var(--social-pad) - 6px) 0 10px;
+}
+@media (max-height: 480px) {
+  #av-social header { position: static; }
+}
+#av-social header svg {
+  width: 25px;
+  height: 25px;
+  stroke: #ff9957;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 #av-social h2 {
-  margin: 0 0 12px;
-  font-size: 22px;
+  flex: 1;
+  margin: 0;
+  font-size: 23px;
+}
+#av-social h3 {
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  margin: 0 0 5px;
 }
 #av-social :is(button, select) {
   min-height: 44px;
   padding: 7px;
-  border-radius: 13px;
+  border-radius: 12px;
   border: 1px solid #ffffff3d;
   background: #193550;
   font: inherit;
+  font-weight: 500;
   color: inherit;
   cursor: pointer;
 }
 #av-social > button,
-#av-social select {
+#av-social select,
+#av-social .av-messages > button {
   width: 100%;
   margin-top: 6px;
+}
+#av-social select {
+  height: 44px;
+  min-width: 0;
+  max-width: 100%;
 }
 #av-social button:hover {
   filter: brightness(1.2);
 }
+#av-social :is(button, select):focus-visible {
+  outline: 2px solid #83e9ff;
+  outline-offset: 2px;
+}
+#av-social header button {
+  position: relative;
+  width: 44px;
+  margin-right: -10px;
+  background: transparent;
+  border: none;
+  color: #c3d7e9;
+}
+#av-social header button::before,
+#av-social header button::after {
+  content: "";
+  position: absolute;
+  inset: 21px 12px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+#av-social header button::after { transform: rotate(-45deg); }
 #av-social button:is(.av-send, [aria-pressed="true"]) {
-  background: #ff883e;
+  background: #ff9957;
   border-color: transparent;
   color: #091a2b;
 }
@@ -93,45 +153,90 @@ button#av-message {
   margin: 10px 0;
 }
 #av-social p {
+  text-wrap: pretty;
+  margin: 0 0 10px;
   color: #d3e2ef;
 }
-#av-social p:empty {
-  display: none;
+#av-social header p {
+  width: 100%;
+  color: #b7cfe3;
+  margin: 0;
 }
-#av-social .av-wheel,
+#av-social :is(p, small):empty, #av-social [hidden] { display: none; }
+#av-social .av-sharing,
+#av-social .av-messages {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff29;
+}
+#av-social .av-sharing button {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  padding: 10px 0;
+  border: none;
+  border-radius: 6px;
+}
+#av-social .av-sharing button:last-child { padding-bottom: 2px; }
+#av-social .av-sharing small, #av-social .av-neighbour small {
+  color: #bdd4e7;
+  font-size: 13px;
+  font-weight: 400;
+  text-wrap: pretty;
+}
+#av-social #av-party-warning {
+  grid-column: 1 / -1;
+  color: #ffba82;
+}
+#av-social [role=switch]::after {
+  content: "";
+  grid-area: 1 / 2 / span 2;
+  box-sizing: border-box;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  border: 1px solid #829fb7;
+  background: radial-gradient(circle at 12px center, white 8px, transparent 9px) #39536c;
+}
+#av-social [aria-checked=true]::after {
+  border-color: #ff9957;
+  background: radial-gradient(circle at 30px center, #10253b 8px, transparent 9px) #ff9957;
+}
 #av-social .av-neighbour {
   display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  margin: 9px 0;
-}
-#av-social .av-wheel > *,
-#av-social .av-neighbour span {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-#av-social .av-phrases {
-  position: relative;
-  height: 300px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, #44627b 10%, transparent 11% 52%, #91b6d636 53% 54%, transparent 55%);
-}
-#av-social .av-phrases button {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  width: 30%;
-  line-height: 1.15;
-  padding: 7px 4px;
+  margin: 12px 0;
   font-size: 13px;
 }
-#av-social .av-phrases .av-cancel {
-  left: 50%;
-  top: 50%;
-  background: #10253b;
-  border-radius: 24px;
+#av-social .av-neighbour > div:first-child {
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
 }
-
+#av-social .av-neighbour strong { display: block; font-size: 15px; }
+#av-social .av-neighbour small { display: block; }
+#av-social .av-neighbour > div:last-child, #av-social .av-categories {
+  display: flex;
+  gap: 5px;
+  max-width: 100%;
+}
+#av-social .av-categories { margin-bottom: 10px; }
+#av-social .av-categories button {
+  flex: 1 1 auto;
+  font-size: 13px;
+  padding: 6px;
+}
+#av-social .av-messages p { font-size: 13px; }
+#av-social .av-phrases {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
 #av-social .av-departures h3 {
   color: #ffba82;
   font-size: 15px;

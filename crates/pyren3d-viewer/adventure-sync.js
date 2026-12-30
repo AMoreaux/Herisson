@@ -442,7 +442,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     if (displaced) return occupied;
     const updated = Date.parse(replica?.receipt.updated);
     if (status !== synced || !Number.isFinite(updated)) return status;
-    return "Synchronisé à " + new Date(updated).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return "Sauvegardé à " + new Date(updated).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   }
   const check = () => {
     if (!active() || (!joined && !valid()) || closing) throw new Error(inactive);
@@ -528,7 +528,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
       const ready = await requestHandoff().catch(() => false);
       check();
       const warning = ready ? null : ask("Derniers pas non confirmés", [
-        "Pour les récupérer, ouvre l’autre appareil et choisis « Synchroniser maintenant » dans le carnet.",
+        "Pour les récupérer, ouvre l’autre appareil et choisis « Sauvegarder » dans le carnet.",
         "Si tu continues, tu reprendras la dernière sauvegarde du compte. Les pas non envoyés resteront sur l’autre appareil.",
       ], [["", "Annuler"], ["take", "Reprendre la dernière sauvegarde"]]);
       // One outcome on the requesting device, even if the player now cancels.
@@ -874,7 +874,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
       if (remote && navigator.onLine)
         actions.push([
           "sync",
-          displaced ? "Reprendre ici" : status === conflict ? "Comparer les versions" : "Synchroniser maintenant",
+          displaced ? "Reprendre ici" : status === conflict ? "Comparer les versions" : "Sauvegarder",
           "primary",
         ]);
       if (offline && navigator.onLine) actions.push(["online", "Revenir en ligne", "primary"]);

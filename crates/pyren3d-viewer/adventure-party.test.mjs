@@ -57,7 +57,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
     export const state = {online:true, self:"alice", session:"test", peers:[]};
     export const people = () => state, partyRelay = () => state.relay;
     export const api = {}, gestures = {}, sendInvite = () => {}, sendMeeting = () => false;
-    export { meetingDelays, meetingFields } from ${JSON.stringify(new URL("./adventure-presence.js", import.meta.url).href)};
+    export { groupCanInvite, meetingDelays, meetingFields } from ${JSON.stringify(new URL("./adventure-presence.js", import.meta.url).href)};
     export const currentClient = () => api;
   `);
   const hooks = registerHooks({
