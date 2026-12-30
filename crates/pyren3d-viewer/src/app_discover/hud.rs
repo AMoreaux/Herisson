@@ -351,7 +351,7 @@ impl App {
                 .as_ref()
                 .filter(|_| self.trail.adventure.is_none())
                 .map_or_else(|| self.scene_unix_ms(), |s| s.time_ms);
-            let alt = self.trail.feet[1];
+            let alt = self.adventure_altitude();
             let weather = self.weather.at(alt).map(|c| {
                 // Use the phase at the climber, which can differ from the
                 // weather code at the reference altitude of the massif.

@@ -174,7 +174,7 @@ function worker() {
     fetch: (path, options) => {
       assert.equal(options.credentials, "omit");
       assert.equal(options.redirect, "error");
-      return online(path);
+      return online(path, options.cache);
     },
   });
   return {
@@ -279,6 +279,60 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
     await (await sw.load("/index.html?aventure=" + next.data.version)).text(),
     new RegExp(next.data.version),
   );
+});
+
+test("offline setup reuses the loaded engine and refreshes stale HTTP entries before pinning", async t => {
+  const { data, read } = build(t)("terrain");
+  const sw = worker();
+  const seen = new Map();
+  const wasm = "/pyren3d-viewer-abc_bg.wasm";
+  const serve = (path, mode) => {
+    if (!seen.has(path)) seen.set(path, []);
+    seen.get(path).push(mode);
+    if (path === wasm && mode !== "force-cache") throw Error("engine already loaded");
+    if (path === "/startup.js" && mode === "force-cache") return new Response("outdated");
+    return new Response(read(path));
+  };
+  assert.ok(await sw.install(data.version, serve));
+  assert.deepEqual(seen.get("/adventure-cache.json"), ["reload"]);
+  assert.deepEqual(seen.get(wasm), ["force-cache"]);
+  assert.deepEqual(seen.get("/startup.js"), ["force-cache", "reload"]);
+  sw.clients.set("app", { url: sw.origin + "/index.html?aventure=" + data.version });
+  assert.equal(await (await sw.load("/startup.js", "cors")).text(), read("/startup.js"));
+});
+
+test("an interrupted update reuses checked files, repairs corruption and leaves the open release intact", async t => {
+  const publish = build(t);
+  const old = publish("terrain A");
+  const sw = worker();
+  assert.ok(await sw.install(old.data.version, path => new Response(old.read(path))));
+  sw.clients.set("app", { url: sw.origin + "/index.html?aventure=" + old.data.version });
+  const next = publish("terrain B");
+  const terrain = "/terrain-v2.bin?v=4275";
+  const wasm = "/pyren3d-viewer-abc_bg.wasm";
+  const cache = "pyrenees3d-adventure-" + next.data.version;
+  const requested = new Set();
+  assert.equal(await sw.install(next.data.version, path => {
+    requested.add(path);
+    return new Response(path === terrain ? "corrupted" : next.read(path));
+  }), false);
+  assert.deepEqual(requested, new Set(["/adventure-cache.json", "/index.html", terrain]));
+  const partial = sw.stores.get(cache);
+  assert.equal(partial.has("/adventure-cache.json"), false);
+  assert.equal(await (await sw.load(terrain, "cors")).text(), "terrain A");
+  assert.equal(await partial.get(wasm).clone().text(), "static");
+  partial.set("/index.html", new Response("corrupted"));
+  sw.stores.get("pyrenees3d-adventure-" + old.data.version).delete(wasm);
+  requested.clear();
+  assert.ok(await sw.install(next.data.version, path => {
+    requested.add(path);
+    return new Response(next.read(path));
+  }));
+  assert.deepEqual(requested, new Set(["/adventure-cache.json", "/index.html", terrain]));
+  assert.equal(await (await sw.load(terrain, "cors")).text(), "terrain A");
+  sw.clients.set("app", { url: sw.origin + "/index.html?aventure=" + next.data.version });
+  assert.equal(await (await sw.load(terrain, "cors")).text(), "terrain B");
+  assert.equal(await (await sw.load(wasm, "cors")).text(), "static");
 });
 
 test("a manifest cannot download private, signed or third-party resources", async (t) => {

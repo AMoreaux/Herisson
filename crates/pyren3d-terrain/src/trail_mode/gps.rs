@@ -1,6 +1,9 @@
 //! Contemplatif GPS estimates in simulated seconds.
 use super::speed::{runner_speed, swim_speed, SlopeSmoother, Terrain};
 
+mod guidance;
+pub use guidance::{clear as clear_leg, plan_access, switchback};
+
 /// A rise is confirmed once, then credited all the way to its peak.
 /// Requiring another 5 m at each sample loses the last part of a climb
 /// differently at GPS and frame sampling rates.

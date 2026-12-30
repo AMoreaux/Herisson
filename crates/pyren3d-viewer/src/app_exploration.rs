@@ -75,6 +75,7 @@ impl App {
         let world = World {
             walls: &self.refuge_state.walls,
             layout: &self.layout,
+            adventure: false,
             heights: &self.heights,
             bounds: &self.bounds,
             areas: self.trail_state.areas.as_deref(),

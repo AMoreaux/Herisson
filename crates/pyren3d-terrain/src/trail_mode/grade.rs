@@ -25,6 +25,14 @@ impl GradeWindow {
         self.count == 0
     }
 
+    /// Largest one-metre change still included in the rolling grade.
+    pub(crate) fn steepest(&self) -> f64 {
+        self.heights[..usize::from(self.count)]
+            .windows(2)
+            .map(|pair| f64::from(pair[0] - pair[1]).abs())
+            .fold(0., f64::max)
+    }
+
     /// A change in the source grid is not a climb. Start the new window
     /// with the current height and use the local slope until it fills.
     pub(crate) fn sample_at_level(&mut self, x: f64, y: f64, z: f64, level: u32) -> Option<f64> {

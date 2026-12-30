@@ -8,7 +8,10 @@ pub const PROTOCOL: u16 = 1;
 // Keep the original terrain and catalogue pins when resuming an existing walk.
 const BEFORE_CROSSINGS: u32 = 2_428_989_977;
 const WITH_CROSSINGS: u32 = 2_189_853_266;
-const WITH_LAKE_SHORES: u32 = 1_260_681_139;
+pub(super) const WITH_LAKE_SHORES: u32 = 1_260_681_139;
+pub(super) const WITH_RIDGES: u32 = 3_814_235_889;
+const WITH_ZLIB_TERRAIN: u32 = 2_019_581_594;
+const WITH_FINE_TERRAIN: u32 = 1_613_691_179;
 const PRE_CAMP_CRC: u32 = 81_188_179;
 const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;
@@ -79,11 +82,18 @@ impl Simulation {
         pin == &previous
     }
 
-    // Saves keep their original terrain pin across the two map corrections.
+    // Saves keep their original terrain pin across map corrections.
     // Other terrain builds and changes to rules still require an exact match.
     fn accepts_previous_terrain(&self, pin: &Self) -> bool {
-        if self.terrain_crc != WITH_LAKE_SHORES
-            || !matches!(pin.terrain_crc, BEFORE_CROSSINGS | WITH_CROSSINGS)
+        if self.terrain_crc != WITH_FINE_TERRAIN
+            || !matches!(
+                pin.terrain_crc,
+                BEFORE_CROSSINGS
+                    | WITH_CROSSINGS
+                    | WITH_LAKE_SHORES
+                    | WITH_RIDGES
+                    | WITH_ZLIB_TERRAIN
+            )
         {
             return false;
         }
@@ -205,9 +215,15 @@ mod tests {
     }
 
     #[test]
-    fn corrected_shores_preserve_both_previous_terrain_pins_only() {
-        let current = Simulation::current(WITH_LAKE_SHORES);
-        for crc in [BEFORE_CROSSINGS, WITH_CROSSINGS] {
+    fn fine_terrain_preserves_only_known_previous_terrain_pins() {
+        let current = Simulation::current(WITH_FINE_TERRAIN);
+        for crc in [
+            BEFORE_CROSSINGS,
+            WITH_CROSSINGS,
+            WITH_LAKE_SHORES,
+            WITH_RIDGES,
+            WITH_ZLIB_TERRAIN,
+        ] {
             let mut saved = Simulation::current(crc);
             assert!(current.check(Some(&saved)).is_ok());
             assert!(saved.check(Some(&current)).is_err());

@@ -70,7 +70,7 @@ enum Route<'a> {
 }
 
 impl Route<'_> {
-    fn line(&self, start: Point) -> Vec<Point> {
+    fn line(&self, start: Point, t: &Trek) -> Vec<Point> {
         match self {
             Self::Fixed(points) => std::iter::once(start)
                 .chain(points.iter().map(|p| p.map(f64::from)))
@@ -85,6 +85,10 @@ impl Route<'_> {
                     .discovery_line(start, end, bounds)
                     .unwrap_or_else(|| panic!("{}: direct fallback", site.name));
                 hospice::smooth_venasque(&mut line);
+                let journey = t.state().journey;
+                pyren3d_terrain::trail_mode::gps::plan_access(t.world, &mut line, |path| {
+                    journey.blocked_path(path).is_none()
+                });
                 assert_eq!(line.first(), Some(&start));
                 assert_eq!(line.last(), Some(&end));
                 let metres: f64 = line.windows(2).map(|p| distance(p[0], p[1])).sum();
@@ -158,7 +162,8 @@ impl Trek<'_> {
             let mut goal = stop.pos;
             // Lake targets lie exactly on the water polygon. Aim one centimetre
             // short on the approach side so rounding cannot put us in the lake.
-            if i + 1 == stops.len() && destination.is_some_and(|s| s.family == "lac") {
+            let shore = i + 1 == stops.len() && destination.is_some_and(|s| s.family == "lac");
+            if shore {
                 let from = self.pos();
                 let d = distance(from, goal);
                 if d > 0.01 {
@@ -166,6 +171,11 @@ impl Trek<'_> {
                 }
             }
             self.go(goal);
+            // go() can stop 5 cm short of its own aim. Do not add that
+            // tolerance to the 1 cm already reserved for the shoreline.
+            if shore && distance(self.pos(), goal) > 0.01 {
+                self.steps(goal, 1).unwrap();
+            }
             if stop.drink {
                 self.drink(1);
             }
@@ -186,7 +196,7 @@ fn forecast(t: &Trek, routes: &[Route<'_>]) -> Vec<Forecast> {
     let mut start = t.pos();
     let mut plan = Vec::new();
     for (day, route) in routes.iter().enumerate() {
-        let line = route.line(start);
+        let line = route.line(start, t);
         let ([metres, up, seconds], supplies, stops) =
             project_walk(&map, &mut run, &mut budget, &line, &known);
         start = *line.last().unwrap();
@@ -538,9 +548,9 @@ fn interrupted_stage() {
     for (day, route) in DAYS.iter().take(2).enumerate() {
         t.now = START + DAY * day as i64;
         t.hike(day, route, Drinks::FourStops);
-        // With the pack stops, a 6 min 50 s offset on the second night
-        // reproduces the downhill fall on day three through the live simulation.
-        t.now += (12 * 3600 + 410 * day as i64) * 1000;
+        // The second night's clock seeds day three. With the slower exposed
+        // sections, this offset reproduces the live fall on descending scree.
+        t.now += 12 * 3600 * 1000 + 618_998 * day as i64;
         t.pitch(day, LIGHT[0]);
         t.cook(7 - day as u32);
         t.sleep(LIGHT[0]);

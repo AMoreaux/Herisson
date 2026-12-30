@@ -12,8 +12,8 @@ const NOT_HERE: &str = "Rejoins un refuge gardé pour cette action.";
 const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
-// Both the itinerary and the pitch command need the level-four reference
-// DEM, even if a finer display mesh or a coarse loading placeholder exists.
+// Wait for the complete base grid before surveying a camp. Use the same
+// corrected elevation as walking and the itinerary once that grid is ready.
 pub(super) fn camp_height<'a>(
     layout: &'a pyren3d_terrain::QuadtreeLayout,
     heights: &'a std::collections::HashMap<pyren3d_terrain::TileId, Vec<u16>>,
@@ -21,14 +21,14 @@ pub(super) fn camp_height<'a>(
     incomplete: &'a std::cell::Cell<bool>,
 ) -> impl Fn([f64; 2]) -> Option<f64> + 'a {
     let mut reference = layout.clone();
-    reference.max_level = 4;
+    reference.max_level = aventure::REFERENCE_LEVEL;
     move |[x, y]| {
         if !bounds.contains(x, y) {
             return None;
         }
         let sample = pyren3d_terrain::ground_height_and_level(&reference, heights, x, y)
-            .filter(|(_, level)| *level == 4)
-            .map(|(z, _)| f64::from(z));
+            .filter(|(_, level)| *level == aventure::REFERENCE_LEVEL)
+            .and_then(|_| aventure::reference_height(layout, heights, x, y));
         if sample.is_none() {
             incomplete.set(true);
         }
@@ -60,7 +60,8 @@ impl Adventure {
         if hut {
             return HandContext::Shelter;
         }
-        if self.scramble.support(false) > 0.05
+        if self.off_route.is_some()
+            || self.scramble.support(false) > 0.05
             || self.ledge.turn().abs() > 0.1
             || self.gestures.balance.recovering()
             || self.fall.is_some()
@@ -232,6 +233,9 @@ impl Adventure {
         }
         if let Some(sacs) = self.journey.sacs_status(&self.physio.run) {
             status["sacs"] = sacs;
+        }
+        if let Some(uphill) = self.off_route {
+            status["offRoute"] = json!(uphill);
         }
         if status["rock"].is_object() || status["sacs"].is_object() {
             status["entryEquipped"] =
@@ -523,7 +527,8 @@ impl App {
                 let [x, y] = line[segment];
                 let [u, v] = line[segment + 1];
                 let (x, y) = (x + (u - x) * t, y + (v - y) * t);
-                let Some(height) = self.trail_surface(x, y) else {
+                let Some(height) = aventure::reference_height(&self.layout, &self.heights, x, y)
+                else {
                     return Vec::new();
                 };
                 sketch.push([
@@ -559,20 +564,19 @@ impl App {
             gps: None,
             suspended: None,
             snap: true,
+            altitude_revision: ALTITUDE_REVISION,
         };
         Ok(json!({"payload":serde_json::to_string(&s).map_err(|_|INVALID)?}))
     }
 
     fn adventure_validate(&self, payload: &str) -> Reply {
-        let s = serde_json::from_str::<LocalSave>(payload).map_err(|_| INVALID)?;
+        let mut s = serde_json::from_str::<LocalSave>(payload).map_err(|_| INVALID)?;
         self.check_adventure(&s)?;
         Avatar::parse(&json!(s.avatar))?;
         let scene = climate::game_time(js_sys::Date::now() / 1000.);
         let mut run =
             aventure::restore(s.simulation, scene, climate::simulation(scene)).ok_or(INVALID)?;
-        if s.journey.as_ref().is_some_and(|j| !j.valid(&run)) {
-            return Err(INVALID);
-        }
+        self.restore_adventure_journey(&mut run, s.journey, &mut s.runner, s.altitude_revision)?;
         s.pack.attach(&mut run)?;
         Ok(json!({"valid":true}))
     }
@@ -1230,8 +1234,6 @@ impl App {
                 return Ok(json!({"ok":true}));
             }
             "party-now" => {
-                let mut layout = self.layout.clone();
-                layout.max_level = self.relief.base_max();
                 let summit = a
                     .atlas
                     .sites
@@ -1239,8 +1241,7 @@ impl App {
                     .filter(|s| {
                         s.family == "sommet"
                             && s.reached(p, |[x, y]| {
-                                pyren3d_terrain::ground_height(&layout, &self.heights, x, y)
-                                    .map(f64::from)
+                                aventure::reference_height(&self.layout, &self.heights, x, y)
                             })
                     })
                     .min_by(|s, t| distance(s.xy, p).total_cmp(&distance(t.xy, p)));

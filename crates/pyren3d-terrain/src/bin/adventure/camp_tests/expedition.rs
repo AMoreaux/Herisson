@@ -66,7 +66,7 @@ fn supplies(kit: &[&str], days: u32) -> Pack {
     p
 }
 // Local metres, east and north. Each day's last target is the campsite.
-// Keep intermediate turns so the simulator traverses the actual relief.
+// Keep the bends around rock steps and use the same surveyed sites for both shelters.
 // Detours to the Rencluse tap, the northern spring and Fuen de los Baños.
 const TAP: [i32; 2] = [2896, 1013];
 const SPRING: [i32; 2] = [-978, 4515];
@@ -77,36 +77,36 @@ const BANOS: [i32; 2] = [-2565, 54];
 const DAYS: [&[[i32; 2]]; 7] = [
     &[
         [3080, 1880], [3560, 1760], [4040, 1300], [3560, 1560], [3360, 1560],
-        [3040, 1320], TAP, [2860, 1010],
+        [3012, 1324], [2992, 1104], TAP, [2860, 1010],
     ],
     &[
-        [3160, 1480], [3000, 1960], [2680, 2200], [2490, 2260], [2240, 2360],
+        [2980, 1082], [3160, 1480], [3000, 1960], [2680, 2200], [2490, 2260], [2240, 2360],
         [1160, 2400], [840, 2480], [680, 2640], [400, 2640], [200, 2840],
         [-100, 2820],
     ],
     &[
-        [-850, 2800], [-720, 3000], [-720, 3480], [-840, 3640], [-1000, 3680],
-        SPRING, [-1000, 3800], [-760, 3560], [-720, 3000], [-840, 2840],
-        [-700, 2680],
+        [-850, 2800], [-720, 3000], [-720, 3480], [-840, 3640], [-1028, 3680],
+        SPRING, [-1016, 3784], [-760, 3560], [-720, 3000], [-840, 2840],
+        [-703, 2678],
     ],
     &[
         [-920, 2440], [-1440, 2480], [-1640, 2280], [-1920, 2250], [-1880, 2080],
-        [-2120, 1840], PASSES, [-2480, 1600], [-2200, 1600], [-1960, 1480],
-        ALBA, [-1880, 1250],
+        [-2120, 1840], PASSES, [-2480, 1600], [-2192, 1588], [-1960, 1480],
+        ALBA, [-1882, 1256],
     ],
     &[
-        [-2000, 1240], [-2480, 880], [-2870, 883], [-2720, 800], [-2400, 360],
+        [-1990, 1262], [-2480, 880], [-2870, 883], [-2720, 800], [-2400, 360],
         [-2400, 200], BANOS, [-2400, 200], [-2400, 320], [-2640, 560],
-        [-3500, 1000], [-3280, 840], [-2570, 870],
+        [-3504, 988], [-3280, 840], [-2570, 868],
     ],
     &[
-        [-2640, 1000], [-2520, 1280], PASSES, [-2360, 1840], [-2440, 2080],
-        [-2360, 2280], [-2570, 2800], [-1440, 2480], [-1280, 2480], [-1040, 2680],
+        [-2666, 974], [-2520, 1280], PASSES, [-2360, 1840], [-2440, 2080],
+        [-2364, 2280], [-2570, 2800], [-1440, 2480], [-1280, 2480], [-1048, 2684],
         [-730, 2670],
     ],
     &[
         [-40, 2840], [840, 2840], [880, 2770], [1000, 2640], [1400, 2640],
-        [2500, 2270], [2920, 2000], [3160, 1520], TAP, [2920, 1080],
+        [2500, 2270], [2920, 2000], [3096, 1552], TAP, [2944, 1080],
     ],
 ];
 
@@ -302,7 +302,9 @@ impl<'a> Trek<'a> {
     }
     fn try_hike(&mut self, day: usize, route: &[[i32; 2]], drinks: Drinks) -> Result<(), String> {
         let split = drinks == Drinks::FourStops;
-        let half = route.len() / 2 + 1;
+        // The extra turns at La Rencluse are close together. Take the second
+        // bar at the farthest bend, around halfway by distance on day one.
+        let half = if day == 0 { 3 } else { route.len() / 2 + 1 };
         for (i, &goal) in route.iter().enumerate() {
             if i == 0 || i == half {
                 self.consume(json!({"op":"eat","id":BAR}));
@@ -341,7 +343,7 @@ impl<'a> Trek<'a> {
         );
     }
     fn pitch(&mut self, day: usize, shelter: &str) {
-        self.pitch_at(shelter, [0, 2, 0, 0, 0, 0, 0][day]);
+        self.pitch_at(shelter, [0, 2, 1, 0, 3, 0, 2][day]);
     }
     fn pitch_at(&mut self, shelter: &str, site: u8) {
         self.action(json!({"op":"pitch","id":shelter,"site":site}));
@@ -376,7 +378,9 @@ impl<'a> Trek<'a> {
         assert!(self.reply["display"]["rest"].is_null());
     }
     fn bivouac(&mut self, day: usize, shelter: &str) {
-        self.now += 12 * 3600 * 1000;
+        // Use the same overnight timing for both kits and both drinking
+        // schedules. The longer fifth stop keeps the four comparisons intact.
+        self.now += (12 * 60 + if day == 4 { 5 } else { 0 }) * 60_000;
         self.pitch(day, shelter);
         self.cook(7 - day as u32);
         self.weather = if day == 2 { (3, 30, 3) } else { (14, 3, 0) };
@@ -449,6 +453,8 @@ struct Morning {
     quality: u64,
     legs: f64,
     distance: f64,
+    ascent: f64,
+    descent: f64,
     glycogen_g: f64,
     expelled_l: f64,
     expelled_g: f64,
@@ -537,6 +543,8 @@ fn trek(w: &World, kit: [&str; 3], drinks: Drinks) -> Vec<Morning> {
             quality,
             legs,
             distance,
+            ascent: up,
+            descent: report["descentM"].as_f64().unwrap(),
             glycogen_g,
             expelled_l,
             expelled_g,
@@ -561,6 +569,11 @@ fn seven_days() {
     let compare = |kit| {
         let grouped = trek(&w, kit, Drinks::TwoStops);
         let split = trek(&w, kit, Drinks::FourStops);
+        // Different paces and stop times must preserve the same relief.
+        for (a, b) in grouped.iter().zip(&split) {
+            assert!((a.ascent - b.ascent).abs() < 1.);
+            assert!((a.descent - b.descent).abs() < 1.);
+        }
         let last = DAYS.len() - 1;
         // Same eight sips and two bars a day. Smaller drinks should help
         // without erasing the deficit on the long climb on day three.
@@ -625,9 +638,10 @@ fn venasque_verifies_the_last_metres_before_entry() {
 #[ignore = "requires generated data/tiles/maladeta"]
 fn penjat_blocked_step_preserves_the_batch() {
     let w = reference_world();
-    let at = [2548.0646505420823, 5601.638592756832];
+    // The abrupt step now lies eleven metres west of the old location.
+    let at = [2537., 5602.];
     let mut trek = replay_at(&w, at);
-    let aim = [2542.6569448222954, 5597.265920428032];
+    let aim = [2532., 5598.];
     trek.steps(aim, 12).unwrap();
     let stopped = trek.pos();
     assert_eq!(stopped, at);
@@ -648,6 +662,19 @@ fn penjat_blocked_step_preserves_the_batch() {
             None
         )
         .is_err());
+    // Sub-centimetre aim jitter must not steer around a refused steep step.
+    trek.send(
+        [aim, [aim[0] + 0.003, aim[1]]]
+            .into_iter()
+            .map(|aim| Input::Walk {
+                aim,
+                effort: 55,
+                boost: false,
+            })
+            .collect(),
+        None,
+    );
+    assert_eq!(trek.pos(), stopped);
     // A moving partner rounds the bend. The chord to the next fix is
     // blocked, but a less direct step can still reduce the gap.
     let next = [aim[0] - 0.1, aim[1] + 0.1];

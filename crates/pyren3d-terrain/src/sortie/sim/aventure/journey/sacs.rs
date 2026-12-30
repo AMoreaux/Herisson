@@ -1,7 +1,7 @@
 //! Sacs, OSM way 379620529 (© OpenStreetMap contributors, ODbL).
 //! Ordered vertices from assets/trails.geojson, projected in metres by
-//! conditions/extract.py with Maladeta reference DEM level 4. Never accept
-//! a destination, distance or elevation from the player.
+//! conditions/extract.py and anchored on the permanent Adventure surface.
+//! Never accept a destination, distance or elevation from the player.
 use super::{Journey, RockAction, Sortie};
 use crate::aventure::{
     climbing::{Block, Pitch, Progress},
@@ -71,6 +71,18 @@ impl Sacs {
             required_rope_m: 0,
             difficulty: SACS_DIFFICULTY,
         }
+    }
+
+    pub(super) fn resume_height(
+        &mut self,
+        xy: [f64; 2],
+        ground: impl FnOnce(f64, f64) -> Option<f64>,
+    ) -> Option<f64> {
+        if self.edge >= LAST {
+            return None;
+        }
+        self.entry[2] = ground(self.entry[0], self.entry[1])?;
+        super::pitch_height(self.pitch(), xy)
     }
 
     pub(super) fn valid(self, run: &Sortie) -> bool {

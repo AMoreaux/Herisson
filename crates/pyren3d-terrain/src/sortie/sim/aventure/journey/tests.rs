@@ -240,7 +240,7 @@ fn another_night_at_the_hut_only_records_recovery() {
     assert!(j.history()[0]["elapsedS"].as_u64().unwrap() > 1);
     assert!(j.history()[0].get("restOnly").is_none());
     assert!(j.record("start", run.scene_unix_s()));
-    j.activity.tick(0., 0., 0., 1900.);
+    j.activity.tick(0., 1900., 1900., false);
     j.begin_rest("sleep", true).unwrap();
     assert!(j.rest_frame(&mut run, 120.));
     let (j, run) = reload(&j, &run);
@@ -1062,18 +1062,259 @@ fn ice_progress_survives_the_real_checkpoint_and_a_pause() {
     assert!(restored.crossing.empty());
 }
 
-#[test]
-fn paragliding_resumes_walking_at_touchdown_without_credit_for_the_descent() {
-    let mut j = Journey::default();
-    let mut run = new();
-    let stride = |x, h| ManualInput {
+fn stride(x: f64, h: f64) -> ManualInput {
+    ManualInput {
         pos: [x, 0., h],
         moved_m: 1.,
         slope: 0.,
         difficulty: None,
         surface: Surface::Normal,
         boost: false,
+    }
+}
+
+#[test]
+fn recording_excludes_paused_metres_but_preserves_pending_rises_across_saves() {
+    let mut j = Journey::default();
+    let mut run = new();
+    j.step(&mut run, stride(1., 1905.));
+    assert!(j.record("start", 0.));
+    j.step(&mut run, stride(2., 1906.));
+    assert_eq!(run.rt.session.ascent_m, 6.);
+    assert_eq!(j.recording()["up"], 0.);
+    let (mut j, mut run) = reload(&j, &run);
+    j.step(&mut run, stride(3., 1911.));
+    assert_eq!(j.recording()["up"], 6.);
+    assert!(j.record("pause", 0.));
+    j.step(&mut run, stride(4., 1906.));
+    assert!(j.record("resume", 0.));
+    j.step(&mut run, stride(5., 1905.));
+    assert_eq!(run.rt.session.descent_m, 6.);
+    assert_eq!(j.recording()["down"], 0.);
+    j.step(&mut run, stride(6., 1900.));
+    assert_eq!(j.recording()["down"], 6.);
+    assert_eq!(j.recording()["up"], 6.);
+}
+
+#[test]
+fn the_first_climbing_step_only_confirms_walking_in_the_same_direction() {
+    let work = crate::physio::performance::ClimbingWork {
+        arms: 1.,
+        legs: 1.,
+        mental: 1.,
     };
+    for (walk, climb, up, down) in [
+        (3., -0.1, 0., 0.1),
+        (-3., 0.1, 0.1, 0.),
+        (3., 0.1, 3.1, 0.),
+        (-3., -0.1, 0., 3.1),
+    ] {
+        let mut j = Journey::default();
+        let mut run = new();
+        assert!(j.record("start", 0.));
+        j.step(&mut run, stride(1., START[2] + walk));
+        assert_eq!(j.recording()["up"], 0.);
+        assert_eq!(j.recording()["down"], 0.);
+        let input = stride(2., START[2] + walk + climb);
+        j.step_activity(&mut run, input, true, false, Some(work));
+        assert!((j.recording()["up"].as_f64().unwrap() - up).abs() < 1e-8);
+        assert!((j.recording()["down"].as_f64().unwrap() - down).abs() < 1e-8);
+        assert!((run.rt.session.ascent_m - up).abs() < 1e-8);
+        assert!((run.rt.session.descent_m - down).abs() < 1e-8);
+    }
+}
+
+#[test]
+fn a_vertical_pitch_counts_each_metre_in_the_outing_recording_and_profile() {
+    let mut j = Journey::default();
+    let mut run = new();
+    assert!(j.record("start", 0.));
+    let work = crate::physio::performance::ClimbingWork {
+        arms: 1.,
+        legs: 1.,
+        mental: 1.,
+    };
+    for (altitude, up, down) in [(1900.25, 0.25, 0.), (1901., 1., 0.), (1900., 1., 1.)] {
+        let input = ManualInput {
+            moved_m: 0.,
+            ..stride(0., altitude)
+        };
+        j.step_activity(&mut run, input, true, false, Some(work));
+        assert_eq!(j.recording()["up"], up);
+        assert_eq!(j.recording()["down"], down);
+        assert_eq!(run.rt.session.ascent_m, up);
+        assert_eq!(run.rt.session.descent_m, down);
+    }
+    assert_eq!(
+        j.recording()["profile"],
+        json!([[0., 1900], [0., 1901], [0., 1900]])
+    );
+    assert_eq!(j.lifetime_metres(), [0., 1.]);
+}
+
+#[test]
+fn migrating_a_save_to_reference_ground_keeps_the_earned_d_plus() {
+    let mut j = Journey::default();
+    let mut run = new();
+    assert!(j.record("start", 0.));
+    j.step(&mut run, stride(1., 1906.));
+    let (mut j, mut run) = reload(&j, &run);
+    assert!(j
+        .resume_ground(&mut run, 0, |x, _| {
+            assert_eq!(x, 1.);
+            Some(1943.)
+        })
+        .unwrap());
+    j.step(&mut run, stride(2., 1943.));
+    assert_eq!(run.rt.session.ascent_m, 6.);
+    assert_eq!(j.recording()["up"], 6.);
+    j.step(&mut run, stride(3., 1949.));
+    assert_eq!(run.rt.session.ascent_m, 12.);
+    assert_eq!(j.recording()["up"], 12.);
+}
+
+#[test]
+fn old_ground_is_rebased_before_the_first_tick_and_pending_descent_survives_reload() {
+    let mut j = Journey::default();
+    let mut run = new();
+    let current = crate::aventure::ALTITUDE_REVISION;
+    assert!(j.resume_ground(&mut run, current + 1, |_, _| None).is_err());
+    assert!(j.resume_ground(&mut run, 1, |_, _| None).is_err());
+    assert!(j.resume_ground(&mut run, 1, |_, _| Some(1800.)).unwrap());
+    assert_eq!(run.origin.as_ref().unwrap().h, 1800.);
+    assert!(j.record("start", 0.));
+    j.step(&mut run, stride(1., 1797.));
+    let (mut j, mut run) = reload(&j, &run);
+    assert!(!j
+        .resume_ground(&mut run, current, |_, _| panic!("already migrated"))
+        .unwrap());
+    j.step(&mut run, stride(2., 1794.));
+    assert_eq!(run.rt.session.descent_m, 6.);
+    assert_eq!(j.recording()["down"], 6.);
+    assert_eq!(run.rt.session.ascent_m, 0.);
+}
+
+#[test]
+fn old_ground_climbs_keep_their_position_direction_and_earned_gain() {
+    // The old anchors of the school wall and Sacs. Include an approach a
+    // metre beside the route, a reversal mid-pitch, and a stop at a relay.
+    for (cable, forward, relay) in [
+        (false, true, false),
+        (false, false, false),
+        (false, true, true),
+        (true, true, false),
+        (true, false, false),
+    ] {
+        let route = routes::ROUTES.iter().position(|r| r.id == "ecole").unwrap();
+        let (line, start_z, end_z) = if cable {
+            (routes::SACS_LINE, 1240.37, 1254.27)
+        } else {
+            (routes::ROUTES[route].anchors, 1970.57, 1978.73)
+        };
+        let [a, b, base] = line[0];
+        let [u, v, top] = line[1];
+        let entry = [a + 1., b, start_z];
+        let mut run = start(entry, 1_798_675_200., SimWeather::None);
+        let mut j = Journey::new_adventure();
+        let mut pack = crate::aventure::pack::Pack::default();
+        if cable {
+            j.drops = 50_000;
+            for id in [
+                "sac-expedition-50",
+                "casque-escalade",
+                "baudrier-club",
+                "longe-ferrata",
+            ] {
+                pack.apply(
+                    &mut run,
+                    &mut j.drops,
+                    Some("refuge:way/220270171"),
+                    false,
+                    &json!({"op":"buy","id":id}),
+                )
+                .unwrap();
+            }
+        } else {
+            j.school_kit = true;
+        }
+        let along = |a: f64, b: f64| if relay { b } else { a + 0.75 * (b - a) };
+        let x = along(entry[0], u);
+        let y = along(entry[1], v);
+        assert!(j.record("start", 0.));
+        j.step(
+            &mut run,
+            ManualInput {
+                pos: [x, y, along(start_z, end_z)],
+                moved_m: (x - entry[0]).hypot(y - entry[1]),
+                ..stride(x, start_z)
+            },
+        );
+        if cable {
+            j.sacs = Some(
+                serde_json::from_value(json!({
+                    "edge":0, "entry":entry, "from_top":false, "forward":forward
+                }))
+                .unwrap(),
+            );
+        } else {
+            let action = if relay {
+                RockAction::Rest
+            } else if forward {
+                RockAction::Climb
+            } else {
+                RockAction::Downclimb
+            };
+            j.rock = Some(serde_json::from_value(json!({
+                "route":route, "entry":entry, "from_top":false, "edge":usize::from(relay), "action":action
+            })).unwrap());
+        }
+        let mut run = restore(
+            save(&run, &Default::default()),
+            run.scene_unix_s(),
+            SimWeather::None,
+        )
+        .unwrap();
+        let earned = run.rt.session.ascent_m;
+        assert!(earned > 5.);
+        let before = j.recording();
+        assert!(!j.valid(&run));
+        let new_entry = base - 0.5;
+        assert!(j
+            .resume_ground(&mut run, 1, |px, py| {
+                assert_eq!([px, py], [entry[0], entry[1]]);
+                Some(new_entry)
+            })
+            .unwrap());
+        let h = along(new_entry, top);
+        let last = run.samples.last().unwrap();
+        assert_eq!([last.x, last.y], [x, y]);
+        assert!((last.h - h).abs() < 1e-8);
+        assert_eq!(j.recording(), before);
+        assert_eq!(run.rt.session.ascent_m, earned);
+        assert_eq!(run.rt.session.descent_m, 0.);
+        let (mut j, mut run) = reload(&j, &run);
+        pack.attach(&mut run).unwrap();
+        let order = j.climb_order().unwrap();
+        let step = j.step_climb(&mut run, &mut pack, order, true).unwrap();
+        let dz = step.position[2] - h;
+        if relay {
+            assert_eq!(step.position, line[1]);
+        } else {
+            assert_ne!(dz, 0.);
+            assert_eq!(dz > 0., forward);
+        }
+        assert!((run.rt.session.ascent_m - earned - dz.max(0.)).abs() < 1e-8);
+        assert!((run.rt.session.descent_m - (-dz).max(0.)).abs() < 1e-8);
+        assert_eq!(j.recording()["up"], run.rt.session.ascent_m);
+        assert_eq!(j.recording()["down"], run.rt.session.descent_m);
+    }
+}
+
+#[test]
+fn paragliding_resumes_walking_at_touchdown_without_credit_for_the_descent() {
+    let mut j = Journey::default();
+    let mut run = new();
+    assert!(j.record("start", 0.));
     for x in 1..=10 {
         j.step(&mut run, stride(f64::from(x), 1900. + f64::from(x)));
     }
@@ -1088,4 +1329,5 @@ fn paragliding_resumes_walking_at_touchdown_without_credit_for_the_descent() {
     j.step(&mut run, stride(1201., 1500.));
     assert_eq!(j.lifetime_metres(), [before[0] + 1., before[1]]);
     assert_eq!(run.rt.session.descent_m, descent);
+    assert_eq!(j.recording()["down"], 0.);
 }

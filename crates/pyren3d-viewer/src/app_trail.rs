@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
-use pyren3d_terrain::aventure::pack::HandContext;
+use pyren3d_terrain::aventure::{self, pack::HandContext};
 use pyren3d_terrain::paraglider::Phase as WingPhase;
 use pyren3d_terrain::physio::compare::{compare, Comparison, RefTrack};
 use pyren3d_terrain::physio::hydratation_ui::hud_hydration;
@@ -37,7 +37,7 @@ use pyren3d_terrain::trail_mode::movement::FreeStats;
 use pyren3d_terrain::trail_mode::replay::{
     cumulative, step_multiplier, PartTimes, Playback, ReplayEvent, Timeline,
 };
-use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim};
+use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim, WalkFrame};
 use pyren3d_terrain::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
 use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
@@ -76,12 +76,25 @@ thread_local! {
 }
 
 /// The terrain as the free run sees it.
-struct World<'a> {
+pub(super) struct World<'a> {
     walls: &'a crate::buildings::walls::Walls,
     layout: &'a QuadtreeLayout,
+    adventure: bool,
     heights: &'a HashMap<TileId, Vec<u16>>,
     bounds: &'a AreaBounds,
     areas: Option<&'a OsmAreas>,
+}
+
+impl World<'_> {
+    // Aventure uses the same fixed surface for routing and movement as
+    // the server. Other modes keep their streaming terrain probes.
+    pub(super) fn elevation(&self, x: f64, y: f64) -> Option<f64> {
+        if self.adventure {
+            aventure::reference_height(self.layout, self.heights, x, y)
+        } else {
+            ground_height(self.layout, self.heights, x, y).map(f64::from)
+        }
+    }
 }
 
 impl Terrain for World<'_> {
@@ -92,12 +105,19 @@ impl Terrain for World<'_> {
         self.walls.hit(a.into(), b.into())
     }
     fn height(&self, x: f64, y: f64) -> Option<f32> {
-        ground_height(self.layout, self.heights, x, y)
+        self.elevation(x, y).map(|h| h as f32)
     }
     fn height_and_level(&self, x: f64, y: f64) -> Option<(f32, u32)> {
+        if self.adventure {
+            return self.height(x, y).map(|h| (h, aventure::REFERENCE_LEVEL));
+        }
         pyren3d_terrain::ground_height_and_level(self.layout, self.heights, x, y)
     }
     fn height_pair(&self, points: [[f64; 2]; 2]) -> Option<[f32; 2]> {
+        if self.adventure {
+            let [[ax, ay], [bx, by]] = points;
+            return Some([self.height(ax, ay)?, self.height(bx, by)?]);
+        }
         pyren3d_terrain::common_ground_heights(self.layout, self.heights, points).map(|(h, _)| h)
     }
     fn in_bounds(&self, x: f64, y: f64) -> bool {
@@ -433,10 +453,11 @@ fn esc(text: &str) -> String {
 }
 
 impl App {
-    fn trail_world(&self) -> World<'_> {
+    pub(super) fn trail_world(&self) -> World<'_> {
         World {
             walls: &self.refuge_state.walls,
             layout: &self.layout,
+            adventure: self.trail.adventure.is_some(),
             heights: &self.heights,
             bounds: &self.bounds,
             areas: self.trail_state.areas.as_deref(),
@@ -449,6 +470,13 @@ impl App {
     }
 
     fn trail_ground(&self, x: f64, y: f64) -> f64 {
+        // Joining, resuming and changing quality can all precede the
+        // first selection of terrain triangles around the new position.
+        if self.trail.adventure.is_some() {
+            if let Some(h) = aventure::reference_height(&self.layout, &self.heights, x, y) {
+                return h;
+            }
+        }
         self.trail_surface(x, y)
             .map_or(f64::from(self.elevation_min), f64::from)
     }
@@ -490,10 +518,20 @@ impl App {
         )
     }
 
+    fn visual_feet(&self) -> [f64; 3] {
+        let feet = self.trail.feet;
+        self.trail
+            .adventure
+            .as_ref()
+            .filter(|a| a.journey.on_climb() && !self.weather.reduced)
+            .and_then(|a| a.pitch_step)
+            .map_or(feet, |step| step.position(feet))
+    }
+
     // Keep the visual datum out of trail.feet, which also feeds navigation,
     // snow cover, the weather and the recorded elevation.
     fn visual_support(&self) -> Option<f32> {
-        let [x, _, z] = self.trail.feet;
+        let [x, _, z] = self.visual_feet();
         let Some(a) = self.trail.adventure.as_ref() else {
             return self.deck_height(x, z);
         };
@@ -560,15 +598,21 @@ impl App {
     pub(super) fn trail_note_drawn(&mut self, drawn: &[TileId]) {
         let mut keys: Vec<(u32, u32, u32)> = drawn.iter().map(|t| (t.level, t.x, t.y)).collect();
         keys.sort_unstable();
-        // OSM heights follow visible leaves, not individual network arrivals.
+        // OSM paths and GPS ribbons follow the visible leaves.
         // A replaced leaf covers both splits and merges, even on a cache hit.
-        if self.trail.drawn != keys && !self.trail_state.lines.is_empty() {
+        if self.trail.drawn != keys
+            && (!self.trail_state.lines.is_empty() || self.dest.gps.is_some())
+        {
             for &(level, x, y) in &self.trail.drawn {
                 if keys.binary_search(&(level, x, y)).is_err() {
+                    let change = pyren3d_terrain::TileChange::Unloaded(TileId { level, x, y });
+                    if let Some(gps) = &mut self.dest.gps {
+                        gps.line.mark(&self.layout, change);
+                    }
                     self.redrape.trail_queued += pyren3d_terrain::mark_lines(
                         self.trail_state.lines.iter_mut(),
                         &self.layout,
-                        pyren3d_terrain::TileChange::Unloaded(TileId { level, x, y }),
+                        change,
                     );
                 }
             }
@@ -2331,13 +2375,14 @@ impl App {
             let recentre = if self.nav.view == super::app_navigation::View::Orbit {
                 Recentre::Orbit
             } else if manual {
+                let grade = if self.trail.adventure.is_some() {
+                    self.trail.slope
+                } else {
+                    free.slope_deg()
+                };
                 Recentre::Manual {
                     speed: self.trail.speed,
-                    grade_deg: if free.reversing {
-                        -free.slope_deg()
-                    } else {
-                        free.slope_deg()
-                    },
+                    grade_deg: if free.reversing { -grade } else { grade },
                     dragging: self.dragging,
                 }
             } else if autoplay || (self.trail.sub == SubMode::Replay && self.trail.playback.playing)
@@ -2357,7 +2402,7 @@ impl App {
             } else {
                 free.look_deg
             };
-            let feet = self.trail.feet;
+            let feet = self.visual_feet();
             let surface = if paragliding {
                 None
             } else {
@@ -2896,7 +2941,14 @@ impl App {
         self.trail.feet = [f.x, h, f.y];
         self.trail.heading = f.heading;
         self.trail.speed = f.speed;
-        self.trail.slope = f.slope_deg();
+        self.trail.slope = if let Some(a) = &self.trail.adventure {
+            match (a.journey.pitch_slope_deg(), f.blocked) {
+                (Some(deg), _) | (_, Some(Blocked::Slope(deg))) => deg,
+                _ => f.local_slope_deg(&self.trail_world()).unwrap_or_default(),
+            }
+        } else {
+            f.slope_deg()
+        };
     }
 
     pub(super) fn release_trail_input(&mut self) {
@@ -2989,7 +3041,12 @@ impl App {
         if blocked != self.trail.blocked_shown {
             self.trail.blocked_shown = blocked;
             if let Some(b) = self.trail.free.blocked {
-                ui::show_pill(&b.message(), TOAST_STOP_S, true, now);
+                let mut message = b.message();
+                if let Some(reason) = self.trail.adventure.as_ref().and_then(|a| a.rock_refusal) {
+                    message.push_str(" · ");
+                    message.push_str(reason);
+                }
+                ui::show_pill(&message, TOAST_STOP_S, true, now);
             }
         }
     }
@@ -2999,7 +3056,8 @@ impl App {
         if self.trail.free.swimming || self.trail.stats.distance == 0. {
             self.trail.stats.low = None;
         }
-        self.trail.stats.push(step, self.trail.feet[1], elapsed);
+        let altitude = self.adventure_altitude();
+        self.trail.stats.push(step, altitude, elapsed);
     }
 
     // --- animation and GPU ---------------------------------------------
@@ -3056,6 +3114,7 @@ impl App {
         let flight = self.paraglider_pose();
         let airborne = flight.is_some_and(|f| f.phase == WingPhase::Flying);
         let support_height = self.visual_support();
+        let visual_feet = self.visual_feet();
         let rock = self.trail.adventure.as_ref().and_then(|a| {
             let [x, _, z] = self.trail.feet;
             (self.trail.speed > 0.
@@ -3072,7 +3131,7 @@ impl App {
                     self,
                     &a.physio.run,
                     [x, z],
-                    self.trail.heading,
+                    self.trail.free.motion_deg.unwrap_or(self.trail.heading),
                 )
             })
         });
@@ -3151,8 +3210,10 @@ impl App {
         // Use the previous hand load to choose the next stride. This keeps
         // the feet, wrists and contact sounds on a single continuous cycle.
         let mut rock_gait = 0.;
+        let off_route = st.adventure.as_ref().and_then(|a| a.off_route);
+        let reversing = st.free.reversing && off_route.is_none();
         let weights = if let Some(a) = &mut st.adventure {
-            if on_foot && !self.weather.reduced && !st.free.reversing && a.fall.is_none() {
+            if on_foot && !self.weather.reduced && !reversing && a.fall.is_none() {
                 rock_gait = a.scramble.rock_gait();
                 st.blender.current = a.gait.advance(st.blender.current, target, dt, rock_gait);
                 st.blender.current
@@ -3163,8 +3224,12 @@ impl App {
         } else {
             st.blender.update(target, blend_dt)
         };
-        let course = st.heading as f32;
-        let direction = if !replay && st.free.reversing {
+        let course = if off_route.is_some() && !self.weather.reduced {
+            st.free.motion_deg.unwrap_or(st.heading) as f32
+        } else {
+            st.heading as f32
+        };
+        let direction = if !replay && reversing {
             -1.
         } else {
             st.adventure
@@ -3244,15 +3309,25 @@ impl App {
         } else {
             0.
         };
-        let (pace, walk_stride) = stride.pace(rig, multiplier, &effort, fitted);
-        let cadence = pace * direction * (1. - 0.72 * f64::from(hesitation));
-        rig.advance_phases(
-            &mut st.phases,
-            weights,
-            v,
-            dt,
-            cadence * (1. - 0.18 * falter + 0.28 * f64::from(limp)),
-        );
+        let ordinary_pace = stride.pace(rig, multiplier, &effort, fitted);
+        let mut cadence = ordinary_pace.0
+            * (1. - 0.72 * f64::from(hesitation))
+            * (1. - 0.18 * falter + 0.28 * f64::from(limp));
+        let mut walk_stride = ordinary_pace.1;
+        if let Some(a) = st
+            .adventure
+            .as_ref()
+            .filter(|_| on_foot && !self.weather.reduced)
+        {
+            (cadence, walk_stride) = a.ledge.pace(
+                rig.cycle_rate(weights, v),
+                (cadence, walk_stride),
+                v * multiplier,
+                st.slope,
+                rock_gait,
+            );
+        }
+        rig.advance_phases(&mut st.phases, weights, v, dt, cadence * direction);
         // The three locomotion clips share a phase. Ease out for idle,
         // climbing and swimming, before the feet and pole tips are solved.
         let gait = if crate::relief::diorama() && st.swim.blend < 0.1 {
@@ -3334,7 +3409,8 @@ impl App {
             let order = a.journey.climb_order();
             let technical = match order {
                 Some(ClimbOrder::Sacs(forward)) => Some(forward),
-                Some(ClimbOrder::Rock(RockAction::Rest)) | None => None,
+                Some(ClimbOrder::Rock(RockAction::Rest)) => None,
+                None => off_route,
                 Some(ClimbOrder::Rock(action)) => Some(action == RockAction::Climb),
             };
             if !standing
@@ -3353,11 +3429,13 @@ impl App {
                 );
                 let active = moving && (technical.is_some() || cover < 0.3);
                 let down = active && descending;
-                a.scramble.face_wall(dt as f32, course, down);
+                a.scramble
+                    .face_wall_from(dt as f32, course, down, st.heading as f32);
                 let up = active
                     && !descending
                     && (technical.is_some() || rock.is_some_and(|r| r.uphill_rock()));
                 let lip = order.is_none()
+                    && off_route.is_none()
                     && moving
                     && !descending
                     && cover < 0.3
@@ -3372,12 +3450,13 @@ impl App {
             }
             support = a.scramble.support(poles);
             if a.scramble.bearing(course) != course {
-                support *= descent;
+                support *= a.scramble.facing_load(course, off_route == Some(true));
             }
             if on_foot {
                 let rock_up = moving
                     && cover < 0.3
                     && (a.journey.climbing_rock()
+                        || off_route == Some(true)
                         || (order.is_none() && rock.is_some_and(|r| r.uphill_rock())));
                 let rain = self
                     .weather
@@ -3425,6 +3504,7 @@ impl App {
         };
         self.handling = storage;
         let mut ledge = 0.;
+        let mut crest = 0.;
         let mut wind_brace = 0.;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
             let poles = look.pole_length().is_some();
@@ -3434,9 +3514,6 @@ impl App {
                 || storage.is_some()
                 || a.journey.on_climb()
                 || a.gestures.balance.recovering()
-                || a.scramble.approaching_lip()
-                || folded > 0.
-                || support > 0.
                 || (!poles && look.gesture_gear().occupied)
                 || crossing.inside
                 || st.free.reversing
@@ -3445,41 +3522,27 @@ impl App {
                 a.wind_brace = 0.;
             } else if on_foot {
                 let here = glam::Vec2::new(st.feet[0] as f32, st.feet[2] as f32);
-                let side = if moving
+                let exposure = if moving
                     && !on_deck
-                    && surface.bare_rock
                     && !surface.water
-                    && !surface.glacier
-                    && !surface.scree
-                    && cover < 0.3
+                    && !a.scramble.approaching_lip()
+                    && folded == 0.
+                    && support == 0.
                 {
-                    crate::adventure_ledge::traverse(
-                        course,
-                        |offset| {
-                            drawn_ground(
-                                &self.layout,
-                                &self.heights,
-                                &st.drawn,
-                                self.relief.stride(),
-                                st.feet[0] + f64::from(offset.x),
-                                st.feet[2] + f64::from(offset.y),
-                            )
-                        },
-                        |offset| {
-                            let left = self.relief.refined_sample(here - offset)?.0;
-                            let right = self.relief.refined_sample(here + offset)?.0;
-                            let (_, index) = st.snap_index.as_ref()?;
-                            index.nearest([st.feet[0], st.feet[2]], 0.55)?;
-                            Some([left, right])
-                        },
-                    )
+                    crate::adventure_ledge::traverse(course, st.free.exposure, |offset| {
+                        let left = self.relief.refined_sample(here - offset)?.0;
+                        let right = self.relief.refined_sample(here + offset)?.0;
+                        let (_, index) = st.snap_index.as_ref()?;
+                        index.nearest([st.feet[0], st.feet[2]], 0.55)?;
+                        Some([left, right])
+                    })
                 } else {
-                    0.
+                    Default::default()
                 };
-                a.ledge.advance(dt as f32, side);
+                a.ledge.advance(dt as f32, exposure);
                 let exposed = !surface.forest
                     && !surface.water
-                    && (a.ledge.turn().abs() > 0.1
+                    && (a.ledge.turn().abs().max(a.ledge.crest()) > 0.1
                         || (st.feet[1] >= 2200.
                             && (surface.bare_rock || surface.scree || cover > 0.3)));
                 let target = if exposed && ford == 0. && self.weather.scene_conditions.is_some() {
@@ -3523,19 +3586,22 @@ impl App {
                     )
                 });
             }
-            ledge = a.ledge.turn();
-            wind_brace = a.wind_brace;
+            // Transfer weight to the hands gradually as a crest steepens.
+            ledge = a.ledge.turn() * (1. - support);
+            crest = a.ledge.crest() * (1. - support);
+            wind_brace = a.wind_brace * (1. - support.max(rock_gait as f32));
             if poles {
                 folded = folded.max(a.ledge.folded());
             }
         }
-        let free_hands = 1. - support.max(rock_gait as f32);
+        let free_hands = 1. - support.max(rock_gait as f32).max(crest);
         let gesture = st
             .adventure
             .as_ref()
             .filter(|_| {
                 wind_brace == 0.
                     && ledge == 0.
+                    && crest == 0.
                     && folded == 0.
                     && free_hands > 0.
                     && storage.is_none()
@@ -3552,7 +3618,7 @@ impl App {
         st.ik += (ik_target - st.ik).clamp(-k, k);
         let evening = st.adventure.as_ref().and_then(|a| a.evening);
         let departure = st.adventure.as_ref().and_then(|a| a.departure);
-        let anchor = Vec3::from_array(st.feet.map(|p| p as f32));
+        let anchor = Vec3::from_array(visual_feet.map(|p| p as f32));
         let staging = evening.is_some() || departure.is_some() || exit.is_some();
         let ik = if staging { 1. } else { st.ik as f32 };
         // Cross-fade only at the boundaries of ordinary walking. A full
@@ -3583,8 +3649,11 @@ impl App {
             if let Some((_, t)) = st.adventure.as_ref().and_then(|a| a.scramble.pull()) {
                 walk_weight *= pyren3d_terrain::vegetation::smoothstep(1.08, 1.4, t);
             }
-            walk_weight *=
-                ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
+            walk_weight *= ik
+                * (1. - support)
+                * (1. - ledge.abs())
+                * (1. - wind_brace * (1. - crest))
+                * (1. - ford);
         }
         let walk = Walk {
             weight: walk_weight,
@@ -3596,7 +3665,7 @@ impl App {
         let swing = if self.weather.reduced || storage.is_some() {
             0.
         } else {
-            walk_weight * activity * (1. - folded)
+            walk_weight * activity * (1. - folded) * (1. - crest)
         };
         // The feet, wall and equipment interactions take priority. A quick
         // drink still needs the supporting hand and its pole on the ground.
@@ -3658,7 +3727,8 @@ impl App {
                 motion.apply_weighted(rig, &mut pose, free_hands);
             }
             if let Some(a) = &st.adventure {
-                let angles = a.gestures.gaze.angles * (1. - support) * (1. - ledge.abs());
+                let angles =
+                    a.gestures.gaze.angles * (1. - support) * (1. - ledge.abs()) * (1. - crest);
                 let scan = 0.15 * (st.phases[1] * std::f32::consts::TAU).cos();
                 rig.glance(
                     &mut pose,
@@ -3873,7 +3943,9 @@ impl App {
             actor.before_ik(rig, &mut pose, ground);
             actor
         });
-        if wind_brace > 0. && ledge == 0. {
+        if crest > 0. {
+            rig.ridge_balance(&mut pose, st.phases[1], crest, wind_brace);
+        } else if wind_brace > 0. && ledge == 0. {
             rig.brace_wind(&mut pose, wind_brace);
             rig.glance(&mut pose, 0., -0.44 * wind_brace);
         }
@@ -3971,7 +4043,19 @@ impl App {
                 }
             }
             if ledge != 0. {
-                rig.traverse(&mut pose, ledge, st.phases[1], wind_brace, ground);
+                a.ledge.contacts.fit(
+                    rig,
+                    &mut pose,
+                    WalkFrame {
+                        model,
+                        phase: st.phases[1],
+                        stride: walk_stride,
+                        dt: dt as f32,
+                    },
+                    ledge,
+                    wind_brace,
+                    ground,
+                );
                 let (brace, look, _) = a.ledge.reaction();
                 let look = look * (1. - wind_brace);
                 rig.glance(&mut pose, -ledge * 0.78 * look, -0.63 * look);
@@ -4096,6 +4180,7 @@ impl App {
                 && support == 0.
                 && wind_brace == 0.
                 && ledge == 0.
+                && crest == 0.
                 && gesture.is_none()
                 && storage.is_none()
                 && !a.encounter.hiker.is_some_and(|h| h.greeting > 0.);
@@ -4811,7 +4896,9 @@ impl App {
     fn publish_trail_info(&self) {
         let st = &self.trail;
         let active = self.mode == CameraMode::Trail;
-        let [x, y, z] = st.feet;
+        let [x, _, z] = st.feet;
+        let y = self.adventure_altitude();
+        let (time, distance, ascent) = self.discovery_metrics();
         let (lon, lat) = self.layout.projection.to_wgs84(x, z);
         let track = st.timeline.as_ref().map(|(id, _, tl)| {
             let name = self
@@ -4856,7 +4943,7 @@ impl App {
                 })
             })
         });
-        let json = serde_json::json!({
+        let mut json = serde_json::json!({
             "active": active,
             "submode": if st.adventure.is_some() { "aventure" } else { st.sub.key() },
             "previous": st.previous.as_str(),
@@ -4897,9 +4984,9 @@ impl App {
             "joints": st.rig.as_ref().map(Rig::joint_count),
             "track": track,
             "free": {
-                "distanceM": st.stats.distance,
-                "ascentM": st.stats.ascent,
-                "timeS": st.stats.time,
+                "distanceM": distance,
+                "ascentM": ascent,
+                "timeS": time,
             },
             "sunOverrideMs": st.sun,
             "pill": ui::pill_text(),
@@ -4907,6 +4994,19 @@ impl App {
             "layout": ui::layout().key(),
             "physio": self.trail_physio_json(),
         });
+        let ground = pyren3d_terrain::drawn_height_and_level(
+            &self.layout,
+            &self.heights,
+            &st.drawn,
+            self.relief.stride(),
+            x,
+            z,
+        );
+        if let Some((alt, level)) = ground {
+            json["ground"] = serde_json::json!({
+                "level": level, "alt": alt, "support": self.visual_support().unwrap_or(alt),
+            });
+        }
         ui::set_sub(st.sub);
         ui::publish_info(json.to_string());
     }

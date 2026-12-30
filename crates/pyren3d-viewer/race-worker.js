@@ -34,7 +34,44 @@ const publicOrigin = "https://d32bwtbv445ml9.cloudfront.net";
 function cacheKey({ path, sha, cdn }) {
   return cdn ? publicOrigin + "/public/" + sha + path.split("?")[0] : path;
 }
-const staticFetch = path => fetch(path, { credentials: "omit", cache: "reload", redirect: "error" });
+const staticFetch = (path, cache = "reload") => fetch(path, { credentials: "omit", cache, redirect: "error" });
+
+async function verified(resource, sha) {
+  if (!resource?.ok) return false;
+  const digest = await crypto.subtle.digest("SHA-256", await resource.clone().arrayBuffer());
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("") === sha;
+}
+
+// Only inspect the newest pinned release. Match the exact public URL and
+// digest, then recheck the bytes before copying them into another release.
+async function previousAssets(name) {
+  for (const key of (await caches.keys()).reverse()) {
+    if (key === name || !key.startsWith(adventurePrefix)) continue;
+    const cache = await caches.open(key);
+    const marker = await cache.match(manifest);
+    const data = await marker?.json().catch(() => null);
+    if (data?.accountRequired !== true || key !== adventurePrefix + data.version || !Array.isArray(data.files)) continue;
+    const hashes = new Map(data.files.filter(file => publicFile(file?.path)).map(file => [cacheKey(file), file.sha]));
+    return { cache, hashes };
+  }
+}
+
+async function pinAsset(cache, partial, previous, file) {
+  const key = cacheKey(file);
+  if (partial.has(new URL(key, self.location.origin).href) && await verified(await cache.match(key), file.sha)) return;
+  if (previous?.hashes.get(key) === file.sha) {
+    const saved = await previous.cache.match(key);
+    if (await verified(saved, file.sha)) return cache.put(key, saved);
+  }
+  // The page has already downloaded the Wasm engine and the base terrain.
+  // An HTTP cache hit can be stale, so always verify it against the fresh manifest.
+  for (const mode of ["force-cache", "reload"]) {
+    const resource = await staticFetch(key, mode);
+    if (await verified(resource, file.sha)) return cache.put(key, resource);
+  }
+  throw Error("incompatible resource");
+}
+
 async function completeAdventure(cache, expected) {
   const marker = await cache.match(manifest);
   if (!marker) return false;
@@ -61,20 +98,22 @@ async function prepareAdventure(expected) {
       !["/index.html", "/startup.js", "/adventure-sync.js", "/terrain-v2.bin?v=", "/tiles/index.json?v="]
         .every(file => assets.some(({ path }) => path.startsWith(file))) ||
       !assets.some(({ path }) => /^\/pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm$/.test(path))) throw Error("incompatible bundle");
+  const partial = new Set((await cache.keys()).map(key => key.url));
+  const previous = await previousAssets(name);
   let next = 0;
   const load = async () => {
     while (next < assets.length) {
-      const file = assets[next++];
-      const key = cacheKey(file);
-      const resource = await staticFetch(key);
-      if (!resource.ok) throw Error("missing resource");
-      const digest = await crypto.subtle.digest("SHA-256", await resource.clone().arrayBuffer());
-      const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-      if (hash !== file.sha) throw Error("incompatible resource");
-      await cache.put(key, resource);
+      try {
+        await pinAsset(cache, partial, previous, assets[next++]);
+      } catch (error) {
+        next = assets.length;
+        throw error;
+      }
     }
   };
-  await Promise.all(Array.from({ length: 4 }, load));
+  // Finish any outstanding writes before an interrupted install can be retried.
+  const results = await Promise.allSettled(Array.from({ length: 4 }, load));
+  if (results.some(result => result.status === "rejected")) throw Error("incomplete bundle");
   await cache.put(manifest, Response.json(data));
   const open = await self.clients.matchAll();
   for (const key of await caches.keys()) {

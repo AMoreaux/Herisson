@@ -51,7 +51,8 @@ impl App {
             if around.is_some_and(|p| distance(p, xy) > 850.) {
                 continue;
             }
-            let z = ground_height(&self.layout, &self.heights, x, y).map(|h| h.round() as i32);
+            let z = aventure::reference_height(&self.layout, &self.heights, x, y)
+                .map(|h| h.round() as i32);
             tiles.push((x, y, z));
         }
         let mut trails = vec![];

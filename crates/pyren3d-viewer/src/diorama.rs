@@ -2,7 +2,33 @@
 //! of an edge consult the same midpoint, including across sibling triangles.
 use pyren3d_terrain::TerrainMesh;
 
-pub fn indices(mesh: &TerrainMesh) -> Option<Vec<u32>> {
+/// One GPU index buffer per terrain tile. The two draw ranges overlap
+/// on the skirts: [full surface | skirts | distant Diorama surface].
+/// The shadow pass needs just the first range without its skirts.
+pub enum TileIndices<'a> {
+    Compact(Vec<u16>),
+    Wide(std::borrow::Cow<'a, [u32]>),
+}
+
+pub fn tile_indices(mesh: &TerrainMesh) -> TileIndices<'_> {
+    let distant = distant_surface(mesh).unwrap_or_default();
+    if mesh.vertices.len() <= usize::from(u16::MAX) + 1 {
+        // Both surfaces refer exclusively to vertices in this same mesh.
+        let mut data = Vec::with_capacity(mesh.indices.len() + distant.len());
+        data.extend(mesh.indices.iter().map(|&i| i as u16));
+        data.extend(distant.iter().map(|&i| i as u16));
+        TileIndices::Compact(data)
+    } else {
+        // Large LiDAR patches are already on their final topology.
+        let mut data = std::borrow::Cow::from(mesh.indices.as_slice());
+        if !distant.is_empty() {
+            data.to_mut().extend_from_slice(&distant);
+        }
+        TileIndices::Wide(data)
+    }
+}
+
+fn distant_surface(mesh: &TerrainMesh) -> Option<Vec<u32>> {
     let end = mesh.surface_count as usize;
     let n = (end / 6).isqrt();
     let row = n + 1;
@@ -85,7 +111,6 @@ pub fn indices(mesh: &TerrainMesh) -> Option<Vec<u32>> {
     let last = row * row - 1;
     emit(&mut out, &split, row, 0, last, n * row);
     emit(&mut out, &split, row, last, 0, n);
-    out.extend_from_slice(&mesh.indices[end..]);
     Some(out)
 }
 
@@ -120,10 +145,15 @@ mod tests {
         for i in peaks {
             mesh.vertices[i].position[1] += 1.;
         }
-        let result = indices(&mesh).unwrap();
-        let skirts = &mesh.indices[mesh.surface_count as usize..];
-        assert!(result.ends_with(skirts));
-        let surface = &result[..result.len() - skirts.len()];
+        let TileIndices::Compact(data) = tile_indices(&mesh) else {
+            panic!("regular 64 x 64 tile should fit u16");
+        };
+        let unpacked: Vec<u32> = data.into_iter().map(u32::from).collect();
+        let (full, surface) = unpacked.split_at(mesh.indices.len());
+        assert_eq!(full, mesh.indices);
+        assert_eq!(surface, distant_surface(&mesh).unwrap());
+        let far = &unpacked[mesh.surface_count as usize..];
+        assert!(far.starts_with(&mesh.indices[mesh.surface_count as usize..]));
         assert!(surface.len() < mesh.surface_count as usize / 3);
         for i in peaks {
             assert!(surface.contains(&(i as u32)));
@@ -151,8 +181,32 @@ mod tests {
         }
         assert!(edges.values().all(|&count| count == 2));
         mesh.surface_count -= 6;
-        assert!(indices(&mesh).is_none());
+        assert!(distant_surface(&mesh).is_none());
     }
+
+    #[test]
+    fn large_refinements_keep_every_index_across_the_u16_boundary() {
+        let v = pyren3d_terrain::TerrainVertex {
+            position: [0.; 3],
+            normal: [0., 1., 0.],
+        };
+        let mut mesh = TerrainMesh {
+            vertices: vec![v; 65_536],
+            indices: vec![0, 1, 65_535],
+            surface_count: 3,
+        };
+        let TileIndices::Compact(data) = tile_indices(&mesh) else {
+            panic!("last valid u16 index");
+        };
+        assert_eq!(data, [0, 1, u16::MAX]);
+        mesh.vertices.push(v);
+        mesh.indices[2] += 1;
+        let TileIndices::Wide(data) = tile_indices(&mesh) else {
+            panic!("large refinement cannot fit u16");
+        };
+        assert_eq!(data.as_ref(), [0, 1, 65_536]);
+    }
+
     #[test]
     #[ignore = "requires generated Maladeta tiles"]
     fn maladeta_summits() {
@@ -181,13 +235,13 @@ mod tests {
                     .map(|p| u16::from_le_bytes([p[0], p[1]]))
                     .collect();
                 let mesh = build_mesh(&layout, TileId { level: 6, x, y }, &heights).unwrap();
-                let Some(result) = indices(&mesh) else {
+                let Some(result) = distant_surface(&mesh) else {
                     continue;
                 };
                 tiles += 1;
-                let count = result.len() - (mesh.indices.len() - mesh.surface_count as usize);
+                let count = result.len();
                 let top = |ids: &[u32]| ids.iter().map(|&i| heights[i as usize]).max().unwrap();
-                let peak = top(&result[..count]);
+                let peak = top(&result);
                 assert_eq!(
                     peak,
                     top(&mesh.indices[..mesh.surface_count as usize]),

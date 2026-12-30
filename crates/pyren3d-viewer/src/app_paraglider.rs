@@ -328,6 +328,7 @@ impl App {
     fn land_paraglider(&mut self, mut pilot: Pilot) {
         let f = &mut pilot.flight;
         let [x, y, _] = f.position;
+        let ground = self.adventure_ground(x, y);
         let accessible = self.refuge_state.walls.outside([x, y].into()).to_array() == [x, y]
             && self
                 .flying_ground([x, y])
@@ -340,7 +341,7 @@ impl App {
         // Crossing a locked zone never unlocks a position on foot. Keep the
         // last valid checkpoint for rescue, log the actual impact coordinates.
         if accessible && a.journey.strict_segment(run, [x, y], [x, y]).is_ok() {
-            a.journey.resume_after_flight(run, f.position);
+            a.journey.resume_after_flight(run, [x, y, ground]);
             self.trail.free = FreeRunner::new(x, y, f.heading_deg);
         } else {
             f.severity = 1.;

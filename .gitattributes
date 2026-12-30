@@ -1,3 +1,4 @@
 crates/pyren3d-terrain/src/sortie/sim/aventure/journey/conditions/relief.bin binary
 crates/pyren3d-terrain/src/vegetation/maladeta.bin binary
 crates/pyren3d-viewer/assets/renclusa/*.bin binary
+crates/pyren3d-terrain/src/ridges.bin binary

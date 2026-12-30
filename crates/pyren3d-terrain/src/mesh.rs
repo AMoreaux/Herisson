@@ -48,6 +48,56 @@ pub fn build_mesh(
     build_mesh_strided(layout, id, heights, 1)
 }
 
+fn mesh_stride(layout: &QuadtreeLayout, id: TileId, stride: u32) -> u32 {
+    let mut stride = crate::ridges::stride(layout, id, stride).clamp(1, layout.segments.max(1));
+    while stride > 1 && (layout.segments / stride) * stride != layout.segments {
+        stride -= 1;
+    }
+    stride
+}
+
+fn mesh_skirt(layout: &QuadtreeLayout, size: f64) -> f32 {
+    // A level-six contact group can border a regional tile in Eco.
+    // The highest measured seam is 145.03 m at Aiguille Morin. Extend
+    // both sides since either survey can be higher. Skirts are excluded
+    // from surface_count, height sampling and the shadow pass.
+    if crate::ridges::matches(layout) {
+        skirt_depth(size).max(160.)
+    } else {
+        skirt_depth(size)
+    }
+}
+
+/// Vertical bounds for regional LOD selection before the first GPU upload.
+/// Include the same border skirts and missing heights as build_mesh_strided.
+/// Refined cells above level four get their bounds from the actual mesh.
+pub fn regional_elevation_range(
+    layout: &QuadtreeLayout,
+    id: TileId,
+    heights: &[u16],
+    stride: u32,
+) -> Option<(f32, f32)> {
+    let n = layout.segments as usize;
+    if id.level > 4 || heights.len() != (n + 1) * (n + 1) {
+        return None;
+    }
+    let stride = mesh_stride(layout, id, stride) as usize;
+    let (mut lo, mut hi, mut edge) = (u16::MAX, 0, u16::MAX);
+    for row in (0..=n).step_by(stride) {
+        for col in (0..=n).step_by(stride) {
+            let raw = heights[row * (n + 1) + col];
+            let h = if raw == NODATA_U16 { 0 } else { raw };
+            lo = lo.min(h);
+            hi = hi.max(h);
+            if row == 0 || row == n || col == 0 || col == n {
+                edge = edge.min(h);
+            }
+        }
+    }
+    let floor = u16_to_meters(edge)? - mesh_skirt(layout, layout.tile_size(id.level));
+    Some((u16_to_meters(lo)?.min(floor), u16_to_meters(hi)?))
+}
+
 /// Like [`build_mesh`], keeping one post in `stride` along each axis (US-15,
 /// the « Détail du relief » mesh density). A stride that does not divide the
 /// segment count is lowered until it does, so the tile still ends on its edge
@@ -69,17 +119,14 @@ pub fn build_mesh_strided(
             actual: heights.len(),
         });
     }
-    let mut stride = stride.clamp(1, layout.segments.max(1));
-    while stride > 1 && (layout.segments / stride) * stride != layout.segments {
-        stride -= 1;
-    }
+    let stride = mesh_stride(layout, id, stride);
     let segments = layout.segments / stride;
     let samples = segments + 1;
     let expected = (samples * samples) as usize;
     let (origin_x, origin_y) = layout.tile_origin(id);
     let size = layout.tile_size(id.level);
     let step = (size / f64::from(segments)) as f32;
-    let skirt = skirt_depth(size);
+    let skirt = mesh_skirt(layout, size);
 
     let mut height_m = vec![None; expected];
     for row in 0..samples {
@@ -236,14 +283,16 @@ pub fn mesh_height(
     if !layout.contains_tile(id) || heights.len() != (full_samples * full_samples) as usize {
         return None;
     }
-    let mut stride = stride.clamp(1, layout.segments.max(1));
+    let mut stride = crate::ridges::stride(layout, id, stride).clamp(1, layout.segments.max(1));
     while stride > 1 && (layout.segments / stride) * stride != layout.segments {
         stride -= 1;
     }
     let segments = layout.segments / stride;
     let (ox, oy) = layout.tile_origin(id);
     let size = layout.tile_size(id.level);
-    if size <= 0.0 || x < ox || y < oy || x > ox + size || y > oy + size {
+    // Shared tile borders can differ by a rounding unit after addition.
+    let (east, north) = layout.sample_world(id, layout.segments, 0);
+    if size <= 0.0 || x < ox - 1e-9 || y < oy - 1e-9 || x > east + 1e-9 || y > north + 1e-9 {
         return None;
     }
     let step = size / f64::from(segments);
@@ -701,5 +750,40 @@ mod tests {
         h[7] = 200;
         h[11] = 200;
         assert!(!northwest_diagonal(&h, 5, 1, 1, 1));
+    }
+}
+
+#[test]
+fn regional_ranges_match_mesh_extrema_for_every_stride() {
+    let mut layout = QuadtreeLayout {
+        origin_x: -10_000.,
+        origin_y: -10_000.,
+        root_size_m: 20_000.,
+        segments: 64,
+        max_level: 6,
+        projection: crate::LocalProjection::local_equirectangular(0.615, 42.66),
+    };
+    let mut grid: Vec<_> = (0..65 * 65)
+        .map(|p| (1000 + (p * 7369) % 26435) as u16)
+        .collect();
+    for level in 0..=4 {
+        let id = TileId { level, x: 0, y: 0 };
+        for stride in [1, 2, 3, 4] {
+            let mesh = build_mesh_strided(&layout, id, &grid, stride).unwrap();
+            let limits = mesh
+                .vertices
+                .iter()
+                .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
+                    (lo.min(v.position[1]), hi.max(v.position[1]))
+                });
+            assert_eq!(
+                regional_elevation_range(&layout, id, &grid, stride),
+                Some(limits)
+            );
+        }
+        layout.root_size_m = crate::ridges::ROOT_SIZE_M;
+        layout.origin_x = -layout.root_size_m / 2.;
+        layout.origin_y = layout.origin_x;
+        grid[if level == 1 { 70 } else { 42 }] = NODATA_U16;
     }
 }

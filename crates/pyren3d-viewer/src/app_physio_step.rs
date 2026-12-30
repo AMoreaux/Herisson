@@ -1,7 +1,6 @@
 //! Manual steps driven by the physiological model, for Aventure and Course.
 use super::{now_s, show_shore, ui, App, World};
 use crate::app::{app_materiel, app_weather, now_ms};
-use pyren3d_terrain::ground_height;
 use pyren3d_terrain::physio::materiel::step_allowed;
 use pyren3d_terrain::physio::model::{m_tech, Conditions, Surface};
 use pyren3d_terrain::physio::params::Params;
@@ -10,7 +9,7 @@ use pyren3d_terrain::sortie::sim::GearBlock;
 use pyren3d_terrain::trail_mode::movement::Following;
 use pyren3d_terrain::trail_mode::snap::SnapStatus;
 use pyren3d_terrain::trail_mode::spec::BACK_FACTOR;
-use pyren3d_terrain::trail_mode::speed::{free_step_with, Blocked, RunKeys, Terrain};
+use pyren3d_terrain::trail_mode::speed::{free_step_with_climbing, Blocked, RunKeys, Terrain};
 
 impl App {
     pub(super) fn trail_drive_frame(&mut self, dt: f64) {
@@ -128,6 +127,7 @@ impl App {
         let world = World {
             walls: &self.refuge_state.walls,
             layout: &self.layout,
+            adventure,
             heights: &self.heights,
             bounds: &self.bounds,
             areas: self.trail_state.areas.as_deref(),
@@ -136,7 +136,7 @@ impl App {
         let (physio, conditions, approach) = if let Some(a) = self.trail.adventure.as_mut() {
             (
                 Some(&mut a.physio),
-                Some((&a.journey, &mut a.notice, &a.party)),
+                Some((&a.journey, &mut a.notice, &a.party, &a.pack)),
                 a.approach.as_ref(),
             )
         } else {
@@ -174,7 +174,13 @@ impl App {
             }
         };
         physio.grade = difficulty.map(|d| d.grade().unwrap_or("non coté"));
-        let altitude = self.trail.feet[1];
+        let altitude = if adventure {
+            world
+                .elevation(x, y)
+                .unwrap_or(f64::from(self.elevation_min))
+        } else {
+            self.trail.feet[1]
+        };
         // US-30: the weather at the runner's altitude — grip on the
         // technicity (wet rock and scree, fresh snow), heat on the
         // drift (displayed HR only; Ḗ unchanged).
@@ -212,9 +218,7 @@ impl App {
         // cell, frozen state of the weather now): the « sans
         // matériel » malus, the caps, the walking gait.
         let t_gear = now_ms();
-        let layout = world.layout;
-        let heights = world.heights;
-        let height = |x: f64, y: f64| ground_height(layout, heights, x, y).map(f64::from);
+        let height = |x: f64, y: f64| world.elevation(x, y);
         let areas = world.areas;
         let flags = |x: f64, y: f64| areas.map(|a| a.footing(x, y)).unwrap_or_default();
         let sampler = |x: f64, y: f64| app_materiel::sample(&height, &flags, x, y, false);
@@ -259,6 +263,8 @@ impl App {
         });
         let boost = keys.run;
         let before = free;
+        let mut rock = None;
+        let mut refusal = None;
         let mut step = if physio.run.rt.paused || stationary {
             free.speed = 0.0;
             free.blocked = None;
@@ -280,7 +286,7 @@ impl App {
             } else {
                 Default::default()
             };
-            let distance = free_step_with(
+            let distance = free_step_with_climbing(
                 &mut free,
                 keys,
                 course,
@@ -302,6 +308,23 @@ impl App {
                         v * BACK_FACTOR
                     } else {
                         v
+                    }
+                },
+                |tx, ty, _, degrees| {
+                    let (journey, _, _, pack) = conditions.as_ref()?;
+                    if !can_walk || steering.is_some() || self.trail.drive.is_some() {
+                        return None;
+                    }
+                    let footholds = [flags(before.x, before.y), flags(tx, ty)];
+                    match journey.rock_step(&physio.run, pack, footholds, degrees) {
+                        Ok(climb) => {
+                            rock = Some(climb);
+                            Some(climb.horizontal_mps)
+                        }
+                        Err(reason) => {
+                            refusal = Some(reason);
+                            None
+                        }
                     }
                 },
             );
@@ -362,7 +385,7 @@ impl App {
                 None => physio.run.note_block(None),
             }
         }
-        if let Some((journey, notice, party)) = conditions.filter(|_| step > 0.) {
+        if let Some((journey, notice, party, _)) = conditions.filter(|_| step > 0.) {
             let start = [before.x, before.y];
             let delta = [free.x - before.x, free.y - before.y];
             let mut scale = party.scale(start, delta);
@@ -411,6 +434,14 @@ impl App {
         if let Some(frame) = physio.frame.as_mut() {
             frame.readout.speed_mps = free.speed;
         }
+        if let Some(a) = self.trail.adventure.as_mut() {
+            let committed = rock.filter(|_| step > 0.);
+            a.off_route = committed.map(|r| r.uphill);
+            a.rock_refusal = refusal;
+            if committed.is_some() {
+                a.rock_work = committed;
+            }
+        }
         if gps.is_some() {
             self.trail.walk.commit_step(&mut free, step);
         }
@@ -422,7 +453,7 @@ impl App {
             self.trail.stats.low = None;
             show_shore(free.swimming);
         }
-        // A finer tile may reveal a slope after departure. Retry only
+        // A shortcut can cut across a steep bend. Retry only
         // the current leg, from the last legal position, at normal pace.
         if can_walk && matches!(free.blocked, Some(Blocked::Slope(_))) {
             if pursuit.is_some() {

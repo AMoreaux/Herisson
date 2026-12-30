@@ -28,6 +28,8 @@ pub use disciplines::{Discipline, DisciplineProgress};
 mod events;
 pub use events::Fall;
 mod alpinism;
+mod off_route;
+pub use off_route::OffRoute;
 mod party;
 pub use party::Party;
 mod rest;
@@ -50,6 +52,20 @@ pub(super) use skills::{Exposure, ProjectedProgress};
 const DROP: u64 = 6_000_000;
 const PER_M: u64 = 3 * DROP / 1000;
 const PER_UP_M: u64 = 5 * DROP / 100;
+
+// Only anchor altitudes changed. Recover the fraction of a saved pitch
+// from its horizontal projection, including the player's actual approach.
+fn pitch_height(pitch: super::climbing::Pitch, [x, y]: [f64; 2]) -> Option<f64> {
+    let [a, b, h] = pitch.start;
+    let [u, v, z] = pitch.end;
+    let length = (u - a).hypot(v - b);
+    if length == 0. {
+        return None;
+    }
+    let fraction = ((x - a).hypot(y - b) / length).min(1.);
+    let height = h + fraction * (z - h);
+    pitch.contains([x, y, height]).then_some(height)
+}
 
 fn delta(before: f64, after: f64, units: u64) -> u64 {
     let quantize = |x: f64| (x * units as f64).round() as u64;
@@ -331,8 +347,26 @@ impl Journey {
         following: bool,
         shelter: Option<&crate::aventure_atlas::Site>,
     ) -> StepOut {
+        self.step_on_ground(run, input, following, shelter, |_, _| None)
+    }
+
+    pub fn step_on_ground(
+        &mut self,
+        run: &mut Sortie,
+        input: ManualInput,
+        following: bool,
+        shelter: Option<&crate::aventure_atlas::Site>,
+        height: impl Fn(f64, f64) -> Option<f64>,
+    ) -> StepOut {
         run.rt.thermal_loads.shelter_weather = shelter.filter(|s| s.guarded()).map(|_| HUT_AIR);
-        let result = self.step_with_tracking(run, input, following, shelter.is_some());
+        let result = self.commit_motion(
+            run,
+            input,
+            following,
+            shelter.is_some(),
+            None,
+            Some(&height),
+        );
         if run.rt.thermal_loads.shelter_weather.is_some() {
             Self::balance_in_hut(run);
         }
@@ -359,6 +393,18 @@ impl Journey {
         sheltered: bool,
         climbing: Option<crate::physio::performance::ClimbingWork>,
     ) -> StepOut {
+        self.commit_motion(run, input, following, sheltered, climbing, None)
+    }
+
+    fn commit_motion(
+        &mut self,
+        run: &mut Sortie,
+        input: ManualInput,
+        following: bool,
+        sheltered: bool,
+        climbing: Option<crate::physio::performance::ClimbingWork>,
+        height: Option<&dyn Fn(f64, f64) -> Option<f64>>,
+    ) -> StepOut {
         if self.resting()
             || self.waiting()
             || run.rt.resilience.retired.is_some()
@@ -370,11 +416,18 @@ impl Journey {
         let (d, up, down) = (before.meters, before.up, before.down);
 
         run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
-        let previous = run
-            .samples
-            .last()
-            .or(run.origin.as_ref())
-            .map(|p| [p.x, p.y]);
+        let last = run.samples.last().or(run.origin.as_ref());
+        let previous = last.map(|p| [p.x, p.y]);
+        let from = last.map_or(input.pos[2], |p| p.h);
+        let elevation = run.rt.session.seed_elevation(from);
+        if climbing.is_some() {
+            elevation.prepare_climb(from, input.pos[2]);
+        } else if let (Some(start), Some(height)) = (previous, height) {
+            if input.moved_m > 0. && input.surface != crate::physio::model::Surface::Water {
+                let [x, y, _] = input.pos;
+                super::terrain::sample_relief(elevation, start, [x, y], height);
+            }
+        }
         run.rt.alpine_load = self
             .environment
             .walk
@@ -399,9 +452,9 @@ impl Journey {
         let rise = (s.ascent_m - up).max(0.);
         self.activity.tick(
             meters.max(0.),
-            rise,
-            (s.descent_m - down).max(0.),
+            from,
             input.pos[2],
+            climbing.is_some() && rt.last_load.moving,
         );
         if !following {
             self.events.surface = input.surface;
@@ -477,6 +530,52 @@ impl Journey {
             .count() as u8
     }
 
+    /// Re-anchor the last committed sample once on changing elevation models.
+    /// A fresh start can be repositioned before its first tick. Climbs stay
+    /// on the line between anchors, never on the ground beneath that line.
+    /// Return true when the caller must discard its old slope history.
+    pub fn resume_ground(
+        &mut self,
+        run: &mut Sortie,
+        revision: u8,
+        height: impl FnOnce(f64, f64) -> Option<f64>,
+    ) -> Result<bool, &'static str> {
+        if revision > super::ALTITUDE_REVISION {
+            return Err("Version du relief incompatible.");
+        }
+        let climbing = self.on_climb();
+        if revision == super::ALTITUDE_REVISION && (climbing || !run.samples.is_empty()) {
+            return Ok(false);
+        }
+        let last = run
+            .samples
+            .last_mut()
+            .or(run.origin.as_mut())
+            .ok_or("Position manquante.")?;
+        let xy = [last.x, last.y];
+        let h = match (&mut self.rock, &mut self.sacs) {
+            (Some(wall), None) => wall.resume_height(xy, height),
+            (None, Some(cable)) => cable.resume_height(xy, height),
+            (None, None) => height(last.x, last.y),
+            _ => None,
+        }
+        .ok_or("Relief de référence indisponible.")?;
+        // Pitch validation is stricter than the millimetre tolerance for
+        // ground samples. Never leave a climber slightly off the new line.
+        if h == last.h || (!climbing && (last.h - h).abs() <= 0.001) {
+            return Ok(false);
+        }
+        last.h = h;
+        run.rt.session.resume_elevation(h);
+        self.activity.reset_elevation();
+        // Restore sampled the weather at the previous altitude. Recompute
+        // snow and wetness from the same hours at the corrected elevation.
+        let now = run.scene_unix_s();
+        let weather = std::mem::take(&mut run.setup.weather);
+        super::refresh(run, now, weather);
+        Ok(true)
+    }
+
     /// The next stride starts here. Neither a glacier crossing nor a retreat
     /// path can span the airborne section of a hike.
     pub fn resume_after_flight(&mut self, run: &mut Sortie, [x, y, h]: [f64; 3]) {
@@ -489,6 +588,7 @@ impl Journey {
             last.slope = 0.;
         }
         run.rt.session.resume_elevation(h);
+        self.activity.reset_elevation();
         self.crossing = Default::default();
         self.backtrack.clear();
         self.outing.last_move = None;

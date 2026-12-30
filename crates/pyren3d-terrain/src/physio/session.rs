@@ -89,7 +89,7 @@ enum Trend {
 
 /// [`crate::elevation_gain`] fed one height at a time.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-struct Elevation {
+pub(crate) struct Elevation {
     up: f64,
     down: f64,
     extreme: f64,
@@ -108,7 +108,36 @@ impl Elevation {
         }
     }
 
-    fn push(&mut self, h: f64) {
+    pub(crate) fn resume(h: f64, up: f64, down: f64) -> Self {
+        Self {
+            up,
+            down,
+            ..Self::new(h)
+        }
+    }
+
+    /// A pitch can take minutes to gain five metres. Its direction is
+    /// known before the step, so count it immediately. Confirm a pending
+    /// walk only if it went the same way, otherwise turn at the actual foot.
+    pub(crate) fn prepare_climb(&mut self, from: f64, to: f64) {
+        let (trend, start) = if to > from {
+            (Trend::Up, self.candidate.min(from))
+        } else if to < from {
+            (Trend::Down, self.candidate.max(from))
+        } else {
+            return;
+        };
+        if self.trend == trend && self.candidate == from {
+            return;
+        }
+        let (up, down) = self.totals();
+        *self = Self {
+            trend,
+            ..Self::resume(start, up, down)
+        };
+    }
+
+    pub(crate) fn push(&mut self, h: f64) {
         let th = ELEVATION_NOISE_M;
         match self.trend {
             Trend::Flat => {
@@ -144,7 +173,7 @@ impl Elevation {
     }
 
     /// (D+, D−) with the change in progress counted in full.
-    fn totals(&self) -> (f64, f64) {
+    pub(crate) fn totals(&self) -> (f64, f64) {
         match self.trend {
             Trend::Up => (self.up + self.candidate - self.extreme, self.down),
             Trend::Down => (self.up, self.down + self.extreme - self.candidate),
@@ -274,17 +303,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// Start a new walking leg without charging the change of height in flight.
+    /// Begin a new leg without charging the change of height between legs.
     pub(crate) fn resume_elevation(&mut self, h: f64) {
-        self.elevation = Some(Elevation {
-            up: self.ascent_m,
-            down: self.descent_m,
-            ..Elevation::new(h)
-        });
+        self.elevation = Some(Elevation::resume(h, self.ascent_m, self.descent_m));
     }
 
-    pub(crate) fn seed_elevation(&mut self, h: f64) {
-        self.elevation.get_or_insert_with(|| Elevation::new(h));
+    pub(crate) fn seed_elevation(&mut self, h: f64) -> &mut Elevation {
+        self.elevation.get_or_insert_with(|| Elevation::new(h))
     }
 
     pub fn new(glycogen_g: f64) -> Self {

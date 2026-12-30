@@ -433,7 +433,15 @@ export function returnBrief(s) {
     [walking && metres(s.walkRemaining) + " à parcourir", night, name && warning].filter(Boolean).join(" · ")];
 }
 
-export function passageInfo(rock, cable, support, equipped) {
+export function rockLabel(uphill) {
+  if (typeof uphill !== "boolean") return "";
+  return uphill ? "Escalade hors voie" : "Désescalade hors voie";
+}
+
+export function passageInfo(rock, cable, support, equipped, offRoute) {
+  if (!rock && !cable && typeof offRoute === "boolean") {
+    return { title: rockLabel(offRoute), detail: "Rocher · Mains occupées" };
+  }
   if (!rock && !cable) return support ? { title: "Passage en appui", detail: "Équilibre · Mains occupées" } : null;
   const { pitch, section, total } = rock || cable;
   const up = rock ? rock.action === "climb" : cable.forward;
@@ -2698,7 +2706,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (surface) setText(surface, surfaceAdvice());
     }
     const support = available && !s.idlePaused && !s.fall && s.quick?.equipment?.handActivity === "En appui";
-    const info = passageInfo(rock, cable, support, j.entryEquipped);
+    const info = passageInfo(rock, cable, support, j.entryEquipped, j.offRoute);
     const [action, label, disabled = false] = goalControl(s, info, rock, cable);
     showPassage(passage, goal, info, rock || cable);
     goal.toggleAttribute("disabled", disabled);

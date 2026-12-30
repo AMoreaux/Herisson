@@ -65,13 +65,87 @@ original GeoTIFFs, the base terrain and the 50° walking limit are unchanged.
 
 ## Crossing a partially loaded area
 
-Movement measures both ends of a slope on the finest grid available at
+Outside Adventure, movement measures both ends of a slope on the finest grid available at
 both points. A missing child or parent falls back to the next common level.
 The same rule applies to testing local switchbacks. A change of grid starts
 a new rolling grade window, so the offset between the two DEMs does not
-count as a sudden climb. In Adventure and the walking modes the viewer
+count as a sudden climb. In the other walking modes the viewer
 holds neighbouring meshes within 30 m of the walker at a shared detail
 level while the next tiles load. This does not delay network requests.
+
+## Permanent ridge detail
+
+At the Crabioules crossing the summit moves horizontally between the two
+DEMs. Between 6.8 and 12 m along the initial bearing of 292.27053° from
+(−6858.14, 4676.91), the regional DEM climbs 5.63 m while the fine mesh
+descends 5.62 m. A constant altitude correction cannot fix the direction.
+
+Adventure uses a [permanent grid](../crates/pyren3d-terrain/src/ridges.rs)
+over the complete game area, on or off trails. All 4,096 tiles use the same
+4.88 m spacing and decimetre heights. The native worker and the offline
+viewer include [the same bytes](../crates/pyren3d-terrain/src/ridges.bin).
+Slope, GPS guidance, player movement and ascent use the same triangles,
+including the shaping at Mahomet. These are game surfaces. Neither the
+spacing nor the precision of the encoding measures real-world accuracy.
+
+The 49 southern rows use the repaired level 6 files unchanged. The
+[northern extension](../scripts/relief_nord.py) covers the other 15 rows.
+It samples the IGN France LiDAR HD terrain model on a 5 m Lambert-93 grid
+from [Géoplateforme](https://data.geopf.fr/wms-r) and MDT05 in the east.
+Credit for the French model is **MNT LiDAR HD © IGN France, Licence Ouverte
+2.0**, retrieved 30 December 2026. The Spanish and Copernicus credits above
+and below also apply. The layers overlap between 0.6502 and 0.6522° E.
+The linear blend with the original southern tiles runs from 5,410 to
+5,500 m north of the origin, before the feather of the old raster.
+The two surveys have different dates and vertical references. The overlap
+reduces steps at their edges. The outer borders of the original southern
+tiles retain their Copernicus blend. All shared tile edges must be identical.
+
+The 8,901,992 byte pack uses independently indexed rANS streams. Each tile
+selects one of eight frequency tables. A predictor estimates the next
+decimetre value from its neighbours. Residuals are exact and the escape
+symbol stores the original u16. The decoder expands each visited tile once,
+up to 33.1 MiB if the entire square is visited. A native regression test
+checks all 17,305,600 decoded samples including duplicate borders against
+the original uncompressed grid checksum. Repacking requires checking the
+worker's compressed terrain fingerprint even if this checksum is unchanged.
+
+The viewer loads all 341 regional height grids up front. It computes
+elevation bounds including skirts before selecting which regional meshes
+to upload for the current view. At a stride change the viewer keeps the
+fine contact meshes and rebuilds the other visible ones as needed. Each
+tile has one GPU index buffer. Regular tiles use 16-bit indices. Meshes
+with more than 65,536 vertices retain 32-bit indices. The shadow pass
+uses the complete surface, and the distant Diorama view shares the same
+skirt indices with the full mesh.
+
+In Adventure, complete groups touching the
+80 m neighbourhood of the player are immediately available at level 6,
+even in Eco and before any detail requests complete. Outside that area
+the distant landscape can still change with the quality setting. Local
+cosmetic mesh displacements are disabled in Adventure. Other modes keep
+their own streamed detail and local refinements. Level 6 skirts extend at
+least 160 m below the edge to hide gaps against coarser neighbours, including
+the measured 145 m difference near Aiguille Morin. Vertical skirts are
+excluded from the walkable surface.
+
+To rebuild from the repository root, first generate the ordinary Maladeta
+tiles as above. The [extractor](../scripts/ridge-terrain.py) uses Python 3
+with NumPy, rasterio, pyproj and curl. It caches the four northern GeoTIFFs
+in the ignored directory `data/cache/adventure/`. Keep those originals to
+repeat a build if the providers revise the surveys.
+
+```sh
+python3 -B scripts/ridge-terrain.py
+cargo test -p pyren3d-terrain --lib ridges:: -- --include-ignored
+```
+
+Check the [terrain and guidance tests](aventure-recette.md#traverser-les-crabioules-et-un-raccord-en-cours-de-chargement)
+and [private replay compatibility](aventure-recette.md#contrôles-de-non-régression).
+The terrain fingerprint includes the extract. Updating the bytes requires
+review of the [supported terrain versions](../crates/pyren3d-terrain/src/bin/adventure/version.rs),
+the route anchor heights and the altitude migration for saved walks.
+The following layout describes only the original streamed tiles.
 
 ## Layout and size
 

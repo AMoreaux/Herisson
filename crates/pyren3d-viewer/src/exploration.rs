@@ -203,7 +203,7 @@ impl Exploration {
                     continue;
                 }
                 pass.set_vertex_buffer(0, mesh.vertex.slice(..));
-                pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
+                pass.set_index_buffer(mesh.index.slice(..), mesh.index_format);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
             }
             // Only the active GPS line may cross unexplored terrain.

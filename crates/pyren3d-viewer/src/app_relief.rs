@@ -3,8 +3,8 @@
 //!
 //! Levels 0 to 4 (GLO-30) are loaded at start and never leave. Levels 5 and 6
 //! (MDT05) are fetched one by one while the camera is near and dropped when it
-//! leaves or when the quality decreases. A fine tile is drawn only once all
-//! four siblings are loaded, so the base shows through until then.
+//! leaves or when the quality decreases. Adventure has a permanent copy of
+//! level six. Near the player it supplies complete groups before streaming.
 //!
 //! Every height tile that arrives or leaves is noted in `App::tile_changes`
 //! for the incremental re-drape of the trails and tracks (US-23).
@@ -28,7 +28,9 @@ const MAX_PENDING: usize = 10;
 /// Fine tiles meshed per frame, so a burst of arrivals does not stall one.
 const MAX_UPLOADS_PER_FRAME: usize = 6;
 
-type Arrival = (TileId, Result<Vec<u16>, String>);
+// None reserves an upload slot for a bundled tile. If the player leaves
+// Adventure before it is drawn, the next frame drops the reservation.
+type Arrival = (TileId, Option<Result<Vec<u16>, String>>);
 
 thread_local! {
     static INBOX: RefCell<Vec<Arrival>> = const { RefCell::new(Vec::new()) };
@@ -51,6 +53,9 @@ pub(super) struct ReliefState {
     pub story: Option<(u8, crate::graphics::StoryFrames)>,
     detail: Option<DetailMeta>,
     base_max: u32,
+    pub(super) base_count: usize,
+    base_ranges: HashMap<TileId, (f32, f32)>,
+    credit: Option<(bool, bool)>,
     fine_min: u32,
     stride: u32,
     renderer: String,
@@ -70,7 +75,7 @@ impl ReliefState {
         let level = quality.level(class);
         let (base_max, fine_min) = match &index.detail {
             Some(detail) => (detail.min_level - 1, detail.min_level),
-            None => (index.max_level, u32::MAX),
+            None => (index.max_level, index.max_level + 1),
         };
         web_sys::console::log_1(
             &format!(
@@ -87,6 +92,9 @@ impl ReliefState {
             story: None,
             detail: index.detail.clone(),
             base_max,
+            base_count: 0,
+            base_ranges: HashMap::new(),
+            credit: None,
             fine_min,
             stride: relief_detail(level).effective_stride(index.segments),
             renderer,
@@ -130,6 +138,23 @@ impl ReliefState {
         })
     }
 
+    pub(super) fn index_base(
+        &mut self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+        heights: &HashMap<TileId, Vec<u16>>,
+    ) {
+        self.base_ranges.clear();
+        for (&id, tile) in heights {
+            if id.level <= self.base_max {
+                if let Some(bounds) =
+                    pyren3d_terrain::regional_elevation_range(layout, id, tile, self.stride)
+                {
+                    self.base_ranges.insert(id, bounds);
+                }
+            }
+        }
+    }
+
     pub fn base_max(&self) -> u32 {
         self.base_max
     }
@@ -143,6 +168,11 @@ impl App {
     /// At most one replacement upload per frame. Never rebuild the resident
     /// DEM cache on a style change or a quality downgrade.
     pub(super) fn update_nearby(&mut self, selected: &[TileId], ground: f32, sculpt: bool) {
+        // Cosmetic path and rock sculpting cannot move the contact surface.
+        if self.trail.adventure.is_some() {
+            self.relief.clear_nearby();
+            return;
+        }
         let eye = self.camera.position;
         let level = self.relief_cap();
         let span = self.layout.tile_size(level) as f32;
@@ -268,8 +298,12 @@ impl App {
     }
 
     fn relief_cap(&self) -> u32 {
-        relief_detail(self.relief.level)
-            .effective_max_level(self.relief.base_max, self.layout.max_level)
+        let last = self
+            .relief
+            .detail
+            .as_ref()
+            .map_or(self.relief.base_max, |d| d.max_level);
+        relief_detail(self.relief.level).effective_max_level(self.relief.base_max, last)
     }
 
     /// US-33 (S-5): fine relief tiles requested and not arrived yet.
@@ -278,10 +312,8 @@ impl App {
     }
 
     fn fine_loaded(&self) -> usize {
-        self.heights
-            .keys()
-            .filter(|id| id.level >= self.relief.fine_min)
-            .count()
+        // The base tiles are never evicted.
+        self.heights.len().saturating_sub(self.relief.base_count)
     }
 
     /// Update the graphics level before selecting the visible tiles.
@@ -345,26 +377,45 @@ impl App {
         self.relief.level = level;
         self.relief.clear_nearby();
         let cap = self.relief_cap();
-        // Tiles deeper than the cap go: the walker's height and the picking
-        // then follow what is drawn, and the memory comes back.
-        let too_deep: Vec<TileId> = self
-            .heights
-            .keys()
-            .copied()
-            .filter(|id| id.level > cap)
-            .collect();
-        for id in too_deep {
-            self.meshes.remove(&id);
-            if self.heights.remove(&id).is_some() {
-                self.tile_changes.push(TileChange::Unloaded(id));
+        // Preserve the L6 contact group through a quality change. The
+        // camera and the feet need it before this frame's draw selection.
+        let [x, _, y] = self.trail_feet();
+        let adventure = self.trail.adventure.is_some();
+        let layout = self.layout.clone();
+        self.discard_tiles(|id| {
+            if id.level <= cap {
+                return false;
             }
-            self.relief.last_used.remove(&id);
-        }
+            if adventure && id.level == 6 {
+                // Keep the entire parent on either side of a nearby seam.
+                let parent = TileId {
+                    level: 4,
+                    x: id.x / 4,
+                    y: id.y / 4,
+                };
+                return !layout.near_walker(parent, [x, y]);
+            }
+            true
+        });
         let stride = relief_detail(level).effective_stride(self.layout.segments);
         if stride != self.relief.stride {
             self.relief.stride = stride;
-            self.rebuild_meshes();
+            // The spacing of an L6 contact tile never changes.
+            self.meshes.retain(|id, _| adventure && id.level == 6);
+            if self.gpu.is_some() {
+                self.relief.index_base(&self.layout, &self.heights);
+            }
             // The same leaves now use different triangles, including Eco.
+            if let Some(gps) = &mut self.dest.gps {
+                gps.line.mark(
+                    &self.layout,
+                    TileChange::Unloaded(TileId {
+                        level: 0,
+                        x: 0,
+                        y: 0,
+                    }),
+                );
+            }
             self.redrape.trail_queued += pyren3d_terrain::mark_lines(
                 self.trail_state.lines.iter_mut(),
                 &self.layout,
@@ -377,16 +428,40 @@ impl App {
         }
     }
 
-    fn rebuild_meshes(&mut self) {
-        let ids: Vec<TileId> = self.meshes.keys().copied().collect();
-        for id in ids {
-            let Some(tile) = self.heights.get(&id) else {
-                continue;
-            };
-            if let Ok(cpu) = build_mesh_strided(&self.layout, id, tile, self.relief.stride) {
-                let Some(gpu) = &self.gpu else { return };
-                self.meshes.insert(id, gpu.upload_mesh(&cpu));
+    /// The northern Adventure extension and the streamed tiles share IDs.
+    /// Drop the previous surface before either mode computes its first pose.
+    pub(super) fn change_walk_surface(&mut self) {
+        self.discard_tiles(|id| id.level == 6);
+        self.trail_note_drawn(&[]);
+        self.relief.clear_nearby();
+        self.relief.lidar.stop();
+    }
+
+    fn discard_tiles(&mut self, discard: impl Fn(TileId) -> bool) {
+        let too_deep: Vec<TileId> = self
+            .heights
+            .keys()
+            .copied()
+            .filter(|id| discard(*id))
+            .collect();
+        for id in too_deep {
+            self.meshes.remove(&id);
+            if self.heights.remove(&id).is_some() {
+                self.tile_changes.push(TileChange::Unloaded(id));
             }
+            self.relief.last_used.remove(&id);
+        }
+    }
+
+    fn upload_selected(&mut self, leaves: &[TileId]) {
+        let Some(gpu) = &self.gpu else { return };
+        for &id in leaves {
+            self.meshes.entry(id).or_insert_with(|| {
+                let mesh =
+                    build_mesh_strided(&self.layout, id, &self.heights[&id], self.relief.stride)
+                        .expect("validated tile dimensions and selection");
+                gpu.upload_mesh(&mesh)
+            });
         }
     }
 
@@ -399,9 +474,18 @@ impl App {
         let cap = self.relief_cap();
         for (id, result) in arrived {
             self.relief.pending.remove(&id);
-            if id.level > cap {
+            if id.level > cap || self.heights.contains_key(&id) {
                 continue;
             }
+            // An in-flight response may belong to a previous mode.
+            let bundled = self
+                .trail
+                .adventure
+                .as_ref()
+                .and_then(|_| pyren3d_terrain::adventure_tile(&self.layout, id));
+            let Some(result) = bundled.map(|grid| Ok(grid.to_vec())).or(result) else {
+                continue;
+            };
             match result {
                 Ok(heights) => {
                     if let Some(gpu) = &self.gpu {
@@ -440,6 +524,9 @@ impl App {
         loop {
             if let Some(mesh) = self.meshes.get(&id) {
                 return eye.clamp(f64::from(mesh.lo[1]), f64::from(mesh.hi[1]));
+            }
+            if let Some(&(lo, hi)) = self.relief.base_ranges.get(&id) {
+                return eye.clamp(f64::from(lo), f64::from(hi));
             }
             if id.level == 0 {
                 return self.reference_elevation;
@@ -487,12 +574,29 @@ impl App {
         } else {
             self.relief.wanted = 0;
         }
+        if self.trail.adventure.is_some() {
+            let [x, _, y] = self.trail_feet();
+            drawn.adventure_ground(&self.layout, [x, y]);
+            for &id in &drawn.leaves {
+                if id.level != 6 || self.heights.contains_key(&id) {
+                    continue;
+                }
+                let Some(tile) = pyren3d_terrain::adventure_tile(&self.layout, id) else {
+                    continue;
+                };
+                self.heights.insert(id, tile.to_vec());
+                self.tile_changes.push(TileChange::Loaded(id));
+            }
+        }
         for id in &drawn.leaves {
             if id.level >= self.relief.fine_min {
                 self.relief.last_used.insert(*id, self.relief.frame_no);
             }
         }
-        self.evict_fine_tiles();
+        self.upload_selected(&drawn.leaves);
+        if self.fine_loaded() > FINE_CACHE_MAX {
+            self.evict_fine_tiles();
+        }
         self.publish_relief(&drawn);
         drawn.leaves
     }
@@ -594,6 +698,12 @@ impl App {
                 break;
             }
             self.relief.pending.insert(id);
+            if self.trail.adventure.is_some()
+                && pyren3d_terrain::adventure_tile(&self.layout, id).is_some()
+            {
+                INBOX.with(|inbox| inbox.borrow_mut().push((id, None)));
+                continue;
+            }
             let samples = (self.layout.samples() * self.layout.samples()) as usize;
             wasm_bindgen_futures::spawn_local(async move {
                 let url = super::tile_url(id);
@@ -603,7 +713,7 @@ impl App {
                     }
                     Err(err) => Err(err),
                 };
-                INBOX.with(|inbox| inbox.borrow_mut().push((id, result)));
+                INBOX.with(|inbox| inbox.borrow_mut().push((id, Some(result))));
             });
         }
     }
@@ -639,20 +749,34 @@ impl App {
         let cap = self.relief_cap();
         let loaded = self.fine_loaded();
         let has_fine = self.relief.detail.is_some();
-        let visible = has_fine && fine_credit_visible(cap, self.relief.fine_min, loaded);
-        let text = self
-            .relief
-            .detail
-            .as_ref()
-            .map_or(ATTRIBUTION_MDT05, |detail| detail.attribution.as_str());
-        relief::sync_credit(visible, text);
+        let visible = (has_fine && fine_credit_visible(cap, self.relief.fine_min, loaded))
+            || pyren3d_terrain::ridge_detail_visible(&self.layout, &drawn.leaves);
+        let credit = (visible, visible && self.trail.adventure.is_some());
+        if self.relief.credit != Some(credit) {
+            self.relief.credit = Some(credit);
+            let text = self
+                .relief
+                .detail
+                .as_ref()
+                .map_or(ATTRIBUTION_MDT05, |detail| detail.attribution.as_str());
+            if credit.1 {
+                relief::sync_credit(
+                    true,
+                    &format!("{text} · MNT LiDAR HD © IGN France, Licence Ouverte 2.0"),
+                );
+            } else {
+                relief::sync_credit(visible, text);
+            }
+        }
+        if self.relief.frame_no & 15 != 0 {
+            return;
+        }
         let drawn_fine = drawn
             .leaves
             .iter()
             .filter(|id| id.level >= self.relief.fine_min)
             .count();
-        if self.relief.frame_no & 15 == 0 {
-            relief::publish_info(format!(
+        relief::publish_info(format!(
                 "{{\"level\":{},\"label\":\"{}\",\"chosen\":{},\"maxLevel\":{},\"stride\":{},\"fineLoaded\":{},\"fineDrawn\":{},\"lidar\":\"{}\",\"lidarTriangles\":{},\"lidarStones\":{},\"nearTriangles\":{},\"fineWanted\":{},\"pending\":{},\"failed\":{},\"renderer\":{},\"gpuClass\":\"{:?}\"}}",
                 self.relief.level,
                 relief_detail(self.relief.level).label,
@@ -671,6 +795,5 @@ impl App {
                 serde_json::Value::String(self.relief.renderer.clone()),
                 self.relief.class,
             ));
-        }
     }
 }

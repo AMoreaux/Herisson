@@ -85,6 +85,8 @@ async function boot(jsUrl, wasmUrl) {
     // Fetch the profile binary alongside the home catalogue, only after
     // account verification. Instantiate it only if the route still needs it.
     if (location.hash === "#athlete") preload(profileWasm);
+    // A direct Adventure link will enter the world after the catalogue.
+    if (location.hash === "#aventure" || location.hash === "#aventure/") preload(wasmUrl);
     const graphics = renderPreferences(window);
     const { world, profile } = loaders(
       () => loadViewer(jsUrl, wasmUrl, false, false, graphics),
@@ -238,6 +240,17 @@ export function installRenderRecovery(win, graphics = renderPreferences(win)) {
   }, { once: true });
 }
 
+// Compile while the HUD and other modules are still loading. Bindings must
+// wait for their side effects before instantiating the world. Leave MIME
+// fallback and older browsers to wasm-bindgen.
+export function compileWorld(response) {
+  if (response.ok && response.headers.get("Content-Type") === "application/wasm"
+      && typeof WebAssembly.compileStreaming === "function") {
+    return WebAssembly.compileStreaming(response);
+  }
+  return response;
+}
+
 async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false, graphics) {
   try {
     // Only the world consumes these resources. Match the URLs and fetch
@@ -259,9 +272,9 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false, gr
       preload("terrain-v2.bin?v=4275");
     }
     window.pyren3dAssetUrl = assetUrl;
-    const [bindings, response] = await Promise.all([
+    const [bindings, moduleOrResponse] = await Promise.all([
       import(jsUrl),
-      fetch(wasmUrl),
+      profileOnly ? fetch(wasmUrl) : fetch(wasmUrl).then(compileWorld),
       ...(adventureOnly ? [import("./hud.js"), import("./faune.js")] : [
         import("./auth.js"), import("./feedback.js"), import("./profil.js"),
       ]),
@@ -278,7 +291,7 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false, gr
           ]),
     ]);
     if (profileOnly) document.body.setAttribute("data-athlete-only", "");
-    const wasm = await bindings.default({ module_or_path: response });
+    const wasm = await bindings.default({ module_or_path: moduleOrResponse });
     window.wasmBindings = bindings;
     if (!profileOnly && new URLSearchParams(location.search).get("mesures") === "aventure") {
       import("./adventure-measures.js")

@@ -8,7 +8,7 @@ mod world;
 use pyren3d_terrain::sortie::sim::SimWeather;
 use pyren3d_terrain::{
     aventure::climate,
-    aventure::{self, pack::Pack, Checkpoint, Journey},
+    aventure::{self, pack::Pack, Checkpoint, Journey, ALTITUDE_REVISION},
     aventure_atlas::{
         distance,
         records::{self, Reading},
@@ -85,6 +85,8 @@ enum Input {
 struct State {
     #[serde(default, deserialize_with = "Simulation::present")]
     simulation: Option<Simulation>,
+    #[serde(default)]
+    altitude_revision: u8,
     trip: String,
     at: Point,
     book: Book,
@@ -129,6 +131,12 @@ fn simulate_with(
         s.simulation.get_or_insert_with(|| w.simulation.clone());
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())
             .ok_or("État vérifié expiré.")?;
+        if s.journey
+            .resume_ground(&mut run, s.altitude_revision, |x, y| w.height([x, y]))?
+        {
+            s.slope.reset();
+        }
+        s.altitude_revision = ALTITUDE_REVISION;
         if let Some(inventory) = b.inventory {
             if !s.pack.same_camp_activity(&inventory) {
                 return Err("Le bivouac ne correspond plus à la partie.".into());
@@ -157,6 +165,7 @@ fn simulate_with(
         (
             State {
                 simulation: Some(w.simulation.clone()),
+                altitude_revision: ALTITUDE_REVISION,
                 trip: b.trip.clone(),
                 at,
                 book: Book::default(),
@@ -263,7 +272,9 @@ fn simulate_with(
                     if s.journey.on_climb() {
                         return Err("Termine le passage technique.".into());
                     }
-                    let advancing = previous_aim.is_some_and(|p| distance(p, aim) > 0.001);
+                    // A few millimetres of aim jitter against a wall are
+                    // not a partner rounding a bend. Use the arrival tolerance.
+                    let advancing = previous_aim.is_some_and(|p| distance(p, aim) > 0.05);
                     s.walk(w, &mut run, aim, effort, boost, advancing)?;
                     previous_aim = Some(aim);
                 }
@@ -543,6 +554,7 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
     );
     let mut state = State {
         simulation: Some(world.simulation.clone()),
+        altitude_revision: ALTITUDE_REVISION,
         trip: "refuge".into(),
         at,
         book: Book::default(),

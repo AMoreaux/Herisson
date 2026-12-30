@@ -5,7 +5,12 @@
 //! Heading follows the viewer: 0° is north, 90° is east; forward is
 //! `(sin h, cos h)` in local `(east, north)` metres.
 
+use super::exposed::{self, Exposure};
 use super::spec::*;
+
+// Elevations are f32. On a 50° plane, rounding the two metre-spaced
+// samples at 2,500 m can give a reading of 50.00045°.
+pub(crate) const SLOPE_TOLERANCE_DEG: f64 = 0.001;
 
 /// Tobler's hiking speed, km/h, for a slope `s = tan(angle)` (positive climbs).
 pub fn tobler_kmh(s: f64) -> f64 {
@@ -188,7 +193,7 @@ pub fn check_step(
     }
     if let Some(s) = terrain.slope_along(tx, ty, dir_deg) {
         let deg = s.atan().to_degrees();
-        if deg.abs() > MAX_SLOPE_DEG {
+        if deg.abs() > MAX_SLOPE_DEG + SLOPE_TOLERANCE_DEG {
             return Err(Blocked::Slope(deg));
         }
     }
@@ -206,7 +211,7 @@ pub fn valid_start(terrain: &impl Terrain, x: f64, y: f64) -> bool {
     [0.0, 45.0, 90.0, 135.0].iter().all(|&dir| {
         terrain
             .slope_along(x, y, dir)
-            .is_none_or(|s| s.atan().to_degrees().abs() <= MAX_SLOPE_DEG)
+            .is_none_or(|s| s.atan().to_degrees().abs() <= MAX_SLOPE_DEG + SLOPE_TOLERANCE_DEG)
     })
 }
 
@@ -318,6 +323,12 @@ pub struct FreeRunner {
     pub blocked: Option<Blocked>,
     pub on_glacier: bool,
     pub swimming: bool,
+    /// Transient footing, recomputed from the terrain on the next step.
+    #[serde(skip)]
+    pub exposure: Exposure,
+    /// Movement bearing, independent of body rotation and camera orientation.
+    #[serde(skip)]
+    pub motion_deg: Option<f64>,
 }
 
 impl FreeRunner {
@@ -335,12 +346,25 @@ impl FreeRunner {
             blocked: None,
             on_glacier: false,
             swimming: false,
+            exposure: Exposure::None,
+            motion_deg: None,
         }
     }
 
     /// Signed slope shown in the dock, degrees.
     pub fn slope_deg(&self) -> f64 {
         self.slope.value().atan().to_degrees()
+    }
+
+    /// Signed angle at the feet in the actual direction of travel. The
+    /// body may still be turning or facing uphill on a backward step.
+    pub fn local_slope_deg(&self, terrain: &impl Terrain) -> Option<f64> {
+        if self.swimming {
+            return None;
+        }
+        terrain
+            .slope_along(self.x, self.y, self.motion_deg.unwrap_or(self.heading))
+            .map(|s| s.atan().to_degrees())
     }
 }
 
@@ -542,6 +566,7 @@ fn timed_step(
             };
             (speed, limit)
         },
+        |_, _, _, _| None,
     );
     if let Some([x, y]) = runner.target {
         if runner.blocked.is_some() || (x - runner.x).hypot(y - runner.y) <= 1e-6 {
@@ -560,7 +585,33 @@ pub fn free_step_with(
     guide: Option<(f64, [f64; 2])>,
     dt: f64,
     terrain: &impl Terrain,
+    speed: impl FnMut(f64, bool, bool, bool) -> f64,
+) -> f64 {
+    free_step_with_climbing(
+        runner,
+        keys,
+        course_deg,
+        guide,
+        dt,
+        terrain,
+        speed,
+        |_, _, _, _| None,
+    )
+}
+
+/// As for physiological walking, with a caller-provided exception for the
+/// slope refusal only. The callback receives target x, y, bearing, signed
+/// angle in degrees, and may supply a positive horizontal cap in m/s.
+#[allow(clippy::too_many_arguments)]
+pub fn free_step_with_climbing(
+    runner: &mut FreeRunner,
+    keys: RunKeys,
+    course_deg: f64,
+    guide: Option<(f64, [f64; 2])>,
+    dt: f64,
+    terrain: &impl Terrain,
     mut speed: impl FnMut(f64, bool, bool, bool) -> f64,
+    steep_speed_limit: impl FnMut(f64, f64, f64, f64) -> Option<f64>,
 ) -> f64 {
     move_runner::<false>(
         runner,
@@ -570,10 +621,12 @@ pub fn free_step_with(
         dt,
         terrain,
         |s, run, ice, back| (speed(s, run, ice, back), f64::INFINITY),
+        steep_speed_limit,
     )
     .distance
 }
 
+#[allow(clippy::too_many_arguments)]
 fn move_runner<const DISCOVERY: bool>(
     runner: &mut FreeRunner,
     keys: RunKeys,
@@ -583,7 +636,9 @@ fn move_runner<const DISCOVERY: bool>(
     terrain: &impl Terrain,
     // Requested speed and the distance available on this leg.
     mut pace: impl FnMut(f64, bool, bool, bool) -> (f64, f64),
+    mut steep_speed_limit: impl FnMut(f64, f64, f64, f64) -> Option<f64>,
 ) -> Step {
+    runner.exposure = Exposure::None;
     runner.swimming = terrain.in_water(runner.x, runner.y);
     runner.on_glacier = !runner.swimming && terrain.in_glacier(runner.x, runner.y);
     let guide = if runner.swimming {
@@ -602,6 +657,7 @@ fn move_runner<const DISCOVERY: bool>(
         return Step::default();
     }
     let dir = guide.map_or(asked, |(tangent, _)| tangent);
+    runner.motion_deg = Some(dir);
     let back = keys.backward() && guide.is_none();
     runner.reversing = back && !runner.swimming;
     let facing = if runner.reversing {
@@ -614,41 +670,70 @@ fn move_runner<const DISCOVERY: bool>(
     // Only physiology-driven movement uses the travelled path. Contemplatif
     // and the independent slope refusal below keep the local terrain probe.
     // Do not feed the drop below a bridge into the rolling walking grade.
+    let mut footing = exposed::Footing::default();
     let raw = if runner.swimming || terrain.on_deck(x, y) {
         slope.reset();
         0.
     } else if DISCOVERY {
         terrain.slope_along(x, y, dir).unwrap_or_default()
     } else if let Some((z, level)) = terrain.height_and_level(x, y) {
+        footing = exposed::footing(x, y, dir, z, |u, v| {
+            let (height, grid) = terrain.height_and_level(u, v)?;
+            (grid == level).then_some(height)
+        });
         slope
             .path
             .sample_at_level(x, y, f64::from(z), level)
+            .or(footing.grade)
             .or_else(|| terrain.slope_along(x, y, dir))
             .unwrap_or_default()
     } else {
         slope.reset();
         0.
     };
-    let (v, limit) = pace(slope.push(raw, dt), keys.run, runner.on_glacier, back);
-    let step = (v * dt).min(limit);
+    let rolling = slope.push(raw, dt);
+    let grade = if DISCOVERY {
+        rolling
+    } else {
+        footing.pace_grade(rolling, slope.path.steepest())
+    };
+    let (requested, limit) = pace(grade, keys.run, runner.on_glacier, back);
+    let mut v = footing.limit(requested);
+    let mut step = (v * dt).min(limit);
     // Turning and slope smoothing share the same time budget as movement.
     let seconds = if v * dt > limit { step / v } else { dt };
     runner.heading = turn_toward(runner.heading, facing, seconds);
     let h = dir.to_radians();
     let pull = guide.map_or([0.0, 0.0], |(_, pull)| pull);
-    let tx = runner.x + h.sin() * step + pull[0];
-    let ty = runner.y + h.cos() * step + pull[1];
+    let (dx, dy) = h.sin_cos();
+    let tx = runner.x + dx * step + pull[0];
+    let ty = runner.y + dy * step + pull[1];
     let hit = terrain.wall_hit([runner.x, runner.y], [tx, ty]);
     let fraction = hit.map_or(1., |t| (t - 1e-7).max(0.));
-    let (tx, ty) = (
+    let (mut tx, mut ty) = (
         runner.x + (tx - runner.x) * fraction,
         runner.y + (ty - runner.y) * fraction,
     );
-    let allowed = if DISCOVERY {
+    let mut allowed = if DISCOVERY {
         check_coverage(terrain, tx, ty)
     } else {
         check_step(terrain, runner.x, runner.y, tx, ty, dir)
     };
+    if let Err(Blocked::Slope(deg)) = allowed {
+        // Never let an exception for rock authorise a bank, and never
+        // bypass a wall or move beyond the originally checked segment.
+        if !runner.swimming && hit.is_none() && !terrain.in_water(tx, ty) && pull == [0.; 2] {
+            if let Some(cap) =
+                steep_speed_limit(tx, ty, dir, deg).filter(|v| v.is_finite() && *v > 0.)
+            {
+                v = v.min(cap);
+                step = v * dt;
+                tx = x + dx * step;
+                ty = y + dy * step;
+                allowed = check_coverage(terrain, tx, ty);
+            }
+        }
+    }
     match allowed {
         Ok(()) => {
             if seconds < dt {
@@ -661,6 +746,8 @@ fn move_runner<const DISCOVERY: bool>(
                 runner.slope.reset();
                 runner.swimming = water;
                 runner.on_glacier = !water && terrain.in_glacier(tx, ty);
+            } else {
+                runner.exposure = footing.exposure;
             }
             if guide.is_some() {
                 runner.course_deg = dir;
@@ -706,6 +793,150 @@ pub(crate) mod tests {
         fn in_glacier(&self, _x: f64, y: f64) -> bool {
             y < -100.0
         }
+    }
+
+    struct Crest;
+
+    impl Terrain for Crest {
+        fn height(&self, _: f64, y: f64) -> Option<f32> {
+            Some((1800. - y.abs()) as f32)
+        }
+        fn in_bounds(&self, _: f64, _: f64) -> bool {
+            true
+        }
+        fn in_water(&self, _: f64, _: f64) -> bool {
+            false
+        }
+        fn in_glacier(&self, _: f64, _: f64) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn crossing_a_crest_uses_local_footholds_even_when_the_rolling_grade_cancels() {
+        let keys = RunKeys::from_codes(["ArrowUp"]);
+        for dt in [0.1, 0.05, 1. / 60.] {
+            let mut runner = FreeRunner::new(0., -12., 0.);
+            let mut reversed = false;
+            for _ in 0..(120. / dt) as usize {
+                let y = runner.y;
+                let moved =
+                    free_step_with(&mut runner, keys, 0., None, dt, &Crest, |s, _, _, _| {
+                        if (1.1..2.).contains(&y) {
+                            assert!(s < -0.99);
+                            reversed = true;
+                        }
+                        2.4
+                    });
+                assert!(moved > 0. && moved <= 0.221 * dt);
+                if (1.1..2.).contains(&y) {
+                    assert!(runner.slope_deg() > 30.);
+                    assert!(runner.local_slope_deg(&Crest).unwrap() < -44.9);
+                }
+                if runner.y > 12. {
+                    break;
+                }
+            }
+            assert!(reversed && runner.y > 12.);
+        }
+    }
+
+    #[test]
+    fn level_traverses_and_narrow_crests_limit_fast_walkers_only() {
+        let keys = RunKeys::from_codes(["ArrowUp"]);
+        for (ground, expected, limit) in [
+            (Plane { deg: 0. }, Exposure::None, 2.),
+            (Plane { deg: 20. }, Exposure::None, 2.),
+            (Plane { deg: 35. }, Exposure::None, 2.),
+            (Plane { deg: 45. }, Exposure::Ledge(1), 0.18),
+            (Plane { deg: -45. }, Exposure::Ledge(-1), 0.18),
+        ] {
+            let mut runner = FreeRunner::new(0., 0., 90.);
+            free_step_with(&mut runner, keys, 90., None, 0.1, &ground, |_, _, _, _| 2.);
+            assert_eq!(runner.exposure, expected);
+            assert_eq!(runner.speed, limit);
+        }
+        let mut runner = FreeRunner::new(0., 0., 90.);
+        for (request, speed) in [(2., 0.25), (0.1, 0.1)] {
+            free_step_with(&mut runner, keys, 90., None, 0.1, &Crest, |_, _, _, _| {
+                request
+            });
+            assert_eq!(runner.exposure, Exposure::Ridge);
+            assert_eq!(runner.speed, speed);
+        }
+        free_step(&mut runner, keys, 90., None, 0.1, &Crest);
+        assert_eq!(runner.exposure, Exposure::None);
+        assert!(runner.speed > 2.);
+    }
+
+    #[test]
+    fn the_walking_limit_is_inclusive_despite_dem_rounding() {
+        for sign in [-1., 1.] {
+            for i in 0..100 {
+                let y = f64::from(i) / 100.;
+                for (degrees, valid) in [(50., true), (50.01, false)] {
+                    let plane = Plane {
+                        deg: sign * degrees,
+                    };
+                    assert_eq!(valid_start(&plane, 0., y), valid);
+                    assert_eq!(check_step(&plane, 0., y, 0., y + 0.1, 0.).is_ok(), valid);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_valid_climbing_cap_can_allow_an_over_limit_step() {
+        let wall = Plane { deg: 55. };
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let keys = RunKeys::from_codes(["ArrowDown"]);
+        for cap in [
+            None,
+            Some(0.),
+            Some(-1.),
+            Some(f64::NAN),
+            Some(f64::INFINITY),
+            Some(0.03),
+        ] {
+            let d = free_step_with_climbing(
+                &mut runner,
+                keys,
+                0.,
+                None,
+                0.1,
+                &wall,
+                |_, _, _, _| 2.,
+                |_, _, dir, deg| {
+                    assert_eq!(dir, 180.);
+                    assert!((deg + 55.).abs() < 0.01);
+                    cap
+                },
+            );
+            if cap == Some(0.03) {
+                assert!((d - 0.003).abs() < 1e-8);
+                assert!(runner.blocked.is_none());
+                assert_eq!(runner.speed, 0.03);
+                assert!(runner.local_slope_deg(&wall).unwrap() < -54.9);
+                assert_eq!(runner.heading, 0.);
+            } else {
+                assert!(matches!(runner.blocked, Some(Blocked::Slope(_))));
+                assert_eq!(runner.y, 0.);
+                assert_eq!(d, 0.);
+            }
+        }
+        runner.y = -1000.;
+        let moved = free_step_with_climbing(
+            &mut runner,
+            keys,
+            0.,
+            None,
+            0.1,
+            &wall,
+            |_, _, _, _| 2.,
+            |_, _, _, _| panic!("the climbing exception cannot override the map edge"),
+        );
+        assert_eq!(moved, 0.);
+        assert_eq!(runner.blocked, Some(Blocked::Edge));
     }
 
     #[test]
