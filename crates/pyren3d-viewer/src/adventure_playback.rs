@@ -2,6 +2,38 @@
 //! inactivity. Frame timestamps are monotonic and independent of game speed.
 const IDLE_MS: f64 = 180_000.;
 
+/// Wall-clock seconds. A visible pause can keep drawing frames for hours.
+/// Settle it once on return, including a device wake without visibility events.
+#[derive(Debug)]
+pub(crate) struct Absence {
+    accounted_s: f64,
+    frame_s: f64,
+}
+
+impl Absence {
+    pub fn new(now_s: f64) -> Self {
+        Self {
+            accounted_s: now_s,
+            frame_s: now_s,
+        }
+    }
+
+    pub fn take(&mut self, now_s: f64, suspended: bool) -> f64 {
+        let frame_gap = now_s - self.frame_s;
+        self.frame_s = now_s;
+        if suspended && (0. ..pyren3d_terrain::aventure::MIN_ABSENCE_S).contains(&frame_gap) {
+            return 0.;
+        }
+        let previous = self.accounted_s;
+        self.accounted_s = previous.max(now_s);
+        if previous > 0. {
+            (now_s - previous).max(0.)
+        } else {
+            0.
+        }
+    }
+}
+
 /// Real seconds between local writes. A nap or a night compresses a much
 /// longer recovery into a short session. Network sync has its own cadence.
 pub(crate) fn save_delay(resting: bool) -> f64 {
@@ -115,6 +147,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn account_only_unplayed_time_once_across_pause_sleep_and_background_walk() {
+        let mut absence = Absence::new(0.);
+        assert_eq!(absence.take(1000., false), 0.);
+        for now in 1001..1300 {
+            assert_eq!(absence.take(now as f64, true), 0.);
+        }
+        assert_eq!(absence.take(1300., false), 300.);
+        assert_eq!(absence.take(1300., false), 0.);
+        assert_eq!(absence.take(1900., true), 600.);
+        assert_eq!(absence.take(1800., false), 0.);
+        assert_eq!(absence.take(2400., false), 500.);
+        // A guided walk consumed the first 300 seconds before stopping.
+        absence = Absence::new(2700.);
+        assert_eq!(absence.take(3300., false), 600.);
+    }
 
     #[test]
     fn catch_up_keeps_all_elapsed_time_across_visibility_changes() {

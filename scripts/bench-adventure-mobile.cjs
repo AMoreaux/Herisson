@@ -449,7 +449,7 @@ async function checkRunnerChoice(page) {
 }
 
 async function exerciseProgress(page) {
-  await page.evaluate(async () => {
+  await page.evaluate(async rewards => {
     const { adventureDesk } = await import("/adventure.js");
     const journal = { drops: 37, position: [0, 0], lifetime: [0, 0], rev: 0 };
     const trek = { name: "Trek", level: 1, grade: "Débutant", xp: 0, start: 0, next: 100,
@@ -467,12 +467,18 @@ async function exerciseProgress(page) {
         return "{}";
       }
       const firstKm = journal.lifetime[0] >= 1000;
+      const lakes = journal.lifetime[0] >= 1200 ? 2 : firstKm ? 1 : 0;
       return JSON.stringify({
         avatar: { id: "local", name: "Camille", skin: 1, hair: 1, shorts: 1 }, status: journal,
         journey: { drops: journal.drops, disciplines: [trek], skills: [], distanceM: journal.lifetime[0],
-          achievements: firstKm ? ["1 km"] : [] },
+          badgeGroups: [["Distance cumulée", ["1 km", "3 km"]], ["Découvertes", ["Premier lac"]],
+            ["Exploration", ["Miroirs d’altitude"]]],
+          stamps: Array.from({ length: lakes }, (_, id) => ({ id, kind: "lac" })),
+          passportGoals: { "Miroirs d’altitude": ["lac", lakes, 3] },
+          nextBadges: { distance: firstKm ? { title: "3 km", limit: 3000 } : { title: "1 km", limit: 1000 } },
+          achievements: firstKm ? ["1 km", "Premier lac"] : [] },
         here: firstKm ? { guarded: true } : null,
-        pack: { items: [jacket], shop: firstKm ? [bag] : [], plans: [], capacityMl: 2000 },
+        pack: { items: [jacket], shop: firstKm ? [bag, ...rewards] : [], plans: [], capacityMl: 2000 },
       });
     };
     const tick = adventureDesk();
@@ -486,7 +492,7 @@ async function exerciseProgress(page) {
       journal.lifetime[0] = xp * 30;
       tick(live);
     };
-  });
+  }, snapshots.shop.shop.filter(item => item.requirement === "1 km" && item.id !== "salomon-adv-skin-5"));
   await checkPlayerTabs(page);
   const portrait = page.locator(".av-portrait-art");
   await page.locator(".av-portrait-art[data-painted]").waitFor();
@@ -528,9 +534,47 @@ async function exerciseProgress(page) {
   await page.locator(".av-profile-goal").tap();
   assert.equal(await page.locator('[data-av="skill-pin"]').getAttribute("aria-pressed"), "true");
   await page.locator('[data-av="skill-pin"]').tap();
-  await page.evaluate(() => window.advanceWalk(35));
+  await page.locator('.av-roster [data-id="feats"]').tap();
+  await page.waitForFunction(() => {
+    window.advanceWalk(20);
+    return document.querySelector(".av-showcase progress")?.value === 600;
+  });
+  assert.match(await page.locator(".av-showcase").innerText(), /Encore 400 m/);
+  await page.waitForFunction(() => {
+    window.advanceWalk(35);
+    return document.querySelector('.av-feat-switch [data-id=done]')?.getAttribute("aria-pressed") === "true";
+  });
+  await page.locator('.av-feat[data-id="Premier lac"]').tap();
+  await page.locator('[data-av="feat-favorite"]').tap();
+  await page.locator('.av-roster [data-id="character"]').tap();
+  assert.match(await page.locator(".av-profile-feat").innerText(), /Premier lac/);
+  await page.locator(".av-profile-feat").tap();
+  assert.equal(await page.locator(".av-showcase h3").innerText(), "Premier lac");
+  await page.locator('#av-dialog [data-av=back]').tap();
+  await page.locator(".av-profile-feat").tap();
+  await page.locator('.av-feat-switch [data-id=todo]').tap();
+  assert.equal(await page.locator(".av-showcase h3").innerText(), "3 km");
+  await page.locator('.av-feat[data-id="Miroirs d’altitude"]').tap();
+  assert.match(await page.locator(".av-showcase").innerText(), /1 \/ 3 lacs/);
+  await page.waitForFunction(() => {
+    window.advanceWalk(40);
+    return document.querySelector(".av-showcase progress")?.value === 2;
+  });
+  assert.match(await page.locator(".av-showcase").innerText(), /2 \/ 3 lacs/);
+  await page.locator('#av-dialog [data-av=rewards]').tap();
+  await page.evaluate(() => {
+    const detail = JSON.stringify({ kind: "badge", name: "Premier lac", count: 2, target: 30 });
+    window.dispatchEvent(new CustomEvent("adventure-feed", { detail }));
+  });
+  await page.locator('#av-celebration [data-av="feats"]').tap();
+  assert.equal(await page.locator(".av-showcase h3").innerText(), "Premier lac");
+  assert.match(await page.locator(".av-proof").innerText(), /Cette sortie/);
   await page.locator('.av-roster [data-id="character"]').tap();
   await page.locator('[data-av="reward-bag"]').tap();
+  assert.match(await page.locator(".av-loot small").innerText(), /Sac de 5 L/);
+  await page.locator('[data-av=loot-step][data-id=left]').tap();
+  assert.ok(await page.locator('.av-loot [data-av="manage"]').isHidden());
+  await page.locator('[data-av=loot-step][data-id=right]').tap();
   await page.locator('.av-loot [data-av="manage"]').tap();
   const pay = page.locator('[data-av="pay"]');
   const swap = page.locator(".av-compare input");
@@ -583,8 +627,20 @@ async function exerciseStorageDrag(page, engine) {
   const equipment = page.locator(".av-equipment[data-inventory]");
   const doll = equipment.locator(".av-doll.av-outfit");
   const model = doll.locator('canvas[data-model="2d"][data-painted]');
-  await model.waitFor();
-  assert.equal(await doll.locator('[data-av="outfit-view"], [data-model="3d"], [data-angle]').count(), 0);
+  async function checkOutfit() {
+    await model.waitFor();
+    assert.equal(await doll.locator('[data-av="outfit-view"], [data-model="3d"], [data-angle]').count(), 0);
+    assert.ok(await model.evaluate(canvas => {
+      const area = canvas.parentElement.getBoundingClientRect();
+      const bounds = canvas.getBoundingClientRect();
+      const style = getComputedStyle(canvas);
+      const top = bounds.top + parseFloat(style.paddingTop) - area.top;
+      const bottom = area.bottom - bounds.bottom + parseFloat(style.paddingBottom);
+      return style.objectFit === "contain" && top >= 0 && bottom >= 0
+        && Math.abs(top - bottom) < 1 && top + bottom <= area.height * .05;
+    }), "The full 2D outfit should be centered and use at least 95% of the panel height");
+  }
+  await checkOutfit();
   const provisions = equipment.locator(".av-provisions");
   assert.match(await provisions.innerText(), /Glucides\s+45 g/);
   assert.doesNotMatch(await provisions.innerText(), /Déficit|13 ml/);
@@ -611,7 +667,7 @@ async function exerciseStorageDrag(page, engine) {
   await page.getByRole("button", { name: "Réduire l’image" }).tap();
   await page.locator('.av-stage canvas[data-studio=ready]').waitFor();
   await page.locator('#av-dialog [data-av=back]').tap();
-  await model.waitFor();
+  await checkOutfit();
   assert.equal(await chest(model), jacketColour);
   const carried = id => equipment.locator(`.av-list [data-av=stow][data-id="${id}"]`);
   const flaskId = "salomon-soft-flask-500-42";

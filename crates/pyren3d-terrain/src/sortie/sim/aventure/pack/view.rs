@@ -174,6 +174,8 @@ impl Pack {
             }
             if p.kind == "lamp" {
                 row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
+                row["chargeFull"] = json!(h.charge == p.charge());
+                row["spare"] = json!(p.spare);
                 row["remainingS"] = json!(h.charge.div_ceil(p.mode_cost(self.light)));
             }
             items.push(row);

@@ -1,10 +1,23 @@
 import { esc } from "./course.js";
 import { product } from "./race-catalog.js";
 import { button } from "./adventure-ui.js";
+import { impactNote } from "./adventure-alerts.js";
 
 export const dilution = item => product(item.id)?.alimentation?.dilution_ml;
 export const acceptsDose = (b, ml) => b.kind === "bottle" && !b.drinkName && b.capacityMl >= ml;
 export const acceptsTablet = (b, pack) => (b.untreated || !b.waterMl) && !b.pendingTablet && pack.tablets;
+
+export const powderImpact = "Une dose est consommée dès l’ajout, même à vide. Termine la boisson avant de déposer le contenant au coffre.";
+
+export function batteryImpact(spare, items) {
+  const lamp = items.find(i => i.kind === "lamp" && i.qty && i.slot === "worn");
+  if (!spare?.qty || !lamp || lamp.spare !== spare.id || lamp.chargeFull) return;
+  const pct = lamp.chargeFull === false ? Math.min(99, lamp.chargePct) : lamp.chargePct;
+  const cost = spare.qty === 1 ? "Tu utiliseras ton dernier rechange emporté." : "Tu utiliseras un rechange entier.";
+  const loss = pct > 0 && pct < 100 ? " Tu perdras " + pct + " % de charge."
+    : pct === 0 ? "" : " Toute charge restante sera perdue.";
+  return { text: cost + loss, badge: pct > 0 && pct < 100 ? pct + " % perdus" : spare.qty === 1 ? "Dernier" : "" };
+}
 
 function interrupted(j) {
   return !j || j.guarded || j.room || j.camp || j.rest || j.distress || j.incident || j.waiting;
@@ -57,11 +70,15 @@ export function sequenceEditor(state, steps = []) {
   }</li>`).join("");
   const total = steps.reduce((sum, step) => sum + step.seconds, 0);
   const count = steps.length + (steps.length === 1 ? " geste" : " gestes");
+  const battery = steps.find(s => s.op === "battery");
+  const mix = steps.some(s => s.bottle && s.id !== "pastille-eau");
   return `<details class="av-sequence" ${steps.length ? "open" : ""}>
     <summary>Enchaîner des actions du sac</summary>
     <p>Choisis les gestes dans l’ordre. Le sac reste ouvert et chaque geste garde sa durée.</p>
     <div>${buttons.join("")}</div>
     <ol>${plan}</ol>
+    ${mix ? impactNote(powderImpact) : ""}
+    ${battery ? impactNote(batteryImpact(state.pack.items.find(i => i.id === battery.id), state.pack.items)?.text) : ""}
     ${steps.length ? `<div aria-live="polite">${button("sequence-start", "Commencer · " + count + " · " +
       total + " s de jeu", "", 'class="av-primary"')}</div>` : ""}
   </details>`;

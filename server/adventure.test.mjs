@@ -135,6 +135,7 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
     { weather: {} },
     { now: 0 },
     { batchStart: 0 },
+    { previousAt: 0 },
     { trace: [] },
   ]) {
     await assert.rejects(f.send("valid", { ...input, ...extra }));
@@ -228,6 +229,8 @@ test("horloge vérifiée et interruption sans crédit illimité", async () => {
   await assert.rejects(f.send("valid", { ...body, inputs: Array(16).fill({}) }), /temps/);
   await f.send("valid", body);
   assert.deepEqual(JSON.parse(f.received.at(-1).previous).simulation, version);
+  assert.equal(f.received[0].previousAt, null);
+  assert.equal(f.received.at(-1).previousAt, 10000);
   assert.equal(f.received.at(-1).team, 1);
   await assert.rejects(f.send("valid", { ...body, nonce: randomUUID() }), /autre session/);
   await assert.rejects(

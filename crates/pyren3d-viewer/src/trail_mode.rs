@@ -212,6 +212,13 @@ pub fn page_hidden() -> bool {
         .is_some_and(|doc| doc.hidden())
 }
 
+/// A session taken over on another device must keep its last local snapshot.
+pub fn adventure_displaced() -> bool {
+    document()
+        .and_then(|doc| doc.body())
+        .is_some_and(|body| body.has_attribute("data-adventure-displaced"))
+}
+
 /// Search open: the field focused or its results shown.
 pub fn search_open() -> bool {
     let Some(document) = document() else {

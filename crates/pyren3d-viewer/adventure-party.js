@@ -2,9 +2,10 @@ import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Invitations go through public presence. Every decision about the group
 // comes back privately from the server with the character and seat pinned.
 import { currentClient } from "./auth.js";
-import { people, partyRelay, sendInvite, gestures, meetingDelays, meetingFields, sendMeeting } from "./adventure-presence.js";
+import { people, partyRelay, groupCanInvite, sendInvite, gestures, meetingDelays, meetingFields, sendMeeting } from "./adventure-presence.js";
 import { partySync, partyChanged } from "./adventure-sync.js";
 import { product } from "./race-catalog.js";
+import { confirmImpact } from "./adventure-alerts.js";
 
 // Render positions at the original cadence. In relay mode the SQL lease
 // lasts 3 seconds. Renew well before expiry, even when nobody moves.
@@ -390,6 +391,38 @@ export function departureImpact(s) {
   const others = participants(s).length - 1;
   return others >= 2 ? "Les " + others + " autres pourront continuer ensemble."
     : "La tentative à deux prendra fin. Ton partenaire gardera son objectif.";
+}
+
+export function departureWarnings(s, op, traverseTeam) {
+  const lines = [];
+  if (traverseTeam > 1 && s.members.some(m => m.id === s.self && m.tied))
+    lines.push("La cordée perdra le classement de cette traversée, même si vous vous réencordez. Tu pourras continuer à titre personnel.");
+  const impact = op === "leave" && departureImpact(s);
+  if (impact) lines.push(impact);
+  return lines;
+}
+
+async function leaveOrUntie(op) {
+  const current = epoch;
+  const { party, self } = snapshot;
+  const sameGroup = () => live && epoch === current && snapshot.party === party && snapshot.self === self && !snapshot.paused;
+  try {
+    const tracking = journal?.traverse ? await import("./adventure-verified.js") : null;
+    if (!sameGroup()) return;
+    const warnings = () => departureWarnings(snapshot, op, journal?.traverse && tracking?.verifiedTraverseTeam(self));
+    const lines = warnings();
+    if (lines.length) {
+      const confirm = op === "leave" ? "Quitter le groupe" : "Se désencorder";
+      if (!await confirmImpact({ title: confirm + " ?", lines, confirm, owner: panel.closest("dialog[open]") })) return;
+      if (!sameGroup()) return;
+      if (lines.join("\n") !== warnings().join("\n") || !!tracking !== !!journal?.traverse)
+        return report(Error("La cordée a changé. Vérifie le groupe avant de confirmer."));
+    }
+    if (op === "untie" && !snapshot.members.some(m => m.id === self && m.tied)) return;
+    await submit(op);
+  } catch (error) {
+    report(error);
+  }
 }
 
 export function abandonWarning() {
@@ -1082,7 +1115,7 @@ function renderMember(s, member, name, rows) {
 // Tracking only uses positions already shared in the massif. The 30 m
 // threshold applies to starting it, not to keeping a moving partner in view.
 export function encounters(peers, group, following, incoming) {
-  const canInvite = !incoming && (!group.expedition || group.expedition.phase === "preparing") && (!group.members.length || (group.self === group.leader && group.members.length < 4));
+  const canInvite = !incoming && groupCanInvite(group);
   return peers.flatMap((p) => {
     if (p.altitude != null) return [];
     const watching = p.outdoors && p.id === following;
@@ -1292,7 +1325,7 @@ function draw() {
     const hint = s.confirmed ? "Restez à portée de corde." : self?.tied
       ? "En attente des partenaires" : "Un baudrier chacun, une corde pour le groupe.";
     const tie = memberAction(line, "rope", self?.tied ? "Se désencorder" : "S’encorder", hint,
-      () => submit(self?.tied ? "untie" : "tie"));
+      () => self?.tied ? leaveOrUntie("untie") : submit("tie"));
     tie.setAttribute("aria-label", self?.tied ? "Se désencorder" : "S’encorder");
   }
   for (const { id, name, watching, propose, guide } of rows) {
@@ -1312,10 +1345,7 @@ function draw() {
     if (u.kind === "rope" && !u.returned)
       button(panel, "Restituer la corde", () => submit("return", { nonce: u.nonce }));
   }
-  if (s.members.length) button(panel, "Quitter le groupe", () => {
-    const impact = departureImpact(snapshot);
-    if (!impact || window.confirm(impact + " Quitter le groupe ?")) void submit("leave");
-  }).className = "party-leave";
+  if (s.members.length) button(panel, "Quitter le groupe", () => leaveOrUntie("leave")).className = "party-leave";
 }
 
 export function installParty(dispatch, navigation, controls) {

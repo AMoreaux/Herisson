@@ -237,18 +237,10 @@ impl Journey {
         use crate::physio::{aptitudes::Aptitudes, nutrition::Stress};
         let seconds = if camp { 45. * 60. } else { 4. * 3600. };
         let extra = seconds / (Kind::Sleep.duration() * SPEED) - 1.;
-        let rt = &mut run.rt;
-        let before = rt.fuel.absorbed_g;
-        let transit = rt.nutrition.transit(0., 0.);
-        rt.fuel
-            .tick_transit(&rt.engine.params.alimentation, extra, transit);
-        rt.state.dietary.available_g += rt.fuel.absorbed_g - before;
-        if let Some(h) = rt.hydration.as_mut() {
-            h.absorb(&rt.engine.params.hydratation, 0., extra, transit);
-            rt.nutrition.balance_l = h.balance_l();
-        }
+        Self::absorb_at_rest(run, extra);
         if camp {
             // Carry the actual residual gut load into tomorrow's first meal.
+            let rt = &mut run.rt;
             let tolerance = rt
                 .profile
                 .as_ref()
@@ -266,6 +258,58 @@ impl Journey {
             );
         }
         Self::replenish(run, extra);
+    }
+
+    fn absorb_at_rest(run: &mut Sortie, seconds: f64) {
+        let rt = &mut run.rt;
+        let before = rt.fuel.absorbed_g;
+        let transit = rt.nutrition.transit(0., 0.);
+        rt.fuel
+            .tick_transit(&rt.engine.params.alimentation, seconds, transit);
+        rt.state.dietary.available_g += rt.fuel.absorbed_g - before;
+        if let Some(h) = rt.hydration.as_mut() {
+            h.absorb(&rt.engine.params.hydratation, 0., seconds, transit);
+            rt.nutrition.balance_l = h.balance_l();
+        }
+    }
+
+    /// Only unplayed wall time counts. Ignore brief reloads and network jitter.
+    /// Keep even a months-old save bounded to eight simulated hours, in small
+    /// steps because the stomach load controls the next absorption rate.
+    pub fn recover_absence(&mut self, run: &mut Sortie, wall_s: f64, indoors: bool) -> bool {
+        if !wall_s.is_finite()
+            || wall_s < crate::aventure::MIN_ABSENCE_S
+            || self.resting()
+            || self.on_climb()
+            || run.rt.mods.swimming
+            || self.distress_cause(run).is_some()
+            || run.phase != Phase::Running
+        {
+            return false;
+        }
+        let pos = position(run);
+        let tolerance = run
+            .rt
+            .profile
+            .as_ref()
+            .map_or(0., |p| Aptitudes::bias(p.aptitudes.digestion));
+        self.outing.z2_s = 0;
+        self.outing.low_breath = false;
+        let mut left = (wall_s * SPEED).min(8. * 3600.);
+        while left > 0. {
+            let dt = left.min(15.);
+            Self::absorb_at_rest(run, dt);
+            if indoors {
+                Self::replenish(run, dt);
+            }
+            let rt = &mut run.rt;
+            rt.nutrition
+                .recover(&rt.fuel, rt.hydration.as_ref(), &rt.strategy, tolerance, dt);
+            run.last_readout = Some(rt.recover_standing(pos, dt));
+            left -= dt;
+        }
+        self.events.after_absence(run);
+        true
     }
 
     pub(super) fn completed_outings(&self) -> u32 {

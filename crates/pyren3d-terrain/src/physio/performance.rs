@@ -592,6 +592,45 @@ impl Realiste {
         l
     }
 
+    /// Passive Aventure recovery uses the standing response without spending
+    /// energy, accumulating exposure or adding a sample to the session.
+    pub(crate) fn recover_standing(&mut self, pos: [f64; 3], dt: f64) -> Readout {
+        let at = Conditions {
+            moving: false,
+            slope: 0.,
+            altitude_m: pos[2],
+            m_tech: 1.,
+        };
+        let mut mods = self.mods_now();
+        self.last_load = self.performance(Effort { vo2r: 0. }, at, &mut mods);
+        let effort = self.last_load.demand();
+        let r = self.engine.instant(&self.state, effort, at, &mods);
+        let mut rested = self.state;
+        self.engine.advance(&mut rested, &r, at, &mods, dt);
+        self.state.hr_fast_bpm = rested.hr_fast_bpm;
+        self.state.hr_slow_bpm = rested.hr_slow_bpm;
+        self.state.drift_load_s = rested.drift_load_s;
+        self.state.souffle = rested.souffle;
+        self.state.souffle_empty = rested.souffle_empty;
+        self.state.overload = rested.overload;
+        self.state.stopped = rested.stopped;
+        self.state.vo2r = rested.vo2r;
+        self.gastric_restriction(0., dt);
+        let input = StepInput {
+            at,
+            boost: false,
+            pos,
+            moved_m: 0.,
+            dt,
+        };
+        self.accumulate_loads(input, &r, 0., 0., None);
+        self.recover_resilience(&r, dt);
+        if let Some((_, stopped)) = self.state.stopped {
+            self.recover_leg_damage((stopped - 1800.).clamp(0., dt), false);
+        }
+        self.engine.instant(&self.state, effort, at, &mods)
+    }
+
     pub(super) fn accumulate(
         &mut self,
         input: StepInput,
@@ -600,6 +639,24 @@ impl Realiste {
         net_g: f64,
         climbing: Option<ClimbingWork>,
     ) {
+        let (thermal, recover) = self.accumulate_loads(input, r, carried_kg, net_g, climbing);
+        let dt = input.dt;
+        self.fatigue.thermal = self.thermal_loads.advance(thermal, dt, recover);
+        if let Some(t) = self.thermal.as_mut() {
+            // Equivalent seconds of full cold exposure, including cold rain.
+            let tau = 12. * 3600.;
+            t.dose_s += (tau * thermal.cold - t.dose_s) * (-(-dt / tau).exp_m1());
+        }
+    }
+
+    fn accumulate_loads(
+        &mut self,
+        input: StepInput,
+        r: &Readout,
+        carried_kg: f64,
+        net_g: f64,
+        climbing: Option<ClimbingWork>,
+    ) -> (super::thermal_load::Exposure, f64) {
         let StepInput {
             at, dt, moved_m, ..
         } = input;
@@ -804,12 +861,7 @@ impl Realiste {
             180.,
             420.,
         );
-        q.thermal = self.thermal_loads.advance(thermal, dt, recover);
-        if let Some(t) = self.thermal.as_mut() {
-            // Equivalent seconds of full cold exposure, including cold rain.
-            let tau = 12. * 3600.;
-            t.dose_s += (tau * thermal.cold - t.dose_s) * (-(-dt / tau).exp_m1());
-        }
+        (thermal, recover)
     }
 }
 

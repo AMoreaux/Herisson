@@ -295,7 +295,8 @@ function updateHover(drag, action) {
   drag.tag.dataset.state = !action ? "" : action.error ? "denied" : "over";
   drag.caption.textContent = !action ? drag.initial : action.error ||
     action.label + (action.seconds ? " · " + action.seconds + " s" : "") +
-    (action.op === "eat" ? " · Mélanger" : "");
+    (action.op !== "eat" ? "" : action.data.id === tablet ? " · Purifier"
+      : " · Mélanger · 1 dose consommée. Termine la boisson avant de ranger le contenant au coffre.");
 }
 
 function positionTag({ tag, clientX, clientY }) {

@@ -267,6 +267,69 @@ fn rapid_ascent_and_gut_distress_are_observed() {
 }
 
 #[test]
+fn only_a_resolved_local_gut_prompt_expires_during_absence() {
+    for (kind, verified) in [
+        (Incident::Gut, false),
+        (Incident::Gut, true),
+        (Incident::Injury, false),
+    ] {
+        let mut run = runner();
+        let mut j = Journey::default();
+        run.rt.nutrition.gut_load = 0.9;
+        run.rt.nutrition.gut_state = GutState::Nausea;
+        j.events.gut_alert = true;
+        j.events.open(kind, run.clock_s);
+        if verified {
+            j.bind_incident("trip", &Pack::default());
+        }
+        let prompt = j.incident();
+        j.recover_absence(&mut run, 60., false);
+        assert_eq!(j.incident(), prompt);
+        j.recover_absence(&mut run, 3600., false);
+        if verified || kind != Incident::Gut {
+            assert_eq!(j.incident(), prompt);
+        } else {
+            assert!(!j.waiting());
+            assert!(!j.events.gut_alert);
+        }
+        assert!(j.events.log.is_empty());
+        assert!(j.events.effect.is_none());
+    }
+}
+
+#[test]
+fn resolved_digestive_stop_releases_the_walker_and_preserves_the_log() {
+    let mut run = runner();
+    let mut j = Journey::default();
+    j.events.open(Incident::Gut, run.clock_s);
+    let prompt = j.incident();
+    let stop = prompt["choices"][1]["id"].as_str().unwrap();
+    j.decide(&mut run, &mut Pack::default(), stop).unwrap();
+    assert!(j.stopped(&run));
+    j.recover_absence(&mut run, 3600., false);
+    assert!(!j.stopped(&run));
+    assert_eq!(j.events.log.len(), 1);
+}
+
+#[test]
+fn absence_keeps_a_verified_stop_when_the_answer_still_needs_replay() {
+    let mut run = runner();
+    let mut j = Journey::default();
+    j.events.open(Incident::Gut, run.clock_s);
+    j.bind_incident("trip", &Pack::default());
+    let prompt = j.incident();
+    let stop = prompt["choices"][1]["id"].as_str().unwrap();
+    j.decide(&mut run, &mut Pack::default(), stop).unwrap();
+    j.recover_absence(&mut run, 3600., false);
+    assert!(j.stopped(&run));
+    assert_eq!(
+        j.follow_incident(&run, &prompt).unwrap().as_deref(),
+        Some(stop)
+    );
+    assert_eq!(j.events.log.len(), 1);
+}
+
+#[test]
 fn verified_question_survives_clock_skew_and_reconnect_without_recharging() {
     let mut server = runner();
     server.clock_s = 600;

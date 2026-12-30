@@ -903,6 +903,14 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         if let Ok(mut app) = player.try_borrow_mut() {
+            if app
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.playback.paused() || a.journey.waiting())
+            {
+                app.recover_adventure();
+            }
             if let Some(a) = app.trail.adventure.as_mut() {
                 a.playback.activity();
             }
@@ -946,6 +954,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         if !hidden && app.trail.adventure.is_some() {
             app.advance_background_walk(false);
         }
+        app.recover_adventure();
         app.backgrounded = hidden;
         let mobile = app.mobile.is_some();
         if hidden {

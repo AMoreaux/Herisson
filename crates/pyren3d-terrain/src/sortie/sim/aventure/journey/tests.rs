@@ -665,6 +665,126 @@ fn summit_goal_survives_reload_without_pinning_or_awarding_the_forecast() {
 }
 
 #[test]
+fn absence_digests_the_saved_meal_and_recovers_without_playing_the_outing() {
+    use crate::physio::nutrition::GutState;
+    let mut run = new();
+    let mut j = Journey::new_adventure();
+    let mut pack = crate::aventure::pack::Pack::default();
+    run.rt.state.glycogen_g = 40.;
+    run.rt.hydration.as_mut().unwrap().lost_l = 1.;
+    for action in [
+        json!({"op":"buy","id":"menu-montagnard"}),
+        json!({"op":"cup"}),
+    ] {
+        pack.apply(
+            &mut run,
+            &mut j.drops,
+            Some("refuge:way/220270171"),
+            true,
+            &action,
+        )
+        .unwrap();
+    }
+    let rt = &mut run.rt;
+    rt.nutrition.gut_state = GutState::Nausea;
+    rt.nutrition.gut_load = 0.9;
+    rt.resilience.cause = Some(crate::physio::resilience::Cause::Gut);
+    rt.resilience.pressure = 0.56;
+    rt.resilience.walking = true;
+    rt.resilience.recovery_s = 300.;
+    rt.fatigue.legs = 0.7;
+    rt.fatigue.cardio = 0.5;
+    rt.fatigue.arms = 0.4;
+    rt.fatigue.mental = 0.3;
+    rt.fatigue.gut = 0.8;
+    rt.state.souffle = 0.;
+    rt.state.souffle_empty = true;
+    rt.state.drift_load_s = 3600.;
+    let (mut resumed, mut after) = reload(&j, &run);
+    assert!(resumed.recover_absence(&mut after, 600., true));
+    assert!((120. ..180.).contains(&after.rt.fuel.pending_g()));
+    assert_eq!(after.rt.nutrition.gut_state, GutState::Nausea);
+    assert!((0. ..0.7).contains(&after.rt.fatigue.legs));
+    assert!(after.rt.fatigue.legs > 0.);
+    let (mut resumed, mut after) = reload(&resumed, &after);
+    assert!(resumed.recover_absence(&mut after, 8. * 3600., true));
+    let rt = &after.rt;
+    assert_eq!(rt.nutrition.gut_state, GutState::Comfortable);
+    assert!(!rt.nutrition.hold_food());
+    assert_eq!(rt.nutrition.vomiting_count, 0);
+    assert_eq!(rt.resilience.recovery_s, 0.);
+    assert!(!rt.resilience.walking);
+    assert!(rt.resilience.cause.is_none());
+    assert_eq!(rt.resilience.rest_s, 0.);
+    assert_eq!(rt.resilience.stops, 0);
+    assert!(rt.fuel.pending_g() < 0.01);
+    assert!((rt.state.glycogen_g - 220.).abs() < 0.01);
+    let h = rt.hydration.as_ref().unwrap();
+    assert_eq!(h.gastric_l, 0.);
+    assert!((h.balance_l() + 0.85).abs() < 1e-8);
+    assert_eq!(
+        h.water_left_l(),
+        run.rt.hydration.as_ref().unwrap().water_left_l()
+    );
+    assert!(rt.fatigue.sum() < 0.01);
+    assert!(rt.state.souffle > 0.99 && !rt.state.souffle_empty);
+    assert!(rt.state.drift_load_s < 3600.);
+    assert_eq!(rt.session, run.rt.session);
+    assert_eq!(after.clock_s, run.clock_s);
+    assert_eq!(after.real_played_s, run.real_played_s);
+    assert_eq!(
+        serde_json::to_value(&resumed).unwrap(),
+        serde_json::to_value(&j).unwrap()
+    );
+    let (mut resumed, mut after) = reload(&resumed, &after);
+    resumed.recover_absence(&mut after, 3600., true);
+    assert!((after.rt.state.glycogen_g - 220.).abs() < 0.01);
+}
+
+#[test]
+fn absence_caps_recovery_and_never_treats_dehydration_or_awards_effort() {
+    let mut run = new();
+    let mut j = Journey::default();
+    j.outing.z2_s = 120;
+    j.outing.low_breath = true;
+    run.rt.hydration.as_mut().unwrap().lost_l = 7.;
+    run.rt.resilience.pressure = 0.9;
+    run.rt.state.glycogen_g = 40.;
+    run.rt.fatigue.thermal = 0.6;
+    let (mut resumed, mut after) = reload(&j, &run);
+    assert!(resumed.recover_absence(&mut after, 365. * 86400., false));
+    assert_eq!(resumed.outing.z2_s, 0);
+    assert!(!resumed.outing.low_breath);
+    assert_eq!(after.rt.resilience.pressure, 0.9);
+    assert!(after.rt.resilience.retired.is_none());
+    assert_eq!(after.rt.resilience.stops, 0);
+    assert_eq!(after.rt.hydration.as_ref().unwrap().balance_l(), -7.);
+    assert_eq!(after.rt.state.glycogen_g, 40.);
+    assert_eq!(after.rt.fatigue.thermal, 0.6);
+    assert!(j.recover_absence(&mut run, 8. * 3600. / SPEED, false));
+    assert_eq!(after.rt.state.stopped, run.rt.state.stopped);
+}
+
+#[test]
+fn absence_ignores_short_or_invalid_gaps_and_never_finishes_sleep_or_rescue() {
+    let mut run = new();
+    let mut j = Journey::default();
+    run.rt.state.souffle = 0.2;
+    for gap in [f64::NAN, f64::INFINITY, -1., 0., 59.9] {
+        assert!(!j.recover_absence(&mut run, gap, true));
+    }
+    let mut sleeping = j.clone();
+    sleeping.begin_rest("sleep", true).unwrap();
+    assert!(!sleeping.recover_absence(&mut run, 86400., true));
+    assert_eq!(sleeping.rest_remaining(), Some(120.));
+    run.rt.resilience.retired = Some(crate::physio::resilience::Cause::Gut);
+    j.advance_distress(&run, 12.);
+    assert!(!j.recover_absence(&mut run, 86400., true));
+    assert_eq!(j.distress(&run)["remaining"], 48.);
+    assert_eq!(run.rt.state.souffle, 0.2);
+}
+
+#[test]
 fn full_hut_dinner_and_sleep_restore_reserves_without_filling_bottles() {
     let mut run = new();
     let mut j = Journey::default();
@@ -772,11 +892,12 @@ fn repeat_visits_only_pay_once_per_day_without_the_objective_bonus() {
 fn difficult_badges_require_both_thresholds_in_the_same_outing() {
     let mut run = new();
     let mut j = Journey::default();
-    let titles: BTreeSet<_> = discoveries::BADGES
+    let titles = discoveries::BADGES
         .iter()
-        .flat_map(|(_, names)| names.iter().copied())
-        .collect();
-    assert_eq!(titles.len(), 42);
+        .flat_map(|(_, names)| names.iter().copied());
+    assert_eq!(titles.clone().count(), 52);
+    let titles: BTreeSet<_> = titles.collect();
+    assert_eq!(titles.len(), 52);
     let traverse = "30 km et 2 000 m D+ en une sortie";
     j.distance_m = 1000000.;
     j.ascent_m = 50000.;
@@ -815,6 +936,102 @@ fn existing_summits_count_once_when_resuming_a_save() {
     assert_eq!(j.drops, balance);
 }
 
+fn check_badge_backfill(mut j: Journey, run: &Sortie, badges: [&str; 2]) {
+    j.achievements.insert("Ancien titre".into());
+    let expected = j.achievements.clone();
+    for title in badges {
+        assert!(j.achievements.remove(title), "{title}");
+    }
+    j.previous_unlocks = None;
+    let (mut resumed, _) = reload(&j, run);
+    for _ in 0..2 {
+        resumed.resume_progression();
+        assert_eq!(resumed.achievements, expected);
+        assert_eq!(resumed.previous_unlocks.as_ref(), Some(&j.achievements));
+        assert_eq!(resumed.drops, j.drops);
+        assert_eq!(resumed.pending_return(), j.pending_return());
+        assert_eq!(resumed.autonomous_returns, j.autonomous_returns);
+    }
+}
+
+#[test]
+fn passport_badges_count_distinct_stamps_and_only_legendary_peaks() {
+    for (kind, first, last, target) in [
+        ("lac", "Miroirs d’altitude", "Dix lacs d’azur", 10),
+        ("col", "Par-delà les cols", "Dix passages", 10),
+        ("sommet", "Trio légendaire", "Les quinze géants", 15),
+    ] {
+        let mut run = new();
+        let mut j = Journey::default();
+        j.outing.last_move = Some(run.clock_s);
+        j.visit(&run, "ordinary", "Pic", "sommet", 3100., false, false);
+        let legendary = kind == "sommet";
+        for n in 1..=target {
+            let id = format!("{kind}-{n}");
+            for _ in 0..2 {
+                let x = f64::from(run.clock_s + 1);
+                j.step(&mut run, stride(x, START[2]));
+                j.visit(&run, &id, &id, kind, 3100., legendary, false);
+                assert_eq!(j.earned(first), n >= 3, "{first} at {n}");
+                assert_eq!(j.earned(last), n == target, "{last} at {n}");
+                assert_eq!(j.cap, legendary && n == 15);
+            }
+        }
+        check_badge_backfill(j, &run, [first, last]);
+    }
+}
+
+#[test]
+fn tours_require_each_family_whichever_is_visited_last() {
+    let mut families = ["lac", "col", "sommet", "refuge"];
+    let titles = ["Tour d’horizon", "Grand tour du massif"];
+    for _ in 0..families.len() {
+        families.rotate_left(1);
+        let run = new();
+        let mut j = Journey::default();
+        j.outing.last_move = Some(run.clock_s);
+        j.visit(&run, "hut", "Abri", "cabane", 1800., false, false);
+        for n in 1..=3 {
+            for (i, kind) in families.into_iter().enumerate() {
+                let id = format!("{kind}-{n}");
+                j.visit(&run, &id, &id, kind, 2100., false, kind == "refuge");
+                let complete = i == families.len() - 1;
+                assert_eq!(j.earned(titles[0]), n > 1 || complete);
+                assert_eq!(j.earned(titles[1]), n == 3 && complete);
+                if n == 3 && !complete {
+                    let goals = j.passport_goals();
+                    assert_eq!(goals[titles[0]], json!(["tour", 4, 4]));
+                    assert_eq!(goals[titles[1]], json!(["tour", 9 + i, 12]));
+                }
+            }
+        }
+        check_badge_backfill(j, &run, titles);
+    }
+}
+
+#[test]
+fn return_badges_count_paid_homecomings_once_per_bonus() {
+    let titles = ["Retour au bercail", "Le chemin du refuge"];
+    let mut j = Journey::default();
+    let mut run = new();
+    let mut pack = crate::aventure::pack::Pack::default();
+    j.outing.last_move = Some(run.clock_s);
+    for n in 1..=5 {
+        let id = format!("peak-{n}");
+        j.visit(&run, &id, &id, "sommet", 2900., false, false);
+        j.visit(&run, "hut", "Refuge", "refuge", 1800., false, true);
+        assert_eq!(j.earned(titles[0]), n > 1);
+        assert!(!j.earned(titles[1]));
+        for _ in 0..2 {
+            j.enter_hut(&mut run, &mut pack, "hut").unwrap();
+            assert_eq!(j.autonomous_returns, n);
+            assert!(j.earned(titles[0]));
+            assert_eq!(j.earned(titles[1]), n == 5);
+        }
+    }
+    check_badge_backfill(j, &run, titles);
+}
+
 #[test]
 fn expedition_prices_use_effort_and_require_an_iconic_peak_for_the_top_tier() {
     let j = Journey::default();
@@ -829,6 +1046,100 @@ fn expedition_prices_use_effort_and_require_an_iconic_peak_for_the_top_tier() {
         assert_eq!(j.expedition_bonus("peak", m, h, true).1, expected);
     }
     assert_eq!(j.expedition_bonus("peak", 5000., 1000., false).1, 120);
+}
+
+#[test]
+fn stage_goal_progress_follows_awards_but_never_changes_a_save() {
+    let mut run = new();
+    let mut j = Journey::default();
+    j.outing.peak_zone = 2;
+    j.outing.z2_s = 899;
+    run.rt.session.distance_m = 9999.9;
+    run.rt.session.ascent_m = 999.9;
+    j.effort_awards(&run);
+    let saved = json!(j);
+    let mut book = json!({});
+    j.add_goal_progress(&mut book);
+    let hud = |j: &Journey| {
+        let mut status = json!({});
+        j.add_z2_progress(&mut status);
+        status
+    };
+    assert_eq!(
+        hud(&j),
+        json!({"z2S":899,"z2TargetS":900,"z2DistanceM":10000})
+    );
+    assert_eq!(book["stageGoals"].as_array().unwrap().len(), 7);
+    assert_eq!(saved, json!(j));
+    run.rt.session.distance_m = 10000.;
+    run.rt.session.ascent_m = 1000.;
+    j.outing.z2_s = 900;
+    j.effort_awards(&run);
+    j.add_goal_progress(&mut book);
+    assert_eq!(
+        hud(&j),
+        json!({"z2S":900,"z2TargetS":3600,"z2DistanceM":21000})
+    );
+    assert_eq!(
+        book["stageGoals"],
+        json!([
+            {"title":"1 h en Z2 en une sortie","z2S":3600},
+            {"title":"21 km sans dépasser Z2","distanceM":21000,"maxZone":2},
+            {"title":"2 500 m D+ en une sortie","ascentM":2500},
+            {"title":"30 km et 2 000 m D+ en une sortie","distanceM":30000,"ascentM":2000}
+        ])
+    );
+    j.outing.peak_zone = 3;
+    j.outing.z2_s = 3600;
+    run.rt.session.distance_m = 30000.;
+    run.rt.session.ascent_m = 2500.;
+    j.effort_awards(&run);
+    j.add_goal_progress(&mut book);
+    assert_eq!(book["stageGoals"], json!([]));
+    assert!(!j.earned("21 km sans dépasser Z2"));
+    assert_eq!(hud(&j), json!({"z2S":3600}));
+    j.begin_rest("nap", true).unwrap();
+    assert_eq!(hud(&j), json!({"z2S":0}));
+    assert!(j.rest_frame(&mut run, 30.));
+    assert_eq!(hud(&j), json!({"z2S":0}));
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    assert_eq!(hud(&j), json!({"z2S":0,"z2DistanceM":21000}));
+}
+
+#[test]
+fn expedition_progress_follows_the_selected_site_across_nights() {
+    let mut run = new();
+    let mut j = Journey {
+        distance_m: 12000.,
+        ascent_m: 800.,
+        ..Journey::default()
+    };
+    assert!(j.pin("peak"));
+    j.distance_m += 1000.;
+    j.ascent_m += 120.;
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    let (mut j, _) = reload(&j, &run);
+    assert!(j.pin("peak"));
+    let mut book = json!({});
+    j.add_goal_progress(&mut book);
+    assert_eq!(
+        book["expeditionProgress"],
+        json!({"distanceM":1000., "ascentM":120.})
+    );
+    assert_eq!(j.expedition_bonus("peak", 0., 0., false).1, 40);
+    assert!(j.pin("lake"));
+    j.add_goal_progress(&mut book);
+    assert_eq!(
+        book["expeditionProgress"],
+        json!({"distanceM":0., "ascentM":0.})
+    );
+    for id in ["isard", "dplus1500", ""] {
+        assert!(j.pin(id));
+        j.add_goal_progress(&mut book);
+        assert_eq!(book["expeditionProgress"], Value::Null);
+    }
 }
 
 #[test]
@@ -950,6 +1261,7 @@ fn summit_bonus_requires_a_door_once_and_survives_rest_but_not_rescue() {
     assert_eq!(injured.history()[0]["returnLost"], 40);
     assert_eq!(injured.drops, 200);
     assert_eq!(injured.autonomous_returns, 0);
+    assert!(!injured.earned("Retour au bercail"));
     let (mut dead, mut casualty) = reload(&j, &run);
     casualty.rt.resilience.retired = Some(crate::physio::resilience::Cause::Exhaustion);
     assert!(dead.advance_distress(&casualty, 61.));

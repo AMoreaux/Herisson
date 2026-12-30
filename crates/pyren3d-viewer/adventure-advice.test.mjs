@@ -288,7 +288,7 @@ test("le tableau réserve le départ au refuge et réutilise les trajets pendant
   assert.deepEqual(calls, s.offers.map(({ id }) => ["preview", id]));
 });
 
-test("les défis utilisent le D+ de la sortie et disparaissent une fois récompensés", () => {
+test("les défis utilisent le D+ de l’étape et disparaissent une fois récompensés", () => {
   const s = fresh();
   s.offers = [];
   s.ascent = 527.9;
@@ -298,6 +298,7 @@ test("les défis utilisent le D+ de la sortie et disparaissent une fois récompe
   assert.match(board("isard"), /20 gouttes pour l’observation, 30 si tu suis ce défi/);
   assert.match(board("dplus1500"), /120 gouttes/);
   assert.match(board("dplus1500"), /max="1500" value="527"/);
+  assert.match(board("dplus1500"), /nuit au refuge ou au bivouac.*à zéro.*secours.*sieste/);
   assert.doesNotMatch(board("dplus1500"), /data-av="gps"/);
   s.journey.pin = "dplus1500";
   assert.match(board(), /Abandonner l’expédition/);
@@ -321,9 +322,27 @@ test("la fiche du volet suit le défi même si la sortie est en pause près du r
   s.journey.pin = "dplus1500";
   const ascent = expeditionCard(s);
   assert.match(ascent, /120 gouttes/);
+  assert.match(ascent, /nuit au refuge ou au bivouac.*à zéro.*secours.*sieste/);
   assert.match(ascent, /<progress .*max="1500"/);
   assert.match(ascent, /Compétences/);
   assert.equal(expeditionProgress({ ...s.status, quest: "dplus1500", climbed: 1499.9 }), "D+ 1 499 / 1 500 m");
+});
+
+test("les secours annoncent la remise à zéro du seul défi D+ en cours avant l’appel", () => {
+  const s = fresh();
+  s.journey.destination = hut;
+  s.journey.ascentM = 11000;
+  s.status.climbed = 1499.9;
+  const rescue = () => renderBook("rescue", s);
+  assert.doesNotMatch(rescue(), /D\+ 1 499/);
+  s.journey.pin = s.status.quest = "dplus1500";
+  assert.match(rescue(), /D\+ 1 499 \/ 1 500 m.*à zéro.*Annuler.*Confirmer/s);
+  s.status.distress = { cause: "Chute", remaining: 12 };
+  assert.match(rescue(), /D\+ 1 499 \/ 1 500 m.*à zéro.*Appeler les secours/s);
+  for (const climbed of [0, 1500]) {
+    s.status.climbed = climbed;
+    assert.doesNotMatch(rescue(), /1 500 m/);
+  }
 });
 
 test("la fiche du volet estime la prime du lieu suivi et distingue la distance à vol d’oiseau", () => {

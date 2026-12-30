@@ -681,6 +681,19 @@ test("la barre suit les objets accessibles et garde chaque pile distincte", () =
   assert.equal(actions[4].kind, "battery");
 });
 
+test("le raccourci de la batterie annonce la charge perdue sans bloquer l’action", () => {
+  const items = [{ id:"pile", name:"Pile", kind:"battery", slot:"waist", qty:1, quick:true },
+    { id:"frontale", kind:"lamp", slot:"worn", qty:1, spare:"pile", chargePct:47 }];
+  const action = quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []).waist;
+  assert.equal(action.enabled, true);
+  assert.match(action.badge, /×1.*47 % perdus/);
+  assert.match(action.label, /dernier rechange.*47 %/);
+  Object.assign(items[1], { chargePct:100, chargeFull:false });
+  assert.match(quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []).waist.badge, /99 % perdus/);
+  items[1].chargeFull = true;
+  assert.doesNotMatch(quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []).waist.label, /dernier rechange/);
+});
+
 test("la ceinture et les fixations rapides montrent tous les objets sans doubler les commandes dédiées", () => {
   const items = [
     { id: "bar", slot: "bag", kind: "food" },

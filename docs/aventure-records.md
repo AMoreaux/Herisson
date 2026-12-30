@@ -54,6 +54,8 @@ Le suivi garde son propre inventaire, ses gouttes et sa progression depuis un d�
 
 Pendant le suivi vérifié, seul le serveur déclenche les imprévus. Il suspend la marche à la seconde de l’incident et transmet la question en cours au carnet, sans révéler les prochains tirages. Le navigateur conserve les commandes suivantes tant que la session reste ouverte. Ta décision passe avant elles. Une réponse liée à un autre épisode est refusée. Le soin doit être disponible dans les deux inventaires.
 
+À la reprise, le serveur calcule la [récupération pendant une absence](aventure-marche.md#récupérer-pendant-une-absence) entre sa dernière écriture et le début du nouveau lot de commandes. Il retire la durée du lot pour éviter de compter deux fois la marche ou le repos. Changer l’heure de l’appareil ne donne aucun crédit au suivi vérifié. Même si la nausée est passée, une question déjà enregistrée par le serveur attend toujours une réponse. Un arrêt choisi lors d’un imprévu vérifié se termine en jeu, y compris si la réponse doit être retransmise.
+
 En cas de chute ou de blessure, le carnet affiche aussi la cause quand le moteur a pu la déterminer. Le suivi accepte les anciens incidents sans cette précision. Une fois la décision prise, la même tentative peut continuer.
 
 Si une coupure survient pendant une nuit ou une sieste au refuge, le réveil peut apparaître avant la fin du repos vérifié. Reprends le suivi et reste à l’intérieur, jeu en marche, le temps de terminer le repos. Le serveur décompte uniquement les secondes validées sur place. La coupure ne donne aucun crédit de repos et le réveil ne clôt la sortie qu’une fois.

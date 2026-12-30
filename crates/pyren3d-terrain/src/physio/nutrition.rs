@@ -194,17 +194,14 @@ impl Nutrition {
         deficit.min(allowance).min((0.55 - h.gastric_l).max(0.))
     }
 
-    pub fn tick(
+    fn update_load(
         &mut self,
-        fuel: &mut Fuel,
-        mut hydration: Option<&mut Hydration>,
+        fuel: &Fuel,
+        hydration: Option<&Hydration>,
         plan: &Strategy,
         load: Stress,
         dt: f64,
-    ) {
-        if !dt.is_finite() || dt <= 0. {
-            return;
-        }
+    ) -> f64 {
         let Stress {
             intensity,
             heat,
@@ -214,7 +211,7 @@ impl Nutrition {
         let mut sweat = Minerals::default();
         let mut water = 0.;
         let mut dry = 0.;
-        if let Some(h) = hydration.as_ref() {
+        if let Some(h) = hydration {
             water = h.gastric_l;
             self.urine_l = h.urine_l;
             self.balance_l = h.balance_l();
@@ -248,6 +245,59 @@ impl Nutrition {
             + 0.3 * self.dilution_risk;
         self.gut_load = approach(self.gut_load, strain, dt, 240., 600.);
         self.recovery_s = (self.recovery_s - dt).max(0.);
+        water
+    }
+
+    fn symptoms(&self) -> GutState {
+        if self.recovery_s > 0. {
+            GutState::Recovering
+        } else if self.gut_load >= 0.55 {
+            GutState::Nausea
+        } else if self.gut_load >= 0.25 {
+            GutState::Bloating
+        } else {
+            GutState::Comfortable
+        }
+    }
+
+    /// An unattended stop allows existing symptoms to subside. It cannot
+    /// trigger vomiting or add symptom seconds to the recorded outing.
+    pub(crate) fn recover(
+        &mut self,
+        fuel: &Fuel,
+        hydration: Option<&Hydration>,
+        plan: &Strategy,
+        tolerance: f64,
+        dt: f64,
+    ) {
+        let previous = self.gut_load;
+        self.update_load(
+            fuel,
+            hydration,
+            plan,
+            Stress {
+                tolerance,
+                ..Stress::default()
+            },
+            dt,
+        );
+        self.gut_load = self.gut_load.min(previous);
+        self.severe_s = 0.;
+        self.gut_state = self.symptoms();
+    }
+
+    pub fn tick(
+        &mut self,
+        fuel: &mut Fuel,
+        mut hydration: Option<&mut Hydration>,
+        plan: &Strategy,
+        load: Stress,
+        dt: f64,
+    ) {
+        if !dt.is_finite() || dt <= 0. {
+            return;
+        }
+        let water = self.update_load(fuel, hydration.as_deref(), plan, load, dt);
         self.severe_s = if self.gut_load >= 0.85 && self.recovery_s == 0. {
             self.severe_s + dt
         } else {
@@ -265,17 +315,14 @@ impl Nutrition {
             self.severe_s = 0.;
             self.vomiting_count += 1;
             GutState::Vomiting
-        } else if self.recovery_s > 0. {
-            GutState::Recovering
-        } else if self.gut_load >= 0.55 {
-            self.nausea_s += dt;
-            GutState::Nausea
-        } else if self.gut_load >= 0.25 {
-            self.bloating_s += dt;
-            GutState::Bloating
         } else {
-            GutState::Comfortable
+            self.symptoms()
         };
+        match self.gut_state {
+            GutState::Nausea => self.nausea_s += dt,
+            GutState::Bloating => self.bloating_s += dt,
+            _ => {}
+        }
         if self.penalty() > 0.01 {
             self.limited_s += dt;
         }

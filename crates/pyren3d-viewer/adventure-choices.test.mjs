@@ -3,6 +3,46 @@ import assert from "node:assert/strict";
 import { comparison, renderBook, routePreview } from "./adventure-carnet.js";
 import { itinerary } from "./adventure-inventory.js";
 import { effortPreview } from "./adventure-guide.js";
+import { objectiveImpact, sleepImpact } from "./adventure-expeditions.js";
+import { impactNote, napImpact } from "./adventure-alerts.js";
+
+test("L’abandon distingue l’effort de l’expédition, les défis et les conséquences de groupe", () => {
+  const s = { journey: { pin: "col:1", expeditionProgress: { distanceM: 8200, ascentM: 412.9 } },
+    status: { objective: { id: "col:1", name: "Port de Vénasque" } } };
+  assert.equal(objectiveImpact(s, "col:1"), null);
+  const abandon = objectiveImpact(s, "", "La tentative à deux prendra fin.");
+  assert.equal(abandon.confirm, "Abandonner");
+  assert.match(abandon.lines.join(" "), /8,2 km.*D\+ 412 m.*prime.*Vénasque.*totaux.*à deux/);
+  s.journey.pin = "isard";
+  const replace = objectiveImpact(s, "dplus1500");
+  assert.equal(replace.confirm, "Remplacer");
+  assert.match(replace.lines.join(" "), /première observation/);
+  assert.doesNotMatch(replace.lines.join(" "), /412|Vénasque/);
+  s.journey.pin = "dplus1500";
+  assert.match(objectiveImpact(s, "").lines.join(" "), /gardes ton D\+.*actif.*1 500 m/);
+  s.journey.pin = "";
+  assert.equal(objectiveImpact(s, "col:1"), null);
+});
+
+test("La nuit réunit les objectifs menacés et épargne les débuts d’exploits automatiques", () => {
+  const s = { status: {}, distance: 27000, ascent: 999, journey: {
+    stageGoals: [{ distanceM: 30000, ascentM: 2000 }, { ascentM: 2500 }, { z2S: 3600 }] } };
+  assert.equal(sleepImpact(s), null);
+  s.ascent = 1800;
+  assert.deepEqual(sleepImpact(s).lines, ["27 / 30 km et D+ 1 800 / 2 000 m", "D+ 1 800 / 2 500 m"]);
+  s.status = { quest: "dplus1500", climbed: 1, z2S: 2880, z2TargetS: 3600 };
+  s.distance = 9500;
+  s.ascent = 1;
+  s.journey.stageGoals.push({ distanceM: 10000, maxZone: 2 });
+  const impact = sleepImpact(s);
+  assert.deepEqual(impact.lines, ["D+ 1 / 1 500 m", "48 / 60 min en Z2 continue", "9,5 / 10 km sans dépasser Z2"]);
+  assert.match(impact.hint, /sieste.*interrompt/);
+  assert.equal(napImpact({ z2S: 200 }), "");
+  assert.equal(napImpact({ z2S: 0, z2TargetS: 900 }), "");
+  assert.match(napImpact(s.status), /48 min.*60 min.*zéro.*gardes ton D\+/);
+  assert.equal(impactNote(""), "");
+  assert.doesNotMatch(impactNote("<img src=x>"), /<img/);
+});
 
 test("L’aperçu d’effort est réservé à l’Aventure et ne promet ni arrêt ni vitesse garantie", () => {
   const s = { adventure: true, intensity: 65 };
@@ -12,6 +52,10 @@ test("L’aperçu d’effort est réservé à l’Aventure et ne promet ni arrê
   assert.doesNotMatch(effortPreview({ ...s, swimming: true }, 0), /Marche/);
   assert.equal(effortPreview(s, 65), "");
   assert.equal(effortPreview({ ...s, adventure: false }, 85), "");
+  s.actual = 2;
+  s.journal = { z2DistanceM: 21000, z2TargetS: 3600, z2S: 73 };
+  assert.match(effortPreview(s, 75), /21 km.*Z2 max/);
+  assert.match(effortPreview(s, 38), /reste en Z2/);
 });
 
 const report = { at: 100, distanceM: 250, ascentM: 10, assisted: true, cause: "déficit hydrique persistant" };
@@ -53,6 +97,18 @@ test("Une traversée interrompue garde les étapes et annonce le classement avan
   assert.match(itinerary(s), /Hors classement · Secours.*étape 1.*sans chrono.*Guider vers l’étape 1/s);
   saved.elapsed = 45;
   assert.doesNotMatch(itinerary(s), /sans chrono/);
+});
+
+test("L’abandon annonce les étapes et le chrono perdus, sauf chrono déjà annulé par un secours", () => {
+  const saved = { elapsed: 3661, plan: { traverse: true, ids: ["a", "b", "c"], completed: 2 } };
+  const s = { stages: { places: [], saved, confirm: true }, status: {} };
+  assert.match(itinerary(s), /Étapes validées.*2 \/ 3.*01:01:01.*première étape.*chrono ne sera pas classé/s);
+  assert.match(itinerary(s), /Tes visites, tes records et ta sortie restent enregistrés.*plan-cancel.*plan-clear/s);
+  saved.elapsed = null;
+  assert.match(itinerary(s), /Hors classement · Secours.*première étape/s);
+  assert.doesNotMatch(itinerary(s), /chrono ne sera pas classé/);
+  saved.plan.completed = 3;
+  assert.doesNotMatch(itinerary(s), /première étape|Abandonner la traversée/);
 });
 
 test("Le secours distingue l’expédition suivie, la porte voisine et la traversée", () => {

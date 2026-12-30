@@ -1080,6 +1080,17 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 .av-kits h3 { overflow-wrap: anywhere; }
 .av-kits .av-line { font-size: 13px; }
 .av-kit-confirm[open] { --pad: 18px; height: fit-content; }
+.av-impact {
+  display: block;
+  margin-block: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ffbf8a;
+  overflow-wrap: anywhere;
+}
+#av-impact-detail p { margin: 0; }
+#av-impact-detail p + p { margin-top: 6px; }
+#av-impact-detail .av-kit-transfer p:first-child { color: #ffbf8a; font-weight: 700; }
 .av-kit-transfer {
   margin-block: 10px;
   padding: 10px 12px;
@@ -2047,6 +2058,8 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 }
 #av-celebration small { color: #ffd579; text-transform: uppercase; letter-spacing: .08em; }
 #av-celebration strong { font-size: 18px; }
+#av-celebration .av-award { grid-template-columns: 64px 1fr; }
+#av-celebration .av-award svg { width: 100%; height: auto; stroke: none; }
 #av-celebration span { color: #c9ddea; font-size: 13px; }
 #av-celebration button[data-av=feats] {
   display: block;
@@ -2543,32 +2556,12 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
   margin-top:10px;
   accent-color:#6adfbe;
 }
-.av-achievement-head, .av-loot {
-  display:flex;
-  align-items:center;
-  gap:10px;
-}
-.av-achievement-head { justify-content:space-between; }
-.av-dialog .av-achievement-head button { font-size:var(--av-small); padding:8px; }
-.av-feat-switch {
-  position:sticky;
-  top:0;
-  z-index:1;
-}
-.av-achievements article {
-  display:grid;
-  grid-template-columns:1fr auto;
-  padding:12px 0;
-  border-bottom:1px solid var(--av-line);
-}
-.av-achievements article strong { color:#6adfbe; }
-.av-loot { grid-column:1/-1; margin-top:8px; flex-wrap:wrap; gap:6px; }
+.av-loot { display:flex; align-items:center; grid-column:1/-1; margin-top:8px; flex-wrap:wrap; gap:6px; }
 .av-dialog .av-loot button { padding:2px; background:#183548; border-radius:8px; }
 .av-dialog .av-loot [aria-pressed=true] { border-color:var(--av-gold); background:#3c3630; }
 .av-loot button .av-art { width:40px; height:40px; }
 .av-loot [data-locked=true] .av-art { filter:grayscale(1); opacity:.65; }
 .av-loot small { width:100%; overflow-wrap:anywhere; }
-.av-achievements .av-loot :is(small, [data-av=manage]) { order:-1; }
 .av-dialog .av-loot [data-av=manage] { width:100%; }
 .av-loot:has([data-av=loot]:first-of-type[aria-pressed=false]) [data-av=manage] { display:none; }
 @media (max-width:720px) {

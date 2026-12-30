@@ -69,6 +69,58 @@ badges! {
         ROPE: "Première cordée",
         TOGETHER: "Premier sommet en cordée",
     },
+    "Exploration" => {
+        LAKES_3: "Miroirs d’altitude",
+        LAKES_10: "Dix lacs d’azur",
+        PASSES_3: "Par-delà les cols",
+        PASSES_10: "Dix passages",
+        TOUR: "Tour d’horizon",
+        GRAND_TOUR: "Grand tour du massif",
+        LEGENDS_3: "Trio légendaire",
+        LEGENDS_15: "Les quinze géants",
+    },
+    "Retours au refuge" => {
+        RETURN: "Retour au bercail",
+        RETURNS_5: "Le chemin du refuge",
+    },
+}
+
+// Keep stage warnings and awards on the same thresholds. Cumulative badges
+// and the immediate Z5 badge have no progress to lose at the end of a stage.
+#[derive(Clone, Copy)]
+enum StageGoal {
+    Z2Time(u32),
+    Z2Distance(u32),
+    Ascent(u32),
+    Traverse(u32, u32),
+}
+
+const STAGE_GOALS: &[(&str, StageGoal)] = &[
+    (QUARTER, StageGoal::Z2Time(900)),
+    (EASY_10, StageGoal::Z2Distance(10000)),
+    (CLIMB, StageGoal::Ascent(1000)),
+    (HOUR, StageGoal::Z2Time(3600)),
+    (HALF, StageGoal::Z2Distance(21000)),
+    (VERTICAL, StageGoal::Ascent(2500)),
+    (TRAVERSE, StageGoal::Traverse(30000, 2000)),
+];
+
+impl StageGoal {
+    fn eligible(self, outing: &Outing) -> bool {
+        !matches!(self, Self::Z2Distance(_)) || outing.peak_zone <= 2
+    }
+
+    fn reached(self, outing: &Outing, run: &Sortie) -> bool {
+        let session = &run.rt.session;
+        match self {
+            Self::Z2Time(s) => outing.z2_s >= s,
+            Self::Z2Distance(m) => session.distance_m >= f64::from(m),
+            Self::Ascent(h) => session.ascent_m >= f64::from(h),
+            Self::Traverse(m, h) => {
+                session.distance_m >= f64::from(m) && session.ascent_m >= f64::from(h)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -90,7 +142,86 @@ pub(super) fn game_day(at: f64) -> i64 {
     i64::from(c.year) * 10000 + i64::from(c.month) * 100 + i64::from(c.day)
 }
 
+// Stamps are keyed by site, so revisiting a place cannot advance the collection.
+#[derive(Default)]
+struct Passport {
+    lakes: usize,
+    passes: usize,
+    peaks: usize,
+    huts: usize,
+    legendary: usize,
+    returns: usize,
+}
+
+impl Passport {
+    const LEGENDARY_PEAKS: usize = 15;
+
+    // Both the simulation and the medal display use these same counters and goals.
+    fn goals(&self) -> [(&'static str, &'static str, usize, usize); 10] {
+        let tour = |n: usize| {
+            [self.lakes, self.passes, self.peaks, self.huts]
+                .into_iter()
+                .map(|count| count.min(n))
+                .sum()
+        };
+        [
+            (LAKES_3, "lac", self.lakes, 3),
+            (LAKES_10, "lac", self.lakes, 10),
+            (PASSES_3, "col", self.passes, 3),
+            (PASSES_10, "col", self.passes, 10),
+            (TOUR, "tour", tour(1), 4),
+            (GRAND_TOUR, "tour", tour(3), 12),
+            (LEGENDS_3, "legendary", self.legendary, 3),
+            (
+                LEGENDS_15,
+                "legendary",
+                self.legendary,
+                Self::LEGENDARY_PEAKS,
+            ),
+            (RETURN, "return", self.returns, 1),
+            (RETURNS_5, "return", self.returns, 5),
+        ]
+    }
+}
+
 impl Journey {
+    fn passport(&self) -> Passport {
+        let mut counts = Passport {
+            returns: self.autonomous_returns as usize,
+            ..Passport::default()
+        };
+        for stamp in self.stamps.values() {
+            match stamp.kind.as_str() {
+                "lac" => counts.lakes += 1,
+                "col" => counts.passes += 1,
+                "refuge" => counts.huts += 1,
+                "sommet" => {
+                    counts.peaks += 1;
+                    counts.legendary += usize::from(stamp.rarity == "Légendaire");
+                }
+                _ => {}
+            }
+        }
+        counts
+    }
+
+    pub(super) fn passport_goals(&self) -> Value {
+        self.passport()
+            .goals()
+            .into_iter()
+            .map(|(title, kind, value, target)| (title.to_owned(), json!([kind, value, target])))
+            .collect()
+    }
+
+    pub(super) fn passport_awards(&mut self) {
+        let passport = self.passport();
+        self.summit_awards(passport.peaks);
+        for (title, _, value, target) in passport.goals() {
+            self.award(value >= target, title);
+        }
+        self.cap |= passport.legendary >= Passport::LEGENDARY_PEAKS;
+    }
+
     pub fn last_success(&self) -> &(u64, String) {
         &self.last_success
     }
@@ -129,6 +260,11 @@ impl Journey {
             .is_some_and(|s| game_day(at) <= s.last_paid_day.unwrap_or_else(|| game_day(s.at)))
     }
 
+    fn expedition_progress(&self) -> Option<(f64, f64)> {
+        self.expedition_start
+            .map(|(m, h)| ((self.distance_m - m).max(0.), (self.ascent_m - h).max(0.)))
+    }
+
     /// Same scale for the outbound estimate and the validated arrival.
     pub fn expedition_bonus(
         &self,
@@ -138,9 +274,7 @@ impl Journey {
         legendary: bool,
     ) -> (&'static str, u64) {
         let covered = if self.pin == id {
-            self.expedition_start.map_or(0., |(m, h)| {
-                (self.distance_m - m).max(0.) + 10. * (self.ascent_m - h).max(0.)
-            })
+            self.expedition_progress().map_or(0., |(m, h)| m + 10. * h)
         } else {
             0.
         };
@@ -309,19 +443,11 @@ impl Journey {
                 last_visit: visit,
             },
         );
-        let count = self.stamps.values().filter(|s| s.kind == kind).count();
+        self.passport_awards();
         match kind {
-            "sommet" => {
-                self.summit_awards(count);
-                self.cap |= self
-                    .stamps
-                    .values()
-                    .filter(|s| s.rarity == "Légendaire")
-                    .count()
-                    >= 15;
-            }
             "refuge" => {
-                self.award(count >= 1, HUT);
+                let count = self.stamps.values().filter(|s| s.kind == kind).count();
+                self.award(true, HUT);
                 self.award(count >= 3, HUTS_3);
             }
             "lac" => {
@@ -415,7 +541,7 @@ impl Journey {
         }
     }
 
-    pub(super) fn summit_awards(&mut self, count: usize) {
+    fn summit_awards(&mut self, count: usize) {
         self.award(count >= 1, PEAK);
         self.award(count >= 3, PEAKS_3);
         self.award(count >= 5, PEAKS_5);
@@ -442,24 +568,49 @@ impl Journey {
         self.distance_awards();
         self.ascent_awards();
         self.award(self.outing.peak_zone == 5, ZONE_5);
-        self.award(self.outing.z2_s >= 900, QUARTER);
-        self.award(
-            run.rt.session.distance_m >= 10000. && self.outing.peak_zone <= 2,
-            EASY_10,
-        );
-        self.award(run.rt.session.ascent_m >= 1000., CLIMB);
-        self.award(self.outing.z2_s >= 3600, HOUR);
-        self.award(
-            run.rt.session.distance_m >= 21000. && self.outing.peak_zone <= 2,
-            HALF,
-        );
-        self.award(run.rt.session.ascent_m >= 2500., VERTICAL);
-        self.award(
-            run.rt.session.distance_m >= 30000. && run.rt.session.ascent_m >= 2000.,
-            TRAVERSE,
-        );
+        for &(title, goal) in STAGE_GOALS {
+            self.award(
+                goal.eligible(&self.outing) && goal.reached(&self.outing, run),
+                title,
+            );
+        }
         self.award(self.experience.rank(0) == 5, UPHILL);
         self.award(self.experience.rank(7) == 5, ENDURANCE);
+    }
+
+    /// Full details for the private notebook only, never for a replay or a save.
+    pub fn add_goal_progress(&self, journey: &mut Value) {
+        journey["expeditionProgress"] = self
+            .expedition_progress()
+            .map_or(Value::Null, |(m, h)| json!({"distanceM":m, "ascentM":h}));
+        journey["stageGoals"] = Value::Array(
+            STAGE_GOALS
+                .iter()
+                .copied()
+                .filter(|(title, goal)| goal.eligible(&self.outing) && !self.earned(title))
+                .map(|(title, goal)| match goal {
+                    StageGoal::Z2Time(s) => json!({"title":title,"z2S":s}),
+                    StageGoal::Z2Distance(m) => json!({"title":title,"distanceM":m,"maxZone":2}),
+                    StageGoal::Ascent(h) => json!({"title":title,"ascentM":h}),
+                    StageGoal::Traverse(m, h) => json!({"title":title,"distanceM":m,"ascentM":h}),
+                })
+                .collect(),
+        );
+    }
+
+    /// Only the next eligible targets are needed on the live HUD.
+    pub fn add_z2_progress(&self, status: &mut Value) {
+        status["z2S"] = json!(self.outing.z2_s);
+        for &(title, goal) in STAGE_GOALS {
+            let (field, target) = match goal {
+                StageGoal::Z2Time(s) => ("z2TargetS", s),
+                StageGoal::Z2Distance(m) => ("z2DistanceM", m),
+                _ => continue,
+            };
+            if status.get(field).is_none() && goal.eligible(&self.outing) && !self.earned(title) {
+                status[field] = json!(target);
+            }
+        }
     }
 
     /// Only a confirmed multiplayer event can award one of these.

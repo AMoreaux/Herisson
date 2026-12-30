@@ -1,3 +1,4 @@
+import { exploits } from "./adventure-feats.js";
 import { character } from "./adventure-character.js";
 import { skillAtlas } from "./adventure-skills.js";
 import { renderFlightLog } from "./adventure-flight-log.js";
@@ -7,9 +8,9 @@ import { refuge } from "./adventure-services.js";
 import { awakening } from "./adventure-night.js";
 import { wardrobe } from "./adventure-wardrobe.js";
 import { esc } from "./course.js";
-import { challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
+import { ascentAtRisk, ascentLeft, ascentRule, challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
 import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { art, daylightMargin, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { daylightMargin, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -549,7 +550,10 @@ function training(t, skills = []) {
 function returnWarning(s) {
   const target = trackedExpedition(s);
   const bonus = s.journey.pendingReturn;
-  return (bonus ? note("Secours ou décès · prime de retour annulée (" + drops(bonus) + ").") : "") +
+  const ascent = ascentAtRisk(s.status);
+  return (s.journey.pin === "dplus1500" ? `<p class="av-note" ${ascent ? "" : "hidden"}>
+    <b data-ascent-risk>${ascent}</b> · En cas de secours ou de décès, le défi repartira à zéro. Ton D+ total restera acquis.</p>` : "") +
+    (bonus ? note("Secours ou décès · prime de retour annulée (" + drops(bonus) + ").") : "") +
     (target ? note("Secours ou décès · fin de l’expédition vers " + target + ".") : "") +
     (s.status?.traverse ? note("La traversée pourra continuer hors classement.") : "");
 }
@@ -844,53 +848,6 @@ function gallery({ journey: j, records = {} }) {
   </div>`;
 }
 
-function exploits({ journey: j, pack, here }, { completed, section }) {
-  const earned = new Set(j.achievements);
-  const groups = [...(j.badgeGroups || [])].sort(([a], [b]) => Number(a === "Défis difficiles") - Number(b === "Défis difficiles"));
-  const remaining = groups.flatMap(([, titles]) => titles).filter(title => !earned.has(title)).length;
-  const done = !remaining || (!!completed && earned.size > 0);
-  const rewards = new Map();
-  for (const item of pack?.shop || []) {
-    if (!item.requirement || item.consumable) continue;
-    for (const title of item.requirement.split(" ou ")) {
-      if (!rewards.has(title)) rewards.set(title, []);
-      rewards.get(title).push(item);
-    }
-  }
-  const feat = title => {
-    const items = rewards.get(title) || [];
-    const bag = title === "1 km" && items.find(item => item.id === "salomon-adv-skin-5");
-    const withdraw = bag && earned.has(title) && here?.guarded && bag.available && bag.unlocked && !bag.owned && !bag.seller && !bag.price && !bag.sponsored;
-    const loot = (bag ? [bag, ...items.filter(item => item !== bag)] : items).map(item => {
-      const status = item.owned ? "Obtenu" : item.unlocked ? item.seller || "À retirer au refuge"
-        : item.verified && earned.has(title) ? "À valider en suivi vérifié" : "Verrouillé";
-      return { item, label: esc((item === bag ? "Sac de 5 L · " : "") + item.name + " · " + status) };
-    });
-    return `<article${bag ? " data-first-km" : ""}><b>${esc(title)}${bag ? " cumulé" : ""}</b>${earned.has(title) ? '<strong aria-label="Accompli">✓</strong>' : ""}
-      ${loot.length ? `<div class="av-loot">
-        ${loot.map(({ item, label }, index) => `<button data-av="loot" aria-label="${label}" title="${label}"
-          aria-pressed="${index === 0}" data-locked="${!item.unlocked && !item.owned}">${art(item)}</button>`).join("")}
-        <small aria-live="polite">${loot[0].label}</small>
-        ${withdraw ? button("manage", "Retirer au coffre", bag.id, 'data-stock="reserve"') : ""}
-      </div>` : ""}</article>`;
-  };
-  const total = earned.size + remaining;
-  const titles = section === "first-km" && earned.has("1 km") ? ["1 km", ...[...earned].filter(t => t !== "1 km")] : [...earned];
-  return `<nav class="av-tabs av-feat-switch" aria-label="Exploits">
-    ${button("feat-list", "À accomplir · " + remaining, "todo", 'aria-pressed="' + !done + '"' + (!remaining ? " disabled" : ""))}
-    ${button("feat-list", "Accomplis · " + earned.size, "done", 'aria-pressed="' + !!done + '"' + (!earned.size ? " disabled" : ""))}
-    </nav>
-    <section class="av-achievements">
-    <div class="av-achievement-head"><b>${earned.size} / ${total} exploits</b>${button("rewards", "Historique des gains")}</div>
-    <progress aria-label="Exploits accomplis" max="${total || 1}" value="${earned.size}"></progress>
-    ${!remaining ? note("Tous les exploits sont accomplis !") : ""}
-    ${done ? titles.map(feat).join("") : groups.map(([group, titles]) => {
-      const pending = titles.filter(title => !earned.has(title));
-      return pending.length ? `<h3>${esc(group)}</h3>${pending.map(feat).join("")}` : "";
-    }).join("")}
-  </section>`;
-}
-
 export const chapters = { book: "Objectifs", outings: "Journal", collections: "Collections", guide: "Guide" };
 
 function chapter(current, body) {
@@ -921,7 +878,7 @@ export function suggestChallenge(s, status = s?.status) {
   const quests = challenges(s);
   const climb = quests.find(q => q.id === "dplus1500");
   if (climb && status.climbed >= 1000 && status.climbed < 1500 && status.light >= 0.55) return {
-    ...climb, hint: "Avant la nuit · Vérifie tes réserves et le temps de retour.",
+    ...climb, hint: "Vérifie tes réserves et le temps de retour.",
     action: status.room ? ["pin", "Démarrer", climb.id] : ["pack", "Vérifier mon sac"],
   };
   if (!s.ambition && earned("3 km") && earned("500 m D+") && !earned("Premier sommet")) return {
@@ -949,8 +906,8 @@ function objectives(s) {
   const site = status.objective;
   const target = quests.find(q => q.id === j.pin) || (!site?.id || site.id === j.pin ? site : null);
   const climbed = status.climbed ?? s.ascent ?? 0;
-  const ascent = `<progress data-ascent aria-label="Dénivelé avant la nuit" max="1500" value="${climbed}"></progress>
-    <small data-ascent-left>Encore ${num(Math.max(0, 1500 - climbed))} m D+</small>`;
+  const ascent = `<progress data-ascent aria-label="Dénivelé de l’étape" max="1500" value="${climbed}"></progress>
+    <small data-ascent-left>${ascentLeft(climbed)}</small>${note(ascentRule)}`;
   const mainGoal = !!(j.pin && target);
   const primarySummit = !mainGoal && s.ambition && !s.ambition.done;
   const choice = suggestChallenge(s);

@@ -4,6 +4,58 @@ mod expedition;
 
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
+fn verified_absence_uses_only_the_host_gap_before_the_batch() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    let start = 1_798_675_200_000i64;
+    let batch = |now: i64, previous: Option<(&State, i64)>, steps: usize| {
+        let inputs = vec![json!({"aim":records::HOSPICE_POS,"effort":65,"boost":false}); steps];
+        let request = serde_json::from_value(json!({
+            "protocol":PROTOCOL, "trip":"absence", "now":now,
+            "previousAt":previous.map(|(_, at)| at),
+            "previous":previous.map(|(s, _)| serde_json::to_string(s).unwrap()),
+            "line":records::HOSPICE, "team":1, "roster":"", "inputs": inputs
+        }))
+        .unwrap();
+        let reply = simulate(&world, request).unwrap();
+        serde_json::from_str::<State>(reply["saved"].as_str().unwrap()).unwrap()
+    };
+    let restore = |s: &State| {
+        aventure::restore(s.snapshot.clone(), 1_798_675_200., SimWeather::None).unwrap()
+    };
+    let mut saved = batch(start, None, 0);
+    let mut run = restore(&saved);
+    run.rt.state.glycogen_g = 40.;
+    run.rt
+        .fuel
+        .eat_grams(&run.rt.engine.params.alimentation, 90., Default::default());
+    run.rt.fatigue.legs = 0.8;
+    saved.snapshot = aventure::save(&run, &Default::default());
+
+    // The last 10 seconds are steps. A 65-second round trip leaves a gap
+    // below the one-minute threshold, exactly like a normal short batch.
+    // Keep the weather identical across the two replays.
+    let now = start + 65_000;
+    let early = batch(now, Some((&saved, start)), 33);
+    let normal = batch(now, Some((&saved, now - 11_000)), 33);
+    assert_eq!(
+        restore(&early).rt.fatigue.legs,
+        restore(&normal).rt.fatigue.legs
+    );
+    let later = start + 8 * 3_600_000;
+    let back = batch(later, Some((&saved, start)), 1);
+    let rested = restore(&back);
+    assert_eq!(rested.clock_s, 1);
+    assert_eq!(rested.rt.session.distance_m, 0.);
+    assert_eq!(back.journey.drops, saved.journey.drops);
+    assert!(rested.rt.fuel.pending_g() < 0.01);
+    assert!(rested.rt.state.glycogen_g <= 40.);
+    assert!(rested.rt.state.dietary.available_g > 89.);
+    assert!(rested.rt.fatigue.legs < 0.01);
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
 fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
     let world = World::load(&dir).unwrap();
@@ -13,6 +65,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
         simulate(
             &world,
             Batch {
+                previous_at: None,
                 protocol: PROTOCOL,
                 trip: "camp".into(),
                 now,
@@ -583,6 +636,7 @@ fn replay_pitch(
         simulate_with(
             &world,
             Batch {
+                previous_at: None,
                 protocol: PROTOCOL,
                 trip: "sacs".into(),
                 now: 1_798_675_200_000,
@@ -717,6 +771,7 @@ fn traverse_uses_stamped_huts_and_cumulative_movement_only() {
         simulate(
             &world,
             Batch {
+                previous_at: None,
                 protocol: PROTOCOL,
                 trip: "private-trip".into(),
                 previous,

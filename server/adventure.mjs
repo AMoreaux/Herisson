@@ -154,6 +154,7 @@ export function verification({
       award: fresh ? null : row.award,
       belay: fresh ? null : row.belay,
       now: row.now,
+      previousAt: fresh ? null : row.at,
       previous: checkpoint,
       roster: row.roster,
       team: row.team,

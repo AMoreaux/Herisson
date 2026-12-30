@@ -541,6 +541,25 @@ fn ground_risks(
 }
 
 impl Events {
+    pub(super) fn after_absence(&mut self, run: &Sortie) {
+        if self.verified.is_none() && !run.rt.nutrition.hold_food() {
+            self.gut_alert = false;
+            if self.pending.is_some_and(|q| q.kind == Incident::Gut) {
+                self.pending = None;
+            }
+            // A saved answer can still be waiting for the host to apply it.
+            // Both sides must serve that decision on the simulation clock.
+            if self.last_answer.is_none()
+                && self
+                    .effect
+                    .as_ref()
+                    .is_some_and(|e| e.kind == Incident::Gut)
+            {
+                self.effect = None;
+            }
+        }
+    }
+
     pub(super) fn valid(&self, at: u32) -> bool {
         self.blanket_until.saturating_sub(at) <= cold::BLANKET_S
             && self.pending.is_none_or(|q| q.at == at)

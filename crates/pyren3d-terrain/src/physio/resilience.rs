@@ -101,6 +101,16 @@ impl Resilience {
         self.damage += (1. - self.damage) * -(-dose).exp_m1();
     }
 
+    fn release_if_recovered(&mut self) {
+        if self.pressure < 0.1 {
+            self.attempted = false;
+            self.walking = false;
+            if self.recovery_s == 0. {
+                self.cause = None;
+            }
+        }
+    }
+
     fn respond(&mut self, cause: Cause, severity: f64, tolerance: f64, recovery: f64, dt: f64) {
         // A single bad sample cannot end a race. Give a runner time to drink,
         // absorb food or recover, even after the first forced stop.
@@ -114,13 +124,8 @@ impl Resilience {
             self.pressure -= dt * recovery / 1800.;
         }
         self.pressure = self.pressure.clamp(0., 1.);
-        if self.pressure < 0.1 {
-            self.attempted = false;
-            self.walking = false;
-            if self.recovery_s == 0. {
-                self.cause = None;
-            }
-        } else if self.pressure >= 0.30 {
+        self.release_if_recovered();
+        if self.pressure >= 0.30 {
             self.walking = true;
         }
         if self.pressure >= 0.55 && !self.attempted {
@@ -179,6 +184,24 @@ impl Realiste {
         if !(dt > 0. && dt.is_finite()) || self.resilience.retired.is_some() {
             return;
         }
+        let (cause, severity, tolerance, recovery) = self.strain(r, moving, dt);
+        self.resilience
+            .respond(cause, severity, tolerance, recovery, dt);
+    }
+
+    /// Time away may clear a forced stop, but cannot create a new one,
+    /// cause a retirement or add to the recorded stop duration.
+    pub(super) fn recover_resilience(&mut self, r: &Readout, dt: f64) {
+        let (_, severity, _, recovery) = self.strain(r, false, dt);
+        let s = &mut self.resilience;
+        s.recovery_s = (s.recovery_s - dt).max(0.);
+        if severity == 0. {
+            s.pressure = (s.pressure - dt * recovery / 1800.).max(0.);
+        }
+        s.release_if_recovered();
+    }
+
+    fn strain(&mut self, r: &Readout, moving: bool, dt: f64) -> (Cause, f64, f64, f64) {
         let skills = self
             .profile
             .as_ref()
@@ -258,7 +281,7 @@ impl Realiste {
         let severity = (peak + 0.45 * combined - 0.10).max(0.)
             * (1. + 0.35 * self.fatigue.thermal + 0.20 * wear + 0.25 * s.debt());
         let tolerance = 1. + 0.20 * endurance + 0.15 * recovery;
-        s.respond(cause, severity, tolerance, 0.35 + relief, dt);
+        (cause, severity, tolerance, 0.35 + relief)
     }
 }
 

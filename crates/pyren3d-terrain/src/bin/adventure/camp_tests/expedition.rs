@@ -171,6 +171,7 @@ impl<'a> Trek<'a> {
         simulate_with(
             self.world,
             Batch {
+                previous_at: None,
                 protocol: PROTOCOL,
                 trip: "seven".into(),
                 now: self.now,

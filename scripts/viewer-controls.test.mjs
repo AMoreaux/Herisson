@@ -227,7 +227,9 @@ for (const engine of [chromium, webkit]) {
             const action = JSON.parse(raw);
             if (action.action === "hud-now") return JSON.stringify(window.live);
             window.actions.push(action);
+            if (action.op === "hand-plan") return JSON.stringify({ moves:[{id:"flask", slot:"bag", seconds:3}] });
             if (action.op === "info") return JSON.stringify({
+              filteredSource: !!window.live.quick.fill?.raw,
               habits: ["watch", "laces"], journey: { drops: 300 }, status: {},
               pack: window.pack ?? { items: [{ id: "snack", name: "Barre", kind: "food", qty: 2, slot: "bag", retrieveS: 12 }] },
             });
@@ -388,6 +390,51 @@ for (const engine of [chromium, webkit]) {
           { action: "adventure", op: "move", id: "snack-9", fromSlot: "hand", slot: "bag", side: "left" },
           { action: "adventure", op: "move", id: "flask", slot: "bag" },
         ]);
+
+        // Refilling can affect a partially used flask even if it is tucked in the pack.
+        await page.evaluate(() => {
+          window.pack.items[0].capacityMl = 500;
+          window.live.quick.fill = { raw:true, allowed:true };
+          document.body.dataset.trailLive = "source";
+        });
+        const fill = page.locator("#rh-quick-fill");
+        const confirm = page.getByRole("dialog", { name: "Remplir sans traiter ?" });
+        const fills = () => page.evaluate(() => window.actions.filter(a => a.op === "fill").length);
+        await press(fill);
+        assert.match(await confirm.innerText(), /300 ml d’eau potable/);
+        await press(confirm.getByText("Annuler"));
+        assert.equal(await fills(), 0);
+        await press(fill);
+        await page.evaluate(() => { window.pack.items[0].waterMl = 175; });
+        await press(confirm.getByText("Remplir quand même"));
+        await page.locator("#rh-limit", { hasText:"le contenu du sac a changé" }).waitFor();
+        assert.equal(await fills(), 0);
+        await press(fill);
+        assert.match(await confirm.innerText(), /175 ml d’eau potable/);
+        await press(confirm.getByText("Remplir quand même"));
+        await page.waitForFunction(() => window.actions.some(a => a.op === "fill"));
+        assert.equal(await fills(), 1);
+        await page.evaluate(() => {
+          window.pack.items[0].waterMl = 0;
+          document.body.dataset.trailLive = "empty";
+        });
+        await press(fill);
+        assert.equal(await fills(), 2);
+
+        // When the hands are busy, the same warning belongs in the stow prompt.
+        await page.evaluate(() => {
+          const gear = window.live.quick.equipment;
+          gear.handErrors = { fill:"Libère une main." };
+          window.pack.items[0].waterMl = 300;
+          document.body.dataset.trailLive = "blocked";
+        });
+        await page.locator("#rh-quick-fill[data-hand-lock]").waitFor();
+        await press(fill);
+        const plan = page.locator("#rh-tools-choice");
+        assert.match(await plan.innerText(), /300 ml d’eau potable/);
+        assert.ok(await plan.getByText("Annuler").evaluate(el => el === document.activeElement));
+        await press(plan.getByText("Annuler"));
+        assert.equal(await fills(), 2);
       }
     });
 

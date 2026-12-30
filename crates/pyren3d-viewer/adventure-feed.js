@@ -1,4 +1,4 @@
-import { tipText } from "./adventure-guide.js";
+import { tipText, zoneImpact } from "./adventure-guide.js";
 import { drop, drops, num, questArt } from "./adventure-ui.js";
 
 const kinds = {
@@ -69,7 +69,8 @@ export function trailEvents(announce, progress, context = () => ({})) {
       return;
     }
     const before = previous;
-    previous = { totals, now, trip: s.walkName, outing: j.trip, weather: s.weather };
+    previous = { totals, now, trip: s.walkName, outing: j.trip, weather: s.weather,
+      z2S: j.z2S, z2TargetS: j.z2TargetS, z2DistanceM: j.z2DistanceM };
     if (!before || j.trip !== before.outing || totals[0] < before.totals[0]) met = false;
     if (!before || totals[0] < before.totals[0]) {
       seen.clear();
@@ -89,6 +90,8 @@ export function trailEvents(announce, progress, context = () => ({})) {
           announce({ kind: "milestone", name: markerLabel(m, axis) });
       }
     }
+    if (j.z2S < before.z2S || j.z2TargetS !== before.z2TargetS) seen.delete("streak");
+    if (j.z2DistanceM !== before.z2DistanceM) seen.delete("distance");
     if (s.paused || s.idlePaused) return;
     if (j.room || j.rest || j.camp || j.distress || j.incident) {
       reset(totals);
@@ -103,6 +106,14 @@ export function trailEvents(announce, progress, context = () => ({})) {
       return;
     }
     elapsed += Math.min(2000, Math.max(0, now - before.now));
+    // A warning delayed by the general cooldown could arrive after the loss.
+    const risk = zoneImpact(s, seen);
+    if (risk) {
+      if (risk.distance) seen.add("distance");
+      if (risk.streak) seen.add("streak");
+      lastCue = elapsed;
+      announce({ kind: "context", name: risk.name });
+    }
     const eta = s.adventureEtaS, day = s.daylightS;
     const late = !s.walkPaused && s.walkRemaining > 0 && Number.isFinite(eta) &&
       Number.isFinite(day) && day > 0 && eta > day;
@@ -230,25 +241,33 @@ function celebrations(controls) {
     timer = null;
     box.replaceChildren();
     if (!queue.length) return;
-    const { kind, labels, family, reward } = queue.shift();
+    const { kind, labels, family, badge } = queue.shift();
     const card = document.createElement("div");
-    const icon = family ? questArt(family) : `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>`;
-    card.innerHTML = icon + "<small></small><strong></strong>" + (reward
-      ? '<button type="button" data-av="feats" data-section="first-km" aria-label="1 km cumulé · Voir le sac de 5 L"></button>'
+    const icon = badge ? '<svg aria-hidden="true" viewBox="0 0 160 148"><use href="assets/refuge-quests.svg#laureate"/></svg>'
+      : family ? questArt(family) : `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>`;
+    card.innerHTML = icon + "<small></small><strong></strong>" + (badge
+      ? '<button type="button" data-av="feats"></button>'
       : "<span></span>");
+    if (badge) {
+      card.className = "av-award";
+      const link = card.querySelector("button");
+      link.dataset.feat = badge;
+      link.setAttribute("aria-label", badge === "1 km" ? "1 km cumulé · Voir le sac de 5 L" : "Voir la médaille · " + badge);
+    }
     if (family) {
       card.className = "av-stamp";
       window.dispatchEvent(new Event("adventure-stamp"));
     }
     if (kind === "visit") card.className = "av-welcome";
     labels.forEach((text, index) => card.children[index + 1].textContent = text);
+    if (badge && badge !== "1 km") card.lastElementChild.textContent = (labels[2] || "Voir la médaille") + " ›";
     box.append(card);
     timer = setTimeout(next, 4200);
   }
   return {
     box,
-    push(kind, labels, family, reward) {
-      queue.push({ kind, labels, family, reward });
+    push(kind, labels, family, badge) {
+      queue.push({ kind, labels, family, badge });
       if (!timer) next();
     },
     dismissReward() {
@@ -356,7 +375,7 @@ export function mountFeed(controls, progress) {
       if (moments.length > 12) moments.pop();
     }
     const labels = event && highlight(event);
-    if (labels) return awards.push(event.kind, labels, event.family, firstKm(event.kind, event.name));
+    if (labels) return awards.push(event.kind, labels, event.family, event.kind === "badge" && event.name);
     clearTimeout(timer);
     const now = performance.now();
     advanceFeed(rows, now, event);

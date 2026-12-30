@@ -593,7 +593,7 @@ Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, san
 
 En marche, les glucides digérés économisent le glycogène. Au repos dans un refuge et pendant une nuit au bivouac, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité.
 
-Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et quatre heures au refuge. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 70 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
+Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et quatre heures au refuge. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 70 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Si tu interromps la partie, le carnet garde les quantités en attente et tient compte du [temps passé au repos](#récupérer-pendant-une-absence) à ton retour.
 
 ## Quand le personnage a froid
 
@@ -649,7 +649,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
 
-Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédition active, ton sommet personnel prend cette place s’il reste à atteindre. Au début de l’aventure, le carnet te guide vers le premier refuge. Le défi des 1 500 m de D+ indique ce qu’il reste à monter.
+Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédition active, ton sommet personnel prend cette place s’il reste à atteindre. Au début de l’aventure, le carnet te guide vers le premier refuge. Pour le défi des **1 500 m de D+**, le bouton **Objectif · avant de dormir** affiche ta progression. Le carnet indique ce qu’il reste à monter et ce qui remet le compteur à zéro.
 
 Après le tutoriel ou en exploration libre, touche **Objectif** sur le terrain pour retrouver cette page. Le bouton rappelle l’expédition, le retour au refuge après un sommet, le trajet suivi ou la prochaine étape de ta progression. Il laisse la place au guide, aux passages techniques et à la carte en grand.
 
@@ -672,7 +672,27 @@ Dans **Carnet > Collections**, quatre cartes indiquent les lieux visités, les e
 
 Pour retrouver le sac de 5 L, ouvre **Exploits > Accomplis > 1 km cumulé**. Dans un refuge gardé, une fois le succès validé, choisis **Retirer au coffre**. Vérifie la destination du sac, puis confirme avec **Retirer gratuitement**.
 
-Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Choisis **Accomplis** pour retrouver tes succès. Touche une vignette sous un exploit pour voir le matériel associé et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+Dans **Carnet > Collections > Exploits**, le palmarès s’ouvre sur **Accomplis** dès ta première médaille. La barre dorée mesure ta collection entière. La ligne en dessous indique combien d’exploits te séparent du prochain statut. Par exemple, avec 23 succès reconnus, tu es Expert et il t’en manque 3 pour devenir Vétéran.
+
+Touche une médaille, puis **Mettre à l’honneur** pour l’afficher en tête du palmarès et sur ta fiche **Personnage**. Touche à nouveau l’étoile pour la retirer de la fiche. Ce choix reste dans ton navigateur pour ce personnage, le temps de la session si le stockage est bloqué. Il ne change ni les gains ni la sauvegarde synchronisée.
+
+La fiche des premières découvertes reprend le nom et la date du premier tampon ou de la première observation correspondante. Pour les collections de lacs, de cols et de sommets légendaires, elle indique le lieu et la date du tampon qui complète la série. Le jeu ne conserve pas de date pour chaque exploit. **Cette sortie** signale les médailles encore présentes dans les douze derniers temps forts de la session.
+
+Un petit sac indique que du matériel est associé à l’exploit. Touche une vignette ou utilise les flèches pour voir chaque objet et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes.
+
+Avant ta première médaille, tu arrives sur **À accomplir**. Les défis sont regroupés par thème, avec les défis difficiles en dernier. Les jauges bleues indiquent ce qu’il te reste pour les prochains succès de distance et de dénivelé cumulés. Ces compteurs se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+
+Les dix médailles d’**Exploration** et de **Retours au refuge** récompensent des parcours que tu peux réaliser en plusieurs sorties. Tes tampons et tes retours déjà enregistrés comptent à la reprise de ta sauvegarde. Ces succès peuvent te faire changer de statut sans verser à nouveau les primes.
+
+| Collection | Première médaille | Deuxième médaille |
+| --- | --- | --- |
+| Lacs distincts | **Miroirs d’altitude** à 3 lacs | **Dix lacs d’azur** à 10 |
+| Cols distincts | **Par-delà les cols** à 3 cols | **Dix passages** à 10 |
+| Diversité des lieux | **Tour d’horizon** avec 1 lac, 1 col, 1 sommet et 1 refuge | **Grand tour du massif** avec 3 lieux distincts de chaque catégorie |
+| Sommets légendaires distincts | **Trio légendaire** à 3 sommets | **Les quinze géants** pour les 15 sommets emblématiques, dont certains exigent une cordée |
+| Retours autonomes | **Retour au bercail** à la première prime de retour encaissée | **Le chemin du refuge** au cinquième retour primé |
+
+Pour les deux tours, tu peux choisir l’ordre des visites. Les cabanes et les gîtes ne remplacent pas un refuge. Pour compter un retour, entre au refuge avec une prime de sommet en attente. Plusieurs sommets suivis d’une seule entrée au refuge comptent pour un seul retour. Les secours annulent la prime en attente.
 
 Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Collections > Faune** et les lieux découverts dans **Passeport**.
 
@@ -1029,13 +1049,33 @@ Pour rejoindre le sentier et pour le quitter près de la destination, le GPS pr�
 
 Quand tu suis un itinéraire vers ton objectif, le bandeau de guidage affiche le nom du lieu et la distance restante sur le trajet. La ligne **Expédition** indique alors le type de lieu et son altitude si elle est connue. Si tu interromps le guidage, le bandeau conserve le nom du lieu. La distance à vol d’oiseau reste consultable dans la fiche et revient dans le résumé si tu annules le trajet ou choisis une autre destination. La boussole conserve sa flèche. Son libellé réapparaît si tu replies le panneau ou passes aux jauges.
 
-Touche **Enregistrer ma sortie** où tu veux. **Pause** dans ce panneau suspend les compteurs et le profil. Tu peux continuer à marcher. **Reprendre l’enregistrement** relance le chrono et les mesures. Si tu as aussi interrompu le guidage, **Reprendre le guidage** relance la marche vers la destination. La pause du jeu fige toute la simulation. **Terminer** enregistre le bilan et ouvre **Carnet > Journal**. Les 50 dernières sorties y figurent avec leur profil, avant les bilans de récupération et les anciennes traces. Si une expédition est active, le bilan confirme qu’elle continue. Le profil relève l’altitude environ tous les 10 m de marche et à chaque changement de mètre affiché en escalade. Il simplifie les longues traces pour limiter la taille de la sauvegarde.
+Touche **Enregistrer ma sortie** où tu veux. **Pause** dans ce panneau suspend les compteurs et le profil. Tu peux continuer à marcher. **Reprendre l’enregistrement** relance le chrono et les mesures. Si tu as aussi interrompu le guidage, **Reprendre le guidage** relance la marche vers la destination. La pause du jeu arrête aussi le personnage et permet de [récupérer pendant une absence](#récupérer-pendant-une-absence). **Terminer** enregistre le bilan et ouvre **Carnet > Journal**. Les 50 dernières sorties y figurent avec leur profil, avant les bilans de récupération et les anciennes traces. Si une expédition est active, le bilan confirme qu’elle continue. Le profil relève l’altitude environ tous les 10 m de marche et à chaque changement de mètre affiché en escalade. Il simplifie les longues traces pour limiter la taille de la sauvegarde.
 
 La mention **Expéditions au refuge** accompagne la suggestion de rejoindre le premier refuge et l’accès à la porte lorsque tu n’as pas d’objectif. Pour démarrer ou remplacer une expédition, entre dans un refuge gardé et ouvre **Expéditions**. Il faut franchir la porte, même pour les défis et les lieux déjà visités. Le gardien propose aussi de nouveaux lieux. Prépare ton sac, puis touche **En solo** ou **Accepter sans partir** selon les options disponibles. Une sortie commence si nécessaire. Une sortie déjà en cours ou en pause reste telle quelle. La distance à vol d’oiseau t’indique la proximité du lieu. Seule l’arrivée validée par le jeu compte. En chemin, la fiche donne accès au trajet, à la faune ou aux aptitudes selon l’objectif. Pour arrêter la quête, touche **Abandonner** puis **Confirmer l’abandon**. L’abandon conserve ta sortie et ses compteurs. Le guidage reste disponible séparément.
 
 Depuis **Carnet > Journal**, **Terminer et voir le bilan** clôt aussi une sortie en pause. Le bilan s’ouvre sur la dernière sortie. Tu peux rester au refuge et conserver ton expédition.
 
-Changer de trajet, entrer au refuge ou faire une sieste conserve la sortie et l’expédition. Une nuit complète clôt la sortie et garde la quête. Les secours interrompent la sortie et annulent une expédition vers un lieu. Les défis conservent leurs propres conditions. Les 1 500 m de montée doivent être cumulés avant la nuit ou les secours, indépendamment de l’enregistrement. Terminer et recommencer une sortie ne donne ni récupération ni nouvelle prime. La sauvegarde conserve aussi une pause d’enregistrement. Les anciennes parties reprennent en exploration avec leur éventuel objectif.
+Changer de trajet, entrer au refuge ou faire une sieste conserve la sortie et l’expédition. Une nuit complète clôt la sortie et garde la quête. Les secours interrompent la sortie et annulent une expédition vers un lieu. Terminer et recommencer une sortie ne donne ni récupération ni nouvelle prime. La sauvegarde conserve aussi une pause d’enregistrement. Les anciennes parties reprennent en exploration avec leur éventuel objectif.
+
+Le défi des **1 500 m de D+** se fait en une seule étape, indépendamment de l’enregistrement. Une nuit au refuge, même de 4 h, une nuit au bivouac ou une intervention des secours ouvre une nouvelle étape. Le défi reste actif et son compteur repart à zéro. Ton D+ total reste acquis. La tombée de la nuit et la sieste conservent ta progression.
+
+Si tu as déjà commencé à monter pour ce défi, le jeu te rappelle ton D+ avant de lancer une nuit, demi-pension comprise. Choisis **Annuler** pour garder ta progression ou **Dormir quand même** pour terminer l’étape. L’écran **SOS** signale aussi la remise à zéro avant l’appel, sans ajouter de confirmation pendant le décompte de détresse.
+
+### Avant de confirmer une décision
+
+Quand plusieurs conséquences s’appliquent à la même action, le jeu les regroupe. **Annuler** laisse la partie en l’état. Le décompte des secours passe toujours en priorité.
+
+- **Dormir au refuge ou au bivouac** termine l’étape. Le rappel du défi D+ apparaît dès que tu as commencé à monter. Pour éviter une confirmation après quelques pas, les exploits automatiques encore accessibles apparaissent à partir de la moitié de chaque seuil. Par exemple, à 27 km et 1 800 m de D+, tu vois les deux compteurs de l’exploit de 30 km et 2 000 m. Les exploits déjà obtenus restent acquis.
+- **Abandonner ou remplacer l’objectif** d’un lieu remet à zéro l’effort pris en compte pour sa prime. Le jeu indique la distance et le D+ depuis le choix du lieu. Abandonner le défi D+ conserve le dénivelé de l’étape, mais il faudra activer le défi avant de franchir 1 500 m. Pour l’isard, le défi doit être actif dès la première observation.
+- **Se désencorder ou quitter le groupe** pendant une traversée vérifiée en cordée fait perdre le classement collectif, même si vous vous réencordez. L’avertissement dépend du dernier état confirmé par le serveur. **Abandonner la traversée** rappelle le nombre d’étapes et, si la tentative peut encore être classée, le chrono en cours.
+- **Remplir sans traiter** peut rendre non potable l’eau déjà présente dans les flasques entamées. Vérifie la quantité indiquée avant de mélanger. Une flasque pleine conserve son eau.
+
+Certaines informations apparaissent directement près de la commande, sans interrompre ton geste.
+
+- **Effort**. Si les 10 ou 21 km sans dépasser la Z2 sont encore accessibles, le réglage de l’intensité rappelle la limite. En marchant, un message signale l’approche de la Z3 à deux points de pourcentage de la réserve cardiaque du seuil. Une montée rapide peut franchir la limite entre deux relevés.
+- **Sieste**. Quand une série continue en Z2 est en cours, tu vois sa durée avant de te reposer. La première seconde à l’arrêt peut déjà interrompre la série. La distance et le D+ de l’étape restent acquis.
+- **Batterie et boisson**. Remplacer la batterie consomme un rechange entier et sacrifie la charge restante. Ajouter de la poudre consomme une dose immédiatement, même dans une flasque vide.
+- **Parapente**. Avant de décoller, le jeu rappelle qu’à l’atterrissage, le chrono à pied s’arrête et la sortie mixte ne compte plus pour les records d’endurance.
 
 ## Partir en groupe
 
@@ -1124,6 +1164,14 @@ Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la port
 
 Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
+## Rencontrer d’autres joueurs
+
+Avec un compte connecté, ouvre **Personnage > Rencontres**. La touche **G** ouvre aussi cette fenêtre quand aucun menu n’est ouvert. Le massif accueille jusqu’à dix joueurs, toi compris. La liste compte uniquement les autres joueurs visibles dans le massif et s’actualise avec les positions reçues. Tu peux donc voir un joueur dans la liste même s’il est trop loin pour le saluer.
+
+À moins de 30 m, dehors ou dans le même refuge, choisis une phrase pour l’envoyer aussitôt. Vérifie le destinataire si vous êtes plusieurs. Tu peux aussi écrire à ton groupe à distance. Le message « On s’encorde ? » ne crée pas de groupe. Utilise **Inviter** pour proposer à un joueur de te rejoindre. Dehors, **Suivre** permet de marcher derrière lui. Ces interactions de proximité demandent que vous soyez tous les deux au sol, voile repliée.
+
+Dans **Ce que je partage**, désactive **Ma progression** pour garder ton statut, ton rang en montée et ton nombre de sommets privés. Ton nom, ta tenue et ta position restent visibles. Désactive **Mon personnage** pour devenir invisible. Tu ne vois alors plus les autres joueurs et ta cordée peut se retrouver en attente. **Masquer** à côté d’un nom retire seulement ce joueur de ton affichage.
+
 ## Gérer ses kits
 
 Au refuge gardé, ouvre **Équipement > Mes kits**. Si tu as déjà un kit, choisis **Nouveau**. La sélection reprend ta tenue, tes objets et leur rangement. Pour partir de zéro, choisis **Tout décocher**. Nomme le kit, puis ajuste les objets, leur emplacement et leur quantité. **Créer le kit** laisse ta tenue et ton sac intacts.
@@ -1138,7 +1186,7 @@ Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvr
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche la tenue illustrée et le contenu du sac et des poches. Sur téléphone, le personnage apparaît au-dessus du sac. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
-Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut.
+Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson.
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
@@ -1148,11 +1196,11 @@ La jauge dorée indique le nombre de succès nécessaires au prochain statut. Le
 
 Après le premier kilomètre, la carte peut aussi proposer le retrait du sac de 5 L. Si tu portes encore la ceinture de départ, **Retirer et équiper le sac de 5 L** range la ceinture au coffre. Décoche la case pour garder la ceinture sur toi et laisser le sac au coffre.
 
-Dans **Exploits**, choisis **À accomplir** pour voir les prochains succès et le matériel à débloquer, ou **Accomplis** pour retrouver tes réussites. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Touche le bandeau d’un succès pour ouvrir sa médaille dans **Exploits**. Un second message confirme l’activation du rang après un sommeil complet.
 
 Le carnet assombrit le décor 3D sans le flouter pour limiter les clignotements pendant le défilement. Le décor reste visible et peut continuer à bouger.
 
-À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
+À **30 succès distincts** parmi les 52 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 
 La **Boutique** affiche les consommables en vente au refuge, même à zéro goutte. Si le prix dépasse ton solde, tu peux consulter la fiche pour voir combien de gouttes il te manque. Le bouton **Acheter** reste désactivé. Les articles restent dans leur rayon quand ton solde change. Le coffre conserve tes stocks et le matériel à débloquer.
 
@@ -1172,11 +1220,19 @@ Quand tu retrouves une aventure sauvegardée, un rappel temporaire indique la de
 
 Après **3 minutes réelles sans déplacement ni interaction**, Aventure sauvegarde la partie et passe en **pause automatique** pour éviter que ton personnage continue à se refroidir ou à se déshydrater en ton absence. La marche au GPS et les actions dans le carnet relancent le délai. Un GPS bloqué ne suffit pas à le relancer. Le décompte repart de zéro après une sieste, un sommeil, une récupération, un changement d’équipement ou un imprévu à résoudre. Pour repartir, touche **Reprendre** sur le terrain, dans le carnet ou au refuge. Le soleil et la météo continuent à suivre l’heure du massif.
 
-Sur mobile, si tu changes d’application pendant une marche au GPS, la partie se sauvegarde et le personnage s’arrête. Quand tu reviens dans la même session, il repart vers la même destination sans rattraper le temps écoulé. Une pause volontaire ou automatique, un imprévu à résoudre ou une erreur de sauvegarde restent bloquants. Sur ordinateur, relance la marche avec **Lecture**.
-
 Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 3 gouttes par kilomètre et 5 par 100 m de montée. La transpiration ne rapporte rien. Une sortie de 10 km avec 800 m de montée rapporte 70 gouttes avant les primes. Le moteur conserve les fractions, les anciens tampons et le solde des sauvegardes.
 
 Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 25 gouttes par nouvelle espèce, 20 par lac, 30 par refuge, cabane ou gîte et 40 par col. Un sommet rapporte 60 gouttes sous 2 500 m, 100 à partir de 2 500 m, 150 à partir de 3 000 m ou 250 pour un sommet légendaire. La première ascension en cordée de chaque sommet ajoute 30 gouttes par joueur. Suivre une destination avant sa découverte ajoute 30 à 100 gouttes. Revenir un autre jour du jeu rapporte 20 % du montant de base, une fois par jour et par lieu.
+
+### Récupérer pendant une absence
+
+Si tu quittes Aventure après un gros repas, ton personnage continue à digérer. À la réouverture ou à la reprise du jeu après une pause, il retrouve aussi du souffle et de la force. Le jeu tient compte des interruptions d’au moins **une minute réelle**. Dix minutes d’absence valent 32 min 30 s de récupération, au même rythme que la marche. Le calcul s’arrête à huit heures simulées par interruption.
+
+Un retour rapide peut donc laisser une nausée. Une fois que le personnage peut remanger, la question locale **Troubles digestifs** se ferme. Les autres décisions et les questions du [suivi vérifié](aventure-records.md) restent en attente. Seuls les aliments et l’eau déjà avalés sont absorbés. Au refuge, les glucides disponibles reconstituent le glycogène. Dehors, ils restent disponibles pour le prochain effort.
+
+Ce repos laisse la position, les chronos et le sac intacts. Il ne rapporte ni gouttes ni expérience et n’ajoute ni froid ni transpiration. Une sieste, une nuit, une récupération lancée au refuge ou des secours en cours gardent leur propre décompte. Le jeu ne simule pas de repos en paroi, en nage ou en vol.
+
+Sur téléphone comme sur ordinateur, la marche au GPS peut continuer dans un onglet masqué. Le temps passé à marcher compte une seule fois. Pour te reposer dès maintenant, mets le jeu en **Pause** avant de changer d’application.
 
 ### Condition physique
 
@@ -1287,7 +1343,7 @@ La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe p
 
 ### Passer du téléphone à l’ordinateur
 
-Ouvre Aventure avec le même compte et choisis **Reprendre ici** si une session est active. L’autre appareil met le jeu en pause et tente d’envoyer tes derniers pas. Si tu vois **Derniers pas non confirmés**, tu peux annuler et rouvrir le jeu sur le premier appareil. Dans **Carnet**, touche le statut en bas puis **Synchroniser maintenant**. Attends **Synchronisé à…** avant de changer d’appareil.
+Ouvre Aventure avec le même compte et choisis **Reprendre ici** si une session est active. L’autre appareil met le jeu en pause et tente d’envoyer tes derniers pas. Si tu vois **Derniers pas non confirmés**, tu peux annuler et rouvrir le jeu sur le premier appareil. Dans **Carnet**, touche le statut en bas puis **Sauvegarder**. Attends **Sauvegardé à…** avant de changer d’appareil.
 
 Si tu choisis **Reprendre la dernière sauvegarde**, tu repars de la copie du compte. Les pas encore sur le téléphone peuvent manquer sur l’ordinateur. Si les deux progressions diffèrent au retour, compare le lieu, l’altitude, la distance, la durée et les gouttes avant de choisir. L’heure de l’appareil ne décide jamais de la version à garder. Le statut donne aussi accès à **Historique des sauvegardes**.
 

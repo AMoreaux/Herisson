@@ -2839,6 +2839,20 @@ fn quick_hands_never_fetch_from_reserve() {
 }
 
 #[test]
+fn quick_lamp_exposes_the_matching_spare_and_unrounded_charge_state() {
+    let mut p = Player::new();
+    p.buy("frontale-sprint");
+    let gear = p.pack.quick_gear();
+    assert_eq!(gear["items"][0]["spare"], "batterie-sprint");
+    assert_eq!(gear["items"][0]["chargeFull"], true);
+    p.ok(json!({"op":"light","mode":3}));
+    p.pack.tick(&mut p.run);
+    let gear = p.pack.quick_gear();
+    assert_eq!(gear["items"][0]["chargePct"], 100);
+    assert_eq!(gear["items"][0]["chargeFull"], false);
+}
+
+#[test]
 fn quick_light_equips_a_carried_lamp_and_switches_it_on() {
     let mut p = Player::new();
     p.buy(BAG);
