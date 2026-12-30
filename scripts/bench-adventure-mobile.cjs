@@ -65,6 +65,8 @@ async function exercise(samples) {
       const places = [
         { id: "hut", name: "Hospice", kind: "refuge", distance: 45, visited: true },
         { id: "peak", name: "Aneto", kind: "sommet", legendary: true, distance: 7000, referenceOnly: true },
+        { id: "cordier", name: "Pico Cordier", kind: "sommet", alt: 3266, distance: 6500, referenceOnly: true },
+        { id: "point", name: "Pointe 2293", kind: "sommet", alt: 2293, distance: 800, referenceOnly: true },
         { id: "fog", name: "La Rencluse", kind: "refuge", distance: 6000, referenceOnly: true },
       ];
       if (id) return JSON.stringify({ place: places.find(p => p.id === id) });
@@ -173,7 +175,7 @@ async function exercise(samples) {
   journal.rev++;
   tick(live);
   if (visits !== 2) throw Error("Unexpected pin refresh count");
-  for (const id of ["peak", "fog"]) {
+  for (const id of ["peak", "cordier", "point", "fog"]) {
     const pin = at("#av-visit-" + id);
     if (!pin.matches(".av-landmark.av-identified") || pin.getAttribute("aria-label") !== pin.textContent)
       throw Error("Missing landmark name in fog");

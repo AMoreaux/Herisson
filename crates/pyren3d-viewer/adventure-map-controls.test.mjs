@@ -59,8 +59,11 @@ test("en 2D une seule carte suit la session et seul un clic simple ordonne de ma
     t.after(() => previous === undefined ? delete globalThis[key] : globalThis[key] = previous);
   }
   const dataset = { renderMode: "2d" };
+  const context = new Proxy({
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }, { get: (target, key) => target[key] ?? (() => {}) });
   const canvas = Object.assign(new EventTarget(), {
-    clientWidth: 320, clientHeight: 600, setAttribute() {}, setPointerCapture() {}, getContext() {},
+    clientWidth: 320, clientHeight: 600, setAttribute() {}, setPointerCapture() {}, getContext: () => context,
   });
   let mounted = 0;
   globalThis.window = new EventTarget();
@@ -68,7 +71,8 @@ test("en 2D une seule carte suit la session et seul un clic simple ordonne de ma
     documentElement: { dataset }, createElement: () => canvas, getElementById: () => null,
     body: { append: () => mounted++ },
   };
-  globalThis.requestAnimationFrame = () => 1;
+  let paint;
+  globalThis.requestAnimationFrame = callback => { paint = callback; return 1; };
   const actions = [];
   const feedback = [];
   const map = fallbackMap((...args) => { actions.push(args); }, reason => feedback.push(reason), () => {});
@@ -88,6 +92,29 @@ test("en 2D une seule carte suit la session et seul un clic simple ordonne de ma
   assert.deepEqual(actions, [["info", { view: "map" }], ["map-walk", { xy: [-30, 20] }]]);
   map.control("map-layers", { bounds: [10, 20, 330, 220] });
   map.update({ ...s, camera: "map" });
+  // The label renderer receives exactly the same scale and origin as the
+  // terrain, even when fitting a trace and zooming between HUD updates.
+  paint();
+  const checkLabels = metres => {
+    const [op, data] = actions.at(-1);
+    assert.equal(op, "map-labels");
+    assert.deepEqual(data.screen, [320, 600]);
+    assert.equal(data.metres, metres);
+    assert.deepEqual(data.origin, projection([170, 120], [160, 350], metres).screen(0, 0));
+  };
+  checkLabels(1.3);
+  map.control("map-out");
+  paint();
+  checkLabels(1.3 / (1 / 1.5));
+  // The HUD resizes the scale bar after the gesture. Reserve its new bounds
+  // on the next frame, without repainting a stationary map on every tick.
+  paint = null;
+  map.update({ ...s, camera: "map" });
+  assert.equal(typeof paint, "function");
+  paint();
+  paint = null;
+  map.update({ ...s, camera: "map" });
+  assert.equal(paint, null);
   canvas.onpointerdown(pointer);
   canvas.onpointerup(pointer);
   assert.deepEqual(actions.at(-1), ["map-walk", { xy: [170, 120] }]);

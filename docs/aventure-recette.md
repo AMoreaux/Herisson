@@ -142,7 +142,7 @@ cargo test -p pyren3d-viewer --lib adventure_route -- --include-ignored
 
 ### Préparer une sortie depuis l’Hospice
 
-1. Choisir l’Aneto dans le passeport, suivre un défi et recharger. Les deux objectifs restent distincts et le sommet reste masqué sur la carte tant qu’il est inconnu.
+1. Choisir l’Aneto dans **Mon sommet**, suivre un défi et recharger. Les deux objectifs restent distincts. L’Aneto reste visible sur la carte sans gagner de tampon.
 2. Comparer les trois boucles chez le gardien. Vérifier leurs distances approximatives de 1,14, 2,05 et 4,03 km, puis les durées, la fatigue finale, le risque thermique et les provisions. La consultation laisse les jauges et les succès intacts.
 3. Déposer la flasque au coffre. Sur la grande boucle, ouvrir **Optimiser mon équipement**, fermer sans appliquer et vérifier le coffre. Appliquer ensuite, contrôler le solde et le nouveau bilan, puis comparer un sommet sous 3 000 m en aller-retour à un refuge en aller simple.
 4. Franchir 1 km et contrôler le déblocage dans le fil. Au retour, activer **Nouveautés**, retirer la polaire et vérifier qu’elle quitte la liste. Confirmer que les boucles de 2 et 4 km restent disponibles.
@@ -172,6 +172,12 @@ cargo test -p pyren3d-viewer --lib adventure_route -- --include-ignored
 1. Vérifier sur ordinateur et mobile qu’au départ la boussole indique le refuge, que la vue Carte est absente et que le carnet ne propose aucune carte. Marcher plus de 10 m et ouvrir le carnet. Les secteurs inexplorés restent masqués aux trois échelles.
 2. Noter le pourcentage parcouru et les tampons. Après 3 km cumulés, retirer gratuitement la carte locale et vérifier que le relief et les sentiers apparaissent sans progression supplémentaire. La déposer au coffre et vérifier que la trace et les lieux identifiés subsistent après rechargement.
 3. Équiper la montre. Vérifier la mini-carte, passer à la carte 3D puis revenir. Reprendre la trace en sens inverse. Le calcul vers un autre repère reste indisponible jusqu’à ce que le GPS de randonnée soit porté. Vérifier les conseils du gardien sans appareil.
+
+### Sommets sur la carte et dans le passeport
+
+1. Ouvrir la carte d’une partie neuve sur ordinateur et téléphone. À l’échelle de 500 m, cadrer la crête entre le Pico del Alba et la Maladeta. Vérifier que le Pico Cordier et le Pico Sayó sont sélectionnables même dans la brume. La fiche donne l’altitude et la distance sans proposer de trajet.
+2. Zoomer sous 500 m puis sous 200 m. Vérifier l’apparition des autres sommets nommés puis des pointes sans nom. Dézoomer pour vérifier leur disparition. Désactiver puis réactiver **Explorer > Calques et traces > Sommets**. Sur téléphone, choisir **Terrain** et ouvrir **Outils de la carte** pour accéder à ces commandes. Refaire le contrôle en carte 2D.
+3. Dans **Carnet > Collections > Passeport > Sommets**, vérifier les deux listes **À voir**. Compter 85 sommets de 3 000 m ou plus, dont le Pequeño Pico Portillón à exactement 3 000 m, et 343 autres, en incluant les sommets déjà repérés ou visités. Vérifier que la consultation ne change ni les tampons, ni les gouttes, ni le défi **Les quinze géants**.
 
 ### Matériel et secours
 

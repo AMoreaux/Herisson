@@ -213,6 +213,32 @@ export function summitGoal(s, edit = false) {
     <div class="av-summits">${summitChoices(s)}</div>`;
 }
 
+function placeAltitude(site) {
+  return site.alt == null ? "" : (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+}
+
+function summitPages(known, references) {
+  const pages = [];
+  if (known.length) pages.push({ id: "known", title: "Repérés et visités · " + known.length, html: known.join("") });
+  // Keep hundreds of map references compact. They grant neither a stamp nor guidance.
+  function group(id, title, peaks) {
+    if (!peaks.length) return;
+    const html = peaks.map(site => {
+      const access = site.access;
+      const limit = access?.closed || access?.minimum > 1 ? " · " + accessText(access) : "";
+      return `<div class="av-line av-summit-reference" data-row-key="${esc(site.id)}">
+        <span>${esc(site.name)}<br><small>${metres(site.distance)}${esc(limit)}</small></span>
+        <b>${placeAltitude(site)}</b>
+      </div>`;
+    }).join("");
+    pages.push({ id, title: "À voir · " + title + " · " + peaks.length, html });
+  }
+  references.sort((a, b) => b.alt - a.alt || a.distance - b.distance);
+  group("high", "3 000 m et plus", references.filter(p => p.alt >= 3000));
+  group("other", "Autres sommets", references.filter(p => p.alt == null || p.alt < 3000));
+  return reader("Sommets du passeport", pages);
+}
+
 function passport(s, family) {
   const focus = s.places.find(site => site.id && site.id === s.discovery);
   const category = family && s.places.some(site => site.kind === family) ? family : focus?.kind;
@@ -230,8 +256,9 @@ function passport(s, family) {
     const items = collection.filter((i) => i.kind === kind);
     if (!items.length) return "";
     const count = items.filter((i) => found.has(i.id)).length;
+    const references = kind === "sommet" ? items.filter(i => i.name && i.referenceOnly) : [];
     const listed = items
-      .filter((i) => i.name)
+      .filter((i) => i.name && !i.referenceOnly)
       .sort((a, b) => Number(b === focus) - Number(a === focus) || a.distance - b.distance)
       .map((site) => {
         const stamp = found.get(site.id);
@@ -275,11 +302,11 @@ function passport(s, family) {
           "</article>"
         );
       });
-    const mystery = items.length - listed.length;
+    const mystery = items.length - listed.length - references.length;
     const selected = category ? category === kind : filters.length === 0;
     filters.push(`<option value="${kind}"${selected ? " selected" : ""}>${label} · ${count} / ${items.length}</option>`);
     return `<section data-family="${kind}"${selected ? "" : " hidden"}>
-      ${listed.join("")}${silhouettes(items)}
+      ${references.length ? summitPages(listed, references) : listed.join("")}${silhouettes(items)}
       ${mystery ? note(mystery === 1 ? "1 lieu inconnu" : mystery + " lieux inconnus") : ""}
     </section>`;
   });
@@ -492,7 +519,7 @@ export function searchPlaces(s, value) {
   return (
     [...s.places, ...(s.sources || [])]
       .filter((x) => x.name && fold(x.name).includes(needle))
-      .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
+      .sort((a, b) => Number(!!a.referenceOnly) - Number(!!b.referenceOnly) || (a.distance ?? Infinity) - (b.distance ?? Infinity))
       .slice(0, 10)
       .map(
         (x) =>
@@ -504,14 +531,12 @@ export function searchPlaces(s, value) {
               ? x.potable
                 ? "Eau potable dans le jeu"
                 : "Eau non garantie"
-              : x.visited
-                ? "Visité"
-                : "Identifié") +
-              (x.alt != null ? " · " + (x.estimated ? "≈ " : "") + num(x.alt) + " m" : "") +
+              : x.referenceOnly ? "À voir" : x.visited ? "Visité" : "Identifié") +
+              (x.alt != null ? " · " + placeAltitude(x) : "") +
               (x.distance != null ? " · " + metres(x.distance) : ""),
           ) +
           (x.access ? note(accessText(x.access)) : "") +
-          (x.kind === "eau" ? "" : placeActions(s, x.id, x.visited)) +
+          (x.kind === "eau" || x.referenceOnly ? "" : placeActions(s, x.id, x.visited)) +
           "</article>",
       )
       .join("") || note("Aucun repère identifié sous ce nom.")

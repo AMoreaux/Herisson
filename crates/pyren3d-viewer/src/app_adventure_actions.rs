@@ -131,7 +131,8 @@ impl Adventure {
         let goal = site.target(p);
         json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
             "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,
-            "guarded":site.guarded(),"distance":distance(goal,p),"referenceOnly":true})
+            "guarded":site.guarded(),"distance":distance(goal,p),"referenceOnly":true,
+            "prize":site.prize()})
     }
     fn site_view(&self, site: &Site, p: [f64; 2]) -> Value {
         let goal = site.target(p);
@@ -446,18 +447,17 @@ impl Adventure {
                     .map(|s| {
                         if self.visible(&s.id) {
                             self.site_view(s, p)
+                        } else if view == "passport" && s.family == "sommet" {
+                            let mut peak = Self::map_reference(s, p);
+                            // Show party constraints without disclosing the approach.
+                            let access = self.journey.summit_access(run, &s.id);
+                            peak["access"] = json!({"minimum":access["minimum"],
+                                "surface":access["surface"],"closed":access["closed"]});
+                            peak
                         } else if view == "map" && crate::adventure_labels::landmark(s) {
                             Self::map_reference(s, p)
                         } else {
-                            let mut hidden=json!({"kind":s.family,"prize":s.prize()});
-                            if s.family=="sommet" {
-                                let access=self.journey.summit_access(run,&s.id);
-                                // No id, location, named passage or route geometry on a silhouette.
-                                hidden["access"]=json!({"level":access["level"],"minimum":access["minimum"],
-                                    "surface":access["surface"],"closed":access["closed"],
-                                    "light":access["light"],"crampons":access["crampons"],"axe":access["axe"]});
-                            }
-                            hidden
+                            json!({"kind":s.family,"prize":s.prize()})
                         }
                     })
                     .collect(),
@@ -753,6 +753,16 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "map-labels" && self.gpu.is_none() {
+            let screen = serde_json::from_value(v["screen"].clone()).map_err(|_| INVALID)?;
+            let [u, v0]: [f64; 2] =
+                serde_json::from_value(v["origin"].clone()).map_err(|_| INVALID)?;
+            let scale = v["metres"].as_f64().filter(|m| *m > 0.).ok_or(INVALID)?;
+            self.draw_adventure_labels(screen, scale, v["exploring"] == true, |[x, y]| {
+                Some(((u + x / scale) as f32, (v0 - y / scale) as f32))
+            });
+            return Ok(json!({"ok":true}));
+        }
         if op == "paraglider" {
             return self.paraglider_command(v);
         }
