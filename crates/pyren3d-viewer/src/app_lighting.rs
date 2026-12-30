@@ -147,6 +147,7 @@ impl App {
         let eye = self.camera.position;
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
         if let Some(gpu) = &mut self.gpu {
+            gpu.adventure_lighting = adventure.is_some() && self.dawn.is_none();
             gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
             let meteor_time = self.dawn.as_ref().and_then(|d| match d.story {
                 crate::parenthese::Story::Tale(crate::parenthese::Tale::Ember)
@@ -204,19 +205,6 @@ impl App {
                     base.azimuth_deg,
                 );
                 base = pyren3d_terrain::light_for(base.azimuth_deg, el, palette);
-            }
-            // US-30: the weather dims and greys it; the hour stays master.
-            if let Some(a) = self
-                .trail
-                .adventure
-                .as_ref()
-                .filter(|_| self.dawn.is_none() && base.elevation_deg < 0.)
-            {
-                let fill =
-                    (a.journey.ambient() as f32 * 0.11 + 0.07) * (-base.elevation_deg / 6.).min(1.);
-                for (channel, tint) in base.ambient.iter_mut().zip([0.72, 0.84, 1.0]) {
-                    *channel += fill * tint;
-                }
             }
             self.weather.base_light = Some(base);
             if let Some(gpu) = &mut self.gpu {

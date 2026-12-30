@@ -672,7 +672,9 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         let fill = mix(vec3<f32>(1.),vec3<f32>(0.94,1.02,1.12)*(1.08+0.29*n.y+0.13*n.x),diorama());
         let ink = color * (shade*fill+sky+0.72*beam*plane) + vec3<f32>(0.008,0.011,0.029);
         let rim = edge*beam*0.52 + sky*0.09*smoothstep(0.66,1.0,1.0-dot(n,view_dir));
-        return vec4<f32>(mix(ridge_tone(ink + rim + local_light)+beam_light,cave,frame.passage.w),1.0);
+        // Keep fire and lantern spill when the ambient fill fades.
+        let painted = ridge_tone(ink + rim + local_light) + local_light*(1.-frame.night.surface);
+        return vec4<f32>(mix(painted+beam_light,cave,frame.passage.w),1.0);
     }
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
@@ -687,7 +689,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         let tail = wrap - lambert;
         let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
         let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.052;
-        lit += color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim);
+        lit += color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim*frame.night.surface);
     }
     lit = mix(through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world),cave,frame.passage.w);
     return vec4<f32>(lit, 1.0);

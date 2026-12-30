@@ -104,6 +104,7 @@ struct FrameUniforms {
     sky_rotation: [[f32; 4]; 4],
     moon: [f32; 4],
     moon_light: [f32; 4],
+    night: crate::celestial::NightLight,
     camp: [f32; 4],
     lantern: [f32; 4],
     strike: [f32; 4],
@@ -181,6 +182,7 @@ pub struct Gpu {
     catalog: wgpu::Buffer,
     pub sky_rotation: Mat4,
     pub moon: crate::celestial::Moon,
+    pub adventure_lighting: bool,
     pub meteor: [[f32; 4]; 2],
     pub camp: [f32; 4],
     pub lantern: [f32; 4],
@@ -741,6 +743,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         catalog,
         sky_rotation: Mat4::IDENTITY,
         moon: Default::default(),
+        adventure_lighting: false,
         moon_shadow: [0.; 3],
         camp: [0.; 4],
         lantern: [0.; 4],
@@ -1619,6 +1622,21 @@ impl Gpu {
             ),
             _ => ([0.0; 4], Mat4::IDENTITY.to_cols_array_2d()),
         };
+        // Apply the current sky to a fresh copy after weather updates. Neither
+        // the cached solar light nor the simulation's visibility is changed.
+        let night = self.moon.night_light(
+            light.direction[1],
+            self.atmosphere[0],
+            self.adventure_lighting,
+        );
+        let surface = |c: [f32; 3]| c.map(|v| v * night.surface);
+        let sky = |c: [f32; 3]| c.map(|v| v * night.sky);
+        let mut ridge = crate::ridge_palette::palette(&light, self.atmosphere[0]);
+        for color in &mut ridge[..3] {
+            for channel in &mut color[..3] {
+                *channel *= night.sky;
+            }
+        }
         let uniforms = FrameUniforms {
             view_proj: view_proj.to_cols_array_2d(),
             inv_view_proj: inv_view_proj.to_cols_array_2d(),
@@ -1656,17 +1674,20 @@ impl Gpu {
                 },
                 self.wet,
             ],
-            zenith: rgb(light.palette.zenith, f32::from(crate::relief::diorama())),
-            horizon: rgb(light.palette.horizon, 0.0),
-            fog: rgb(light.palette.fog, 0.0),
+            zenith: rgb(
+                sky(light.palette.zenith),
+                f32::from(crate::relief::diorama()),
+            ),
+            horizon: rgb(sky(light.palette.horizon), 0.0),
+            fog: rgb(sky(light.palette.fog), 0.0),
             disc: rgb(light.palette.disc, light.disc_strength),
             sun_light: rgb(light.sun_light, 0.0),
             ambient: rgb(
-                light.ambient,
+                surface(light.ambient),
                 f32::from(cinema && self.materials.canopy_ready),
             ),
-            bounce: rgb(light.bounce, 0.0),
-            photo_gain: rgb(light.photo_gain, material_level),
+            bounce: rgb(surface(light.bounce), 0.0),
+            photo_gain: rgb(surface(light.photo_gain), material_level),
             shadow,
             light_view_proj,
             veg: {
@@ -1692,6 +1713,7 @@ impl Gpu {
             sky_rotation: self.sky_rotation.to_cols_array_2d(),
             moon: self.moon.disc,
             moon_light: self.moon.light,
+            night,
             camp: self.camp,
             lantern: self.lantern,
             strike: self.strike,
@@ -1701,7 +1723,7 @@ impl Gpu {
             } else {
                 [0.; 4]
             },
-            ridge: crate::ridge_palette::palette(&light, self.atmosphere[0]),
+            ridge,
             print_region: self.print_region,
             headlamps: self.headlamps,
             thermal_clouds: self.thermal_clouds,
