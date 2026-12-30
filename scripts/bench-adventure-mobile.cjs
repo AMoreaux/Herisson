@@ -733,11 +733,17 @@ async function exerciseStorageDrag(page, engine) {
     await pocketArt.waitFor();
     if (session) {
       // A vertical swipe on the label scrolls the panel without lifting the flask.
+      await page.locator(".av-storage-content").evaluate(panel => {
+        panel.addEventListener("scrollend", () => { window.storageScrolled = panel.scrollTop > 0; }, { once: true });
+      });
       const label = await start(page.locator(pocket + " span"));
       await move({ ...label, y: label.y - 36 });
       assert.equal(await tag.count(), 0);
       await release();
       await checkEnd([]);
+      // Raw touch coordinates must be measured after the native swipe settles.
+      await page.waitForFunction(() => window.storageScrolled);
+      await pocketArt.scrollIntoViewIfNeeded();
     }
     const flask = await start(pocketArt);
     await move({ ...flask, x: flask.x - 30 });
