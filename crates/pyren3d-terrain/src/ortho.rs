@@ -1,8 +1,8 @@
 //! PNOA orthophotos draped on the relief (US-17): the pure part.
 //!
-//! The viewer fetches 256 px JPEG tiles from the IGN Spain WMTS
+//! The viewer uses 256 px JPEGs from the IGN Spain WMTS
 //! (`OI.OrthoimageCoverage`, tile matrix set `GoogleMapsCompatible`, EPSG:3857)
-//! at run time. Everything here is free of the browser so it is tested
+//! via CloudFront or directly. Everything here is free of the browser so it is tested
 //! natively: Web Mercator, which WMTS tiles cover a terrain tile, the zoom per
 //! drawn tile, the reprojection constants handed to the shader, the detection
 //! of the French "no data" placeholder, the slot cache, the retry policy, and
@@ -41,7 +41,8 @@ pub const WMTS_ENDPOINT: &str = "https://www.ign.es/wmts/pnoa-ma";
 pub const WMTS_LAYER: &str = "OI.OrthoimageCoverage";
 pub const WMTS_MATRIX_SET: &str = "GoogleMapsCompatible";
 /// Credit line shown while a photo is visible (CC BY 4.0 scne.es).
-pub const ATTRIBUTION_PNOA: &str = "PNOA cedido por © Instituto Geográfico Nacional de España";
+pub const ATTRIBUTION_PNOA: &str =
+    "PNOA 2024 CC-BY 4.0 scne.es · © Instituto Geográfico Nacional de España / CNIG";
 pub const HABILLAGE_STORAGE_KEY: &str = "pyren3d.habillage";
 
 // ---------------------------------------------------------------------------
@@ -266,8 +267,7 @@ pub struct TerrainTileView {
     pub mesh_spacing_m: f64,
     /// Camera to the nearest point of the tile's box, metres.
     pub distance_m: f64,
-    /// Inside the view frustum. Hidden tiles keep what is loaded but fetch
-    /// nothing.
+    /// Inside the view frustum. Hidden tiles neither fetch nor pin images.
     pub visible: bool,
 }
 
@@ -296,6 +296,13 @@ pub struct FramePlan {
     pub bias: u8,
     /// WMTS tiles of the visible terrain tiles, most urgent first.
     pub wanted: Vec<WmtsKey>,
+}
+
+impl FramePlan {
+    /// Only these grids may reference texture layers this frame.
+    pub fn visible_tiles(&self) -> impl Iterator<Item = &TilePlan> {
+        self.tiles.iter().filter(|tile| tile.visible)
+    }
 }
 
 /// Distance from `camera` (east, up, north) to the box of a terrain tile.
@@ -1025,6 +1032,9 @@ pub struct SlotEntry {
     pub last_used: u64,
     pub arrived_s: f32,
     pub has_photo: bool,
+    /// PNOA was shown before the French half arrived. The CPU copy can be
+    /// pruned independently, so the GPU slot must remember it is incomplete.
+    pub awaiting_french: bool,
 }
 
 /// Least-recently-used texture layers under a byte budget and an entry cap.
@@ -1087,6 +1097,46 @@ impl SlotCache {
         }
     }
 
+    pub fn mark_awaiting_french(&mut self, key: WmtsKey) {
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.awaiting_french = true;
+        }
+    }
+
+    /// Resolve against the live cache, including the fade from a coarser tile.
+    pub fn cell(&self, key: WmtsKey, now_s: f32) -> CellBinding {
+        resolve_cell(key, &|k| self.get(k).map(|e| (e.layer, e.arrived_s)), now_s)
+    }
+
+    /// Reserve every requested layer, including those still downloading. Keep
+    /// visible transition images in the remaining space, nearest grids first.
+    /// A full cache must always be able to admit a missing requested tile.
+    /// Resolve the actual draw bindings *after* uploads, since an unreserved
+    /// transition layer may have been reused.
+    pub fn upload_pins(
+        &self,
+        plan: &FramePlan,
+        shown: &HashMap<TileId, WmtsRange>,
+        now_s: f32,
+    ) -> HashSet<WmtsKey> {
+        let mut pinned: HashSet<_> = plan.wanted.iter().copied().collect();
+        let mut visible: Vec<_> = plan.visible_tiles().collect();
+        visible.sort_by(|a, b| a.distance_m.total_cmp(&b.distance_m));
+        for tile in visible {
+            let range = shown.get(&tile.id).unwrap_or(&tile.range);
+            for key in range.keys() {
+                let cell = self.cell(key, now_s);
+                for source in [cell.primary, cell.fallback].into_iter().flatten() {
+                    if pinned.len() >= self.capacity {
+                        return pinned;
+                    }
+                    pinned.insert(source.key);
+                }
+            }
+        }
+        pinned
+    }
+
     /// A free layer, else the least recently used unpinned one. Returns the
     /// layer and the evicted key, or `None` when everything is pinned.
     pub fn allocate(
@@ -1101,6 +1151,7 @@ impl SlotCache {
             entry.last_used = frame;
             entry.arrived_s = arrived_s;
             entry.has_photo = has_photo;
+            entry.awaiting_french = false;
             return Some((entry.layer, None));
         }
         let (layer, evicted) = match self.free.pop() {
@@ -1119,6 +1170,7 @@ impl SlotCache {
                 last_used: frame,
                 arrived_s,
                 has_photo,
+                awaiting_french: false,
             },
         );
         Some((layer, evicted))
@@ -1929,6 +1981,143 @@ mod tests {
         // The entry cap applies too.
         assert_eq!(SlotCache::new(8, 1, 1_000_000, 5).capacity(), 5);
         assert_eq!(SlotCache::new(4, 1, 1_000_000, 50).capacity(), 4);
+    }
+
+    #[test]
+    fn incomplete_layer_survives_a_camera_move_until_replaced_or_recycled() {
+        let mut cache = SlotCache::new(1, 1, 1, 1);
+        let key = WmtsKey::new(16, 32883, 24154);
+        cache.allocate(key, 1, 0., false, &|_| false).unwrap();
+        cache.mark_awaiting_french(key);
+        cache.touch(key, 30);
+        assert!(cache.get(key).unwrap().awaiting_french);
+        cache.allocate(key, 31, 1., true, &|_| true).unwrap();
+        assert!(!cache.get(key).unwrap().awaiting_french);
+        cache.mark_awaiting_french(key);
+        let other = key.ancestor(1).unwrap();
+        cache.allocate(other, 32, 2., true, &|_| false).unwrap();
+        assert!(!cache.get(other).unwrap().awaiting_french);
+    }
+
+    fn grid(x: u32, cols: u32, rows: u32, visible: bool) -> TilePlan {
+        TilePlan {
+            id: TileId { level: 6, x, y: 0 },
+            zoom: 17,
+            range: WmtsRange {
+                z: 17,
+                col0: x,
+                row0: 0,
+                cols,
+                rows,
+            },
+            visible,
+            distance_m: 10. + f64::from(x),
+        }
+    }
+
+    #[test]
+    fn full_cache_releases_offscreen_layers_for_a_missing_visible_image() {
+        let visible = grid(0, 5, 6, true);
+        let plan = FramePlan {
+            tiles: vec![
+                visible,
+                grid(5, 6, 6, false),
+                grid(11, 5, 6, false),
+                grid(16, 1, 1, false),
+            ],
+            bias: 0,
+            wanted: visible.range.keys().collect(),
+        };
+        let shown = plan.tiles.iter().map(|t| (t.id, t.range)).collect();
+        let mut cache = SlotCache::new(96, 1, 96, 96);
+        // 29 visible images, 67 offscreen. The next visible image used to
+        // wait indefinitely since all 96 layers were pinned.
+        let missing = plan.wanted[0];
+        for key in plan.tiles.iter().flat_map(|t| t.range.keys()).skip(1) {
+            cache.allocate(key, 1, 0., true, &|_| false).unwrap();
+        }
+        assert_eq!(cache.len(), 96);
+        let pinned = cache.upload_pins(&plan, &shown, 1.);
+        assert_eq!(pinned.len(), 30);
+        let protected = |k| pinned.contains(&k);
+        assert!(cache.has_room(&protected));
+        let (_, evicted) = cache.allocate(missing, 2, 1., true, &protected).unwrap();
+        assert!(!protected(evicted.unwrap()));
+        assert!(plan.wanted.iter().all(|&key| cache.contains(key)));
+    }
+
+    #[test]
+    fn a_full_zoom_transition_reserves_targets_and_rebinds_recycled_layers() {
+        let near = grid(0, 1, 1, true);
+        let far = grid(1, 1, 1, true);
+        let plan = FramePlan {
+            tiles: vec![far, near],
+            bias: 0,
+            wanted: vec![WmtsKey::new(17, 0, 0), WmtsKey::new(17, 1, 0)],
+        };
+        let finer = |x| WmtsRange {
+            z: 18,
+            col0: x,
+            row0: 0,
+            cols: 2,
+            rows: 2,
+        };
+        let shown = HashMap::from([(near.id, finer(0)), (far.id, finer(2))]);
+        let mut cache = SlotCache::new(8, 1, 8, 8);
+        for key in shown.values().flat_map(|r| r.keys()) {
+            cache.allocate(key, 1, 0., true, &|_| false).unwrap();
+        }
+        // Every resident layer belongs to the old, still visible zoom. The
+        // two new images must fit without displacing any foreground source.
+        let pinned = cache.upload_pins(&plan, &shown, 1.);
+        assert_eq!(pinned.len(), 8);
+        assert!(finer(0).keys().all(|k| pinned.contains(&k)));
+        for &target in &plan.wanted {
+            let protected = |k| pinned.contains(&k);
+            assert!(cache.has_room(&protected));
+            let (layer, evicted) = cache.allocate(target, 2, 1., true, &protected).unwrap();
+            let old = evicted.unwrap();
+            assert!(finer(2).keys().any(|k| k == old));
+            // No stale reference to the layer now owned by a different image.
+            let cell = cache.cell(old, 1.);
+            if old.ancestor(1) == Some(target) {
+                assert_eq!(cell.primary.unwrap().layer, layer);
+            } else {
+                assert!(cell.primary.is_none());
+            }
+        }
+        for key in finer(0).keys().chain(finer(2).keys()) {
+            let source = cache.cell(key, 2.).primary.unwrap();
+            assert_eq!(Some(source.key), key.ancestor(source.dz));
+            assert_eq!(source.layer, cache.get(source.key).unwrap().layer);
+        }
+        assert!(plan.wanted.iter().all(|&key| cache.contains(key)));
+    }
+
+    #[test]
+    fn a_visible_ancestor_is_protected_until_the_last_child_fades_in() {
+        let tile = grid(0, 2, 1, true);
+        let plan = FramePlan {
+            tiles: vec![tile],
+            bias: 0,
+            wanted: tile.range.keys().collect(),
+        };
+        let shown = HashMap::from([(tile.id, tile.range)]);
+        let parent = plan.wanted[0].ancestor(1).unwrap();
+        let mut cache = SlotCache::new(3, 1, 3, 3);
+        cache.allocate(parent, 1, 0., true, &|_| false).unwrap();
+        for (frame, &key) in plan.wanted.iter().enumerate() {
+            let time = frame as f32 + 1.;
+            let pins = cache.upload_pins(&plan, &shown, time);
+            assert!(pins.contains(&parent));
+            cache
+                .allocate(key, frame as u64 + 2, time, true, &|k| pins.contains(&k))
+                .unwrap();
+            assert!(cache
+                .upload_pins(&plan, &shown, time + 0.1)
+                .contains(&parent));
+        }
+        assert!(!cache.upload_pins(&plan, &shown, 3.).contains(&parent));
     }
 
     #[test]
