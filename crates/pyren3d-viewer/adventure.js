@@ -1,3 +1,4 @@
+import { refreshPanel } from "./live-panel.js";
 import { assetUrl } from "./public-assets.js";
 import { illustratedRunner } from "./adventure-outfit.js";
 import { bindBatterySaver } from "./mobile.js";
@@ -27,7 +28,7 @@ import { refreshWardrobe } from "./adventure-wardrobe.js";
 import { navigation } from "./adventure-navigation.js";
 import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
-import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
+import { button, gearTime, drop, lanternTime, selectReading, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { ascentAtRisk, ascentLeft, expeditionCard, expeditionProgress, groupBriefing, objectiveImpact, previewOffers, sleepImpact, trackedExpedition, traverseStages } from "./adventure-expeditions.js";
 import {
@@ -745,7 +746,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     at(".av-notice").hidden = !text;
     if (text) timer = setTimeout(() => notice(""), 4700);
   }
-  let thumbnails;
+  let thumbnails, storageBindings;
   function showProducts() {
     thumbnails?.disconnect();
     const canvases = content.querySelectorAll("canvas[data-product]");
@@ -816,6 +817,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   let fromRoom = false;
   const backToRoom = () => state.status.room && !originPage &&
     (questPage() || serviceView(page) || (fromRoom && ["pack", "shop", "map"].includes(page)));
+  const readings = new Map();
   let swipe;
   content.addEventListener("touchstart", e => {
     swipe = Object.hasOwn(chapters, page) && !e.target.closest(".av-entries") && e.touches.length === 1 ? e.touches[0] : null;
@@ -912,15 +914,13 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (!suggestion) return;
     const html = adviceCard(state, live);
     if (suggestion.dataset.last !== html) {
-      suggestion.innerHTML = html;
+      refreshPanel(suggestion, html);
       suggestion.dataset.last = html;
     }
   }
   function paint(keep, focus, change) {
     closeTrial();
     resetInventoryDrag();
-    const atlas = keep && page === "athlete" && at(".av-atlas");
-    const open = atlas ? [...atlas.querySelectorAll("details")].map(d => d.open) : [];
     const y = keep ? content.scrollTop : 0;
     const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
     if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
@@ -975,7 +975,12 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     dialog.toggleAttribute("data-layers", layers);
     if (page === "outings" || page === "feats") state.moments = feed.moments;
     const markup = layers ? explorer.panel(state) : renderBook(page, state, compact ? { ...gear, compact, panelOnly } : gear, command);
-    if (panelOnly) {
+    const storageOpen = page === "pack" && gear.storage && !gear.selected && at(".av-storage");
+    // Declarative pages share the same live update path. Interactive editors
+    // below have their own lifecycle for forms, filters and equipment previews.
+    if (keep && (inBook || (roster && !isGear) || storageOpen || page === "passages" || page === "passport")) {
+      refreshPanel(content, markup);
+    } else if (panelOnly) {
       // Only a local selection changed. The grid and its drawn canvases remain valid.
       const workbench = at(".av-workbench");
       workbench.lastElementChild.outerHTML = markup;
@@ -997,6 +1002,18 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       workbench.toggleAttribute("data-selected", next.hasAttribute("data-selected"));
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
+    if (readings.has(page)) {
+      const picker = at("select[data-reader]");
+      if (picker) {
+        picker.value = readings.get(page);
+        // The oldest climb or flight can leave the log while it is being read.
+        if (picker.selectedIndex < 0) {
+          readings.delete(page);
+          picker.selectedIndex = 0;
+        }
+        selectReading(picker);
+      }
+    }
     if (page === "book") updateAdvice();
     const expedition = trail.at(-1);
     if (isGear && (expedition?.need || expedition?.action === "route-gear") && !panelOnly && change !== "filter") {
@@ -1060,8 +1077,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
     if (at(".av-info")) at(".av-info").scrollTop = detailTop || 0;
     if (draft && at("#av-config")) at("#av-config").value = draft;
-    const restore = field ? at('[data-field="' + field + '"]') : active?.id === "av-config" ? at("#av-config") : null;
-    const questButton = keep && questPage() && ["pin", "identify"].includes(active?.dataset.av)
+    const restore = field ? at('[data-field="' + field + '"]') : active?.id === "av-config" ? at("#av-config")
+      : active?.matches("select[data-reader]") ? at("select[data-reader]") : null;
+    const questButton = keep && questPage() && ["pin", "identify", "school-kit"].includes(active?.dataset.av)
       ? at('[data-av="' + active.dataset.av + '"]') : null;
     let serviceFocus;
     if (keep && serviceView(page) && active?.closest(".av-service")) {
@@ -1074,16 +1092,20 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       } else if (active.dataset.av) serviceFocus = at('[data-av="' + active.dataset.av + '"]');
     }
     const target = restore || questButton || serviceFocus || (focus && at(focus));
-    (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
+    if (target || !active?.isConnected || active === document.body)
+      (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
     if (restore && caret != null) restore.setSelectionRange(caret, caret);
-    if (atlas) content.querySelectorAll(".av-atlas details").forEach((d, i) => { d.open = !!open[i]; });
-    content.scrollTop = y;
+    if (content.scrollTop !== y) content.scrollTop = y;
     if (questScroll.length) content.querySelectorAll(".av-quests > div").forEach((panel, i) => {
       panel.scrollTop = questScroll[i] || 0;
     });
     if (!panelOnly && change !== "arrange") showProducts();
     const storage = at(".av-storage");
-    if (storage) mountStorage(storage, state.pack, gear, moveInventory, notice);
+    storageBindings?.abort();
+    if (storage) {
+      storageBindings = new AbortController();
+      mountStorage(storage, state.pack, gear, moveInventory, notice, storageBindings.signal);
+    }
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -1155,30 +1177,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     const redress = page === "character" && characterGear(state.pack) !== characterGear(fresh.pack);
     state = fresh;
     if (redress) return paint(true);
-    const active = document.activeElement;
-    if (page === "character") {
-      const area = at(".av-character-info");
-      const next = document.createElement("template");
-      next.innerHTML = characterProgress(state);
-      for (const replacement of [...next.content.children]) {
-        if (!replacement.className) continue;
-        const current = area.querySelector("." + replacement.className);
-        if (!current || current.isEqualNode(replacement)) continue;
-        const index = [...current.querySelectorAll("button")].indexOf(active);
-        current.replaceWith(replacement);
-        if (current === active) replacement.focus({ preventScroll: true });
-        else if (index >= 0) replacement.querySelectorAll("button")[index]?.focus({ preventScroll: true });
-      }
-      return;
-    }
-    const changed = state.journey.guideCount !== previous.guideCount ||
-      state.journey.disciplines?.some((d, i) => d.xp !== previous.disciplines?.[i]?.xp);
-    if (!changed && !at(".av-atlas details[open]")) return;
-    const focus = active?.dataset.av ? `[data-av="${active.dataset.av}"][data-id="${CSS.escape(active.dataset.id || "")}"]` : null;
-    const summary = [...content.querySelectorAll("summary")].indexOf(active);
-    paint(true, focus);
-    if (summary >= 0) content.querySelectorAll("summary")[summary]?.focus({ preventScroll: true });
-    else if (active?.closest(".av-roster")) active.focus({ preventScroll: true });
+    if (page === "character") return refreshPanel(at(".av-character-info"), characterProgress(state));
+    // Current fatigue and specialty progress can change between XP gains.
+    paint(true);
   }
   function goBack() {
     if (gear.kit || gear.selected) return toList();
@@ -1276,7 +1277,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     gear.selected = "";
     gear.stow = gear.destination = null;
     gear.kit = { name, updating };
-    paint(true, name ? ".av-info" : "#av-config");
+    // Let touch users review the selection before opening the keyboard.
+    paint(true, name || matchMedia("(pointer: coarse)").matches ? ".av-info" : "#av-config");
   }
   function toList() {
     if (gear.kit) {
@@ -1602,10 +1604,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         } else steps.splice(Number(id), 1);
         const editor = at(".av-sequence");
         editor.outerHTML = sequenceEditor(state, steps);
-        at(".av-sequence").open = true;
         const focus = at(`[data-av="${av}"][data-id="${id}"]:enabled`) ||
-          at(".av-sequence button:enabled") || at(".av-sequence summary");
-        focus.focus({ preventScroll: true });
+          at(".av-sequence button:enabled");
+        focus?.focus();
         return;
       }
       if (av === "paraglider") {
@@ -1647,7 +1648,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         return;
       }
       if (av === "entry") {
-        gear.entry = Number(id);
+        gear.entry = el.dataset.rowKey || Number(id);
         paint(true, ".av-log-detail");
         at('.av-entries [aria-pressed=true]').scrollIntoView({ block: "nearest", inline: "nearest" });
         at(".av-log-detail").scrollIntoView({ block: "nearest" });
@@ -1793,6 +1794,11 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         draftStages.splice(Number(id), 1);
         return editStages(Math.min(Number(id), draftStages.length - 1));
       }
+      if (av === "stage-alert") {
+        const leg = at('[data-leg="' + id + '"]');
+        leg.focus({ preventScroll: true });
+        return leg.scrollIntoView({ block: "start" });
+      }
       if (av === "stage-estimate") {
         if (!await beginProjection(el)) return;
         try {
@@ -1885,12 +1891,6 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (live.journal.guarded) return load("refuge", "");
         if (live.journal.goal) return travel("", "approach");
         return load("start", "");
-      }
-      if (av === "find-gear") {
-        gear.stow = gear.destination = null;
-        gear.findGear = !(gear.findGear || gear.query || gear.category);
-        gear.query = gear.category = "";
-        return paint(true, gear.findGear ? "[data-field=query]" : "[data-av=find-gear]");
       }
       if (av === "storage" || av === "focus-gear") {
         if (gear.section === "reserve" || !state.pack.storage?.some(m => m.id === id))
@@ -2109,19 +2109,18 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         return notice("Rejoins un refuge gardé pour modifier ou équiper tes kits.");
       if (av === "kit-new") return showKit("");
       if (av === "kit-base") {
-        const title = at("#av-config").value;
         gear.kit.empty = !gear.kit.empty;
         gear.kit.layout = gear.kit.empty ? {} : currentLayout(state.pack.items);
-        paint(true, "[data-av=kit-base]");
-        at("#av-config").value = title;
-        return;
+        return paint(true, "[data-av=kit-base]");
       }
       if (av === "kit-update") return showKit(gear.kit.name, true);
       if (av === "save") {
         const { updating } = gear.kit;
         const kitName = updating ? gear.kit.name : at("#av-config").value.trim();
-        if (!updating && state.pack.plans.some(p => p.name === kitName))
-          return notice("Ce nom de kit existe déjà.");
+        if (!updating && (!kitName || state.pack.plans.some(p => p.name === kitName))) {
+          at("#av-config").focus();
+          return notice(kitName ? "Ce nom de kit existe déjà." : "Donne un nom à ton kit.");
+        }
         const invalid = at(".av-kit-choice:has(input:checked) input:invalid");
         if (invalid) return invalid.reportValidity();
         const layout = readKit();
@@ -2424,6 +2423,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   }
   const compass = navigation(flat.control, toggleMap);
   dialog.addEventListener("change", ({target}) => {
+    if (target.matches("select[data-reader]")) {
+      readings.set(page, target.value);
+      return selectReading(target);
+    }
     if (target.matches("[data-score-category]") && gear.scores) {
       gear.scores.category = target.value;
       at("[data-scores]").innerHTML = gear.scores.html;
@@ -2435,6 +2438,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       return;
     }
     if (target.matches(".av-family")) {
+      gear.family = target.value;
       for (const section of content.querySelectorAll("[data-family]"))
         section.hidden = section.dataset.family !== target.value;
       return;
@@ -2521,7 +2525,10 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     }
     const choice = e.target.closest(".av-kit-choice");
     if (choice) {
-      choice.querySelector("div").hidden = !choice.querySelector("input").checked;
+      const checked = choice.querySelector("input[type=checkbox]").checked;
+      choice.querySelector(".av-kit-placement").hidden = !checked;
+      const origin = choice.querySelector("[data-current]");
+      origin.hidden = checked && origin.dataset.current === choice.querySelector("select").value;
       gear.kit.layout = readKit();
       at(".av-kit-title output").value = Object.keys(gear.kit.layout).length + " / " + state.pack.items.length;
       return;
@@ -2567,10 +2574,12 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     // close is queued. A new panel may have opened in the meantime.
     if (dialog.open) return;
     closePractice();
+    readings.clear();
     trail.length = 0;
     ++serial;
     thumbnails?.disconnect();
     thumbnails = null;
+    storageBindings?.abort();
     closeTrial();
     if (dialog.hasAttribute("data-roster") || dialog.hasAttribute("data-gear")) content.replaceChildren();
     notice("");
@@ -2793,7 +2802,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       }
       if (page === "character" || page === "athlete" || page === "feats") refreshProgress(j);
       if (page === "outings") {
-        if (!!state.status.recording !== !!j.recording) return load("outings", "");
+        if (!!state.status.recording !== !!j.recording) return load("outings", "", true);
         if ((j.trip && state.trip !== j.trip) || state.status.climbRev !== j.climbRev) return load("outings", "", true);
         if (state.status.rev !== j.rev) {
           const fresh = command("info", { view: "book" });
@@ -2802,7 +2811,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           setText(at("[data-earned]"), drops(fresh.journey.earned));
           const highlights = at("[data-highlights]");
           const html = journalHighlights(fresh.journey, feed.moments);
-          if (highlights && highlights.innerHTML !== html) highlights.innerHTML = html;
+          if (highlights && highlights.innerHTML !== html) refreshPanel(highlights, html);
         }
         state.status.recording = j.recording;
         setText(at("[data-trip-label]"), activityLabel(j.recording));
@@ -2820,7 +2829,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
             if (changed) paint(true);
             else {
               const goals = at("[data-goals]");
-              if (goals) goals.innerHTML = milestones(fresh.journey);
+              if (goals) refreshPanel(goals, milestones(fresh.journey));
             }
           }
         }
@@ -2835,7 +2844,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         const mission = at(".av-mission");
         const html = journalMission(j, s, state.journey.pin);
         if (mission && mission.dataset.last !== html) {
-          mission.innerHTML = html;
+          refreshPanel(mission, html);
           mission.dataset.last = html;
         }
       }

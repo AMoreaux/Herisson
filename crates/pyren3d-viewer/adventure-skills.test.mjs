@@ -40,7 +40,8 @@ test("la carte montre le gain d’une technique et la pratique vers le rang suiv
   assert.match(html, /Rang 1 actif · Rang 2 au réveil/);
   assert.match(html, /max="2500" value="520"/);
   assert.doesNotMatch(html, /Progression sur glace|undefined|NaN/);
-  assert.match(html, /<summary>Statistiques et condition physique<\/summary>.*Forme/s);
+  assert.doesNotMatch(html, /<details|<summary/);
+  assert.match(html, /<h3>Spécialisations.*<h3>Statistiques et condition physique<\/h3>.*Forme/s);
   const gear = {};
   assert.equal(select(s, gear, "skill-discipline", "Alpinisme"), true);
   const ice = skillAtlas(s, gear);

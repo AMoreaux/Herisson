@@ -668,6 +668,7 @@
 
 .sb-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 10px;
 }
@@ -679,22 +680,9 @@
 }
 
 .sb-window {
+  white-space: nowrap;
   color: var(--ink-dim);
   font: 11px "JetBrains Mono", ui-monospace, monospace;
-}
-
-.sb-fold {
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-dim);
-  font: 11px Inter, "Segoe UI", sans-serif;
-  cursor: pointer;
-}
-
-.sac-band[data-open="false"] .sb-body {
-  display: none;
 }
 
 .sb-chips {

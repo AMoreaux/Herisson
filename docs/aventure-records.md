@@ -2,7 +2,9 @@
 
 Le [journal Cloudflare](aventure-relais.md) permet de vérifier et publier les résultats sans accès à Supabase pendant la partie. Les procédures PostgreSQL décrites ici concernent le mode historique. Le calcul du suivi reste assuré par le même moteur Rust.
 
-Dans **Carnet > Records et fantômes**, choisir un parcours pour comparer les départs, les chronos et les conditions. La durée inclut les arrêts pendant la marche simulée. La pause du jeu suspend le chrono. Le premier mouvement lance le compteur de l’expédition. Les arrivées validées par le passeport marquent les tronçons suivants. Une interruption de trace ou un déplacement instantané invalide le tronçon.
+Dans **Carnet > Records et fantômes > Chronos**, choisir un parcours pour comparer les départs, les chronos et les conditions. La durée inclut les arrêts pendant la marche simulée. La pause du jeu suspend le chrono. Le premier mouvement lance le compteur de l’expédition. Les arrivées validées par le passeport marquent les tronçons suivants. Une interruption de trace ou un déplacement instantané invalide le tronçon.
+
+**Endurance** réunit les records privés et les tableaux d’exploration. Choisir le tableau à comparer, par exemple le dénivelé maximal ou les ascensions du sommet sélectionné dans **Chronos**. Quand le classement en ligne est disponible, **Mes partages** regroupe les commandes de publication. Changer de rubrique conserve les filtres du classement et ne publie rien.
 
 Le record personnel et la dernière tentative restent disponibles sur l’appareil, même hors connexion. **Courir avec ce fantôme** suit une seule référence depuis le départ correspondant. La silhouette et l’écart sont locaux. La comparaison se suspend quand les voies divergent. **Masquer le fantôme** laisse la sortie en cours. Les fantômes partagés restent en mémoire, avec un contrôle périodique du consentement. Une reprise sans accès à la trace se poursuit sans silhouette.
 
@@ -32,7 +34,7 @@ Le tableau retient le meilleur temps publié de chaque aventurier ou de chaque c
 
 ## Vérifier et partager une expédition
 
-Avec un compte connecté et un personnage synchronisé, ouvrir **Vérifier cette expédition** avant le premier pas. Sur une installation équipée du service de vérification, **Activer le suivi** démarre sur le parking de l’Hospice de France (`start:hospice-france`) avec 300 gouttes. Les deux montées historiques de La Rencluse restent disponibles en contre-la-montre privé. Le serveur recalcule le [climat du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) à partir de sa propre horloge et vérifie chaque retrait avec les succès de l’expédition. **Reprendre le suivi** exige de rejoindre la dernière position enregistrée par le serveur. L’écart affiché permet de contrôler ce point. Fermer le carnet laisse le suivi actif.
+Avec un compte connecté et un personnage synchronisé, les commandes de **Vérifier cette expédition** sont visibles en haut de l’écran **Records et fantômes**. Consulter cet écran ne lance aucun suivi et ne publie aucun résultat. Active le suivi avant le premier pas. Sur une installation équipée du service de vérification, **Activer le suivi** démarre sur le parking de l’Hospice de France (`start:hospice-france`) avec 300 gouttes. Les deux montées historiques de La Rencluse restent disponibles en contre-la-montre privé. Le serveur recalcule le [climat du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) à partir de sa propre horloge et vérifie chaque retrait avec les succès de l’expédition. **Reprendre le suivi** exige de rejoindre la dernière position enregistrée par le serveur. L’écart affiché permet de contrôler ce point. Fermer le carnet laisse le suivi actif.
 
 Le [client de suivi](../crates/pyren3d-viewer/adventure-verified.js) transmet les commandes de marche, les actions et les repos. Le [service](../server/adventure.mjs) borne leur durée et reconstruit l’expédition avec le [moteur Rust](../crates/pyren3d-terrain/src/bin/adventure/main.rs). Le carnet personnel continue de fonctionner en cas de perte du suivi. Une copie hors ligne, même synchronisée ensuite, ne crée aucun résultat public.
 
@@ -124,7 +126,7 @@ Choisir un sommet connu, puis le départ et la catégorie. Le total d’ascensio
 | Endurance | Distance maximale et D+ maximal sur deux tableaux. Une expédition close sans secours peut établir l’un ou les deux records. Les siestes comptent dans le temps de l’expédition. |
 | Exploration | Nombre d’ascensions du sommet choisi, nombre de sommets distincts et meilleur pourcentage de passeport vérifié sur une même version du catalogue. Les montées collectives publiées contribuent au bilan de chaque participant. |
 
-Ouvrir une fiche pour consulter le tracé nommé et les conditions du jour du départ. Les heures de référence suivent le fuseau du massif. **Filtrer les résultats** combine la période, la météo, la lumière, la part de neige ou de névé, la voie et l’effectif. Une montée en partie pluvieuse reste sélectionnable avec **Pluie**. Une mesure absente empêche uniquement les filtres qui en dépendent. Les filtres s’appliquent avant la sélection du meilleur chrono de chaque concurrent. **Effacer les filtres** rétablit le classement général sans changer les temps.
+Sélectionner un chrono pour ouvrir sa fiche et consulter le tracé nommé et les conditions du départ. Fermer la fiche avec la croix ou la touche Échap pour revenir au classement avec les mêmes filtres. Les heures de référence suivent le fuseau du massif. La section **Filtres** combine la période, la météo, la lumière, la part de neige ou de névé, la voie et l’effectif. Une montée en partie pluvieuse reste sélectionnable avec **Pluie**. Une mesure absente empêche uniquement les filtres qui en dépendent. Les filtres s’appliquent avant la sélection du meilleur chrono de chaque concurrent. Les critères sont directement accessibles au-dessus des chronos. Dès le premier choix, le titre indique le nombre de filtres actifs et **Effacer les filtres** apparaît à côté. Ce bouton rétablit le classement général du parcours sélectionné, même si les critères ne donnent aucun résultat.
 
 ## Essayer la référence en local
 
@@ -142,7 +144,7 @@ cd crates/pyren3d-viewer
 trunk serve
 ```
 
-Ouvrir l’URL locale HTTP de Trunk avec `127.0.0.1` ou `localhost`. En début d’Aventure, ouvrir **Carnet > Records et fantômes > Parcours de référence > Rejeu local du serveur**. Choisir l’intensité, **Calculer un fantôme** puis **Courir avec ce fantôme**. Le GPS conduit vers La Rencluse. Le trajet reste soumis aux conditions de la partie. Le GPS simple reste disponible sans serveur de rejeu.
+Ouvrir l’URL locale HTTP de Trunk avec `127.0.0.1` ou `localhost`. En début d’Aventure, ouvrir **Carnet > Records et fantômes > Essais locaux > Parcours de référence > Rejeu local du serveur**. Choisir l’intensité, **Calculer un fantôme** puis **Courir avec ce fantôme**. Le GPS conduit vers La Rencluse. Le trajet reste soumis aux conditions de la partie. Le GPS simple reste disponible sans serveur de rejeu.
 
 Le [serveur local](../scripts/adventure-replay-server.py) écoute uniquement sur `127.0.0.1:4897`. Il accepte un départ et une intensité de 45 à 100 % sans compte, données physiologiques, chrono, positions ou accès à Supabase. Arrêter le processus avec Ctrl+C. Pour vérifier le service directement, lancer la requête suivante.
 
@@ -163,7 +165,7 @@ Ces valeurs sont des mesures du rejeu local avec une météo fixe. La marche dan
 
 ## Jouer le contre-la-montre privé
 
-Avec les deux serveurs locaux ci-dessus, ouvrir **Carnet > Records et fantômes > Contre-la-montre privé**. Choisir le parking de La Besurta ou le sentier de La Rencluse et l’intensité de départ. **Lancer le chrono** met la partie normale en pause. Le serveur pilote un personnage neuf au GPS dans les conditions fixes du tableau. La position sur le tracé et les mètres affichés pendant la montée sont interpolés.
+Avec les deux serveurs locaux ci-dessus, ouvrir **Carnet > Records et fantômes > Essais locaux > Contre-la-montre privé**. Choisir le parking de La Besurta ou le sentier de La Rencluse et l’intensité de départ. **Lancer le chrono** met la partie normale en pause. Le serveur pilote un personnage neuf au GPS dans les conditions fixes du tableau. La position sur le tracé et les mètres affichés pendant la montée sont interpolés.
 
 1. Utiliser **+5 %** et **−5 %** pour ajuster l’effort entre 45 et 100 %. Le chrono affiche le temps simulé.
 2. Choisir **S’arrêter** pour récupérer sur place. L’horloge continue à ×3,25. **Repartir** reprend l’intensité précédente.

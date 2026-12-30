@@ -15,7 +15,7 @@ export function steepMismatch(needs, key, item) {
 }
 
 export function gearLabel(item, name) {
-  return [item.nom || name, fmt(item.masse_kg * 1000) + " g", item.usages?.pente_raide && "pente raide"]
+  return [item.nom || name, fmt(item.masse_kg * 1000) + "\u00a0g", item.usages?.pente_raide && "pente raide"]
     .filter(Boolean)
     .join(" · ");
 }
@@ -285,10 +285,10 @@ function filters(catalog, state) {
     </div>
     <label class="rc-search">${icon("search")}<input type="search" aria-label="Rechercher un article" placeholder="Nom, marque, usage…" value="${esc(state.query)}"></label>
     <div class="rc-sorts">
-      ${types ? `<select data-filter="type" aria-label="Type d’article">${opts({"":"Type",...types},state.type)}</select>` : ""}
-      <select data-filter="brand" aria-label="Marque ou groupe">${option("","Marque", !state.brand)}${option("decathlon","Decathlon",state.brand === "decathlon")}
+      ${types ? `<select class="rh-compact" data-filter="type" aria-label="Type d’article">${opts({"":"Type",...types},state.type)}</select>` : ""}
+      <select class="rh-compact" data-filter="brand" aria-label="Marque ou groupe">${option("","Marque", !state.brand)}${option("decathlon","Decathlon",state.brand === "decathlon")}
         ${brands.map(b => option(b,b,state.brand === b)).join("")}</select>
-      <select data-filter="sort" aria-label="Trier par poids">${opts({"":"Poids",light:"Plus léger",heavy:"Plus lourd"},state.sort)}</select>
+      <select class="rh-compact" data-filter="sort" aria-label="Trier par poids">${opts({"":"Poids",light:"Plus léger",heavy:"Plus lourd"},state.sort)}</select>
     </div>`;
 }
 
@@ -313,7 +313,7 @@ export function openPack(dialog, inventory, options) {
     <div class="rc-workbench">
       <section class="rc-catalog" aria-label="Catalogue">
         <div data-filters></div>
-        <div class="rc-list-head"><span role="status"></span>${button("clear","Réinitialiser")}</div>
+        <div class="rc-list-head"><span role="status"></span>${button("clear","Réinitialiser",'class="rh-quiet"')}</div>
         <div class="rc-products"></div>
       </section>
       <section class="rc-cart" aria-label="Contenu du sac">

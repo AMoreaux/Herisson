@@ -480,11 +480,12 @@ body.rh-live:has(#solo-live) #toasts {
   body:has(#solo-live:not([data-screen=map])) { --solo-rail: clamp(318px, 47vw, 372px); }
   #solo-live {
     grid-template-columns: minmax(0, 1fr) var(--solo-rail);
-    grid-template-rows: var(--solo-head) minmax(0, 1fr) var(--solo-nav);
+    grid-template-rows: var(--solo-head) auto minmax(0, 1fr) var(--solo-nav);
   }
+  #solo-live .tv-stage { grid-row: 2 / 4; }
   #solo-live:not([data-screen=map], [data-screen=run]) .tv-stage { display: block; }
-  #solo-live .tv-rail, #solo-live[data-screen=run] .tv-rail { grid-area: 2 / 2; padding: 8px; }
-  #solo-live .solo-nav { grid-row: 3; }
+  #solo-live .tv-rail, #solo-live[data-screen=run] .tv-rail { grid-area: 3 / 2; padding: 8px; }
+  #solo-live .solo-nav { grid-row: 4; }
   #solo-live [data-kit] { grid-auto-columns: minmax(56px, 1fr); gap: 4px; }
   #solo-live .tv-effort { margin: 4px 0 0; padding-top: 3px; }
   #solo-live .solo-tools { margin-top: 4px; }
@@ -1038,38 +1039,37 @@ body.race-tv #sortie-bilan:not([hidden]):has(#solo-results) {
 #home .solo-resume span { display: block; font-size: 14px; color: var(--mist); text-wrap: balance; }
 #home .solo-resume button { min-height: 44px; font-size: 14px; text-decoration: underline; }
 body:has(#solo-live) #realiste-pause { display: none; }
-body:has(#solo-live .solo-pause details[open]:not([hidden])) #render-notice {
+body:has(#solo-live .solo-pause-actions:not([hidden])) #render-notice {
   top: auto;
   bottom: calc(var(--solo-nav) + 10px);
 }
 #solo-live .solo-pause {
   position: absolute;
-  top: calc(var(--solo-head) + 8px);
+  top: calc(var(--solo-head) + 82px);
   left: calc((100% - var(--solo-rail)) / 2);
   transform: translateX(-50%);
   z-index: 4;
   width: max-content;
   max-width: calc(100vw - 20px);
-  max-height: calc(100dvh - var(--solo-head) - var(--solo-nav) - 16px);
+  max-height: calc(100dvh - var(--solo-head) - var(--solo-nav) - 90px);
   overflow: auto;
   color: #fff;
   text-align: center;
   border-radius: 14px;
 }
-#solo-live .solo-pause details {
+#solo-live .solo-pause-actions {
   background: #102539fa;
   border: 1px solid #ffffff42;
   border-radius: 14px;
   pointer-events: auto;
 }
-#solo-live .solo-pause summary {
+#solo-live .solo-pause h2 {
+  margin: 0;
   padding: 12px;
-  cursor: pointer;
   font-size: 15px;
   font-weight: 650;
-  outline-offset: -4px;
 }
-#solo-live .solo-pause details > div {
+#solo-live .solo-pause-actions > div {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
@@ -1095,10 +1095,54 @@ body:has(#solo-live .solo-pause details[open]:not([hidden])) #render-notice {
   max-width: 340px;
 }
 #solo-live .solo-save[data-error] { background: #73350df7; }
-#solo-live .solo-save:empty, #solo-live .solo-pause details:is([hidden], :not([open])) + .solo-save:not([data-error]) { display: none; }
+#solo-live .solo-save:empty, #solo-live .solo-pause-actions[hidden] + .solo-save:not([data-error]) { display: none; }
 @media (max-width: 970px) {
-  #solo-live .solo-pause { left: 50%; }
-  #solo-live:not([data-screen=run], [data-screen=map]) .solo-pause:has(details:not([open])) { display: none; }
+  #solo-live .solo-pause {
+    top: calc(var(--solo-head) + 66px);
+    max-height: calc(100dvh - var(--solo-head) - var(--solo-nav) - 72px);
+  }
+  #solo-live .solo-pause h2 { padding: 8px; }
+  #race-hud #solo-live [data-solo] { min-width: 0; padding: 4px; }
+  #solo-live .solo-pause-actions > div:has([data-solo=save]:not([hidden])) {
+    grid-template-columns: 1fr 1fr 1.2fr;
+    gap: 5px;
+  }
+  #race-hud #solo-live [data-solo=save] { grid-column: auto; }
+}
+@media (max-width: 970px) and (height > 500px) {
+  #solo-live[data-screen=run]:has(.solo-pause-actions:not([hidden])) {
+    /* Leave room for pause actions between the cameras and elevation profile. */
+    grid-template-rows: var(--solo-head) minmax(calc(196px + var(--solo-inset)), 1fr) minmax(0, var(--solo-dock)) var(--solo-nav);
+  }
+}
+@media (min-width: 520px) and (max-width: 970px) and (max-height: 500px) {
+  /* The pause actions sit above the active panel, beside the map. */
+  #solo-live .solo-pause { transform: none; width: 100%; max-width: none; }
+  #solo-live:not([data-screen=map]) .solo-pause { position: static; grid-area: 2 / 2; }
+  #solo-live .solo-pause-actions > div { width: 100%; padding: 0 6px 6px; }
+  #solo-live .solo-pause h2 { padding: 5px; font-size: 13px; }
+  #solo-live .solo-save { padding: 3px; max-width: none; }
+  /* Scroll the filters with the entries when the rail is short. */
+  #solo-live:has(.solo-pause-actions:not([hidden])) .tv-journal { max-height: none; }
+  /* On the full map the camera controls occupy the opposite corner. */
+  #solo-live[data-screen=map] .solo-pause {
+    top: calc(var(--solo-head) + 4px);
+    left: 4px;
+    width: min(318px, calc(100vw - 216px));
+  }
+  #solo-live[data-screen=map] .solo-save { width: fit-content; max-width: 100%; }
+  body:not([data-mobile]) #solo-live[data-screen=map] .solo-pause { left: auto; right: 4px; }
+}
+@media (max-width: 359px) {
+  #race-hud #solo-live [data-solo] { font-size: 13px; padding-inline: 2px; }
+}
+@media (max-width: 519px), (max-width: 970px) and (height > 500px) {
+  /* Keep the active tab and the pause actions usable at the same time. */
+  #solo-live:not([data-screen=run], [data-screen=map]) {
+    grid-template-rows: var(--solo-head) auto minmax(0, 1fr) var(--solo-nav);
+    & .solo-pause { grid-area: 2 / 1; position: static; transform: none; justify-self: center; }
+    & .tv-rail { grid-row: 3; }
+  }
 }
 @media (max-width: 600px) {
   #home .solo-resume { padding: 12px; gap: 6px 12px; }

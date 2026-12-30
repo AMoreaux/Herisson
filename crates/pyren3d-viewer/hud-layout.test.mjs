@@ -8,7 +8,7 @@ test("the HUD keeps its CSS anchor and limits movement at both edges", () => {
   assert.equal(boundedOffset(30, 130, 400, 300), 270);
 });
 
-test("an expanded panel or a smaller window limits the same requested offset", () => {
+test("a wider panel or a smaller window limits the same requested offset", () => {
   assert.equal(boundedOffset(30, 350, 400, 100), 50);
   assert.equal(boundedOffset(30, 130, 160, 100), 30);
   assert.equal(boundedOffset(30, 430, 320, 100), -30);
@@ -17,7 +17,7 @@ test("an expanded panel or a smaller window limits the same requested offset", (
 test("restore only valid positions, including negative offsets", () => {
   const saved = { clock: { x: -40, y: 0 }, dock: { x: 0, y: 0, folded: true }, views: null, tools: { x: "3", y: 2 } };
   const localStorage = { getItem: key => key === "desktop" ? JSON.stringify(saved) : null };
-  assert.deepEqual([...loadOffsets("desktop", { localStorage })], [["clock", saved.clock], ["dock", saved.dock]]);
+  assert.deepEqual([...loadOffsets("desktop", { localStorage })], [["clock", saved.clock], ["dock", { x: 0, y: 0 }]]);
   assert.equal(loadOffsets("mobile", { localStorage }).size, 0);
 });
 

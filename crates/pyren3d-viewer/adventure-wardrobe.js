@@ -61,14 +61,14 @@ function inspectFeet(s, lock) {
   const bandage = items.find(i => i.id === "pansement");
   const distance = Number.isFinite(s.distance) ? metres(s.distance) + " parcourus" : "";
   const legs = Number.isFinite(s.fatigue?.legs) ? num(100 * s.fatigue.legs) + " %" : "…";
-  return `<details class="av-foot-check"><summary>Examiner mes pieds</summary>
+  return `<section class="av-foot-check"><h4>État de mes pieds</h4>
     <p data-feet>${footCondition(effect)}</p>
     <small>${distance ? distance + " · " : ""}Fatigue des jambes <span data-rack-legs>${legs}</span></small>
     ${note("À partir de 3 km, la fatigue, la pluie et la marche pieds nus augmentent le risque d’ampoule.")}
     ${bandage?.qty ? note("Pansements emportés · " + num(bandage.qty)) : bandage?.reserve
       ? takeSpare(bandage, "Prendre un pansement", lock)
       : button("manage", "Voir les pansements", "pansement", 'data-stock="shop"')}
-  </details>`;
+  </section>`;
 }
 
 function takeSpare(item, label, lock) {
@@ -142,7 +142,7 @@ export function wardrobe(s) {
   </div>`;
 }
 
-// Preserve the open foot inspection, focus and scroll position while time passes.
+// Preserve focus and scroll position while time passes.
 export function refreshWardrobe(root, vitals, items, effect) {
   const feet = root.querySelector("[data-feet]");
   if (feet) setText(feet, footCondition(effect));

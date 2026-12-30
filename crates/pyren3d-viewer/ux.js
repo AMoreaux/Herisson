@@ -16,7 +16,7 @@ export const WATCHED = {
   dock: "#trail-dock",
   destCard: "#dest-card",
   refugeCard: "#refuge-card",
-  credits: "#credits-box",
+  credits: "#credits-open",
   modeBar: "#mode-switch",
   weatherPill: "#meteo-pill",
   searchBox: "#summit-search",

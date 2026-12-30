@@ -46,13 +46,13 @@ try {
     await page.waitForFunction(() => JSON.parse(window.pyren3dCourse('{"action":"hud-now"}')).time > 2);
     await press(page.locator("#solo-live [data-pane=stats]"));
     await press(page.locator("#solo-live [data-h=effort]"));
-    await press(page.locator("#rh-calculation summary"));
+    await page.locator("#rh-calculation h3").waitFor();
     await press(button("Pause"));
     await button("Reprendre").waitFor();
-    assert.ok(await page.locator("#rh-calculation[open]").isVisible());
+    assert.ok(await page.locator("#rh-calculation #rh-factors").isVisible());
     await press(button("Reprendre"));
     await button("Pause").waitFor();
-    assert.ok(await page.locator("#rh-calculation[open]").isVisible());
+    assert.ok(await page.locator("#rh-calculation #rh-factors").isVisible());
     await page.keyboard.press("Escape");
     await page.locator("#rh-explain").waitFor({ state: "hidden" });
     await press(button("Pause"));
@@ -61,6 +61,23 @@ try {
     assert.equal(before.demo, false);
     await page.locator("#solo-live .solo-save").filter({ hasText: "Reprise enregistrée" }).waitFor();
     assert.equal(await page.evaluate(saved), before.time);
+    // The persistent pause actions must not intercept taps on the map or sound.
+    const sizes = mobile ? [[568, 320], [667, 375], [375, 667]] : [[1024, 768], [1280, 800]];
+    const controls = page.locator("#solo-live :is([data-map-control], [data-sound], [data-solo]):visible");
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      for (const pane of ["run", "stats", "aid", "journal", ...(mobile ? ["map"] : [])]) {
+        await press(page.locator(`#solo-live [data-pane=${pane}]`));
+        const mapVisible = width > height || pane === "run" || pane === "map";
+        assert.equal(await controls.count(), mapVisible ? 7 : 3);
+        const blocked = await controls.evaluateAll(buttons => buttons.filter(button => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return !button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }).map(button => button.getAttribute("aria-label") || button.textContent));
+        assert.deepEqual(blocked, [], `${width} × ${height} · ${pane}`);
+      }
+    }
+    assert.equal((await page.evaluate(hud)).time, before.time);
     // A stale IndexedDB completion may arrive after a different run has started.
     const stale = await page.evaluate(seconds => JSON.parse(window.pyren3dCourse(JSON.stringify({
       action: "solo-suspend", runId: "previous", seconds,

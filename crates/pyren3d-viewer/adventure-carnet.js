@@ -9,7 +9,7 @@ import { awakening } from "./adventure-night.js";
 import { wardrobe } from "./adventure-wardrobe.js";
 import { esc } from "./course.js";
 import { ascentAtRisk, ascentLeft, ascentRule, challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
-import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
+import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, reader, row } from "./adventure-ui.js";
 import { daylightMargin, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
@@ -106,9 +106,9 @@ function passages(s) {
   const rules = s.passages || [];
   const card = (p) => {
     return (
-      "<article><h3>" +
+      "<article><h4>" +
       esc(p.name) +
-      "</h3>" +
+      "</h4>" +
       row(
         p.level,
         p.closed
@@ -150,19 +150,14 @@ function passages(s) {
     conditionsSource(rules[0]) +
     (rules.length
       ? [...peaks.values()]
-          .map((routes) => {
+          .map((routes, index) => {
             const first = routes[0];
-            return (
-              "<details><summary>" +
-              esc(first.summit) +
-              " · " +
-              routes.length +
-              (routes.length === 1 ? " approche" : " approches") +
-              "</summary>" +
-              routes.map(card).join("") +
-              (first.target && s.status?.gps !== false ? actions(button("route", "Calculer depuis ma position", first.target)) : "") +
-              "</details>"
-            );
+            const count = routes.length === 1 ? "1 approche" : routes.length + " approches";
+            return `<section class="av-passages" data-row-key="${esc(first.target || first.summit)}" aria-labelledby="av-peak-${index}">
+              <h3 id="av-peak-${index}">${esc(first.summit)} · ${count}</h3>
+              ${routes.map(card).join("")}
+              ${first.target && s.status?.gps !== false ? actions(button("route", "Calculer depuis ma position", first.target)) : ""}
+            </section>`;
           })
           .join("")
       : note("Aucune voie étudiée parmi tes sommets repérés.")) +
@@ -218,8 +213,9 @@ export function summitGoal(s, edit = false) {
     <div class="av-summits">${summitChoices(s)}</div>`;
 }
 
-function passport(s) {
+function passport(s, family) {
   const focus = s.places.find(site => site.id && site.id === s.discovery);
+  const category = family && s.places.some(site => site.kind === family) ? family : focus?.kind;
   const animals = s.journey.animals || [];
   const recent = [...s.journey.stamps, ...animals].sort((a,b) => b.at - a.at).slice(0, 3);
   const area = s.grid ? territory(s) : null;
@@ -249,7 +245,7 @@ function passport(s) {
         const title = `<strong>${esc(site.name)}</strong>`;
         const lodging = ["refuge", "cabane", "gite"].includes(kind);
         return (
-          "<article>" +
+          `<article class="av-place-row" aria-label="${esc(site.name)}">` +
           (lodging ? `<div class="av-lodging">${questArt("refuge", site.id)}${title}</div>` : title) +
           note(
             (stamp ? stamp.rarity + " · " + date(stamp.at) + " · " + stamp.visits + (stamp.visits === 1 ? " visite" : " visites") : "Repéré") +
@@ -275,15 +271,12 @@ function passport(s) {
               row("Cordée du " + date(v.at), v.partners.length + 1 + " personnes · " + drops(v.bonus)),
             )
             .join("") +
-          actions(
-            directions(s, site.id),
-            button("share", "Partager le lieu", site.id),
-          ) +
+          placeActions(s, site.id) +
           "</article>"
         );
       });
     const mystery = items.length - listed.length;
-    const selected = focus ? focus.kind === kind : filters.length === 0;
+    const selected = category ? category === kind : filters.length === 0;
     filters.push(`<option value="${kind}"${selected ? " selected" : ""}>${label} · ${count} / ${items.length}</option>`);
     return `<section data-family="${kind}"${selected ? "" : " hidden"}>
       ${listed.join("")}${silhouettes(items)}
@@ -294,7 +287,7 @@ function passport(s) {
     metric(head("Territoire", area ? num(area.percent, 3) + " %" : "…"),
       head("Lieux", found.size + " / " + collection.length), head("Faune", animals.length + " / 7")) +
     (!focus && recent.length ? "<h3>Dernières découvertes</h3>" + recent.map(f => row(f.name, date(f.at))).join("") : "") +
-    (filters.length ? '<select class="av-family" aria-label="Catégorie de lieux">' + filters.join("") + '</select>' : "") +
+    (filters.length ? '<select class="av-family rh-compact" aria-label="Catégorie de lieux">' + filters.join("") + '</select>' : "") +
     groups.join("") +
     (rank.length ? "<h3>Raretés</h3>" + rank.join("") : "")
   );
@@ -307,10 +300,18 @@ export function territory(s) {
   }
   return { visits, percent: (100 * visits.size) / Math.max(1, s.grid.width * s.grid.height) };
 }
-function directions(s, id) {
-  return s.status?.gps === false
-    ? button("bearing", "Indiquer le cap", id)
-    : button("route", "Voir le trajet", id);
+function placeActions(s, id, canGo = false) {
+  const room = s.status?.room;
+  const thin = 'class="rh-thin"';
+  return actions(
+    canGo ? button("gps", room ? "Sortir et y aller" : "Y aller", id) : "",
+    canGo && room && s.journey?.pin !== id
+      ? button("pin", s.journey?.pin ? "Remplacer l’objectif" : "Démarrer l’expédition", id, thin) : "",
+    s.status?.gps === false
+      ? button("bearing", "Indiquer le cap", id, canGo ? thin : "")
+      : button("route", "Voir le trajet", id, canGo ? thin : ""),
+    button("share", "Partager le lieu", id, 'class="rh-quiet"'),
+  );
 }
 function mapLink(s, id = "") {
   if (s.status?.campPreview) return note("Termine le placement du bivouac pour ouvrir la carte.");
@@ -358,22 +359,23 @@ function climbingHistory(climbs) {
   const distance = m => (m < 0.1 ? "< 0,1" : num(m, 1)) + " m";
   const entries = climbs.map(p => {
     const moving = p.seconds - p.relayS - p.stoppedS;
-    return `<details><summary>${esc(p.route)} · ${clock(p.seconds)}
-      <small>${date(p.at)} · ${esc(results[p.outcome] || "Passage")}</small></summary>
-      ${p.partial ? note("Mesures partielles depuis la reprise de la partie.") : ""}
-      ${row("En mouvement", clock(moving))}
-      ${p.climbM ? row("Grimpe", distance(p.climbM)) : ""}
-      ${p.downclimbM ? row("Désescalade", distance(p.downclimbM)) : ""}
-      ${p.rappelM ? row("Rappel", distance(p.rappelM)) : ""}
-      ${p.relays ? row("Passages au relais", num(p.relays)) : ""}
-      ${p.relayS ? row("Temps au relais", clock(p.relayS)) : ""}
-      ${p.stoppedS ? row("Autres arrêts", clock(p.stoppedS)) : ""}
-    </details>`;
+    return {
+      id: p.at,
+      title: p.route + " · " + (results[p.outcome] || "Passage") + " · " + date(p.at) + " · " + clock(p.seconds),
+      html: `${p.partial ? note("Mesures partielles depuis la reprise de la partie.") : ""}
+        ${row("En mouvement", clock(moving))}
+        ${p.climbM ? row("Grimpe", distance(p.climbM)) : ""}
+        ${p.downclimbM ? row("Désescalade", distance(p.downclimbM)) : ""}
+        ${p.rappelM ? row("Rappel", distance(p.rappelM)) : ""}
+        ${p.relays ? row("Passages au relais", num(p.relays)) : ""}
+        ${p.relayS ? row("Temps au relais", clock(p.relayS)) : ""}
+        ${p.stoppedS ? row("Autres arrêts", clock(p.stoppedS)) : ""}`,
+    };
   });
-  return `<details class="av-climb-log"><summary>Escalade · ${climbs.length} passage${climbs.length > 1 ? "s" : ""}
-    <small>${esc(climbs[0].route)} · ${esc(results[climbs[0].outcome] || "Passage")}</small></summary>
+  return `<section class="av-climb-log" data-row-key="climbs"><h3>Escalade · ${climbs.length} passage${climbs.length > 1 ? "s" : ""}</h3>
+    ${reader("Passage en paroi", entries)}
     ${note("Les distances suivent la paroi. Le journal garde les 20 derniers passages, même en exploration libre.")}
-    ${entries.join("")}</details>`;
+  </section>`;
 }
 
 const momentTime = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" });
@@ -426,12 +428,20 @@ function outings(s, selection) {
     .reverse().map(recording => ({ recording }));
   const list = [...manual, ...entries.reverse(), ...unmatched.reverse()];
   const legacyStart = manual.length + history.length;
-  const selected = list[selection] ? Number(selection) : 0;
+  // The newest entry appears first. A selected report may move to another
+  // index while it is being read, and a rescue can produce two kinds at once.
+  const rowKeys = list.map(({ report, track, recording }, index) => {
+    const time = recording?.at ?? report?.at ?? track?.end_s;
+    const type = recording ? "recording" : report ? "report" : "track";
+    return type + ":" + (Number.isFinite(time) ? time : index);
+  });
+  const selected = Number.isInteger(selection) && list[selection] ? selection : Math.max(0, rowKeys.indexOf(selection));
   const cards = list.map(({ report: r, track: t, recording }, index) => {
-    if (recording) return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
+    const card = `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}" data-row-key="${rowKeys[index]}">`;
+    if (recording) return `${card}
       <small>${date(recording.at)}</small><b>Sortie · ${esc(recording.end)}</b>
       <span>${activitySummary(recording)}</span></button>`;
-    if (r?.restOnly) return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
+    if (r?.restOnly) return `${card}
       <small>${date(r.at)}</small><b>Repos au refuge</b><span>Récupération sans sortie</span></button>`;
     const stops = Object.entries(t?.arrivals || {}).sort((a,b) => a[1] - b[1])
       .map(([id]) => names.get(id)).filter(Boolean);
@@ -440,7 +450,7 @@ function outings(s, selection) {
     const duration = r?.elapsedS ?? t?.points?.at(-1)?.[2];
     const label = title.join(" → ") || r?.cause || (r ? "Bilan" : "Trace GPS");
     const result = r || t;
-    return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
+    return `${card}
       <small>${date(r?.at ?? t?.end_s ?? 0)}${result.died ? " · Décès" : result.assisted ? " · Secours" : ""}</small>
       <b>${esc(label)}</b><span>${metres(r?.distanceM ?? t?.distance_m)} · D+ ${num(r?.ascentM ?? t?.ascent_m)} m${duration ? " · " + clock(duration) : ""}</span></button>`;
   });
@@ -448,6 +458,7 @@ function outings(s, selection) {
   // A rescue closes the activity and the recovery report at the same instant.
   const linked = recording?.end === "Secours" && Number.isFinite(recording.at)
     ? entries.filter(({ report }) => report.at === recording.at && (report.assisted || report.died)) : [];
+  const rescue = linked.length === 1 ? list.indexOf(linked[0]) : -1;
   const j = s.journey || {};
   const current = s.status?.recording;
   return `<section class="av-outings">
@@ -469,7 +480,7 @@ function outings(s, selection) {
         : `<small>${r ? "Bilan" : "Trace GPS"} · ${date(r?.at ?? t?.end_s ?? 0)}</small>`}
       ${t ? actions(mapLink(s, String(i)), replay(s, t, String(i))) : ""}
       ${recording ? xpGains(recording.xp) : ""}
-      ${linked.length === 1 ? actions(button("entry", "Voir le bilan de secours", String(list.indexOf(linked[0])))) : ""}
+      ${rescue >= 0 ? actions(button("entry", "Voir le bilan de secours", String(rescue), `data-row-key="${rowKeys[rescue]}"`)) : ""}
       ${r ? reportDetails(r, j, selected === manual.length) : ""}
     </article></div>` : note("Tes sorties terminées apparaîtront ici.")}
     ${history.length ? metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) : ""}
@@ -485,7 +496,7 @@ export function searchPlaces(s, value) {
       .slice(0, 10)
       .map(
         (x) =>
-          "<article><strong>" +
+          `<article class="av-place-row" aria-label="${esc(x.name)}"><strong>` +
           esc(x.name) +
           "</strong>" +
           note(
@@ -500,10 +511,7 @@ export function searchPlaces(s, value) {
               (x.distance != null ? " · " + metres(x.distance) : ""),
           ) +
           (x.access ? note(accessText(x.access)) : "") +
-          (x.kind === "eau"
-            ? ""
-            : actions(s.status?.room && x.visited && s.journey?.pin !== x.id ? button("pin", s.journey?.pin ? "Remplacer l’objectif" : "Démarrer l’expédition", x.id) : "",
-                x.visited ? button("gps", s.status?.room ? "Sortir et y aller" : "Y aller", x.id) : "", directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
+          (x.kind === "eau" ? "" : placeActions(s, x.id, x.visited)) +
           "</article>",
       )
       .join("") || note("Aucun repère identifié sous ce nom.")
@@ -740,7 +748,7 @@ export function renderBook(view, s, gear = {}, command) {
     case "summit":
       return summitGoal(s, true);
     case "passport":
-      return passport(s);
+      return passport(s, gear.family);
     case "advice":
     case "board":
       return expeditions(view, s, gear, command);

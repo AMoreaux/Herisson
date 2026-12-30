@@ -184,29 +184,22 @@ export function riverAction(s, buttons) {
   return action + " · arrêt " + num(refill.river.seconds) + " s";
 }
 
-function foldButton(label, symbol) {
-  return `<button type="button" class="rh-fold" data-symbol="${symbol}" aria-expanded="true" aria-label="Réduire · ${label}" title="Réduire · ${label}"><span>${label}</span>${icon("minus")}</button>`;
-}
-
 // Keep live controls and their listeners when switching between Adventure and Race.
 function desktopPanels(root) {
   const groups = [
-    ["rh-character", "Personnage", "pulse", ["#rh-readings", ".rh-effort"]],
-    ["rh-hotbar", "Actions et équipement", "bag", ["#rh-passage", "#rh-hands", "#rh-quick"]],
-    ["rh-navigation", "Activité et guidage", "pin", ["#rh-field", "#rh-stats-info"]],
+    ["rh-character", "Personnage", ["#rh-readings", ".rh-effort"]],
+    ["rh-hotbar", "Actions et équipement", ["#rh-passage", "#rh-hands", "#rh-quick"]],
+    ["rh-navigation", "Activité et guidage", ["#rh-field", "#rh-stats-info"]],
   ];
   const placements = [];
-  for (const [id, label, symbol, selectors] of groups) {
+  for (const [id, label, selectors] of groups) {
     const section = document.createElement("section");
     section.id = id;
     section.className = "rh-dock rh-glass";
     section.setAttribute("aria-label", label);
-    section.innerHTML = foldButton(label, symbol);
     root.append(section);
     for (const selector of selectors) placements.push([root.querySelector(selector), section]);
   }
-  root.querySelector("#rh-character").insertAdjacentHTML("beforeend",
-    `<button id="rh-summary" type="button" aria-controls="rh-readings">${icon("arrow")}</button>`);
   const weather = root.querySelector(".rh-weather");
   const sound = weather.querySelector(".sound-toggle");
   for (const selector of ["#rh-center", "#rh-view-toggle", "#rh-view-list"])
@@ -457,10 +450,11 @@ const markup = () => `
   <div class="rh-stats rh-glass">
     <section id="rh-journal" hidden></section>
     ${gaugePanel()}
-    ${press("state", icon("pulse") + "Jauges" + icon("arrow"), 'id="rh-state" aria-controls="rh-readings" aria-expanded="false"')}
     <div id="rh-readings" hidden></div>
-    ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span><span id="rh-stats-label">Mesures</span>'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
+    ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span><span id="rh-stats-label">Mesures</span>'+icon("next"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
+    <header class="rh-between rh-measures-title"><strong>Mesures en direct</strong>
+      ${press("stats", icon("close"), 'aria-label="Fermer les mesures"')}</header>
     <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
@@ -540,7 +534,7 @@ const markup = () => `
     <header class="rh-between">${icon("pulse")}<b>Mon effort</b>${press("effort", icon("close"), 'aria-label="Fermer le détail de l’effort"')}</header>
     <div id="rh-analysis" tabindex="0">
       <div id="rh-overview"></div>
-      <details id="rh-calculation"><summary>Voir le calcul</summary><div id="rh-factors"></div></details>
+      <section id="rh-calculation"><h3>Calcul de l’effort</h3><div id="rh-factors"></div></section>
       <div id="rh-strain-list"></div>
     </div>
     <footer class="rh-between"><small id="rh-effort-profile"></small>${press("bag", icon("bag") + " Ouvrir le sac")}</footer>
@@ -820,7 +814,7 @@ export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, 
   return remaining + " · ≈ " + eta;
 }
 
-const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info", state: "rh-readings" };
+const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info" };
 
 // Keep the same controls and event handlers in both camera modes.
 function mobileMapTools(view) {
@@ -900,7 +894,7 @@ function init() {
   root.innerHTML = markup() + `
     <div id="rh-access" class="rh-glass" role="status" hidden></div>
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
-    <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
+    <button id="rh-scenery" type="button" data-landscape>${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
       ${press("studio",icon("camera")+"<span>Photo<span> et rejeu</span></span>",'id="rh-photo" aria-label="Photo et rejeu" aria-haspopup="dialog" aria-controls="av-studio" aria-keyshortcuts="P" hidden')}
       ${press("sit",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18v6H3zM2 15h20M6 11v9m12-9v9"/></svg>S’asseoir','id="rh-sit" class="rh-discovery"')}
@@ -937,6 +931,7 @@ function init() {
         <button data-camp="sleep" hidden>Dormir jusqu’à l’aube</button>
       </div>
       <div class="camp-row">
+        <button data-camp="back">Retour au paysage</button>
         <button data-camp="pack" hidden>Replier</button>
         <button data-camp="reset" hidden>Heure réelle</button>
       </div>
@@ -945,7 +940,7 @@ function init() {
     <section aria-label="Commandes de l’assise">
       <time></time>
       ${[1, 60, 600].map(rate => `<button data-rate="${rate}" aria-pressed="${rate === 60}">×${rate}</button>`).join("")}
-      <button id="seat-tent" aria-controls="seat-camp" aria-expanded="false" aria-label="Bivouac">${icon("tent")}<span>Bivouac</span></button>
+      <button id="seat-tent" aria-controls="seat-camp" aria-label="Bivouac">${icon("tent")}<span>Bivouac</span></button>
       <button id="seat-stand">Se relever</button>
     </section>
   </div><output id="seat-warning" hidden></output>`;
@@ -956,7 +951,8 @@ function init() {
   const campButton = name => camp.querySelector(`[data-camp="${name}"]`);
   function showCamp(open) {
     camp.hidden = !open;
-    tent.setAttribute("aria-expanded", String(open));
+    controls.querySelector("section").hidden = open;
+    if (seat.open) (open ? campButton("back") : tent).focus({ preventScroll: true });
     campError = "";
     revealSeat();
   }
@@ -981,11 +977,12 @@ function init() {
       : state.shifted ? "Réveil au lever du soleil." : "Ton camp reste ici quand tu te relèves.";
     set("camp-note",campError || hint);
   }
-  tent.onclick = () => {showCamp(camp.hidden); tick();};
+  tent.onclick = () => { showCamp(true); tick(); };
   camp.onclick = e => {
     const button = e.target.closest("button");
     if (!button) return;
     const action = button.dataset.camp || "fabric";
+    if (action === "back") return showCamp(false);
     campError = "";
     if (action === "fabric") {
       fabric = Number(button.dataset.fabric);
@@ -999,7 +996,6 @@ function init() {
         seat.animate([{backgroundColor:"#07111b"},{backgroundColor:"transparent"}],
           {duration:matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1250});
         showCamp(false);
-        seat.focus();
       }
     }
     tick();
@@ -1017,7 +1013,11 @@ function init() {
     control("stand");
     seat.close();
   }
-  seat.oncancel = e => { e.preventDefault(); if (camp.hidden) stand(); else { showCamp(false); seat.focus(); } };
+  seat.oncancel = e => {
+    e.preventDefault();
+    if (camp.hidden) stand();
+    else showCamp(false);
+  };
   by("seat-stand").onclick = stand;
   seat.querySelectorAll("[data-rate]").forEach(button => {
     button.onclick = e => {
@@ -1046,50 +1046,36 @@ function init() {
   };
   seat.onpointercancel = () => { drag = null; };
   const desktop = !body.hasAttribute("data-mobile") && desktopPanels(root);
-  function setExpanded(button, open) {
-    button.setAttribute("aria-expanded", String(open));
-    button.querySelector("path").setAttribute("d", paths[open ? "minus" : button.dataset.symbol]);
-    button.title = (open ? "Réduire" : "Afficher") + " · " + button.querySelector("span").textContent;
-    button.setAttribute("aria-label", button.title);
-  }
   const scenery = root.querySelector("#rh-scenery");
-  function expandControls(open) {
+  function showDiscoveryControls(open) {
     if (menu) panel();
-    scenery.setAttribute("aria-expanded", String(open));
+    scenery.toggleAttribute("data-landscape", !open);
     scenery.querySelector("span").textContent = open ? "Paysage" : "Commandes";
   }
   scenery.onclick = (event) => {
-    expandControls(scenery.getAttribute("aria-expanded") !== "true");
+    showDiscoveryControls(scenery.hasAttribute("data-landscape"));
     if (event.detail) scenery.blur();
   };
   const narrowScreen = matchMedia("(max-width: 640px)");
   const touchView = body.hasAttribute("data-mobile") ? mobileView(key => activate("view:" + key)) : null;
-  let mobileSheet;
   if (touchView) {
     root.querySelector("#rh-snap").textContent = "Sentiers";
     touchView.id = "rh-mobile-view";
     root.querySelector("#rh-views").append(touchView);
-    const toggle = document.createElement("button");
-    toggle.id = "rh-mobile-toggle";
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.textContent = "Actions";
-    toggle.onclick = () => {
-      const open = root.toggleAttribute("data-expanded");
-      by("viewport").toggleAttribute("data-sheet", open);
-      toggle.setAttribute("aria-expanded", String(open));
-      toggle.textContent = open ? "Réduire" : "Actions";
-      panel();
-    };
     const sheet = document.createElement("div");
     sheet.id = "rh-mobile";
     const tools = root.querySelector(".rh-tools");
-    tools.prepend(toggle);
     const content = document.createElement("div");
     content.id = "rh-sheet-body";
     content.append(root.querySelector(".rh-stats"), root.querySelector(".rh-controls"), tools);
     sheet.append(content);
-    mobileSheet = adventureSheet(sheet, content, by("viewport"), icon, () => menu, panel);
-    root.append(sheet);
+    const terrain = document.createElement("div");
+    terrain.id = "rh-outlook";
+    terrain.innerHTML = `<span><i id="rh-mini-recording" hidden></i>${icon("trail")}<b id="rh-mini-distance"></b></span>
+      <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
+      <time id="rh-trip-time" hidden></time><b id="rh-mini-speed" title="Vitesse et pente"></b>`;
+    content.append(terrain);
+    root.append(sheet, root.querySelector("#rh-stats-info"));
   }
   body.append(root);
   const pip = coursePip(by("rh-pip"), () => control("pause"), {
@@ -1116,17 +1102,14 @@ function init() {
     tick();
   }, id => id ? by("av-quick").dispatchEvent(new CustomEvent("inspect-pocket", { detail: id })) : activate("gear"));
   hands.bindPockets(by("rh-slots"));
-  const pages = mobileSheet && mobileActions(root, hands.cancel);
-  const layout = hudLayout(root, hands.cancel, setExpanded);
+  const pages = touchView && mobileActions(root, hands.cancel);
+  const mobileSheet = touchView && adventureSheet(by("rh-mobile"), by("rh-sheet-body"), by("viewport"), pages);
+  const layout = hudLayout(root, hands.cancel);
   const adventure = adventureDesk(() => control("stop-walk"), step => {
-    if (!mobileSheet) return;
-    if (step === "free") return mobileSheet.fold(false);
-    if (step < 3) return mobileSheet.fold(true);
-    if ([3, 4, 7, 9, 10].includes(step)) {
-      pages.show(step === 7 ? 0 : 2);
-      if (step === 7) by("rh-sheet-body").setAttribute("data-compact", "");
-      mobileSheet.fold(false);
-    }
+    if (!pages) return;
+    if (step === "free" || step === 7) pages.show(0);
+    else if (step < 3) pages.show(3);
+    else if ([3, 4, 9, 10].includes(step)) pages.show(2);
   }, hands.offer, tick);
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
@@ -1137,9 +1120,7 @@ function init() {
   );
   const panorama = adventurePanorama(by("viewport"));
   const studio = mountStudio(adventureCommand, by("viewport"));
-  const renderReadings = mountReadings(by("rh-readings"), true);
-  const summary = root.querySelector("#rh-summary");
-  const updateReadings = state => renderReadings(state, summary?.getAttribute("aria-expanded") === "false");
+  const updateReadings = mountReadings(by("rh-readings"), true);
   by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
   const dialog = by("rh-strategy");
   const kit = packEditor();
@@ -1148,16 +1129,6 @@ function init() {
     if (live && !root.hidden && !kit.open && !dialog.open && !raceMenuBlocked(live.free) && menu !== "bag") activate("bag");
   }));
   window.addEventListener("trail-pack-close", () => kit.close());
-  const tools = document.createElement("button");
-  tools.id = "rh-explore";
-  tools.innerHTML = icon("layers") + "Outils";
-  tools.setAttribute("aria-expanded", "false");
-  by("traces-toggle").before(tools);
-  function explore(open) {
-    tools.setAttribute("aria-expanded", open);
-    body.classList.toggle("rh-explore-open", open);
-  }
-  tools.onclick = () => explore(!body.classList.contains("rh-explore-open"));
   let live,
     route,
     key,
@@ -1402,16 +1373,11 @@ function init() {
     const el = e.target;
     if (el.matches("input[data-intensity]")) changeIntensity(el.valueAsNumber);
   });
-  // Keep the summary's native Space activation separate from the pause shortcut.
-  by("rh-calculation").addEventListener("keydown", (e) => {
-    if (e.code === "Space") e.stopPropagation();
-  });
   let explainedAt;
   function paintEffort() {
     if (explainedAt === live.time) return;
     const d = call("effort");
     if (d.error) return;
-    // Keep the summary and its keyboard focus stable as live samples arrive.
     const { overview, factors, fatigue } = effortSections(d, live.adventure);
     by("rh-overview").innerHTML = overview;
     by("rh-calculation").hidden = !factors;
@@ -1437,12 +1403,9 @@ function init() {
     by("rh-options").hidden = !open;
     by("rh-more").setAttribute("aria-expanded", String(open));
   }
-  let defaultReadings = false;
-  function panel(name = "", automatic = false) {
-    defaultReadings = automatic && name === "state";
+  function panel(name = "") {
     const runner = by("rh-runner");
     const soloToggle = (key) => root.querySelector('#solo-live .solo-state [data-h="' + key + '"]');
-    if (name === "state" && live?.adventure) updateReadings(localReadings(live));
     if (name === "athlete") {
       const result = call("athlete");
       const card = by("rh-athlete-card");
@@ -1464,7 +1427,6 @@ function init() {
     by("rh-explain").hidden = name !== "effort";
     if (name === "effort") {
       explainedAt = null;
-      by("rh-calculation").open = false;
       set("rh-effort-profile", live.demo ? "Simulation · profil fictif" : "Simulation · selon ton profil");
       paintEffort();
       by("rh-analysis").scrollTop = 0;
@@ -1474,8 +1436,13 @@ function init() {
       const toggle = by("rh-" + k), content = by(id);
       if (!name && menu === k && content.contains(document.activeElement))
         toggle.focus({ preventScroll: true });
-      content.hidden = k !== name && !(root.dataset.view === "adventure" && (k === "state" || k === "stats"));
+      content.hidden = k !== name && !(root.dataset.view === "adventure" && k === "stats");
       toggle.setAttribute("aria-expanded", k === name);
+    }
+    if (name === "stats") {
+      const measures = by("rh-stats-info");
+      measures.scrollTop = 0;
+      measures.querySelector("header button").focus({ preventScroll: true });
     }
     menu = name;
     by("rh-speeds").hidden = name !== "speed";
@@ -1561,7 +1528,7 @@ function init() {
   }
   function activate(action) {
     // Options can sit above either instrument panel without replacing it.
-    if (live?.adventure && (!menu || menu === "state" || menu === "stats")) {
+    if (live?.adventure && !menu) {
       if (action === "more") return showOptions(by("rh-options").hidden);
       if (!by("rh-options").hidden) showOptions(false);
       if (action === "layout") return layout.start();
@@ -1678,7 +1645,7 @@ function init() {
         by("reglages-toggle").click();
         break;
     }
-    if (menu !== "state") panel();
+    if (menu) panel();
   }
   root.addEventListener("click", (e) => {
     const button = e.target.closest("[data-h]");
@@ -1694,20 +1661,14 @@ function init() {
       if (menu !== "more" && !by("rh-options").hidden && !e.target.closest("#rh-more,#rh-options"))
         showOptions(false);
       if (!by("rh-view-list").hidden && !e.target.closest("#rh-view-toggle, #rh-view-list")) showViews(false);
-      if (menu && menu !== "state" && !root.contains(e.target) && !e.target.closest?.("#av-compass .av-dial")) panel();
-      if (
-        ![tools, by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
-          (el) => el?.contains(e.target),
-        )
-      )
-        explore(false);
+      if (menu && !root.contains(e.target) && !e.target.closest?.("#av-compass .av-dial")) panel();
     },
     true,
   );
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.target.closest?.("#av-expedition-result[open]")) return;
+      if (by("credits-box")?.open || e.target.closest?.("#av-expedition-result[open]")) return;
       if (studio.key(e)) return;
       if (layout.open) return;
       if (e.target.closest?.(".wing-panel, #av-idle")) return;
@@ -1735,10 +1696,6 @@ function init() {
         e.stopImmediatePropagation();
         showViews(false);
         by("rh-view-toggle").focus();
-        return;
-      }
-      if (e.key === "Escape" && body.classList.contains("rh-explore-open")) {
-        explore(false);
         return;
       }
       if (!live || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
@@ -1830,7 +1787,6 @@ function init() {
           return;
         }
       } else if (e.key === "Escape" && menu) {
-        if (menu === "state" && live.walkRemaining != null) return;
         action = menu;
       }
       if (!action) return;
@@ -2199,7 +2155,6 @@ function init() {
       by("rh-profile").replaceChildren();
       by("rh-near").hidden = true;
       showViews(false);
-      explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
       by("rh-stop-walk").querySelector("svg path").setAttribute("d",
@@ -2211,7 +2166,7 @@ function init() {
       set("rh-stats-label", next?.adventure ? "Activité" : "Mesures");
       set("rh-target-label", next?.adventure ? "Consigne" : "Intensité");
       by("rh-power").setAttribute("aria-label", next?.adventure ? "Consigne d’intensité" : "Intensité");
-      mobileSheet?.reset(!!next?.adventure);
+      mobileSheet?.reset();
       root.querySelector(".rh-route").hidden = !!next?.adventure;
       if (desktop) desktop(!!next?.adventure);
       if (next?.adventure) {
@@ -2249,15 +2204,14 @@ function init() {
         // Keep a single speed selector and leave the map clear on small screens.
         if (next.discovery) root.querySelector(".rh-tools").prepend(by("rh-speed"));
         else by("rh-timer").after(by("rh-speed"));
-        by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
+        by("viewport").toggleAttribute("data-sheet", next.adventure || !next.discovery);
         const initialCamera = initialMobileCamera(next.adventure);
         // The flight has already aligned the camera with the launch slope.
         if (!by("massif-flight")?.open && next.camera !== initialCamera) control("camera", initialCamera);
       }
-      if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
+      if (next?.discovery) showDiscoveryControls(body.hasAttribute("data-mobile"));
       if (next?.adventure) {
         by("rh-readings").hidden = by("rh-stats-info").hidden = false;
-        if (mobileSheet) panel("state", true);
       } else {
         by("rh-readings").hidden = by("rh-stats-info").hidden = true;
       }
@@ -2303,7 +2257,7 @@ function init() {
     if (dialog.open && !live.free) closeStrategy(false, true);
     if (!dialog.open) paint(live);
     soloRecorder.tick(live);
-    panorama(live, !by("rh-options").hidden || (menu && !defaultReadings) || (live.adventure && resourceWarning(live)));
+    panorama(live, !by("rh-options").hidden || menu || (live.adventure && resourceWarning(live)));
   }
   new MutationObserver(tick).observe(body, { attributes: true, attributeFilter: ["data-trail-live"] });
   window.addEventListener("solo-ended", e => soloRecorder.end(e.detail));

@@ -357,7 +357,6 @@ const CRAMPONS_SVG: &str = r#"<svg class="sb-cr" viewBox="0 0 24 24" width="18" 
 
 /// What the markup shows besides the band.
 pub struct BandView<'a> {
-    pub open: bool,
     /// `live` or a scenario key.
     pub choice: &'a str,
     /// The chips `(key, label)`.
@@ -453,16 +452,10 @@ pub fn band_markup(b: &Band, v: &BandView<'_>) -> String {
         .unwrap_or_default();
     let steps = (24.0 * 3_600.0 / CURSOR_STEP_S) as u32;
     format!(
-        r#"<div class="sac-band" id="sac-band" data-open="{open}"><div class="sb-head"><span class="sb-title">Météo · {place}</span><span class="sb-window">{from} – {to}</span><button type="button" class="sb-fold" data-sac="meteo-bande" aria-expanded="{open}">{fold}</button></div><div class="sb-body"><div class="sb-chips" role="radiogroup" aria-label="Météo">{chips}</div><div class="sb-grid" role="list" style="--sb-cols:{n}">{cols}</div><div class="sb-foot"><label class="sb-start">Départ <input type="range" id="sac-depart" min="0" max="{steps}" step="1" value="{val}" data-from="{cfrom}" aria-valuetext="{start}"> <output class="sb-clock" for="sac-depart">{start}</output></label>{vig}{freeze}</div></div><p class="sb-credit"><a href="{CREDIT_URL}" target="_blank" rel="noopener">{CREDIT_TEXT}</a></p></div>"#,
-        open = v.open,
+        r#"<div class="sac-band" id="sac-band"><div class="sb-head"><span class="sb-title">Météo · {place}</span><span class="sb-window">{from} – {to}</span></div><div class="sb-chips" role="radiogroup" aria-label="Météo">{chips}</div><div class="sb-grid" role="list" style="--sb-cols:{n}">{cols}</div><div class="sb-foot"><label class="sb-start">Départ <input type="range" id="sac-depart" min="0" max="{steps}" step="1" value="{val}" data-from="{cfrom}" aria-valuetext="{start}"> <output class="sb-clock" for="sac-depart">{start}</output></label>{vig}{freeze}</div><p class="sb-credit"><a href="{CREDIT_URL}" target="_blank" rel="noopener">{CREDIT_TEXT}</a></p></div>"#,
         place = esc(v.place),
         from = clock_label(b.start_s as i64),
         to = clock_label(b.end_s as i64),
-        fold = if v.open {
-            "replier ▴"
-        } else {
-            "déplier ▾"
-        },
         n = b.columns.len(),
         val = v.cursor_value.min(steps),
         cfrom = v.cursor_from_s,
@@ -568,7 +561,6 @@ mod tests {
         let html = band_markup(
             &b,
             &BandView {
-                open: true,
                 choice: "pluie-regel",
                 chips: &chips,
                 cursor_from_s: start as i64,
@@ -608,7 +600,6 @@ mod tests {
         let html = band_markup(
             &b,
             &BandView {
-                open: false,
                 choice: "beau-froid",
                 chips: &[],
                 cursor_from_s: 0,
@@ -617,7 +608,8 @@ mod tests {
             },
         );
         assert_eq!(html.matches("au-delà de la prévision</span>").count(), 1);
-        assert!(html.contains(r#"data-open="false""#) && html.contains("déplier"));
+        assert!(html.contains(r#"id="sac-depart""#));
+        assert!(!html.contains("aria-expanded"));
         assert!(vigilance_line(&b)
             .unwrap()
             .contains("au-delà de la prévision dès 23\u{202f}h"));

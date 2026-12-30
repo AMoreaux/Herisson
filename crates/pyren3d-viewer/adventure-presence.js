@@ -1,3 +1,4 @@
+import { moveRow, setText } from "./live-panel.js";
 import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Player positions are advisory. Transfers, party membership and summit
 // credit never depend on the displayed position or an invitation packet.
@@ -887,104 +888,156 @@ export function departuresFor(world, muted, now = Date.now()) {
     .sort((a, b) => a.listing.at - b.listing.at);
 }
 
+function setHidden(node, hidden) {
+  if (node.hidden !== hidden) node.hidden = hidden;
+}
+
+// A moving player or a new departure must not detach the other players' controls.
+function playerRows(list, create, chronological = false) {
+  const rows = new Map();
+  return players => {
+    for (const [id, entry] of rows) {
+      if (players.some(p => p.id === id)) continue;
+      entry.row.remove();
+      rows.delete(id);
+    }
+    players.forEach((player, index) => {
+      const { id } = player;
+      if (!rows.has(id)) {
+        const row = add(list, "div");
+        rows.set(id, { row, update: create(row, id) });
+      }
+      const { row, update } = rows.get(id);
+      update(player);
+      if (chronological) moveRow(list, row, list.children[index]);
+    });
+  };
+}
+
+function departureForm(dialog, state, selected) {
+  const form = add(dialog, "section");
+  form.className = "av-post";
+  add(form, "h3", "Chercher des partenaires");
+  const destination = select(form, "Destination", []);
+  const place = select(form, "Rendez-vous", []);
+  const departure = select(form, "Départ", Object.entries(departures));
+  departure.value = "now";
+  const spaces = select(form, "Places libres", [[1, "1"], [2, "2"], [3, "3"]]);
+  spaces.value = String(state.listing?.spaces || 1);
+  const preview = add(form, "p");
+  add(form, "small", "Ton pseudo et ces choix sont visibles dans le massif pendant ta présence, jusqu’à 5 min après le départ.");
+  const publish = button(form, "", () => {
+    if (!state.online || !dialog.open || !destination.value || !place.value) return;
+    const context = sample("board");
+    const { here, huts, sites } = context;
+    if (!here || !huts.some(s => s.id === place.value) || !sites.some(s => s.id === destination.value))
+      return update(context);
+    state.listing = {
+      destination: destination.value, place: place.value,
+      departure: departure.value, at: scheduledDeparture(departure.value), spaces: +spaces.value,
+    };
+    dialog.close();
+  });
+  publish.className = "av-send";
+  let previous;
+  function choices({ here, huts, sites }) {
+    setHidden(form, !state.visible || !sites.length || !huts.some(s => s.id === here));
+    if (form.hidden) return;
+    const key = JSON.stringify([here, huts, sites]);
+    if (previous === key) return;
+    previous = key;
+    const target = destination.options.length ? destination.value : selected || state.listing?.destination || sites[0].id;
+    const meeting = place.value || state.listing?.place;
+    const available = sites.some(s => s.id === target);
+    const options = sites.map(s => new Option(s.name, s.id));
+    if (!available) options.unshift(new Option("Choisis un lieu du massif", ""));
+    destination.replaceChildren(...options);
+    destination.value = available ? target : "";
+    place.replaceChildren(...huts.map(s => new Option(s.name, s.id)));
+    place.value = huts.some(s => s.id === meeting) ? meeting : here;
+  }
+  function update(context) {
+    if (context) choices(context);
+    setText(preview, "Heure locale réelle · " + departureTime.format(scheduledDeparture(departure.value)));
+    setText(publish, state.listing ? "Modifier l’annonce" : "Publier mon annonce");
+    const disabled = !state.online || form.hidden || !destination.value;
+    if (publish.disabled !== disabled) publish.disabled = disabled;
+  }
+  destination.onchange = departure.onchange = () => update();
+  return update;
+}
+
 function board(dialog, state, selected) {
-  const { huts, sites, here } = sample("board");
-  const names = new Map([...sites, ...huts].map(s => [s.id, s.name]));
+  const names = new Map();
+  const label = id => {
+    if (!names.has(id)) names.set(id, sample("site", { id }).name);
+    return names.get(id);
+  };
   const list = add(dialog, "div");
   list.className = "av-departures";
-  let signature, showTime;
-  function refreshBoard() {
-    const now = Date.now();
-    const listings = departuresFor(state.world, state.muted, now);
-    const rows = listings.map(({ id, name, listing }) => ({
-      id, name, listing, when: departureLabel(listing.at, now),
-      invite: !state.party.has(id) && near(state.world.me, state.world.peers.get(id)),
-    }));
-    const own = activeListing(state.listing, now) ? state.listing : null;
-    const key = JSON.stringify([rows, own, own && departureLabel(own.at, now), state.online]);
-    if (signature === key) return;
-    signature = key;
-    list.replaceChildren();
-    if (!state.online) {
-      add(list, "p", "Rétablis la connexion et rends-toi visible pour consulter les annonces.");
-      return;
-    }
-    const label = id => {
-      if (!names.has(id)) names.set(id, sample("site", { id }).name);
-      return names.get(id);
-    };
-    if (own) {
-      add(list, "h3", "Mon départ · " + departureLabel(own.at, now));
-      add(list, "p", label(own.destination) + " · " + label(own.place) + " · " + own.spaces + " place(s)");
-      button(list, "Retirer mon annonce", () => {
-        state.listing = null;
-        dialog.close();
-      });
-    }
-    if (!rows.length) add(list, "p", "Aucune autre annonce en ce moment.");
-    for (const { id, name, listing, when, invite } of rows) {
-      let place, destination;
-      try {
-        place = label(listing.place);
-        destination = label(listing.destination);
-      } catch {
-        continue;
-      }
-      add(list, "h3", destination + " · " + when);
-      add(list, "p", name + " · Rendez-vous à " + place + " · " + listing.spaces + " place(s)");
-      if (invite) button(list, "Inviter " + name + " dans le groupe", async () => {
-        dialog.close();
-        await (await import("./adventure-party.js")).invite(id);
-      });
-      else if (!state.party.has(id)) add(list, "small", "Rapprochez-vous pour former le groupe.");
-    }
-  }
-  refreshBoard();
-  if (state.online && huts.some(s => s.id === here) && sites.length) {
-    add(dialog, "h3", "Chercher des partenaires");
-    const entries = list => list.map(x => [x.id, x.name]);
-    const destination = select(dialog, "Destination", entries(sites));
-    const target = selected || state.listing?.destination;
-    if (sites.some(site => site.id === target)) destination.value = target;
-    else if (target) {
-      destination.add(new Option("Choisis un lieu du massif", ""), 0);
-      destination.value = "";
-    }
-    const place = select(dialog, "Rendez-vous", entries(huts));
-    place.value = state.listing?.place || here;
-    const departure = select(dialog, "Départ", Object.entries(departures));
-    departure.value = "now";
-    const spaces = select(dialog, "Places libres", [[1, "1"], [2, "2"], [3, "3"]]);
-    spaces.value = String(state.listing?.spaces || 1);
-    const preview = add(dialog, "p");
-    showTime = () => {
-      preview.textContent = "Heure locale réelle · " + departureTime.format(scheduledDeparture(departure.value));
-    };
-    departure.onchange = showTime;
-    showTime();
-    add(dialog, "small", "Ton pseudo et ces choix sont visibles dans le massif pendant ta présence, jusqu’à 5 min après le départ.");
-    const publish = button(dialog, state.listing ? "Modifier l’annonce" : "Publier mon annonce", () => {
-      if (!state.online || !dialog.open || !destination.value || !place.value) return;
-      if (!sample("board").here) return dialog.close();
-      state.listing = {
-        destination: destination.value, place: place.value,
-        departure: departure.value, at: scheduledDeparture(departure.value), spaces: +spaces.value,
-      };
+  const mine = add(list, "div");
+  const title = add(mine, "h3");
+  const details = add(mine, "p");
+  button(mine, "Retirer mon annonce", () => {
+    state.listing = null;
+    dialog.close();
+  });
+  const status = add(list, "p");
+  const updateRows = playerRows(add(list, "div"), (row, id) => {
+    const heading = add(row, "h3");
+    const detail = add(row, "p");
+    const invite = button(row, "", async () => {
       dialog.close();
+      await (await import("./adventure-party.js")).invite(id);
     });
-    publish.className = "av-send";
-    destination.onchange = () => { publish.disabled = !destination.value; };
-    destination.onchange();
+    const hint = add(row, "small", "Rapprochez-vous pour former le groupe.");
+    return ({ name, listing, when }) => {
+      try {
+        setText(heading, label(listing.destination) + " · " + when);
+        setText(detail, name + " · Rendez-vous à " + label(listing.place) + " · " + listing.spaces + " place(s)");
+      } catch {
+        setHidden(row, true);
+        return;
+      }
+      setHidden(row, false);
+      setText(invite, "Inviter " + name + " dans le groupe");
+      setHidden(invite, state.party.has(id) || !near(state.world.me, state.world.peers.get(id)));
+      setHidden(hint, state.party.has(id) || !invite.hidden);
+    };
+  }, true);
+  const updateForm = departureForm(dialog, state, selected);
+  function refreshBoard(context) {
+    if (context) for (const site of [...context.sites, ...context.huts]) names.set(site.id, site.name);
+    const now = Date.now();
+    const listings = state.online ? departuresFor(state.world, state.muted, now) : [];
+    const own = state.online && activeListing(state.listing, now) && state.listing;
+    setHidden(mine, !own);
+    if (own) {
+      setText(title, "Mon départ · " + departureLabel(own.at, now));
+      setText(details, label(own.destination) + " · " + label(own.place) + " · " + own.spaces + " place(s)");
+    }
+    setText(status, !state.online ? "Rétablis la connexion et rends-toi visible pour consulter les annonces." :
+      listings.length ? "" : "Aucune autre annonce en ce moment.");
+    updateRows(listings.map(entry => ({ ...entry, when: departureLabel(entry.listing.at, now) })));
+    updateForm(context);
   }
   const timer = setInterval(() => {
     if (!dialog.isConnected) clearInterval(timer);
-    else { refreshBoard(); showTime?.(); }
+    else refreshBoard();
   }, 1000);
   dialog.addEventListener("close", () => clearInterval(timer), { once: true });
+  // Refresh publication choices only on opening and reconnecting, never on a clock tick.
+  let online;
+  return () => {
+    if (online === state.online) return;
+    const context = online === undefined || state.online ? sample("board") : undefined;
+    online = state.online;
+    refreshBoard(context);
+  };
 }
 
-function messages(dialog, state, site) {
-  const panel = add(dialog, "section");
+function messages(dialog, root, state, site) {
+  const panel = add(root, "section");
   panel.className = "av-messages";
   const heading = !site && add(panel, "h3");
   const to = select(panel, "Destinataire", []);
@@ -1056,39 +1109,32 @@ function messages(dialog, state, site) {
   };
 }
 
-function neighbour(dialog, list, state, peer) {
-  const row = add(list, "div");
+function neighbour(dialog, row, state, id) {
   row.className = "av-neighbour";
   const info = add(row, "div");
-  add(info, "strong", peer.name);
+  const name = add(info, "strong");
   const position = add(info, "span");
-  const stats = state.world.peers.get(peer.id).profile;
-  if (stats) add(info, "small", (stats.title ? stats.title + " · " : "") +
-    "Montée " + stats.rank + " · " + stats.summits + (stats.summits > 1 ? " sommets" : " sommet"));
+  const profile = add(info, "small");
   const actions = add(row, "div");
   actions.setAttribute("role", "group");
-  actions.setAttribute("aria-label", peer.name);
-  if (peer.nearby && state.canInvite && !state.party.has(peer.id)) {
-    button(actions, "Inviter", async () => {
-      dialog.close();
-      try {
-        await (await import("./adventure-party.js")).invite(peer.id);
-      } catch (error) {
-        notify(error.message);
-      }
-    }).className = "av-send";
-  }
-  if (peer.nearby && peer.outdoors) {
-    button(actions, "Suivre", async () => {
-      const party = await import("./adventure-party.js");
-      dialog.close();
-      party.followPlayer(peer.id);
-    });
-  }
-  button(actions, "Masquer", () => {
-    state.muted.add(peer.id);
-    state.world?.agreed.delete(peer.id);
-    const cached = state.world?.peers.get(peer.id);
+  const invite = button(actions, "Inviter", async () => {
+    dialog.close();
+    try {
+      await (await import("./adventure-party.js")).invite(id);
+    } catch (error) {
+      notify(error.message);
+    }
+  });
+  invite.className = "av-send";
+  const follow = button(actions, "Suivre", async () => {
+    const party = await import("./adventure-party.js");
+    dialog.close();
+    party.followPlayer(id);
+  });
+  const hide = button(actions, "Masquer", () => {
+    state.muted.add(id);
+    state.world?.agreed.delete(id);
+    const cached = state.world?.peers.get(id);
     if (cached) {
       delete cached.handling;
       delete cached.cue;
@@ -1096,55 +1142,49 @@ function neighbour(dialog, list, state, peer) {
     }
     state.store();
     state.render();
-  }).setAttribute("aria-label", "Masquer " + peer.name + " pour moi");
-  return position;
+  });
+  return peer => {
+    if (name.textContent !== peer.name) {
+      name.textContent = peer.name;
+      actions.setAttribute("aria-label", peer.name);
+      hide.setAttribute("aria-label", "Masquer " + peer.name + " pour moi");
+    }
+    const { room, profile: stats } = state.world.peers.get(id);
+    const place = peer.altitude != null ? "En parapente à " + Math.round(peer.altitude) + " m d’altitude" :
+      room ? (room === state.world.me.room ? "Dans ce refuge" : "Au refuge") : "Dehors";
+    setText(position, Math.floor(peer.distance) + " m · " + place);
+    setText(profile, stats ? (stats.title ? stats.title + " · " : "") +
+      "Montée " + stats.rank + " · " + stats.summits + (stats.summits > 1 ? " sommets" : " sommet") : "");
+    setHidden(invite, !peer.nearby || !state.canInvite || state.party.has(id));
+    setHidden(follow, !peer.nearby || !peer.outdoors);
+  };
 }
 
-function contacts(dialog, state, site) {
-  const count = add(dialog, "h3");
+function contacts(dialog, root, state, site) {
+  const count = add(root, "h3");
   count.setAttribute("aria-live", "polite");
-  const hint = add(dialog, "p");
-  const list = !site && add(dialog, "div");
-  const updateMessages = messages(dialog, state, site);
-  let signature;
-  const positions = new Map();
+  const hint = add(root, "p");
+  const updateRows = !site && playerRows(add(root, "div"), (row, id) => neighbour(dialog, row, state, id));
+  const updateMessages = messages(dialog, root, state, site);
   return () => {
     const { peers, room, flying } = people();
     const nearby = peers.filter(p => p.nearby);
     const n = peers.length;
     const title = !n ? "Aucun autre joueur visible" :
       n === 1 ? "1 autre joueur visible" : n + " autres joueurs visibles";
-    if (count.textContent !== title) count.textContent = title;
+    setText(count, title);
     const action = site ? "lui proposer ce repère" : state.canInvite ? "le saluer ou l’inviter dans ton groupe" : "le saluer";
     const help = nearby.length ? "" : flying ? "Replie ta voile au sol pour rencontrer les autres marcheurs." :
       room ? "Si un joueur se trouve à moins de 30 m dans ce refuge, tu peux " + action + "." :
       "Si un marcheur passe à moins de 30 m, tu peux " + action + ".";
-    if (hint.textContent !== help) hint.textContent = help;
+    setText(hint, help);
     updateMessages(nearby);
-    if (site) return;
-    // Keep controls in place while players move. Only rebuild for changes
-    // to the roster, public profiles or available actions.
-    const key = JSON.stringify(peers.map(p => [p.id, p.name, p.nearby, p.outdoors,
-      state.canInvite, state.party.has(p.id), state.world.peers.get(p.id).profile]));
-    if (key !== signature) {
-      signature = key;
-      list.replaceChildren();
-      positions.clear();
-      for (const peer of peers.sort((a, b) => a.distance - b.distance))
-        positions.set(peer.id, neighbour(dialog, list, state, peer));
-    }
-    for (const peer of peers) {
-      const position = positions.get(peer.id);
-      const where = state.world.peers.get(peer.id).room;
-      const place = peer.altitude != null ? "En parapente à " + Math.round(peer.altitude) + " m d’altitude" :
-        where ? (where === room ? "Dans ce refuge" : "Au refuge") : "Dehors";
-      const label = Math.floor(peer.distance) + " m · " + place;
-      if (position.textContent !== label) position.textContent = label;
-    }
+    // Place the closest players first on opening, then keep each row steady as they walk.
+    if (!site) updateRows(peers.sort((a, b) => a.distance - b.distance));
   };
 }
 
-function sharing(dialog, state, refresh) {
+function sharing(dialog, state) {
   const unmute = button(dialog, "Réafficher les joueurs masqués", () => {
     state.muted.clear();
     state.store();
@@ -1164,27 +1204,27 @@ function sharing(dialog, state, refresh) {
     toggle.setAttribute("aria-describedby", description.id);
     return toggle;
   }
-  const character = setting("Mon personnage", state.online ? "Les autres voient ton nom, ta tenue et ta position." :
-    "Partager mon nom, ma tenue et ma position dans le jeu.", "visible", () => {
-    state.updateDialog = null;
+  const character = setting("Mon personnage", "", "visible", () => {
     state.toggle();
-    refresh();
+    character.setAttribute("aria-checked", String(state.visible));
+    if (state.visible) state.updateDialog?.();
   });
+  const description = character.lastChild;
   const warning = add(character, "small");
   warning.id = "av-party-warning";
   character.setAttribute("aria-describedby", "av-share-visible av-party-warning");
-  if (state.online) {
-    const profile = setting("Ma progression", "Statut, rang en montée et nombre de sommets.", "profile", () => {
-      state.profile = !state.profile;
-      state.store();
-      profile.setAttribute("aria-checked", String(state.profile));
-    });
-  }
+  const profile = setting("Ma progression", "Statut, rang en montée et nombre de sommets.", "profile", () => {
+    state.profile = !state.profile;
+    state.store();
+    profile.setAttribute("aria-checked", String(state.profile));
+  });
   return () => {
-    const hide = !state.muted.size;
-    if (unmute.hidden !== hide) unmute.hidden = hide;
+    setHidden(unmute, !state.muted.size);
+    setHidden(profile, !state.online);
+    setText(description, state.online ? "Les autres voient ton nom, ta tenue et ta position." :
+      "Partager mon nom, ma tenue et ma position dans le jeu.");
     const caution = state.online && state.party.size > 1 ? "Devenir invisible met ta cordée en attente." : "";
-    if (warning.textContent !== caution) warning.textContent = caution;
+    setText(warning, caution);
   };
 }
 
@@ -1198,7 +1238,7 @@ export function openPeople(view = "people", site) {
   dialog.setAttribute("aria-label", title);
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
   dialog.onclose = () => {
-    if (state?.updateDialog === update) state.updateDialog = null;
+    if (state && state.updateDialog === update) state.updateDialog = null;
     dialog.remove();
   };
   const main = view !== "board" && !site;
@@ -1209,50 +1249,49 @@ export function openPeople(view = "people", site) {
   }
   add(header, "h2", title);
   if (main) button(header, "", () => dialog.close()).setAttribute("aria-label", "Fermer");
-  const refresh = () => {
-    dialog.close();
-    openPeople(view, site);
-  };
-  const online = state?.online;
-  let note, reconnect, updateContacts, updateSharing;
+  let render;
   const update = () => {
-    if (!dialog.open || document.getElementById("av-social") !== dialog || current !== state) return;
-    if (state.online !== online) return refresh();
-    if (view === "board") return;
-    updateSharing?.();
-    updateContacts?.();
-    if (!online && state.visible) {
-      if (note.textContent !== state.reason) note.textContent = state.reason;
-      if (reconnect) {
-        reconnect.disabled = !state.canRetry();
-        reconnect.textContent = reconnect.disabled && navigator.onLine ? "Connexion en cours…" : "Réessayer";
-      }
-    }
+    if (dialog.open && dialog.isConnected && current === state) render();
   };
   if (!state) {
     add(dialog, "p", "Connecte-toi à ton compte pour rencontrer d’autres joueurs et consulter les annonces.");
   } else if (view === "board") {
-    board(dialog, state, site);
+    render = board(dialog, state, site);
   } else {
-    if (!state.visible) {
-      add(dialog, "h3", "Tu es invisible");
-      add(dialog, "p", "Tu ne vois pas les autres joueurs et ils ne te voient pas." +
-        (site ? " Active le partage de ton personnage dans Rencontres pour proposer un repère." : ""));
-    } else if (!state.online) {
-      note = add(dialog, "p", state.reason);
-      note.setAttribute("role", "status");
-      add(dialog, "p", "Le jeu réessaie automatiquement.");
-      reconnect = button(dialog, "Réessayer", state.reconnect);
-    } else {
-      if (main) add(header, "p", "Jusqu’à 10 joueurs dans le massif, toi compris.");
-      updateContacts = contacts(dialog, state, site);
-    }
-    if (main) updateSharing = sharing(dialog, state, refresh);
+    const capacity = main && add(header, "p", "Jusqu’à 10 joueurs dans le massif, toi compris.");
+    const invisible = add(dialog, "div");
+    add(invisible, "h3", "Tu es invisible");
+    add(invisible, "p", "Tu ne vois pas les autres joueurs et ils ne te voient pas." +
+      (site ? " Active le partage de ton personnage dans Rencontres pour proposer un repère." : ""));
+    const offline = add(dialog, "div");
+    offline.className = "av-offline";
+    const note = add(offline, "p");
+    note.setAttribute("role", "status");
+    add(offline, "p", "Le jeu réessaie automatiquement.");
+    const reconnect = button(offline, "Réessayer", state.reconnect);
+    const connected = add(dialog, "div");
+    const updateContacts = contacts(dialog, connected, state, site);
+    const updateSharing = main && sharing(dialog, state);
+    render = () => {
+      if (main) {
+        setHidden(capacity, !state.online);
+        updateSharing();
+      }
+      setHidden(invisible, state.visible);
+      setHidden(offline, state.online || !state.visible);
+      setHidden(connected, !state.online);
+      if (state.online) updateContacts();
+      else if (state.visible) {
+        setText(note, state.reason);
+        reconnect.disabled = !state.canRetry();
+        setText(reconnect, reconnect.disabled && navigator.onLine ? "Connexion en cours…" : "Réessayer");
+      }
+    };
   }
   if (!main) button(dialog, "Fermer", () => dialog.close());
-  if (state) state.updateDialog = update;
+  render?.();
   dialog.showModal();
-  state?.updateDialog?.();
+  if (state) state.updateDialog = update;
 }
 export function shareSite(id) {
   openPeople("people", id);

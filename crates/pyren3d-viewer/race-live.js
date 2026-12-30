@@ -1,7 +1,8 @@
+import { refreshPanel } from "./live-panel.js";
 import { mountAnalysis } from "./run-analysis.js";
 import { mountReadings } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
-import { drinkStock, installRaceMap, raceConditions, raceSheet, stationTiles } from "./mobile.js";
+import { drinkStock, installRaceMap, raceConditions, mountRaceControls, stationTiles } from "./mobile.js";
 import { planComparison, planDelta } from "./race-comparison.js";
 import {
   actions,
@@ -35,7 +36,7 @@ const tag = (n) => (n === 1 ? "1er" : n ? n + "e" : "HT");
 function standings(rows, clock, done) {
   return rows
     .map(
-      (p) => `<div class="tv-row ${p.me ? "my-row" : ""}">
+      (p) => `<div class="tv-row ${p.me ? "my-row" : ""}" data-row-key="${p.bib}">
   <b>${tag(p.rank)}</b><button data-follow="${p.bib}" title="Suivre ce dossard">${avatarIcon(p.badge)}<strong>${esc(p.name)}${p.me ? " · toi" : ""}</strong>
   <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? (p.withdrawn ? "Abandon" : p.blocked ? "Passage bloqué" : "Hors délai") : p.aid ? "Après le ravito" : "En course"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
   <span>${p.status === "finished" ? clock(p.time) : fmt(p.m)}<small>${p.rank === 1 ? "En tête" : p.status === "finished" ? "+" + clock(p.time - rows[0].time) : "−" + fmt(rows[0].m - p.m)}</small></span>
@@ -281,7 +282,7 @@ function vitals(q, r, clock, course) {
   q("[data-progress]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.withdrawal ? "Abandon · " + esc(s.withdrawal) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
-  const mobile = !!q(".race-grip");
+  const mobile = !!q(".race-metrics");
 
   const rain = s.weather?.rain;
   const jacket = rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions);
@@ -479,6 +480,7 @@ export function createLive(opts, r) {
  ${stageControls(mobile, replay ? duration : 0)}
  </section>
  <aside class="tv-rail">
+ ${mobile && !done && r.me ? '<div class="race-metrics"></div>' : ""}
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
  <div class="tv-run">${done ? finish(r, clock, phone, opts.route, leaders) : r.me ? controls(!!r.me.state?.headlamp) : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
  <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div>${done ? strategies(r.rows, leaders, clock) : ""}</div>
@@ -508,10 +510,10 @@ export function createLive(opts, r) {
       analysis.addEventListener(key, e => e.stopPropagation());
     signal.addEventListener("abort", () => analysis.remove(), {once:true});
   }
-  const refreshSheet = mobile && !done && r.me ? raceSheet(root, signal) : null;
-  if (refreshSheet) {
+  let lastStandings;
+  const refreshControls = mobile && !done && r.me ? mountRaceControls(root, signal) : null;
+  if (refreshControls) {
     stationTiles(root);
-    signal.addEventListener("abort", () => delete root.dataset.panel, { once: true });
     for (const b of root.querySelectorAll(".race-kit [data-race-act]")) {
       const key = b.dataset.raceAct;
       const name = key === "drink" ? "Boire" : foods[key]?.label;
@@ -549,9 +551,9 @@ export function createLive(opts, r) {
     activate(e, action) {
       if (action.decision || action.lamp) {
         pane("run");
-        if (refreshSheet) root.dispatchEvent(new Event("show-race-controls"));
+        if (refreshControls) root.dispatchEvent(new Event("show-race-controls"));
         const target = q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode));
-        if (action.lamp && refreshSheet) target?.click();
+        if (action.lamp && refreshControls) target?.click();
         else target?.focus();
         return;
       }
@@ -563,7 +565,7 @@ export function createLive(opts, r) {
   });
   let showSectorJournal = done && !!r.me?.state?.comparison;
   const readings = q(".tv-readings");
-  const updateGauges = readings && mountReadings(readings, !!refreshSheet);
+  const updateGauges = readings && mountReadings(readings, !!refreshControls);
   function placePanels() {
     (narrow.matches ? q(".tv-rail") : q(".tv-stage")).append(log);
     if (readings) {
@@ -658,18 +660,18 @@ export function createLive(opts, r) {
         syncPace?.();
         updateGauges?.(s);
         vitals(q, r, clock, opts.route);
-        refreshSheet?.();
+        refreshControls?.();
       }
       const board = q("[data-standings]");
-      const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;
       const html = standings(r.rows, clock, done);
-      if (board.innerHTML !== html) {
-        board.innerHTML = html;
-        if (focused)
-          for (const key of ["follow", "cheer"]) {
-            if (focused[key])
-              board.querySelector(`[data-${key}="${Number(focused[key])}"]`)?.focus({ preventScroll: true });
-          }
+      if (lastStandings !== html) {
+        const focused = document.activeElement;
+        const cheer = board.contains(focused) && focused.dataset.cheer;
+        refreshPanel(board, html);
+        lastStandings = html;
+        // A runner who finishes or withdraws loses the cheer button but keeps the bib.
+        if (cheer && !focused.isConnected)
+          board.querySelector('[data-follow="' + Number(cheer) + '"]')?.focus({ preventScroll: true });
       }
       q(".tv-duel").innerHTML = duel(r, other, clock);
       const entries = competitionJournal(r);

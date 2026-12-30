@@ -42,8 +42,15 @@ test("les choix du sac suivent les durées, les mains et les portions de chaque 
   assert.ok(!canAdd([eat], eat));
   assert.ok(canAdd([drink], drink));
   assert.ok(!canAdd([drink, drink], drink));
+  const initial = inventory(info, "pack");
   const html = inventory(info, "pack", { steps: [eat, drink] });
-  assert.match(html, /Enchaîner des actions du sac/);
+  for (const screen of [initial, html]) {
+    assert.match(screen, /<section class="av-sequence"[^>]*>\s*<h3[^>]*>Enchaîner des actions du sac<\/h3>/);
+    assert.match(screen, /data-av="sequence-add"/);
+    assert.doesNotMatch(screen, /<details class="av-sequence"|<summary>Enchaîner/);
+  }
+  assert.doesNotMatch(initial, /data-av="sequence-start"/);
+  assert.match(html, /data-av="sequence-remove"/);
   assert.match(html, /Barre &lt;miel&gt;/);
   assert.match(html, /Commencer · 2 gestes · 24 s de jeu/);
   assert.match(inventory(info, "pack", { selected: bar.id }), /Sortir et manger/);

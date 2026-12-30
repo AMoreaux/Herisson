@@ -23,7 +23,11 @@ test("even short flat tracks have valid plots, outcomes and altitude records", (
   const page = renderFlightLog({ flightLog: log });
   assert.match(page, /Trace GPS/);
   assert.match(page, /2,8 m\/s/);
-  assert.match(page, /Vol 25/);
+  assert.match(page, /data-reader aria-label="Vol à consulter"/);
+  assert.match(page, /<option value="25">Vol 25/);
+  assert.match(page, /<option value="24">Vol 24/);
+  assert.equal(page.match(/<section hidden>/g).length, 1);
+  assert.doesNotMatch(page, /<details|<summary/);
   assert.match(page, /Premier posé/);
   assert.match(page, /Choc grave · Secours déployé/);
   assert.doesNotMatch(page, /NaN|Infinity|undefined/);

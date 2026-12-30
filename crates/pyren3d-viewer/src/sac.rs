@@ -296,8 +296,6 @@ struct State {
     materiel: MaterielSac,
     materiel_column_missing: bool,
     mat_error: Option<&'static str>,
-    /// US-35: the hourly band unfolded.
-    band_open: bool,
     /// US-36: the « Au refuge » articles (own local key and column), the
     /// form `(editing, draft)` and its errors.
     au_refuge: AuRefugeSac,
@@ -338,7 +336,6 @@ impl Default for State {
             materiel: MaterielSac::default(),
             materiel_column_missing: false,
             mat_error: None,
-            band_open: true,
             au_refuge: AuRefugeSac::default(),
             au_refuge_column_missing: false,
             rform: None,
@@ -346,11 +343,6 @@ impl Default for State {
             cat: catalogue::Drawer::default(),
         }
     }
-}
-
-/// US-35: the hourly band is unfolded.
-pub fn band_open() -> bool {
-    st(|s| s.band_open)
 }
 
 /// US-35: the band inside the banner (after the US-34 section).
@@ -1330,10 +1322,6 @@ fn action(name: &str, index: Option<usize>, value: Option<String>) {
     match name {
         "close" => close(),
         // US-35: the hourly band.
-        "meteo-bande" => {
-            st(|s| s.band_open = !s.band_open);
-            paint();
-        }
         "meteo-choix" => {
             if let Some(v) = value {
                 st(|s| s.actions.push(SacAction::MeteoChoice(v)));
@@ -2083,7 +2071,6 @@ fn info_json() -> String {
             },
             "run": run,
             "meteoBand": s.ctx.meteo_band_info,
-            "meteoBandOpen": s.band_open,
             "banner": {
                 "text": s.ctx.banner.line,
                 "note": s.ctx.banner.note,
@@ -2234,10 +2221,7 @@ fn debug_set(options: JsValue) -> String {
                 .unwrap_or_default();
         }
         s.form = None;
-        // US-35: the band unfolded or not, its start (Unix s).
-        if let Some(b) = v["bandOpen"].as_bool() {
-            s.band_open = b;
-        }
+        // US-35: the start time in Unix seconds.
         if let Some(t) = v["depart"].as_f64() {
             s.actions.push(SacAction::Depart(t));
         }

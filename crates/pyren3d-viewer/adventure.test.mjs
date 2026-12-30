@@ -624,6 +624,16 @@ test("le gardien propose le prêt d’escalade, même quand la boutique est vide
   assert.doesNotMatch(advice(), /school-kit|data-av="practice"/);
 });
 
+test("un sac bien rempli présente directement la recherche et la catégorie", () => {
+  const items = Array.from({ length: 7 }, (_, index) => ({
+    id: "food-" + index, kind: "food", name: "Barre " + index, qty: 1, slot: "bag",
+  }));
+  const html = renderBook("pack", { ...vendor, pack: { items, storage: [] } }, { section: "pack" });
+  assert.match(html, /data-field="query"/);
+  assert.match(html, /data-field="category"/);
+  assert.doesNotMatch(html, /find-gear/);
+});
+
 test("shop searches and sorts all local offers regardless of budget", () => {
   const view = (options) => renderBook("shop", vendor, options);
   assert.match(view(), /Flasque/);
@@ -1147,6 +1157,8 @@ test("la détresse prime sur les autres actions et annonce les pertes avant le d
 test("la boutique permet de filtrer les shorts sans les confondre avec les hauts", () => {
   const shorts = { kind: "shorts", id: "short-trail", name: "Short de trail léger", massG: 90, price: 50, available: true };
   const page = storeRows({ pack: { shop: [flask, shorts] } }, "shorts");
+  assert.match(page, /<select [^>]*data-field="category"[^>]*class="rh-compact"/);
+  assert.match(page, /<select [^>]*data-field="sort"[^>]*class="rh-compact"/);
   assert.match(page, /value="shorts" selected>Shorts/);
   assert.match(page, /data-product="short-trail"/);
   assert.doesNotMatch(page, /data-product="salomon-soft-flask/);
@@ -1186,6 +1198,8 @@ test("le coffre filtre les outils compatibles et reconnaît les noms courants et
   const state = { here: refuge, pack: { items: [], shop } };
   const chest = options => renderBook("pack", state, { section: "reserve", ...options });
   const selected = { category: "crampons", compatibleTools: [shop[0].id, shop[2].id] };
+  assert.match(chest(selected), /data-field="category"[^>]*class="rh-compact"/);
+  assert.doesNotMatch(chest(selected), /data-field="sort"/);
   assert.match(chest(selected), /Crampons adaptés au trajet.*Makalu.*3 km/s);
   assert.doesNotMatch(chest(selected), /Leopard|Gully|Compacte/);
   assert.match(chest({ category: "", compatibleTools: selected.compatibleTools }), /Leopard/);
@@ -1226,6 +1240,30 @@ test("les choix d’étapes autorisent le retour sans doublon consécutif", () =
   assert.doesNotMatch(renderBook("autonomy", s), /data-av="stage-estimate"/);
 });
 
+test("les réglages de nuit sont visibles directement sous chaque arrivée intermédiaire", () => {
+  const { stages, ...state } = itineraryFixture();
+  stages.places[2].guarded = true;
+  stages.rates = { sleep: 50, "half-board": 100 };
+  const render = () => renderBook("autonomy", { ...state, stages });
+  const draft = render();
+  assert.doesNotMatch(draft, /<details|<summary/);
+  assert.equal(draft.match(/class="av-overnight"/g).length, 2);
+  assert.match(draft, /data-overnight="0"[^]*?Bivouac[^]*?data-meals="0"[^]*?data-light="0"/);
+  assert.match(draft, /data-overnight="1"[^]*?data-night="1"[^]*?data-meals="1"[^]*?data-light="1"/);
+  assert.doesNotMatch(draft, /data-night="0"|data-light="2"|data-hours=/);
+  stages.camps = [{ meals: "both", light: "hour" }];
+  stages.stays = [null, { service: "half-board", hours: 5 }];
+  const edited = render();
+  assert.match(edited, /value="both" selected>Dîner et petit-déjeuner/);
+  assert.match(edited, /value="hour" selected>1 h/);
+  assert.match(edited, /value="half-board" selected>Demi-pension · 100 gouttes/);
+  assert.match(edited, /data-hours="1".*value="5" selected>5 h/);
+  assert.doesNotMatch(edited, /data-meals="1"|data-light="1"/);
+  stages.ids = ["", "2"];
+  stages.stays = [];
+  assert.doesNotMatch(render(), /av-overnight/);
+});
+
 function dinnerBudget(served = true) {
   return {
     options: { meals: "dinner", light: "off" },
@@ -1259,7 +1297,7 @@ test("les choix par bivouac suivent les cuissons possibles, la batterie et les p
   assert.match(html, /value="both" selected>Dîner et petit-déjeuner/);
   assert.match(html, /value="hour" selected>1 h/);
   assert.match(html, /Repas chauds au bivouac.*1 \/ 2.*Gaz nécessaire.*16 g.*Gaz à ajouter.*4 g.*Allumages à ajouter.*1/);
-  assert.match(html, /Manque dès l’étape 2.*<details open><summary>2\. Camp 1/);
+  assert.match(html, /Manque dès l’étape 2.*<h3>2\. Camp 1/);
   assert.match(html, /Petit-déjeuner.*Pas assez de gaz.*Petits-déjeuners 1/);
   assert.match(html, /Poche &lt;test&gt;.*Déchargée.*Éclairage manquant.*30 min/);
   assert.doesNotMatch(html, /NaN|undefined/);
@@ -1338,8 +1376,11 @@ test("chaque passage au refuge garde sa prestation et son budget, sans nuit à l
       stay: i === 0 ? first : i === 2 ? second : null },
   }));
   const report = render();
+  assert.doesNotMatch(report, /<details|<summary/);
   assert.match(report, /Manque dès l’étape 3/);
-  assert.match(report, /<details open><summary>3\. Refuge.*Il manque.*1 goutte.*sans cette nuit/);
+  assert.match(report, /data-av="stage-alert" data-id="2"/);
+  assert.match(report, /data-av="plan-save"[^>]+class="av-primary"/);
+  assert.match(report, /<h3>3\. Refuge.*Il manque.*1 goutte.*sans cette nuit/);
   assert.equal(report.match(/Au réveil/g).length, 1);
   first.closed = true;
   assert.match(render(), /Service chaud fermé à l’arrivée estimée/);
@@ -1347,6 +1388,7 @@ test("chaque passage au refuge garde sa prestation et son budget, sans nuit à l
   s.stages.saved = { plan: { ids: s.stages.ids, completed: 0, comparisons: [{ planned, refuge: true, stay: first }] },
     names: ["Refuge", "Lac", "Refuge", "Col", "Refuge"] };
   delete s.stages.result;
+  assert.doesNotMatch(render(), /<details|<summary/);
   assert.match(render(), /Nuits à venir · Plan enregistré.*100 gouttes.*Nuit en refuge à revoir.*Demi-pension · 5 h.*100 gouttes.*Service chaud fermé/);
 });
 
@@ -1364,7 +1406,7 @@ test("un bivouac refusé laisse la ration pour le prochain emplacement et signal
   first.supplies.camp = { status: "blocked" };
   Object.assign(second.supplies, { camp, campBudget: dinnerBudget(), approach: { ...food, missingMl: 3 } });
   const html = renderBook("autonomy", s);
-  assert.match(html, /<span>Bivouac à revoir<\/span><\/summary>/);
+  assert.match(html, /<span>Bivouac à revoir<\/span><\/h3>/);
   assert.match(html, /aucun emplacement testé ne convient.*sans repas au camp ni sommeil/);
   assert.match(html, /Repas chauds au bivouac.*1 \/ 1/);
   assert.doesNotMatch(html, /Repas chaud manquant|terrain plat|NaN|undefined/);
@@ -1386,7 +1428,7 @@ test("un bivouac refusé laisse la ration pour le prochain emplacement et signal
   assert.doesNotMatch(saved, /Tarp <léger>/);
 });
 
-test("l’itinéraire ouvre la première pénurie et compte un repas par nuit intermédiaire", () => {
+test("l’itinéraire signale la première pénurie et compte un repas par nuit intermédiaire", () => {
   const s = itineraryFixture();
   const supplies = { needMl: 800, leftMl: 100, needG: 20, leftG: 80, fills: [], skipped: [],
     arrival: { glycogenG: 250, balanceMl: -90, legsPct: 20 }, startMassG: 3000 };
@@ -1402,7 +1444,7 @@ test("l’itinéraire ouvre la première pénurie et compte un repas par nuit in
   s.stages.result[2].supplies.fills = ["Source du lac"];
   const html = renderBook("autonomy", s);
   assert.match(html, /Manque dès l’étape 2/);
-  assert.match(html, /<details open><summary>2\. Lac/);
+  assert.match(html, /<h3>2\. Lac/);
   assert.match(html, /Manque 700 ml/);
   assert.match(html, /entre deux pleins · 600 ml/);
   assert.match(html, /Manque 12 g/);
@@ -1428,9 +1470,11 @@ test("compass skips unchanged angles but always renders the live party radar", (
     getAttribute(key) { return this[key]; },
     querySelector: () => ({ getContext: () => ctx }),
   });
-  const face = button(), fold = button(), label = button();
+  const face = button(), label = button();
+  let hasMap;
   let tools;
-  const host = { ...button(), append(group) { tools = group; }, addEventListener() {}, querySelectorAll: () => [face, fold, label] };
+  const host = { ...button(), append(group) { tools = group; }, addEventListener() {}, querySelectorAll: () => [face, label] };
+  host.classList.toggle = (name, active) => { if (name === "with-map") hasMap = active; };
   const previous = globalThis.document;
   t.after(() => {
     if (previous === undefined) delete globalThis.document;
@@ -1462,7 +1506,7 @@ test("compass skips unchanged angles but always renders the live party radar", (
   journal.partners = [[2, 1]];
   update();
   assert.equal(draws, 6);
-  fold.onclick();
+  journal.watch = false;
   update();
   update();
   assert.equal(draws, 7);
@@ -1473,16 +1517,14 @@ test("compass skips unchanged angles but always renders the live party radar", (
   assert.equal(tools.hidden, true);
   assert.match(face.title, /Maj/);
   document.body.hasAttribute = name => name === "data-mobile";
-  fold.onclick();
+  journal.watch = true;
   update();
-  assert.equal(fold["aria-expanded"], "true");
+  assert.equal(hasMap, true);
   compass.update({ adventure: true, camera: "map", journal });
   assert.equal(tools.hidden, false);
-  assert.equal(fold.hidden, true);
-  assert.equal(fold["aria-expanded"], "false");
+  assert.equal(hasMap, false);
   update();
-  assert.equal(fold.hidden, false);
-  assert.equal(fold["aria-expanded"], "true");
+  assert.equal(hasMap, true);
 });
 
 test("the inner fly catches the rising sun and rain from camp", () => {
@@ -1575,7 +1617,8 @@ test("le plan reprend à l’étape attendue et recalcule uniquement la suite", 
   assert.match(html, /data-av="plan-guide" data-id="2"/);
   assert.match(html, /Recalculer la suite/);
   assert.match(html, /Manque dès l’étape 2/);
-  assert.match(html, /<details open><summary>2\. Lac/);
+  assert.match(html, /data-av="stage-alert" data-id="0"/);
+  assert.match(html, /<h3>2\. Lac/);
   assert.doesNotMatch(html, /data-stage=|data-av="plan-clear"|<Est>/);
   s.stages.editing = true;
   const draft = renderBook("autonomy", s);
@@ -1699,7 +1742,8 @@ test("un nouveau kit reprend la tenue sans cocher le coffre ni modifier un kit e
   const create = editor({ name: "" });
   assert.match(create, /Flasque/);
   assert.match(create, /Barre/);
-  assert.match(create, /1 \/ 2/);
+  assert.match(create, /<label for="av-config">Nom du kit<\/label>/);
+  assert.match(create, /Objets du kit[^]*?<output[^>]*>1 \/ 2<\/output>/);
   assert.match(create, /Tout décocher/);
   assert.match(editor({ name: "", empty: true, layout: {} }), /Reprendre ma tenue/);
   assert.match(create, /data-kit-id="salomon-soft-flask-500-42"[^]*?type="checkbox" checked/);
@@ -1712,6 +1756,18 @@ test("un nouveau kit reprend la tenue sans cocher le coffre ni modifier un kit e
   assert.match(edit, /max="3" value="2"/);
   assert.doesNotMatch(edit, /option value="reserve"/);
   assert.match(editor({ name: "", layout: { bar: ["bag", 3] } }), /max="3" value="3"/);
+});
+
+test("le kit indique la provenance quand elle diffère du rangement prévu", () => {
+  const bottle = { ...flask, slots: ["hand", "bag", "reserve"] };
+  const bag = { id: "sac", name: "Sac", kind: "bag", qty: 0, reserve: 1, slots: ["worn", "reserve"] };
+  const state = { here: refuge, pack: { items: [bottle, bag], plans: [] } };
+  const editor = layout => renderBook("pack", state, { kit: { name: "", layout } });
+  assert.match(editor(), /<small[^>]*hidden[^>]*>En main<\/small>/);
+  const changed = editor({ [bottle.id]: ["bag", 1], sac: ["worn", 1] });
+  assert.match(changed, /<small[^>]*>En main<\/small>[^]*?value="bag" selected/);
+  assert.doesNotMatch(changed, /<small[^>]*hidden[^>]*>(En main|Coffre)/);
+  assert.match(changed, /Coffre[^]*?Sur moi/);
 });
 
 test("le kit conserve les portions réparties et n’ajoute pas de réserve à la pile", () => {

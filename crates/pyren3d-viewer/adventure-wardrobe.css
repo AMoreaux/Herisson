@@ -32,17 +32,11 @@
 .av-wardrobe .av-actions button { width: auto; }
 .av-wardrobe .av-foot-check {
   border: 1px solid #5990a8;
-  padding: 0 12px;
+  padding: 12px;
   border-radius: 12px;
   background: #0c2537;
 }
-.av-wardrobe .av-foot-check[open] { padding-bottom: 12px; }
-.av-wardrobe .av-foot-check summary {
-  cursor: pointer;
-  color: #a7ebfc;
-  padding-block: 12px;
-  font-weight: 700;
-}
+.av-wardrobe .av-foot-check h4 { margin: 0; color: #a7ebfc; }
 .av-wardrobe .av-foot-check p { margin: 4px 0 8px; }
 @media (min-width: 400px) {
   .av-wardrobe .av-rack-piece {

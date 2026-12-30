@@ -10,14 +10,10 @@
      verre composite courant. */
   --ink: #ccd3dc;
   --ink-dim: #b7c0cc;
-  /* Place réservée, en bas à droite, au bloc compact des attributions
-     (une ligne repliée). Les panneaux de la pile droite (« Habillage »,
-     « Détail du relief ») s'arrêtent au-dessus. */
+  /* Les panneaux de droite laissent la place au bouton des crédits. */
   --credits-h: 36px;
 }
 
-/* P0-2 — attributions compactes, ancrées en bas à droite dans leur propre
-   bande : une ligne « © … » repliée, détail des licences au clic. */
 #credits {
   position: fixed;
   right: 12px;
@@ -36,34 +32,66 @@
   display: none;
 }
 
-#credits details {
+#credits-open {
   pointer-events: auto;
-  max-height: 200px;
+  min-height: 26px;
   padding: 3px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 9px;
-  background: rgba(11, 16, 24, 0.66);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  overflow: auto;
-}
-
-#credits summary {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  list-style: none;
-}
-
-#credits summary::-webkit-details-marker {
-  display: none;
-}
-
-#credits a {
+  border: 1px solid #ffffff36;
+  border-radius: 12px;
+  background: #101923e8;
   color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
+#credits-open:hover { border-color: #ff9054; }
+#credits-open span:last-child { display: none; }
+@media (max-width: 960px) {
+  #credits { min-width: 154px; }
+  #credits-open span:first-child { display: none; }
+  #credits-open span:last-child { display: inline; font-size: 12px; }
+}
+#credits-box {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(580px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0 18px 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 68px;
+  border: 1px solid #ffffff36;
+  border-radius: 16px;
+  background: #131d28;
+  color: #ccd3dc;
+  text-align: left;
+  font: 400 14px/1.5 Inter, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
+#credits-box::backdrop { background: #050a11a6; }
+#credits-box form {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #131d28;
+  padding: 10px 0;
+  border-bottom: 1px solid #ffffff36;
+}
+#credits-title { font-size: 18px; margin: 0; color: white; }
+#credits-box button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #ffffff36;
+  border-radius: 8px;
+  color: white;
+  background: #203143;
+  font: inherit;
+  cursor: pointer;
+}
+#credits-box > div { margin-top: 12px; }
+#credits-box a { color: #8de5fa; text-decoration: underline; }
 
 /* P1-5 — barre de défilement sombre et fine, partout : les panneaux
    défilables (Découvrir, Profil, Sac, catalogue, fiche refuge, bilan…)

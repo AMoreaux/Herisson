@@ -62,12 +62,12 @@ function sectorTable(planned, actual) {
     expected = a[i].at;
     reached = b[i].at;
   }
-  return `<details class="plan-sectors"${a.length <= 6 ? " open" : ""}>
-    <summary>Temps par secteur (${a.length})</summary>
+  return `<section class="plan-sectors">
+    <h3>Temps par secteur (${a.length})</h3>
     <table aria-label="Temps par secteur"><thead><tr><th scope="col">Secteur</th><th scope="col">Prévu</th><th scope="col">Réalisé</th><th scope="col">Écart</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table>
     <small>Arrêts compris. Cumul depuis le départ, en avance (−) ou en retard (+).</small>
-  </details>`;
+  </section>`;
 }
 
 export function planDelta(comparison) {

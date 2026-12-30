@@ -286,9 +286,6 @@ fn profile_changed(s: &State) -> bool {
         .unwrap_or_default();
     let mut draft = s.draft.clone();
     draft.estimate_note = None;
-    if draft.stock.trim().is_empty() {
-        draft.advanced = false;
-    }
     if draft.sweat_rate.trim().is_empty() {
         draft.sweat_temp.clear();
         draft.sweat_zone = None;
@@ -722,11 +719,7 @@ fn apply_tab() {
         }
         if let Some(button) = element(&format!("pf-tab-{name}")) {
             let _ = button.set_attribute(
-                if sheet {
-                    "aria-expanded"
-                } else {
-                    "aria-pressed"
-                },
+                "aria-pressed",
                 if name == selected { "true" } else { "false" },
             );
         }
@@ -870,7 +863,6 @@ fn refresh_live() {
         let stock = pyren3d_terrain::physio::profile::parse_number(&s.draft.stock)
             .ok()
             .flatten()
-            .filter(|_| s.draft.advanced)
             .unwrap_or_else(|| s.draft.carbs.preset_g(p));
         (
             if inline() {
@@ -1481,14 +1473,10 @@ fn action(name: &str, value: Option<String>) {
                 _ => "physio",
             };
             read_fields();
-            let toggle = inline() && matches!(tab, "coros" | "strava");
-            st(|s| {
-                s.tab = if toggle && s.tab == tab {
-                    "physio"
-                } else {
-                    tab
-                }
-            });
+            if inline() && st(|s| s.tab == tab) {
+                return;
+            }
+            st(|s| s.tab = tab);
             if tab == "overview" {
                 if let Some(page) = element("pf-overview") {
                     let result = st(|s| s.draft.validate(true));
@@ -1563,7 +1551,6 @@ fn action(name: &str, value: Option<String>) {
                     s.draft.carbs = c;
                     if inline() {
                         s.draft.stock.clear();
-                        s.draft.advanced = false;
                         s.errors.retain(|(f, _)| *f != Field::Stock);
                     }
                 });
@@ -1581,17 +1568,6 @@ fn action(name: &str, value: Option<String>) {
                 if s.draft.threshold_kind != kind {
                     s.draft.threshold_kind = kind;
                     s.draft.threshold.clear();
-                }
-            });
-            paint();
-        }
-        "advanced" => {
-            read_fields();
-            st(|s| {
-                s.draft.advanced = !s.draft.advanced;
-                if inline() && !s.draft.advanced {
-                    s.draft.stock.clear();
-                    s.errors.retain(|(f, _)| *f != Field::Stock);
                 }
             });
             paint();
@@ -1938,9 +1914,6 @@ fn debug_set(options: JsValue) {
                 .as_str()
                 .map(str::to_string)
                 .unwrap_or_else(|| value.to_string());
-            if field == Field::Stock {
-                st(|s| s.draft.advanced = true);
-            }
             st(|s| s.draft.set(field, &text));
         }
         paint();

@@ -40,7 +40,6 @@ pub(super) struct Drawer {
     pub query: String,
     pub chip: Chip,
     pub marques_on: Vec<String>,
-    pub marques_open: bool,
     /// Row chosen with ↑ / ↓ (index in the results).
     pub selected: Option<usize>,
     pub recents: Vec<String>,
@@ -170,7 +169,6 @@ pub(super) fn decorate(s: &State, html: String) -> String {
                 chip: s.cat.chip,
                 marques: &marques,
                 marques_on: &s.cat.marques_on,
-                marques_open: s.cat.marques_open,
                 results: &results,
                 selected: s.cat.selected.filter(|k| *k < results.len()),
                 preview: s.cat.preview,
@@ -191,7 +189,6 @@ pub(super) fn decorate(s: &State, html: String) -> String {
             chip: s.cat.chip,
             marques: &[],
             marques_on: &[],
-            marques_open: false,
             results: &[],
             selected: None,
             preview: s.cat.preview,
@@ -256,7 +253,6 @@ pub(super) fn open_drawer(c: Categorie) {
         s.cat.chip = Chip::Categorie(c);
         s.cat.query.clear();
         s.cat.marques_on.clear();
-        s.cat.marques_open = false;
         s.cat.selected = None;
         s.cat.error = None;
         s.form = None;
@@ -382,10 +378,6 @@ pub(super) fn action(name: &str, value: Option<&str>) -> bool {
                 });
                 super::paint();
             }
-        }
-        "cat-brands-more" => {
-            st(|s| s.cat.marques_open = !s.cat.marques_open);
-            super::paint();
         }
         "cat-clear" => {
             st(|s| {

@@ -76,12 +76,20 @@ function suggestion(s) {
 }
 
 export function characterProgress(s) {
+  const { pack } = s;
   const [title, detail, action, av, id = ""] = suggestion(s);
   return `${identity(s)}${disciplines(s.journey.disciplines)}
     <button class="av-profile-goal" data-av="${av}" data-id="${esc(id)}">
       <b>${esc(title)}</b><span>${esc(detail)}</span>
       <strong>${action}${icon("arrow-right")}</strong>
-    </button>`;
+    </button>
+    <div class="av-profile-links">
+      <button data-av="roster" data-id="pack" aria-label="Mon sac · ${num(pack.massG)} g · ${num(pack.waterMl)} ml d’eau">
+        ${icon("backpack")}${num(pack.massG)} g · ${num(pack.waterMl)} ml</button>
+      <button data-av="people">${icon("users")}Rencontres</button>
+      ${pack.zoom ? `<button data-av="sight">Jumelles ×${pack.zoom}</button>` : ""}
+      <button data-av="sync">Sauvegarde</button>
+    </div>`;
 }
 
 // Stored portions and progress ticks do not affect the pose. A second
@@ -101,14 +109,5 @@ export function character(s) {
         alt="Portrait de ${esc(s.avatar.name)}" width="1698" height="926">
       ${fieldCharacter((pack.items || []).filter(i => i.qty), pack.handsFree ?? 2, true)}
     </div>
-    <div class="av-character-info">
-      ${characterProgress(s)}
-      <div class="av-profile-links">
-        <button data-av="roster" data-id="pack" aria-label="Mon sac · ${num(pack.massG)} g · ${num(pack.waterMl)} ml d’eau">
-          ${icon("backpack")}${num(pack.massG)} g · ${num(pack.waterMl)} ml</button>
-        <button data-av="people">${icon("users")}Rencontres</button>
-        ${pack.zoom ? `<button data-av="sight">Jumelles ×${pack.zoom}</button>` : ""}
-        <button data-av="sync">Sauvegarde</button>
-      </div>
-    </div></div>`;
+    <div class="av-character-info">${characterProgress(s)}</div></div>`;
 }

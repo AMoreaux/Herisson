@@ -980,12 +980,20 @@
   color: #d3e2ef;
   line-height: 1.45;
 }
-.ca-box summary, .ca-evidence summary {
-  cursor: pointer;
+#ca-title, .ca-notes h4 {
+  margin: 0;
+  font-size: 14px;
   font-weight: 650;
   color: #ffb58c;
 }
-.ca-box > summary span { float: right; color: #b7c8da; font-size: 12px; }
+#ca-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+#ca-title span { color: #b7c8da; font-size: 12px; }
 .ca-actions, .ca-consent {
   display: flex;
   gap: 12px;
@@ -994,7 +1002,8 @@
   font-size: 12px;
 }
 .ca-consent { align-items: start; }
-.ca-consent input { accent-color: #ff8850; }
+.ca-consent input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #ff8850; }
+.ca-actions { flex-wrap: wrap; }
 .ca-actions button { margin-left: auto; }
 .ca-box :is(input, select) { min-width: 0; font: inherit; }
 .ca-box select, .ca-box input[type=number] {
@@ -1019,15 +1028,38 @@
 }
 .ca-list strong { grid-column: 1 / -1; }
 .ca-list :is(select,input) { width: 100%; margin-top: 3px; box-sizing: border-box; }
-.ca-evidence { margin-top: 6px; font-size: 12px; }
-.ca-evidence summary { color: #8fe4ce; }
+.ca-evidence {
+  grid-column: 1 / -1;
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ca-evidence strong { color: #8fe4ce; }
+.ca-evidence p { margin: 4px 0; }
+.ca-box button, .ca-evidence button {
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+}
 .ca-results table {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.ca-results :is(td,th) { text-align: right; padding: 6px 0; border-bottom: 1px solid #ffffff20; }
-.ca-results th:first-child { text-align: left; }
-.ca-results .ca-actions { flex-wrap: wrap; }
+.ca-results :is(td,th) { text-align: right; padding: 6px 3px; border-bottom: 1px solid #ffffff20; }
+.ca-results th:first-child { text-align: left; padding-left: 0; }
+.ca-results :is(td,th):last-child { padding-right: 0; }
 .ca-results .ca-actions button { margin: 0; }
+@media (max-width: 440px) {
+  .pf-sheet .ath-adjust { grid-template-columns: minmax(0, 1fr) 60px; gap: 6px; }
+  .pf-sheet .ath-adjust output { grid-area: 1 / 2; }
+  .pf-sheet .ath-adjust input { grid-column: 1 / -1; height: 30px; }
+  .ca-actions select, .ca-box button, .ca-evidence button { min-height: 44px; }
+  .ca-results table { font-size: 11px; }
+}
+@media (max-height: 440px) {
+  #profil-dialog .pf-card:has(#pf-skills:not([hidden])) { overflow-y: auto; }
+  .pf-card #pf-skills { flex: none; overflow: visible; }
+}

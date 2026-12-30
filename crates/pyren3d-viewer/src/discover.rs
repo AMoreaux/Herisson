@@ -158,12 +158,6 @@ pub fn wire(document: &web_sys::Document) {
             }
             return;
         }
-        // US-33 (S-4): the accordion headers open and close in the page.
-        if let Some(head) = closest(ev, "[data-acc-toggle]") {
-            event.prevent_default();
-            toggle_section(&head);
-            return;
-        }
         // The « Départ » combobox: an option chosen, or the arrow button.
         if let Some(opt) = closest(ev, "#dc-start-list [data-start]") {
             event.prevent_default();
@@ -328,18 +322,7 @@ pub fn wire(document: &web_sys::Document) {
     expose_hooks();
 }
 
-// --- US-33 (S-4): accordion and « Départ » combobox ------------------------
-
-fn toggle_section(head: &Element) {
-    let open = head.get_attribute("aria-expanded").as_deref() != Some("true");
-    set_attr(head, "aria-expanded", if open { "true" } else { "false" });
-    if let Some(body) = head
-        .get_attribute("aria-controls")
-        .and_then(|id| element(&id))
-    {
-        set_hidden(&body, !open);
-    }
-}
+// « Départ » combobox
 
 fn combo_input() -> Option<HtmlInputElement> {
     element("dc-start").and_then(|el| el.dyn_into::<HtmlInputElement>().ok())
@@ -613,7 +596,7 @@ pub struct Controls<'a> {
     pub destinations: [(&'a str, bool); 4],
     /// US-29: the water switch.
     pub water: bool,
-    /// US-33 (S-4): the accordion headers.
+    /// US-33 (S-4): the filter groups.
     pub summaries: &'a [pyren3d_terrain::discover::ui::SectionSummary],
 }
 
@@ -632,8 +615,8 @@ pub fn sync_controls(c: &Controls<'_>) {
     sync_combo(c.start);
     // US-33 (S-4): the section headers (summary and count badge).
     for sum in c.summaries {
-        set_text(&format!("dc-acc-{}-sum", sum.key), &sum.text);
-        let id = format!("dc-acc-{}-count", sum.key);
+        set_text(&format!("dc-{}-sum", sum.key), &sum.text);
+        let id = format!("dc-{}-count", sum.key);
         set_text(&id, &sum.count.to_string());
         if let Some(el) = element(&id) {
             set_hidden(&el, sum.count == 0);

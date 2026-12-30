@@ -8,7 +8,7 @@ export function loadOffsets(key, storage = window) {
     const saved = JSON.parse(storage.localStorage.getItem(key));
     return new Map(Object.entries(saved ?? {}).filter(([, value]) =>
       Number.isFinite(value?.x) && Number.isFinite(value?.y)
-    ));
+    ).map(([key, { x, y }]) => [key, { x, y }]));
   } catch {
     return new Map();
   }
@@ -41,7 +41,7 @@ export function trackPanelDrag(start, begin, move, finish, target = window) {
   target.addEventListener("blur", end, { signal: gesture.signal });
 }
 
-export function hudLayout(root, onDragStart, setExpanded) {
+export function hudLayout(root, onDragStart) {
   const device = document.body.hasAttribute("data-mobile") ? "mobile" : "desktop";
   const key = "pyren3d.hud-layout.v1." + device;
   const offsets = loadOffsets(key);
@@ -63,11 +63,6 @@ export function hudLayout(root, onDragStart, setExpanded) {
   </form>`;
   document.body.append(editor);
   const zones = [];
-  function setSummary(button, compact) {
-    button.setAttribute("aria-expanded", String(!compact));
-    button.title = compact ? "Afficher les dix jauges" : "Afficher les quatre jauges essentielles";
-    button.setAttribute("aria-label", button.title);
-  }
   let dragged;
   // A release over an action can still produce a click after pointer capture.
   root.addEventListener("pointerdown", () => { dragged = null; }, true);
@@ -96,27 +91,8 @@ export function hudLayout(root, onDragStart, setExpanded) {
     const drawers = element.querySelectorAll(
       "#rh-speeds,#rh-readings,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list",
     );
-    const { x = 0, y = 0, folded, compact } = offsets.get(selector) ?? {};
-    const fold = element.querySelector(":scope > .rh-fold");
-    const summary = element.querySelector(":scope > #rh-summary");
-    const zone = { selector, element, handle, drawers, separate, fold, summary, x, y, dx: 0, dy: 0 };
-    if (summary) {
-      setSummary(summary, compact === true);
-      summary.onclick = () => {
-        setSummary(summary, summary.getAttribute("aria-expanded") === "true");
-        move(zone, zone.x, zone.y);
-        save();
-      };
-    }
-    if (fold) {
-      setExpanded(fold, folded !== true);
-      fold.onclick = event => {
-        if (event.detail) fold.blur();
-        setExpanded(fold, fold.getAttribute("aria-expanded") !== "true");
-        move(zone, zone.x, zone.y);
-        save();
-      };
-    }
+    const { x = 0, y = 0 } = offsets.get(selector) ?? {};
+    const zone = { selector, element, handle, drawers, separate, x, y, dx: 0, dy: 0 };
     zones.push(zone);
     observer.observe(element);
     for (const drawer of drawers) observer.observe(drawer);
@@ -172,9 +148,7 @@ export function hudLayout(root, onDragStart, setExpanded) {
   function move(zone, x, y) {
     zone.x = x;
     zone.y = y;
-    const folded = zone.fold?.getAttribute("aria-expanded") === "false";
-    const compact = zone.summary?.getAttribute("aria-expanded") === "false";
-    if (x || y || folded || compact) offsets.set(zone.selector, { x, y, folded, compact });
+    if (x || y) offsets.set(zone.selector, { x, y });
     else offsets.delete(zone.selector);
     place(zone);
   }
@@ -192,7 +166,6 @@ export function hudLayout(root, onDragStart, setExpanded) {
       if (handle.hidden) return;
     } else {
       const bounds = [rect];
-      if (zone.fold) bounds.push(zone.fold.getBoundingClientRect());
       for (const drawer of zone.drawers) bounds.push(...drawer.getClientRects());
       const left = Math.min(...bounds.map(r => r.left)) - dx;
       const right = Math.max(...bounds.map(r => r.right)) - dx;
@@ -218,8 +191,6 @@ export function hudLayout(root, onDragStart, setExpanded) {
     offsets.clear();
     for (const zone of zones) {
       zone.x = zone.y = 0;
-      if (zone.fold) setExpanded(zone.fold, true);
-      if (zone.summary) setSummary(zone.summary, false);
     }
     refresh();
     save();

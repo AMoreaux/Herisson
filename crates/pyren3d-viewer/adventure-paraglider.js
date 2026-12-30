@@ -65,7 +65,7 @@ const briefing = `
       <button data-do="close" aria-label="Retour">${back}</button>
       <span data-view>Parapente</span>
       <button data-do="choose" aria-expanded="false" aria-controls="wing-picker" aria-keyshortcuts="M">${symbol("m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16")}<span>Choisir sur la carte</span></button>
-      <button data-do="help" aria-label="Comment voler" aria-expanded="false">?</button>
+      <button data-do="help" aria-label="Comment voler">?</button>
     </header>
     <div class="wing-picker" id="wing-picker" hidden>
       <canvas tabindex="0" aria-label="Choisir le décollage. Flèches pour déplacer le point, Maj pour dix mètres."></canvas>
@@ -152,7 +152,8 @@ export function mountParaglider(command, school = null) {
   panel.setAttribute("aria-label", "Parapente");
   panel.innerHTML = (school ? briefing : `
     <section class="wing-check">
-      <header><h2>Parapente</h2><button data-do="close" aria-label="Fermer">×</button></header>
+      <header><h2>Parapente</h2><button data-do="controls">Commandes</button>
+        <button data-do="close" aria-label="Fermer">×</button></header>
       <div class="wing-strip">
         <p data-wind></p>
         <div class="wing-bearing">
@@ -174,16 +175,17 @@ export function mountParaglider(command, school = null) {
       </div>
       <div class="wing-launch">
         <p data-air></p><strong role="status"></strong>
-        <details>
-          <summary>Commandes et vol à plusieurs</summary>
-          <p>Maintiens ← ou → pour virer. Freine brièvement avec ↓ pour l’arrondi. Si la voile décroche, relâche les freins.</p>
-          <p>Le point blanc suit ta route au sol et la flèche bleue montre d’où vient le vent. Touche la boussole pour ouvrir la carte (M). Les bips accélèrent quand tu montes. V coupe le son du vol, H masque les instruments.</p>
-          <p>Le secours (R) s’ouvre en trois secondes et te laisse dériver. Un posé brutal peut te blesser ou nécessiter une évacuation.</p>
-          <p>Pour voler ensemble, rends-toi visible dans Rencontres et décolle hors groupe. En vol, le compteur indique les autres pilotes dans un rayon de 1 km.</p>
-        </details>
         <small id="wing-launch-effects">Simulation uniquement · À l’atterrissage, le chrono à pied s’arrête et cette sortie ne compte plus pour les records d’endurance. Si tu quittes en vol, tu repars du décollage.</small>
         <button data-do="launch" aria-describedby="wing-launch-effects">Gonfler et courir</button>
       </div>
+    </section>
+    <section class="wing-controls" hidden>
+      <button data-do="return">${back} Retour au décollage</button>
+      <h2>Commandes et vol à plusieurs</h2>
+      <p>Maintiens ← ou → pour virer. Freine brièvement avec ↓ pour l’arrondi. Si la voile décroche, relâche les freins.</p>
+      <p>Le point blanc suit ta route au sol et la flèche bleue montre d’où vient le vent. Touche la boussole pour ouvrir la carte (M). Les bips accélèrent quand tu montes. V coupe le son du vol, H masque les instruments.</p>
+      <p>Le secours (R) s’ouvre en trois secondes et te laisse dériver. Un posé brutal peut te blesser ou nécessiter une évacuation.</p>
+      <p>Pour voler ensemble, rends-toi visible dans Rencontres et décolle hors groupe. En vol, le compteur indique les autres pilotes dans un rayon de 1 km.</p>
     </section>
     `) + `<section class="wing-flight" hidden>
       <button class="wing-compass" data-do="map" aria-keyshortcuts="M" aria-pressed="false" title="Carte du vol (M)"></button>
@@ -464,6 +466,17 @@ export function mountParaglider(command, school = null) {
       }).finally(() => { button.disabled = false; });
       return;
     }
+    if (action === "controls") {
+      show("controls");
+      panel.scrollTop = 0;
+      el("[data-do=return]").focus();
+      return;
+    }
+    if (action === "return") {
+      show("check");
+      el("[data-do=controls]").focus();
+      return update();
+    }
     if (action === "help") {
       departure.hideMap();
       guideRevision++;
@@ -471,7 +484,7 @@ export function mountParaglider(command, school = null) {
       el(".wing-departure").hidden = !guide.hidden;
       el("[data-do=choose]").hidden = !guide.hidden;
       el("header [data-do=help]").focus();
-      el("header [data-do=help]").setAttribute("aria-expanded", String(!guide.hidden));
+      el("header [data-do=help]").setAttribute("aria-label", guide.hidden ? "Comment voler" : "Retour au décollage");
       return;
     }
     if (action === "panorama") {
@@ -559,6 +572,10 @@ export function mountParaglider(command, school = null) {
   });
   panel.addEventListener("cancel", e => {
     if (mode === "aborted") return e.preventDefault();
+    if (mode === "controls") {
+      e.preventDefault();
+      return act("return");
+    }
     if (mode === "flight") {
       e.preventDefault();
       act("pause");
@@ -596,7 +613,7 @@ export function mountParaglider(command, school = null) {
     get opened() { return panel.open; },
     open() {
       if (panel.open) return;
-      if (!school) el("details").open = false;
+      if (!school) show("check");
       panel.showModal();
       prepare();
     },

@@ -135,8 +135,6 @@
   letter-spacing: -.04em;
 }
 #runner-name::placeholder { color: white; opacity: 1; }
-.runner summary { cursor: pointer; color: var(--mist); font-weight: 550; }
-.runner summary:hover { color: var(--orange); }
 .runner-sex { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; container-type: inline-size; }
 .runner-sex legend { padding: 0; margin-bottom: 6px; font-size: 13px; }
 .runner-sex small { margin-left: 3px; font-size: 12px; font-weight: 400; }
@@ -229,7 +227,7 @@
 .sport-links [data-provider=strava] { --brand: #fc4c02; }
 .sport-links [data-provider=coros] { --brand: #f6283b; }
 .sport-links button:hover { box-shadow: inset 0 0 0 2px var(--brand); }
-.sport-links button[aria-expanded=true] { box-shadow: 0 0 0 3px var(--brand); }
+.sport-links button[aria-pressed=true] { box-shadow: 0 0 0 3px var(--brand); }
 .runner #pf-skills { grid-column: 3; min-width: 0; container-type: inline-size; }
 .runner #pf-skills h2 { margin: 5px 0 0; }
 .runner-scale { font-size: 13px; margin: 3px 0 8px; }
@@ -313,13 +311,12 @@
 .runner-extra-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr); margin-top: 20px; }
 .runner-columns:not(.runner-metrics) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .runner-columns h3 { font-size: 16px; }
-.runner-columns :is(section, #pf-sweat-conditions) > p, .runner-columns details {
+.runner-columns :is(section, #pf-sweat-conditions) > p {
   margin: 6px 0 12px;
   color: var(--mist);
   font-size: 12px;
   line-height: 1.45;
 }
-.runner-columns details p { margin: 6px 0 0; }
 .runner-columns section > :last-child { margin-bottom: 0; }
 .runner-columns :is(.pf-field,.pf-d,.runner-szone) {
   display: flex;
@@ -339,7 +336,6 @@
 .runner-columns .pf-input { font-size: 16px; }
 .runner-columns #pf-sweat { width: 64px; }
 .runner-columns .pf-input::placeholder { color: var(--mist); font-weight: 400; }
-.runner-columns details summary { cursor: pointer; color: #ffba90; }
 .runner-szone select { max-width: 100%; }
 .runner-columns .pf-dk { flex: 1; order: -2; }
 .runner-columns .pf-dv { font-size: 15px; font-weight: 600; }
@@ -458,7 +454,12 @@
   flex-direction: column; padding: 12px 4px 8px; gap: 6px;
   border: var(--line); background: #d7eaff0b; color: var(--mist);
 }
-#home .runner-services [data-provider]:is(:hover,[aria-expanded=true]) { border-color: var(--orange); }
+#home .runner-services #pf-tab-physio {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  border: var(--line);
+}
+#home .runner-services :is([data-provider], #pf-tab-physio):is(:hover,[aria-pressed=true]) { border-color: var(--orange); }
 .runner-services img { width: 80px; height: 22px; object-fit: contain; }
 .runner-services [data-provider="coros"] img { filter: brightness(0) invert(1); }
 .runner-services .linked span::before {

@@ -96,7 +96,7 @@ export function importPlan(row, old, info) {
 let opening;
 export async function prefillActivity(uid, service, status) {
   const tab = document.getElementById("pf-tab-" + service);
-  if (!tab || pending || preview || tab.getAttribute("aria-expanded") === "true") return false;
+  if (!tab || pending || preview || tab.getAttribute("aria-pressed") === "true") return false;
   const task = status?.link ? "fill" :
     service === "coros" && hasCorosGrant(uid) ? "once" : null;
   if (!task) return false;
@@ -151,7 +151,7 @@ function showPreview(host) {
     render();
     if (info.sheet) {
       const tab = document.getElementById("pf-tab-" + provider);
-      tab.click();
+      document.getElementById("pf-tab-physio").click();
       tab.focus();
       tab.scrollIntoView({ block: "nearest" });
     }

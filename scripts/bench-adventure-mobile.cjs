@@ -75,7 +75,8 @@ async function exercise(samples) {
       journalReads++;
       const passage = { route: "Le Rideau bleu", at: 100, seconds: 118, relays: 1, relayS: 18,
         stoppedS: 0, climbM: 18.5, downclimbM: 18.5, rappelM: 0, outcome: "returned" };
-      return JSON.stringify({ status: journal, journey: {}, climbs: journal.climbRev ? [passage] : [] });
+      const earlier = { ...passage, at: 90, route: "Le Pilier roux", relayS: 30 };
+      return JSON.stringify({ status: journal, journey: {}, climbs: journal.climbRev ? [passage, earlier] : [] });
     }
     if (view === "map") throw Error("Unexpected full map request");
     return JSON.stringify({
@@ -277,19 +278,28 @@ async function exercise(samples) {
   if (at(".av-climb-log")) throw Error("Unexpected climb history");
   journal.climbRev = 1;
   tick(live);
-  at(".av-climb-log summary").click();
-  at(".av-climb-log details summary").click();
   const log = at(".av-climb-log");
   tick(live);
-  if (journalReads !== 2 || !log.open || !log.textContent.includes("00:18") ||
-      !log.textContent.includes("Désescalade") || log.scrollWidth > log.clientWidth + 1)
+  if (journalReads !== 2 || log.querySelector("details") || !log.innerText.includes("00:18") ||
+      !log.innerText.includes("Désescalade") || log.scrollWidth > log.clientWidth + 1)
     throw Error("Climbing journal did not refresh once or overflowed");
+  const picker = log.querySelector("select");
+  picker.focus();
+  picker.value = "90";
+  picker.dispatchEvent(new Event("change", { bubbles: true }));
+  if (picker !== document.activeElement || !log.innerText.includes("00:30") || log.innerText.includes("00:18"))
+    throw Error("Wrong climbing entry or lost focus");
+  journal.climbRev++;
+  tick(live);
+  if (document.activeElement !== at(".av-climb-log select") || !at(".av-climb-log").innerText.includes("00:30"))
+    throw Error("The new climbing entry reset the selection");
   at('#av-dialog [data-av=close]').click();
   at("#av-quick [data-av=advice]").click();
   for (const reserve of [true, false]) {
-    at(".av-school summary").click();
+    at("[data-av=school-kit]").focus();
     at("[data-av=school-kit]").click();
-    if (schoolKit !== reserve || at(".av-school summary").textContent.includes("Kit réservé") !== reserve)
+    if (document.activeElement !== at("[data-av=school-kit]") ||
+        schoolKit !== reserve || at(".av-school h4").textContent.includes("Kit réservé") !== reserve)
       throw Error("School loan did not refresh");
   }
   at('#av-dialog [data-av=close]').click();
@@ -309,6 +319,9 @@ async function checkPlayerTabs(page) {
     for (const id of ["character", "athlete", "pack", "feats"]) {
       await page.locator(`.av-roster [data-id="${id}"]`).tap();
       assert.equal(await page.locator(".av-roster [aria-current]").getAttribute("data-id"), id);
+      assert.ok(await page.locator("#viewport, #av-fallback").evaluateAll(canvases =>
+        canvases.every(canvas => getComputedStyle(canvas).visibility === "hidden")),
+        "Terrain visible behind " + id);
       if (id === "pack") {
         await page.locator('.av-equipment[data-inventory] .av-outfit canvas[data-model="2d"][data-painted]').waitFor();
         assert.equal(await page.locator(".av-material-tabs, .av-storage-tabs").count(), 0);
@@ -452,6 +465,7 @@ async function exerciseProgress(page) {
   await page.evaluate(async rewards => {
     const { adventureDesk } = await import("/adventure.js");
     const journal = { drops: 37, position: [0, 0], lifetime: [0, 0], rev: 0 };
+    document.body.insertAdjacentHTML("afterbegin", '<canvas id="viewport"></canvas><canvas id="av-fallback"></canvas>');
     const trek = { name: "Trek", level: 1, grade: "Débutant", xp: 0, start: 0, next: 100,
       techniques: [{ level: 2, xp: 100, name: "Ajuster le laçage", incident: "Ampoule", stop: 20, rest: 30 }] };
     const belt = { id: "ceinture-trail-2", name: "Ceinture", massG: 100 };
@@ -471,12 +485,14 @@ async function exerciseProgress(page) {
       return JSON.stringify({
         avatar: { id: "local", name: "Camille", skin: 1, hair: 1, shorts: 1 }, status: journal,
         journey: { drops: journal.drops, disciplines: [trek], skills: [], distanceM: journal.lifetime[0],
+          conditioning: [{ name: "Endurance", value: journal.lifetime[0], max: 1800 }],
           badgeGroups: [["Distance cumulée", ["1 km", "3 km"]], ["Découvertes", ["Premier lac"]],
             ["Exploration", ["Miroirs d’altitude"]]],
           stamps: Array.from({ length: lakes }, (_, id) => ({ id, kind: "lac" })),
           passportGoals: { "Miroirs d’altitude": ["lac", lakes, 3] },
           nextBadges: { distance: firstKm ? { title: "3 km", limit: 3000 } : { title: "1 km", limit: 1000 } },
           achievements: firstKm ? ["1 km", "Premier lac"] : [] },
+        fatigue: { arms: 0, cardio: 0, legs: 0, mental: 0, thermal: 0 },
         here: firstKm ? { guarded: true } : null,
         pack: { items: [jacket], shop: firstKm ? [bag, ...rewards] : [], plans: [], capacityMl: 2000 },
       });
@@ -489,6 +505,7 @@ async function exerciseProgress(page) {
     // normal throttled update runs, including on slow CI machines.
     window.advanceWalk = xp => {
       trek.xp = xp;
+      if (xp >= 100) Object.assign(trek, { level: 2, start: 100, next: 300 });
       journal.lifetime[0] = xp * 30;
       tick(live);
     };
@@ -514,26 +531,43 @@ async function exerciseProgress(page) {
   const canvas = await portrait.elementHandle();
   assert.equal(await page.locator(".av-portrait-switch, .av-character canvas[data-model], .av-turn").count(), 0);
   const trek = page.locator(".av-levels button");
+  const originalTrek = await trek.elementHandle();
   await trek.focus();
   await page.waitForFunction(() => {
     window.advanceWalk(10);
     return document.querySelector(".av-levels progress")?.value === 10;
   });
   assert.ok(await canvas.evaluate(node => node.isConnected));
-  assert.ok(await trek.evaluate(node => document.activeElement === node));
+  assert.ok(await originalTrek.evaluate(node => node.isConnected && document.activeElement === node));
+  await originalTrek.dispose();
   await trek.tap();
   await page.locator('[data-av="skill-pin"]').tap();
-  await page.locator(".atlas-skills summary").tap();
+  assert.equal(await page.locator(".av-atlas details").count(), 0);
+  assert.ok(await page.locator(".atlas-skills > div").isVisible());
+  const reading = await page.evaluateHandle(() => {
+    const scroll = document.querySelector("#av-dialog .av-scroll");
+    const pin = scroll.querySelector("[data-av=skill-pin]");
+    pin.focus({ preventScroll: true });
+    scroll.scrollTop = scroll.scrollHeight;
+    return { top: scroll.scrollTop, pin, map: scroll.querySelector(".atlas-map") };
+  });
+  assert.ok(await reading.evaluate(r => r.top > 0));
   await page.waitForFunction(() => {
     window.advanceWalk(13);
     return document.querySelector(".atlas-level progress")?.value === 13;
   });
-  assert.ok(await page.locator(".atlas-skills").evaluate(node => node.open));
+  assert.match(await page.locator(".atlas-skills").innerText(), /13 XP/);
+  assert.ok(await page.locator(".atlas-stats > div").isVisible());
+  assert.equal(await page.locator(".atlas-stats progress").evaluate(el => el.value), 390);
+  assert.ok(await reading.evaluate(r => r.map.isConnected && document.activeElement === r.pin),
+    "Live progress must not remount the map or the focused pin button");
+  assert.ok(await reading.evaluate(r => document.querySelector("#av-dialog .av-scroll").scrollTop === r.top));
+  await reading.dispose();
   await page.locator('.av-roster [data-id="character"]').tap();
   assert.match(await page.locator(".av-profile-goal").innerText(), /Encore 87 XP/);
   await page.locator(".av-profile-goal").tap();
-  assert.equal(await page.locator('[data-av="skill-pin"]').getAttribute("aria-pressed"), "true");
-  await page.locator('[data-av="skill-pin"]').tap();
+  const pin = page.locator('[data-av="skill-pin"]');
+  assert.equal(await pin.getAttribute("aria-pressed"), "true");
   await page.locator('.av-roster [data-id="feats"]').tap();
   await page.waitForFunction(() => {
     window.advanceWalk(20);
@@ -556,11 +590,15 @@ async function exerciseProgress(page) {
   assert.equal(await page.locator(".av-showcase h3").innerText(), "3 km");
   await page.locator('.av-feat[data-id="Miroirs d’altitude"]').tap();
   assert.match(await page.locator(".av-showcase").innerText(), /1 \/ 3 lacs/);
+  const medal = await page.locator('.av-feat[data-id="Miroirs d’altitude"]').elementHandle();
+  await medal.focus();
   await page.waitForFunction(() => {
     window.advanceWalk(40);
     return document.querySelector(".av-showcase progress")?.value === 2;
   });
   assert.match(await page.locator(".av-showcase").innerText(), /2 \/ 3 lacs/);
+  assert.ok(await medal.evaluate(node => node.isConnected && document.activeElement === node));
+  await medal.dispose();
   await page.locator('#av-dialog [data-av=rewards]').tap();
   await page.evaluate(() => {
     const detail = JSON.stringify({ kind: "badge", name: "Premier lac", count: 2, target: 30 });
@@ -569,6 +607,14 @@ async function exerciseProgress(page) {
   await page.locator('#av-celebration [data-av="feats"]').tap();
   assert.equal(await page.locator(".av-showcase h3").innerText(), "Premier lac");
   assert.match(await page.locator(".av-proof").innerText(), /Cette sortie/);
+  await page.locator('.av-roster [data-id="athlete"]').tap();
+  await pin.focus();
+  await page.waitForFunction(() => {
+    window.advanceWalk(100);
+    return document.querySelector(".atlas-node")?.dataset.known === "true";
+  });
+  assert.ok(await pin.evaluate(node => document.activeElement === node));
+  await pin.tap();
   await page.locator('.av-roster [data-id="character"]').tap();
   await page.locator('[data-av="reward-bag"]').tap();
   assert.match(await page.locator(".av-loot small").innerText(), /Sac de 5 L/);
@@ -585,17 +631,129 @@ async function exerciseProgress(page) {
   await swap.check();
   await pay.tap();
   assert.equal(await page.evaluate(() => window.claim?.replace), "ceinture-trail-2");
+  await page.locator("#av-dialog [data-av=close]").tap();
+  assert.ok(await page.locator("#viewport").isVisible());
+}
+
+// The walk continues while the player reads. Exercise both a change of
+// location and the end of a timed action, without navigating to a new page.
+async function exerciseReading(pack) {
+  const { adventureDesk } = await import("/adventure.js");
+  await import("/adventure-avatar.js");
+  const journal = { position: [0, 0], lifetime: [0, 0], drops: 37, rev: 0 };
+  const state = {
+    avatar: { id: "local", name: "Camille" }, status: journal, pack, journey: { drops: 37 },
+    recordings: [100, 200].map(at => ({ at, end: "Nuit", meters: 150, up: 14, down: 3, seconds: 62, profile: [] })),
+    tracks: [],
+    places: ["sommet", "lac"].map(kind => ({ kind, id: kind, name: kind, distance: 80 })),
+    climbs: Array.from({ length: 6 }, (_, i) => ({
+      route: "Pilier " + i, at: 100 + i, outcome: "ascent", seconds: 200,
+      climbM: 30, rappelM: 5, relays: 2, relayS: 10, stoppedS: 5,
+    })),
+    passages: Array.from({ length: 8 }, (_, i) => ({
+      summit: "Pic " + i, name: "Voie normale", level: "Facile", minimum: 1, distanceM: 1600, slope: 24,
+    })),
+  };
+  let transfers = 0;
+  window.pyren3dCourse = raw => {
+    if (JSON.parse(raw).op === "move") {
+      transfers++;
+      return "{}";
+    }
+    return JSON.stringify(state);
+  };
+  const tick = adventureDesk();
+  const live = { adventure: true, journal };
+  const at = selector => document.querySelector(selector);
+  tick(live);
+  const controls = at("#av-quick");
+  const scroll = at("#av-dialog .av-scroll");
+  function open(view) {
+    controls.insertAdjacentHTML("beforeend", '<button data-av="' + view + '"></button>');
+    controls.lastChild.click();
+  }
+  function check(view, panel, focused, change) {
+    focused.focus({ preventScroll: true });
+    panel.scrollTop = Math.min(120, panel.scrollHeight - panel.clientHeight);
+    const top = panel.scrollTop;
+    if (!top) throw Error(view + " needs a scrollable fixture");
+    change();
+    tick(live);
+    if (!panel.isConnected || panel.scrollTop !== top || document.activeElement !== focused)
+      throw Error(view + " lost the reading position or focus");
+  }
+  // A single guide topic can fit on a tall screen. Exercise a short reading
+  // area in each view so a lost scroll position cannot go unnoticed.
+  scroll.style.maxHeight = "220px";
+  state.journey.stamps = [];
+  state.journey.rewards = { tiers: [] };
+  for (const view of ["guide", "passport", "outings", "passages"]) {
+    journal.at = state.here = null;
+    open(view);
+    const picker = scroll.querySelector("select[data-reader], .av-family");
+    if (picker) {
+      picker.selectedIndex = picker.options.length - 1;
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const selected = picker?.value;
+    const target = picker || scroll.querySelector(".av-passages button") || scroll.querySelector("[data-av=pack]");
+    check(view, scroll, target, () => {
+      journal.at = "La Rencluse";
+      state.here = { name: journal.at, guarded: true };
+    });
+    if (picker && picker.value !== selected) throw Error(view + " lost the selected page");
+    if (view === "passport" && scroll.querySelector("[data-family]:not([hidden])")?.dataset.family !== "lac")
+      throw Error("The passport must keep the selected category");
+    if (view === "outings") {
+      check(view, scroll, picker, () => {
+        journal.climbRev = 1;
+        state.climbs.unshift({ ...state.climbs[0], at: 200, route: "Nouveau passage" });
+      });
+      if (picker.value !== selected || !picker.textContent.includes("Nouveau passage"))
+        throw Error("The new climb should leave the previous one selected");
+      check(view, scroll, picker, () => {
+        journal.climbRev++;
+        state.climbs.pop();
+        state.climbs.unshift({ ...state.climbs[0], at: 201, route: "Dernier passage" });
+      });
+      if (picker.selectedIndex !== 0 || !picker.nextElementSibling.textContent.includes("Dernier passage") ||
+          at(".av-climb-log .av-reader > section").hidden)
+        throw Error("After the selected climb expires the reader must show the most recent climb");
+      const entry = at('.av-entries [data-id="1"]');
+      entry.click();
+      check(view, scroll, entry, () => {
+        journal.climbRev++;
+        state.recordings.push({ ...state.recordings[0], at: 300 });
+      });
+      if (entry.dataset.id !== "2" || entry.getAttribute("aria-pressed") !== "true")
+        throw Error("The selected report must follow its outing when a new one arrives");
+    }
+    at("#av-dialog [data-av=close]").click();
+  }
+  scroll.style.removeProperty("max-height");
+  journal.busy = pack.busyS = 4;
+  open("pack");
+  at('.av-outfit [data-av=focus-gear][data-id="ceinture-trail-2"]').click();
+  const panel = [at(".av-storage-content"), at(".av-zones")].find(el => el.scrollHeight > el.clientHeight);
+  check("storage", panel, at(".av-store [data-av=stow]"), () => { journal.busy = pack.busyS = 0; });
+  if (at("[data-gear-time]") || !at('.av-zones [aria-disabled="false"]'))
+    throw Error("Storage should unlock after the action");
+  check("storage", panel, at(".av-store [data-av=stow]"), () => { journal.cold = { label: "Froid" }; });
+  at('.av-zones [aria-disabled="false"]').click();
+  at(".av-storage [data-transfer]").click();
+  if (transfers !== 1) throw Error("Only the latest storage view may submit a transfer");
 }
 
 // Use the starter kit from adventure_mobile. Keep input and redraws outside the
 // timings above. The native touch sequence also exercises pointer capture.
 async function exerciseStorageDrag(page, engine) {
   const bar = "clif-bar-chocolate-chip";
-  const openPack = data => page.evaluate(async ({ pack, here, after, autonomy }) => {
+  const openPack = data => page.evaluate(async ({ pack, here, after, autonomy, lesson }) => {
     const { adventureDesk } = await import("/adventure.js");
     window.storageMoves = [];
     window.pyren3dCourse = raw => {
       const request = JSON.parse(raw);
+      if (request.op === "verification") return JSON.stringify({ avatar: "first" });
       if (request.op === "eat") {
         window.storageMoves.push(request);
         return "{}";
@@ -614,17 +772,54 @@ async function exerciseStorageDrag(page, engine) {
         here, pack, autonomy,
       });
     };
-    adventureDesk();
+    const tick = adventureDesk();
     const controls = document.querySelector("#av-quick");
     controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Équipement</button>');
     controls.querySelector("[data-av=pack]").click();
+    if (lesson) {
+      document.body.dataset.account = "starter";
+      localStorage.setItem('herisson.guide.v2.["starter","first"]',
+        JSON.stringify({ mode: "playing", step: 5, tips: true, seen: [] }));
+      tick({ adventure: true, journal: { position: [0, 0], lifetime: [0, 0], drops: 300 } });
+    }
   }, data);
   const starter = {
     pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" },
     autonomy: { shelters: [], cooking: {}, capacityMl: 500, supplies: { waterMl: 500, carbsG: 45, deficitMl: 13 } },
   };
-  await openPack(starter);
   const equipment = page.locator(".av-equipment[data-inventory]");
+  const flaskId = "salomon-soft-flask-500-42";
+  const carried = id => equipment.locator(`.av-list [data-av=stow][data-id="${id}"]`);
+  // Locator.tap() would scroll even clipped ancestors. Tap the actual screen
+  // position and check both edges of the 44 px touch target before the tap.
+  async function tapFlask() {
+    const target = carried(flaskId);
+    await page.waitForFunction(el => {
+      const r = el.getBoundingClientRect();
+      return [-21, 21].every(dy => el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)));
+    }, await target.elementHandle());
+    const box = await target.boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await equipment.locator(".av-arrange [data-av=pick][data-tutorial-bottle]").waitFor();
+  }
+  const originalSize = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPack(starter);
+  const search = equipment.locator("[data-field=query]");
+  await search.fill("flasque");
+  await search.fill("");
+  await carried(flaskId).evaluate(el => el.scrollIntoView({ block: "start" }));
+  await tapFlask();
+  for (const [width, height] of [[360, 580], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    await openPack({ ...starter, lesson: true });
+    await page.locator("#av-tutorial", { hasText: "Sélectionne ta flasque" }).waitFor();
+    await tapFlask();
+  }
+  await page.setViewportSize(originalSize);
+  await page.reload();
+  await openPack(starter);
   const doll = equipment.locator(".av-doll.av-outfit");
   const model = doll.locator('canvas[data-model="2d"][data-painted]');
   async function checkOutfit() {
@@ -669,8 +864,6 @@ async function exerciseStorageDrag(page, engine) {
   await page.locator('#av-dialog [data-av=back]').tap();
   await checkOutfit();
   assert.equal(await chest(model), jacketColour);
-  const carried = id => equipment.locator(`.av-list [data-av=stow][data-id="${id}"]`);
-  const flaskId = "salomon-soft-flask-500-42";
   await equipment.locator('.av-outfit [data-av=focus-gear][data-id="ceinture-trail-2"]').tap();
   const source = page.locator(`.av-storage [data-av=stow][data-id="${bar}"]`);
   const flaskTile = page.locator(`.av-storage [data-av=stow][data-id="${flaskId}"]`);
@@ -890,7 +1083,11 @@ async function exerciseStorageDrag(page, engine) {
     // keep the kit open and a tablet must target the chosen bottle.
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.reload();
-    const kitItems = starter.pack.items.map(i => i.id === flaskId ? { ...i, waterMl: 0 } : i);
+    const kitItems = starter.pack.items.map(i => {
+      if (i.id === flaskId) return { ...i, waterMl: 0 };
+      if (i.id === bar) return { ...i, reserve: 2 };
+      return i;
+    });
     const plan = { name: "Sortie", missing: [], items: Object.fromEntries(
       kitItems.filter(i => i.qty).map(i => [i.id, [i.slot, i.qty]])),
       massG: starter.pack.massG, capacityMl: starter.pack.capacityMl, usedMl: starter.pack.usedMl };
@@ -907,10 +1104,42 @@ async function exerciseStorageDrag(page, engine) {
     assert.equal(await bottle.getAttribute("data-drop"), "ready");
     await bottle.tap();
     await checkEnd([{ action: "adventure", op: "eat", id: "pastille-eau", bottle: flaskId }]);
+
+    // Keep quantities, locations and bulk actions reachable on short screens.
+    await kit.locator("[data-av=kit-new]").tap();
+    const editor = page.locator(".av-kit-editor");
+    const draft = editor.getByLabel("Nom du kit");
+    assert.ok(!await draft.evaluate(node => node === document.activeElement));
+    const quantity = editor.locator(`[data-kit-id="${bar}"] input[type=number]`);
+    await quantity.fill("3");
+    assert.equal(await editor.locator("output").innerText(), "8 / 8");
+    for (const [width, height] of [[320, 480], [568, 320]]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(await editor.evaluate(node => [node, node.querySelector(".av-info")].every(
+        el => el.scrollWidth <= el.clientWidth)), "Kit controls overflow");
+    }
+    await page.setViewportSize(viewport);
+    await draft.fill("Sortie légère");
+    await editor.locator("[data-av=kit-base]").tap();
+    assert.equal(await draft.inputValue(), "Sortie légère");
+    assert.equal(await editor.locator("output").innerText(), "0 / 8");
+    assert.ok(await quantity.isHidden());
+    const choice = editor.locator(`[data-kit-id="${flaskId}"]`);
+    await choice.locator("label").tap();
+    assert.equal(await editor.locator("output").innerText(), "1 / 8");
+    assert.ok(await choice.locator("small").isHidden());
+    const kitSlot = choice.locator("select");
+    const original = await kitSlot.inputValue();
+    await kitSlot.selectOption("hand");
+    assert.ok(await choice.locator("small").isVisible());
+    await kitSlot.selectOption(original);
+    assert.ok(await choice.locator("small").isHidden());
+    await editor.locator("[data-av=kit-cancel]").tap();
     await kit.locator("[data-av=kit-close]").tap();
     await equipment.waitFor();
 
     // On a bottle-to-powder drop the ingredient wins over its storage slot.
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.reload();
     await openPack({ ...starter, pack: { ...starter.pack, items: [...starter.pack.items, powder] } });
     const flaskPoint = await start(carried(flaskId).locator(".av-art"));
@@ -1013,7 +1242,7 @@ async function exerciseClimbing(page) {
     controls.querySelector("[data-av=pack]").click();
   }, snapshots.climbing);
   await page.locator('#av-dialog button[data-id="casque-escalade"]').tap();
-  await page.locator("details:has([data-trial]) summary").tap();
+  assert.ok(await page.locator("[data-trial-start]").isVisible());
   await page.locator('[data-av="climb-trial"][data-id="viaFerrata"]').tap();
   const panel = page.locator("[data-trial-result]");
   await panel.getByText("Pied de voie").waitFor();
@@ -1088,6 +1317,72 @@ async function exerciseBelay(page) {
   assert.doesNotMatch(await page.locator("#av-goal").textContent(), /Assuré/);
 }
 
+async function checkItinerary(page) {
+  await page.evaluate(async () => {
+    const { adventureDesk } = await import("/adventure.js");
+    const places = ["La Rencluse", "Vénasque", "Hospice de France"].map((name, i) =>
+      ({ id: String(i + 1), name, kind: "refuge", guarded: true }));
+    window.pyren3dCourse = raw => {
+      const request = JSON.parse(raw);
+      if (request.op === "plan-save") window.savedStages = request.stages;
+      if (request.op === "itinerary") return JSON.stringify({ stages: places.map(({ name }, i) => ({
+        name, metres: 1500, up: 100, seconds: 900, access: {},
+        supplies: { needMl: 400, needG: 12, missingMl: i === 1 ? 100 : 0, leftMl: 0, leftG: 40, fills: [], skipped: [] },
+      })) });
+      return JSON.stringify({
+        autonomy: { shelters: ["tarp"], duvet: true, pad: true, supplies: {}, cooking: {} },
+        status: { drops: 120 }, journey: { drops: 120, pin: "1" }, here: { guarded: true },
+        stages: { places, limit: 7, saved: { plan: { ids: [], completed: 0 } }, rates: { sleep: 50, "half-board": 100 } },
+      });
+    };
+    adventureDesk();
+    const controls = document.querySelector("#av-quick");
+    controls.insertAdjacentHTML("beforeend", '<button data-av="autonomy">Mon itinéraire</button>');
+    controls.querySelector("[data-av=autonomy]").click();
+  });
+  const night = index => page.locator(`[data-overnight="${index}"]`);
+  const add = page.locator('[data-av="stage-add"]');
+  await add.tap();
+  await page.locator('[data-stage="1"]').selectOption("2");
+  await add.tap();
+  await page.locator('[data-stage="2"]').selectOption("3");
+  assert.equal(await page.locator(".av-overnight").count(), 2);
+  assert.equal(await page.locator(".av-stages details").count(), 0);
+  assert.ok(await night(0).locator("[data-meals]").isVisible());
+  assert.ok(await night(1).locator("[data-night]").isVisible());
+  await night(0).locator("[data-meals]").selectOption("both");
+  await night(0).locator("[data-light]").selectOption("hour");
+  await night(1).locator("[data-night]").selectOption("sleep");
+  await night(1).locator("[data-hours]").selectOption("5");
+  assert.equal(await night(0).locator("[data-meals]").inputValue(), "both");
+  assert.equal(await night(0).locator("[data-light]").inputValue(), "hour");
+  const portrait = page.viewportSize();
+  for (const size of [portrait, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    assert.ok(await page.locator(".av-leg-picker select").evaluateAll(fields =>
+      fields.every(field => field.getBoundingClientRect().height >= 44)));
+    assert.ok(await page.locator("#av-dialog .av-scroll").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await page.setViewportSize(portrait);
+  await page.locator('[data-av="stage-estimate"]').tap();
+  const report = page.getByRole("region", { name: "Bilan de l’itinéraire" });
+  await report.getByRole("button", { name: "Manque dès l’étape 2" }).tap();
+  assert.equal(await report.locator(".av-stage-report:visible").count(), 3);
+  assert.match(await report.locator(".av-stage-report:focus h3").innerText(), /2\. Vénasque/);
+  assert.ok(await page.locator('[data-av="plan-save"]').evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === button;
+  }), "Enregistrer doit rester accessible depuis le bilan");
+  await page.locator('[data-av="stage-remove"][data-id="0"]').tap();
+  assert.equal(await night(0).locator("[data-hours]").inputValue(), "5");
+  assert.ok(await night(0).locator("[data-hours]").isVisible());
+  await page.locator('[data-av="plan-save"]').tap();
+  await page.waitForFunction(() => window.savedStages);
+  assert.deepEqual(await page.evaluate(() => window.savedStages), [
+    { id: "2", night: "refuge", stay: { service: "sleep", hours: 5 } }, "3",
+  ]);
+}
+
 async function checkFollowAlert(page) {
   const portrait = page.viewportSize();
   await page.addStyleTag({ url: "/trail.css" });
@@ -1099,7 +1394,7 @@ async function checkFollowAlert(page) {
     document.body.classList.add("rh-live");
     document.body.insertAdjacentHTML("beforeend",
       '<div id="race-hud" data-view="adventure"><div id="rh-mobile" style="height:100dvh">' +
-      '<div id="rh-grip" aria-expanded="true"></div><div id="rh-dots"></div></div></div>' +
+      '<div id="rh-dots"><button data-page="terrain" aria-current="false">Terrain</button></div></div></div>' +
       '<div id="av-quick"><div id="av-celebration"><div>Succès débloqué</div></div></div>' +
       '<div id="trail-pill" class="is-alert">Suivi interrompu · pente trop raide</div>');
     return navigation(() => ({}), () => {});
@@ -1138,8 +1433,9 @@ async function run(engine, device) {
       if (url.origin !== "http://localhost:9039") return route.abort();
       const file = url.pathname.slice(1);
       if (!file) return route.fulfill({ contentType: "text/html", body:
-        '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="adventure.css">' +
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="adventure-tutorial.css"><link rel="stylesheet" href="adventure.css">' +
         '<link rel="stylesheet" href="adventure-character.css"><link rel="stylesheet" href="adventure-storage.css"><link rel="stylesheet" href="adventure-skills.css">' +
+        '<link rel="stylesheet" href="controls.css">' +
         '<body data-adventure><section id="course" hidden></section><div id="rh-stats-info"></div><dialog id="profil-dialog" hidden></dialog>' });
       if (/^supabase\/functions\/_shared\/coros\/[\w.-]+\.js$/.test(file)) return route.fulfill({ path: file });
       if (/^assets\/fonts\/inter-[456]00\.woff2$/.test(file) ||
@@ -1151,6 +1447,8 @@ async function run(engine, device) {
     });
     await page.goto("http://localhost:9039/");
     await checkFollowAlert(page);
+    await page.reload();
+    await checkItinerary(page);
     await page.reload();
     await page.evaluate(async () => {
       document.body.insertAdjacentHTML("beforeend", '<canvas id="viewport" hidden></canvas>');
@@ -1173,11 +1471,18 @@ async function run(engine, device) {
     assert.equal(result.idle, 0, device + ": DOM mutations during 500 identical updates per state");
     assert.equal(result.retained, 0);
     const search = page.locator('[data-field="query"]');
+    const sort = page.locator('[data-field="sort"]');
+    await sort.selectOption("mass");
+    assert.equal(await sort.inputValue(), "mass");
+    assert.ok(await page.locator(".av-filters select").evaluateAll(fields =>
+      fields.length === 2 && fields.every(field => field.getBoundingClientRect().height >= 44)));
+    await sort.selectOption("");
     await search.fill("pansement");
     await page.locator('.av-grid button[data-id="pansement"]').tap();
     const closeUp = page.locator('.av-stage canvas[data-studio="ready"]');
     await closeUp.waitFor();
-    const height = () => closeUp.evaluate(image => image.getBoundingClientRect().height);
+    // Measure the layout, independent of subpixel translation during the sheet animation.
+    const height = () => closeUp.evaluate(image => parseFloat(getComputedStyle(image).height));
     const original = await height();
     const zoom = page.getByRole("button", { name: "Agrandir l’image" });
     await zoom.tap();
@@ -1210,6 +1515,12 @@ async function run(engine, device) {
     await checkIllustratedGear(page);
     await checkRunnerChoice(page);
     await exerciseProgress(page);
+    await page.reload();
+    await page.evaluate(exerciseReading, snapshots.pack);
+    await page.setViewportSize({ width: 1502, height: 819 });
+    await page.reload();
+    await page.evaluate(exerciseReading, snapshots.pack);
+    await page.setViewportSize(viewport);
     await page.reload();
     await exerciseStorageDrag(page, engine);
     await page.reload();

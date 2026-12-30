@@ -71,6 +71,8 @@ Dans **Rencontres**, si le serveur refuse une place, le jeu vérifie avec `adven
 
 Le jeu visible au premier plan réessaie toutes les 5 à 7 secondes après un refus. **Réessayer** permet de devancer cette attente. La fenêtre se met à jour au retour en ligne puis à la réception des premières positions. Désactiver **Mon personnage** suspend les tentatives. Aucune action ne déconnecte un autre appareil.
 
+Dans **Rencontres** et le **Tableau des départs**, le jeu actualise les lignes sur place pour préserver le défilement et le bouton sélectionné. Si un destinataire s’éloigne, choisissez-en un autre avant d’envoyer un message. Une coupure laisse la fenêtre ouverte. À la reconnexion, le jeu vérifie que vous êtes à un refuge gardé avant de proposer la publication. Le formulaire conserve les choix encore disponibles et vous invite à choisir une autre destination si la précédente disparaît.
+
 ## Reprendre une cordée
 
 Lors d’une coupure, la partie conserve sur cet appareil une échéance de 180 secondes réelles, dans une clé propre au compte et au personnage. Elle ne contient aucune position de partenaire. À la réouverture, [le moteur](../crates/pyren3d-viewer/src/app_adventure_presence.rs) bloque la marche et le GPS dès la première image. Le client reprend le temps restant et vérifie la cordée dès que le serveur répond. Une réponse de la connexion précédente ne peut pas autoriser un passage. La confirmation d’une sortie de groupe lève immédiatement le blocage. Passé le délai sans réseau, la reprise reste soumise aux conditions de repli.

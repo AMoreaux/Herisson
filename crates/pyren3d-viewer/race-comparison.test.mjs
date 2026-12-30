@@ -66,3 +66,11 @@ test("the journal anchors use actual passage seconds, not the forecast or rounde
   const html = planComparison({ planned: reference, actual });
   assert.deepEqual([...html.matchAll(/data-passage-s="(\d+)"/g)].map(m => Number(m[1])), [330, 610]);
 });
+
+test("long comparisons show all sector times directly", () => {
+  const splits = Array.from({ length: 10 }, (_, i) => ({ m: (i + 1) * 1000, at: (i + 1) * 60 }));
+  const actual = { seconds: 600, splits };
+  const html = planComparison({ planned: actual, actual });
+  assert.match(html, /Temps par secteur \(10\).*9 à 10 km/s);
+  assert.doesNotMatch(html, /<details|<summary/);
+});

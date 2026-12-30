@@ -134,7 +134,10 @@ test("Les onze conseils ont un déclencheur et restent consultables dans le guid
   const html = renderBook("guide", { tutorial });
   assert.match(html, /aria-current="page"[^>]*>Guide/);
   assert.match(html, /Reprendre · 4\/10/);
-  assert.equal(html.match(/<details>/g).length, 15);
+  assert.doesNotMatch(html, /<details|<summary/);
+  assert.match(html, /data-reader aria-label="Sujet du guide"/);
+  assert.equal(html.match(/<option value=/g).length, 15);
+  assert.equal(html.match(/<section hidden>/g).length, 14);
   for (const [title, body] of Object.values(advice)) {
     assert.ok(html.includes(title));
     assert.ok(html.includes(body));

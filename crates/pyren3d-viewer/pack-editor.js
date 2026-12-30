@@ -45,7 +45,7 @@ function contents(draft, key) {
   }).join("");
   const products = draft.catalog.filter(p => p[key] && !list.some(v => v.reference?.id === p.id));
   const options = products.map(p => option(p.id, p[key].nom)).join("");
-  return rows + (options && list.length < limit ? `<select data-add aria-label="Ajouter ${add}"><option value="">+ Ajouter ${add}</option>${options}</select>` : "");
+  return rows + (options && list.length < limit ? `<select class="rh-compact" data-add aria-label="Ajouter ${add}"><option value="">+ Ajouter ${add}</option>${options}</select>` : "");
 }
 
 function gearFields({ gear, catalog }) {
@@ -53,33 +53,35 @@ function gearFields({ gear, catalog }) {
     const item = gear[key];
     const products = catalog.filter(p => p.gear?.[0] === key);
     const id = item?.reference?.id;
-    const custom = item?.emporte && !products.some(p => p.id === id);
-    return `<label class="kit-gear">${name}<select data-gear="${key}">
+    const listed = products.find(p => p.id === id);
+    const current = item?.emporte && gearLabel(listed?.gear[1] ?? item, name);
+    return `<label class="kit-gear">${name}<select class="rh-compact" data-gear="${key}">
       ${option("", "Ne pas emporter", !item?.emporte)}
-      ${custom ? option("original", gearLabel(item, name), true) : ""}
+      ${current && !listed ? option("original", current, true) : ""}
       ${products.map(p => option(p.id, gearLabel(p.gear[1], name), item?.emporte && id === p.id)).join("")}
-    </select></label>`;
+    </select>${current ? `<span class="rh-choice-value" aria-hidden="true">${esc(current)}</span>` : ""}</label>`;
   }).join("");
 }
 
 export function packEditor() {
   const dialog = document.createElement("dialog");
+  const section = (key, label) => `<section data-group="${key}"><h3>${label}<span></span></h3><div></div></section>`;
   dialog.id = "rh-kit";
   dialog.setAttribute("aria-labelledby", "kit-title");
   dialog.innerHTML = `<header>${icon("bag")}<h2 id="kit-title">Mon sac</h2>
     <button data-close aria-label="Fermer sans enregistrer">${icon("close")}</button></header>
     <div class="kit-summary"></div>
     <div class="kit-scroll">
-      <details data-group="kits"><summary>Ajout rapide</summary>
+      ${section("gear", "Matériel")}
+      <section><h3>Ajout rapide</h3>
         <div class="kit-presets">
           <button data-kit="light"><b>Sortie courte</b><small>Coupe-vent · 3 gels</small></button>
           <button data-kit="mountain"><b>Montagne</b><small>Veste de pluie · 6 gels</small></button>
         </div><small>Chaque kit ajoute aussi deux flasques de 500 ml si elles manquent.</small>
-      </details>
-      ${Object.entries({...groups, gear:{label:"Matériel"}}).map(([key, g]) =>
-        `<details data-group="${key}"><summary>${g.label}<span></span></summary><section></section></details>`).join("")}
+      </section>
+      ${Object.entries(groups).map(([key, g]) => section(key, g.label)).join("")}
     </div>
-    <p role="status"></p><footer><button data-close>Annuler</button><button data-save>Enregistrer</button></footer>`;
+    <p role="status"></p><footer><button data-close class="rh-quiet">Annuler</button><button data-save>Enregistrer</button></footer>`;
   document.body.append(dialog);
   const find = sel => dialog.querySelector(sel);
   const message = text => { find("[role=status]").textContent = text; };
@@ -89,13 +91,15 @@ export function packEditor() {
     const { litres, kg, portions } = totals(draft);
     find(".kit-summary").innerHTML = [[fmt(kg) + " kg","Poids total"], [fmt(litres) + " L","Eau"], [portions,"Portions"]]
       .map(([n,label]) => `<div><b>${n}</b><small>${label}</small></div>`).join("");
-    for (const group of dialog.querySelectorAll("details:not([data-group=kits])")) {
+    for (const group of dialog.querySelectorAll("[data-group]")) {
       const k = group.dataset.group;
       if (key && key !== k) continue;
       const n = k === "gear" ? Object.values(draft.gear).filter(g => g.emporte).length :
         draft.bag[groups[k].field].reduce((sum, item) => sum + (item.quantite ?? 1), 0);
-      group.querySelector("span").textContent = n || "Ajouter";
-      group.querySelector("section").innerHTML = k === "gear" ? gearFields(draft) : contents(draft, k);
+      group.querySelector("h3 span").textContent = n;
+      const body = group.querySelector("div");
+      body.innerHTML = k === "gear" ? gearFields(draft) : contents(draft, k);
+      group.hidden = !body.childElementCount;
     }
   }
   dialog.edit = () => {
@@ -103,11 +107,7 @@ export function packEditor() {
     message(draft.error || "");
     find("[data-save]").disabled = !!draft.error;
     find(".kit-scroll").hidden = find(".kit-summary").hidden = !!draft.error;
-    if (!draft.error) {
-      const empty = Object.values(groups).every(g => !draft.bag[g.field].length);
-      for (const el of dialog.querySelectorAll("details")) el.open = empty && el.dataset.group === "kits";
-      paint();
-    }
+    if (!draft.error) paint();
     dialog.showModal();
     find(".kit-scroll").scrollTop = 0;
   };
@@ -127,7 +127,7 @@ export function packEditor() {
       paint();
       return message(added.length ? "Sac complété. Tes articles sont conservés." : "Ce kit est déjà dans ton sac.");
     }
-    const group = b.closest("details"), key = group.dataset.group;
+    const group = b.closest("[data-group]"), key = group.dataset.group;
     if (changePack(draft, key, b.dataset.change, +b.dataset.i)) {
       message("");
       paint(key);
@@ -135,7 +135,8 @@ export function packEditor() {
     }
   });
   dialog.addEventListener("change", ({target: el}) => {
-    const key = el.closest("details").dataset.group;
+    const group = el.closest("[data-group]");
+    const key = group.dataset.group;
     const { gear, flag, i } = el.dataset;
     if (gear) {
       if (el.value === "original") return;
@@ -146,6 +147,8 @@ export function packEditor() {
     } else if (!el.value || !changePack(draft, key, "add", el.value)) return;
     message("");
     paint(key);
+    const selector = gear ? `[data-gear="${gear}"]` : flag ? `[data-flag="${flag}"][data-i="${i}"]` : "[data-add]";
+    group.querySelector(selector)?.focus({preventScroll:true});
   });
   return dialog;
 }

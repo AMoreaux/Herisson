@@ -50,14 +50,14 @@ function luminance(ctx, canvas) {
 
 export function measureFrames(frame) {
   const canvas = document.getElementById("viewport");
-  const box = document.createElement("details");
+  const box = document.createElement("section");
   box.id = "render-measures";
-  box.style.cssText = "position:fixed;left:12px;bottom:72px;max-width:min(310px,86vw);z-index:10000;background:#102235ee;border:1px solid #87ddbf;border-radius:12px;color:white;padding:10px;font:14px/1.45 system-ui";
-  box.innerHTML = `<summary style="cursor:pointer">Mesurer le rendu</summary>
+  box.setAttribute("aria-labelledby", "render-measures-title");
+  box.innerHTML = `<h2 id="render-measures-title">Mesurer le rendu</h2>
     <p>Déplace-toi pour mesurer la fluidité. Pour la stabilité, garde la caméra fixe, sans vent si possible.</p>
     <button type="button">Fluidité · 20 s</button>
     <button type="button">Stabilité · 24 images</button>
-    <p role="status"></p><a hidden style="color:#87ddbf" download="herisson-rendu.json">Télécharger le relevé JSON</a>`;
+    <p role="status"></p><a hidden download="herisson-rendu.json">Télécharger le relevé JSON</a>`;
   document.body.append(box);
   const [speed, stability] = box.querySelectorAll("button");
   const status = box.querySelector("[role=status]");

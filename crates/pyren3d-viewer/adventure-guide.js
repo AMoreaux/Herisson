@@ -1,3 +1,5 @@
+import { reader } from "./adventure-ui.js";
+
 export const advice = {
   slope: ["La pente se redresse", "Surveille ton effort, la montée sollicite davantage tes jambes."],
   hunger: ["Une fringale se prépare", "Prévois un encas avant de manquer d’énergie, la digestion prend du temps."],
@@ -203,11 +205,13 @@ export function fieldGuide(progress, guarded) {
       <button data-lesson="tips" aria-pressed="${tips}">Conseils en chemin · ${tips ? "Oui" : "Non"}</button>
     </div>
     <p>Les conseils apparaissent une fois par situation sur cet appareil. Tu peux tous les relire ici.</p>
-    ${topics.map(([title, art, text, page, action, notes = []]) => `<details>
-      <summary><svg aria-hidden="true" viewBox="0 0 80 80"><use href="assets/${picture(art)}.svg#${art}"/></svg>${title}</summary>
-      <p>${text}</p>
-      ${notes.map(id => `<p><b>${advice[id][0]}</b> ${advice[id][1]}</p>`).join("")}
-      ${page && (page !== "advice" || guarded) ? `<button data-av="${page}">${action} ›</button>` : ""}
-    </details>`).join("")}
+    ${reader("Sujet du guide", topics.map(([title, art, text, page, action, notes = []]) => ({
+      id: art,
+      title,
+      html: `<svg aria-hidden="true" viewBox="0 0 80 80"><use href="assets/${picture(art)}.svg#${art}"/></svg>
+        <p>${text}</p>
+        ${notes.map(id => `<p><b>${advice[id][0]}</b> ${advice[id][1]}</p>`).join("")}
+        ${page && (page !== "advice" || guarded) ? `<button data-av="${page}">${action} ›</button>` : ""}`,
+    })))}
   </section>`;
 }

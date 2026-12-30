@@ -55,7 +55,7 @@ const scale = glyph("M9 7a3 3 0 1 1 6 0M5 7h14l3 14H2z");
 const cube = glyph("M2 7l10-5 10 5v10l-10 5-10-5zM2 7l10 5 10-5m-10 5v10");
 const hand = glyph("M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7q0 7-6 7H9l-7-8q0-3 3-1l1 1");
 
-function heading(s, ui) {
+function heading(s) {
   const { pack } = s, hut = s.here?.guarded;
   const capacity = pack.capacityMl, used = pack.usedMl || 0;
   return `<div class="av-equip-head">
@@ -63,7 +63,6 @@ function heading(s, ui) {
     ${hut ? `<button data-av="kits">${layers}Mes kits</button>
       <button data-av="section" data-id="reserve">${chest}Coffre</button>
       <button data-av="section" data-id="shop">${store}Boutique</button>` : ""}
-    ${pack.items.length > 6 || ui.findGear || ui.query || ui.category ? `<button data-av="find-gear" aria-label="Rechercher un objet" aria-expanded="${!!ui.findGear}">${glyph("M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6")}</button>` : ""}
   </div>
   <div class="av-equip-stats">
     <strong aria-label="Charge portée">${scale}${num(pack.massG)} g</strong>
@@ -204,7 +203,7 @@ export function equipment(s, ui, art, {avatar, panel, stock, tools, filters, emp
   return `<div class="av-equipment" data-inventory ${panel ? "data-selected" : ""}>
     ${avatar}
     ${panel || `<div class="av-browse">
-      ${heading(s, ui)}${filters}
+      ${heading(s)}${filters}
       <div class="av-list" tabindex="0" aria-label="Rangement">
         ${list}${tools}
       </div>

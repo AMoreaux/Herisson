@@ -17,10 +17,12 @@ function render(changes = {}, compact = false) {
   }, compact);
 }
 
-test("the desktop summary keeps four gauges and uses the weakest reserve for Forme", () => {
-  const panel = runnerGauges({ vitals: { current }, bpm: 121 }, true, true);
-  assert.deepEqual([...panel.matchAll(/data-gauge="(\w+)"/g)].map(m => m[1]), ["water", "carbs", "comfort", "fresh"]);
-  assert.match(panel, /Forme<b>68 %/);
+test("compact captions keep all gauges and use the weakest reserve for freshness", () => {
+  const panel = runnerGauges({ vitals: { current }, bpm: 121 }, true);
+  assert.deepEqual([...panel.matchAll(/data-gauge="(\w+)"/g)].map(m => m[1]), [
+    "water", "carbs", "gut", "comfort", "fresh", "cardio", "legs", "arms", "mental", "reserve",
+  ]);
+  assert.match(panel, /Fraîcheur<b>68 %/);
   assert.match(panel, /121 bpm/);
 });
 

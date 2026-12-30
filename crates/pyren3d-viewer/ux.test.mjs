@@ -23,6 +23,17 @@ test("the exploration weather picker is unavailable in a race", () => {
   assert.equal(canEditWeather("home"), false);
 });
 
+test("the HUD measures the credits button and keeps map layers in the sources dialog", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  assert.equal(WATCHED.credits, "#credits-open");
+  assert.match(html, /<button id="credits-open"[^>]+aria-controls="credits-box"/);
+  const dialog = html.match(/<dialog id="credits-box"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+  assert.match(dialog, /<form method="dialog">[\s\S]*>Fermer<\/button>/);
+  for (const layer of ["pnoa", "ign-fr", "osm", "refuges", "meteo", "mdt05"]) {
+    assert.match(dialog, new RegExp(`id="credit-${layer}"[^>]+ hidden>`));
+  }
+});
+
 test("preferences offer five relief levels with automatic selection", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const drawer = html.match(/<aside id="reglages-drawer"[^>]*>([\s\S]*?)<\/aside>/)[1];

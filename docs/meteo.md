@@ -342,7 +342,7 @@ Outside a run, a scenario still shows its single source hour (US-30).
 - « Orage annoncé dans 30 min » (live codes 95 / 96 / 99 of the current cell
   within 30 simulated minutes, one alert per episode): pause on alert in the
   autoplay, pill by hand, « 1:30 · Orage annoncé · continué » in the ghost.
-- Sac (O): the Météo banner gets an unfoldable hourly band from the chosen
+- Sac (O): the Météo banner shows the hourly forecast from the chosen
   start to the estimated arrival + 2 h, at the planned point of the route
   (US-27 estimate spread along the route in proportion to the distance; the
   run's route, « Partir en Réaliste », or the route in focus in Découvrir),
@@ -367,7 +367,7 @@ Outside a run, a scenario still shows its single source hour (US-30).
   injects a synthetic live series (today's date, codes 95 at those hours);
   `({ series: { startS, elevation, rows: [[…], …] } })`; `({ series: null })`;
   `({ reducedMotion: true | false | null })`.
-- `pyren3dSacSet({ bandOpen, depart: <Unix s>, meteo: 'pluie-regel' })`;
+- `pyren3dSacSet({ depart: <Unix s>, meteo: 'pluie-regel' })`;
   `pyren3dSacInfo().meteoBand` (columns, freeze line, vigilance, crampons,
   horizon, cursor, credit).
 

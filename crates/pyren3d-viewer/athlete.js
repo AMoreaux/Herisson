@@ -103,7 +103,9 @@ function servicesMarkup(member) {
         </button>
         ${member ? `<button type="button" data-sport="custom:${service}" disabled>Associer à mon compte</button>` : ""}
       </div>`;
-    }).join("")}</div><p role="status"></p>`;
+    }).join("")}
+      <button type="button" id="pf-tab-physio" data-pf="tab" data-v="physio" aria-controls="pf-form">Saisie manuelle</button>
+    </div><p role="status"></p>`;
 }
 
 function showSources(host, sources) {
@@ -129,6 +131,14 @@ function showSources(host, sources) {
 export function canPrefill(info, scope) {
   return info.scope === scope && info.active === "none" && info.server_state === "loaded" &&
     !!info.sheet && !info.sheet.dirty && !info.sheet.saving && !services.includes(info.sheet.tab);
+}
+
+export function showManualForm(form, event) {
+  // Typing also selects this tab. Leave that field and its caret in place.
+  if (!event.isTrusted) return;
+  form.scrollIntoView({ block: "start" });
+  // A tap should reveal the fields without bringing up the on-screen keyboard.
+  if (event.detail === 0) form.querySelector("#pf-mass").focus({ preventScroll: true });
 }
 
 // Keep the real editor mounted so validation, calibration, imports and consent
@@ -229,6 +239,8 @@ export function mountAthlete(root, { loadProfile, notify, raceId, showCompetitio
     const links = host.querySelector(".runner-imports");
     const member = info.role !== "visitor" && accountId();
     links.innerHTML = servicesMarkup(member);
+    const manual = links.querySelector("#pf-tab-physio");
+    manual.setAttribute("aria-pressed", !services.includes(tab));
     if (member) {
       mountSignIns(links, () => {
         const sheet = read().sheet;
@@ -242,12 +254,13 @@ export function mountAthlete(root, { loadProfile, notify, raceId, showCompetitio
       button.dataset.pf = "tab";
       button.dataset.v = name;
       button.id = "pf-tab-" + name;
-      button.setAttribute("aria-expanded", tab === name);
+      button.setAttribute("aria-pressed", tab === name);
       button.setAttribute("aria-controls", "pf-" + name);
     }
     // Registered after the editor's delegated listener, so the selected panel
     // and the dirty flag already reflect the click.
     host.onclick = (event) => {
+      if (event.target === manual) showManualForm(host.querySelector("#pf-form"), event);
       const service = event.target.closest("[data-provider]")?.dataset.provider;
       if (service) {
         const panel = host.querySelector("#pf-" + service);
@@ -281,7 +294,7 @@ export function mountAthlete(root, { loadProfile, notify, raceId, showCompetitio
       if (state.dirty && root.querySelector(":scope > [role=status]")?.textContent) notify("");
       if (event.target.closest("#pf-form")) updateZones(state.zones);
       if (event.target.matches(".pf-input, [data-apt], #pf-avatar, #pf-zones, #pf-consent")) {
-        links.querySelector('[aria-expanded="true"]')?.click();
+        if (links.querySelector('[data-provider][aria-pressed="true"]')) manual.click();
       }
     };
     if (!initialized && member && info.server_state === "loaded" && !info.dev) {

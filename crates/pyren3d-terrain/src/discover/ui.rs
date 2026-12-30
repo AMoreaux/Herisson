@@ -131,7 +131,7 @@ impl StartOption {
     }
 }
 
-/// The four accordion sections of the filters (US-33, S-4): key, title.
+/// The four sections of the filters (US-33, S-4): key, title.
 pub const SECTIONS: [(&str, &str); 4] = [
     ("duree", "Durée et dénivelé"),
     ("tech", "Technicité et altitude"),
@@ -218,21 +218,16 @@ pub fn section_summaries(filters: &Filters) -> [SectionSummary; 4] {
     ]
 }
 
-/// One accordion section; `open`: its body shown.
-fn section_markup(key: &str, title: &str, open: bool, body: &str) -> String {
+fn section_markup(key: &str, title: &str, body: &str) -> String {
     format!(
-        concat!(
-            r#"<section class="dc-acc" data-acc="{key}"><h3 class="dc-acc-h">"#,
-            r#"<button type="button" class="dc-acc-head" id="dc-acc-{key}-head" data-acc-toggle="{key}" aria-expanded="{open}" aria-controls="dc-acc-{key}">"#,
-            r#"<span class="dc-acc-title">{title}</span><span class="dc-acc-sum" id="dc-acc-{key}-sum"></span>"#,
-            r#"<span class="dc-acc-count" id="dc-acc-{key}-count" hidden></span><span class="dc-acc-chev" aria-hidden="true"></span></button></h3>"#,
-            r#"<div class="dc-acc-body" id="dc-acc-{key}" role="region" aria-labelledby="dc-acc-{key}-head"{hidden}>{body}</div></section>"#
-        ),
-        key = key,
-        open = open,
-        title = title,
-        hidden = if open { "" } else { " hidden" },
-        body = body,
+        r#"<section class="dc-section" aria-labelledby="dc-{key}-title">
+            <div class="dc-section-head">
+                <h3 id="dc-{key}-title">{title}</h3>
+                <span class="dc-section-sum" id="dc-{key}-sum"></span>
+                <span class="dc-section-count" id="dc-{key}-count" hidden></span>
+            </div>
+            {body}
+        </section>"#
     )
 }
 
@@ -288,7 +283,7 @@ pub fn start_combo_markup(starts: &[StartOption]) -> String {
 
 /// The filters part, built once per list of starts; the values are synced
 /// by the page afterwards (ids `dc-*`). US-33 (S-4): the « Départ »
-/// combobox, then four accordion sections (the first open), « Réinitialiser »
+/// combobox, then four filter groups, « Réinitialiser »
 /// in the head.
 pub fn filters_markup(starts: &[StartOption]) -> String {
     let mut grades = String::new();
@@ -370,8 +365,7 @@ pub fn filters_markup(starts: &[StartOption]) -> String {
     let sections: String = SECTIONS
         .iter()
         .zip(bodies)
-        .enumerate()
-        .map(|(i, ((key, title), body))| section_markup(key, title, i == 0, body))
+        .map(|((key, title), body)| section_markup(key, title, body))
         .collect();
     format!(
         concat!(
@@ -706,13 +700,11 @@ mod tests {
         assert!(r < p && p < q);
         assert!(html.contains(r#"data-start="position" data-group="position""#));
         assert!(!html.contains("<select id=\"dc-start\""));
-        // Four sections, the first open, the others collapsed.
-        assert_eq!(html.matches(r#"class="dc-acc""#).count(), 4);
-        assert!(html.contains(r#"data-acc-toggle="duree" aria-expanded="true""#));
-        assert!(html.contains(r#"data-acc-toggle="eau" aria-expanded="false""#));
-        assert!(html.contains(
-            r#"id="dc-acc-tech" role="region" aria-labelledby="dc-acc-tech-head" hidden>"#
-        ));
+        // The start combobox is the only control that opens a list.
+        assert_eq!(html.matches("aria-expanded=").count(), 1);
+        for (key, title) in SECTIONS {
+            assert!(html.contains(&format!(r#"<h3 id="dc-{key}-title">{title}</h3>"#)));
+        }
         assert!(html.contains(r#"data-action="reset""#));
         // US-29: the « point d'eau » filter, off by default.
         assert!(html.contains("Point d’eau sur le parcours"));

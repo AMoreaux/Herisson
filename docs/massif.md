@@ -5,6 +5,8 @@
 Three.js et WebGL 2. Il fonctionne séparément du jeu Rust et des prototypes
 de La Renclusa. Standard, Ultra et Cinématique règlent la qualité du rendu réaliste.
 
+Dans le prototype, ouvre **Sources et commandes** avec le bouton **i**. Les données et crédits figurent après les commandes. Dans le jeu, le bouton des crédits en bas à droite affiche les sources dans une fenêtre. Pendant la lecture, les touches **J** et **K** ne modifient plus ton effort. **Fermer** ou **Échap** te ramène à la vue du massif et réactive les raccourcis.
+
 ## Jouer dans le moteur WebGPU
 
 Sur l’accueil, le menu **Rendu** à côté de **Modes de jeu** mémorise ton choix dans ce navigateur.
@@ -402,7 +404,7 @@ repères et retirer les doublons éventuels avant de publier une nouvelle carte.
 
 Ajouter `mesures=rendu` aux paramètres de l’URL. Par exemple, ouvrir
 [les Gorgas de Alba en Cinématique](https://pyrenees-3d.vercel.app/?mesures=rendu&style=realiste&detail=cinema&immersion=1&vue=sol&qualite=detailed&meteo=chaud&sun=matin#cam=0.58695,42.67036,1593,234,0).
-Attendre le chargement du premier plan, puis ouvrir **Mesurer le rendu**.
+Le panneau **Mesurer le rendu** reste visible. Attendre le chargement du premier plan avant de choisir une mesure.
 Le navigateur effectue les deux mesures séparément pour que la lecture
 des pixels ne ralentisse pas le test de fluidité.
 

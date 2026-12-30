@@ -71,6 +71,66 @@ for (const engine of [chromium, webkit]) {
       }
     });
 
+    await t.test("a race decision leaves the live standings in place until the runner returns to Course", async () => {
+      for (const mobile of [false, true]) {
+        await page.goto(origin);
+        await page.setViewportSize({ width: mobile ? 375 : 1200, height: 480 });
+        for (const name of ["home", "competition", "race-live", "race-journal", "mobile"])
+          await page.addStyleTag({ path: fileURLToPath(new URL(name + ".css", viewer)) });
+        await page.evaluate(async mobile => {
+          const { createLive } = await import("./race-live.js");
+          document.body.toggleAttribute("data-mobile", mobile);
+          const home = document.querySelector("#home");
+          home.className = "hm-race";
+          home.innerHTML = '<main class="aneto"><div class="hm-relief"></div><div data-network hidden></div></main>';
+          const rows = Array.from({ length: 10 }, (_, i) => ({
+            bib: i + 1, rank: i + 1, name: "Dossard " + (i + 1), me: i === 0, m: 900 - 10 * i, status: "running",
+          }));
+          const state = { ...rows[0], pace: 60, speed: 9, time: 360, weather: { temp: 12, wind: 5 } };
+          const race = { phase: "live", rows, me: { plan: { kit: [] }, state } };
+          const live = createLive({
+            root: home.querySelector("main"), clock: String, mobile, signal: new AbortController().signal,
+            route: { name: "Aneto", m: 10702, aid: 3500, summit: 6000 }, scene: { action() {} },
+          }, race);
+          live.update(race);
+          window.promptDecision = () => {
+            state.raceEvents = [{ id: 1, start: { m: 900, at: 360 }, digestion: {} }];
+            rows[7].m += 15;
+            rows[7].rank = 7;
+            rows[6].rank = 8;
+            [rows[6], rows[7]] = [rows[7], rows[6]];
+            live.update(race);
+          };
+          window.withdrawRunner = () => {
+            const [runner] = rows.splice(6, 1);
+            rows.push({ ...runner, status: "out", withdrawn: true, rank: null });
+            live.update(race);
+          };
+        }, mobile);
+        const nav = page.locator(mobile ? ".tv-mobile" : ".tv-tabs");
+        await nav.locator("[data-pane=rank]").press("Enter");
+        const dossard = page.locator('[data-standings] [data-follow="8"]');
+        const cheer = page.locator('[data-cheer="8"]');
+        const original = await cheer.elementHandle();
+        await cheer.focus();
+        const rail = page.locator(".tv-rail");
+        const top = await rail.evaluate(node => node.scrollTop);
+        assert.ok(top > 0);
+        await page.evaluate(() => window.promptDecision());
+        assert.equal(await rail.evaluate(node => node.scrollTop), top);
+        assert.ok(await original.evaluate(node => node.isConnected && document.activeElement === node));
+        await original.dispose();
+        assert.equal(await dossard.evaluate(node => node.previousElementSibling.innerText), "7e");
+        await page.evaluate(() => window.withdrawRunner());
+        assert.equal(await rail.evaluate(node => node.scrollTop), top);
+        assert.ok(await dossard.evaluate(node => document.activeElement === node));
+        await nav.locator("[data-pane=run]").press("Enter");
+        assert.ok(await page.locator("[data-decision]").isVisible());
+        if (mobile) assert.equal(await rail.evaluate(node => node.scrollTop), 0);
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+
     await t.test("photo poses, film controls and exit are usable on desktop and a phone", async () => {
       await page.goto(origin);
       await page.addStyleTag({ path: fileURLToPath(new URL("adventure.css", viewer)) });
@@ -226,6 +286,10 @@ for (const engine of [chromium, webkit]) {
           window.pyren3dCourse = raw => {
             const action = JSON.parse(raw);
             if (action.action === "hud-now") return JSON.stringify(window.live);
+            if (action.name === "sit" || action.name === "stand") {
+              window.live.seated = action.name === "sit";
+              return JSON.stringify({ seated: window.live.seated });
+            }
             window.actions.push(action);
             if (action.op === "hand-plan") return JSON.stringify({ moves:[{id:"flask", slot:"bag", seconds:3}] });
             if (action.op === "info") return JSON.stringify({
@@ -243,6 +307,31 @@ for (const engine of [chromium, webkit]) {
         }, { html, mobile });
         const photo = button("Photo et rejeu");
         await photo.waitFor();
+        const credits = page.locator("#credits-box");
+        await credits.evaluate(dialog => dialog.showModal());
+        await page.keyboard.press("k");
+        await page.keyboard.press("j");
+        const efforts = () => page.evaluate(() => window.actions.filter(a => a.action === "hud-intensity").map(a => a.intensity));
+        assert.deepEqual(await efforts(), []);
+        await page.keyboard.press("Escape");
+        await credits.waitFor({ state: "hidden" });
+        await page.keyboard.press("k");
+        assert.deepEqual(await efforts(), [66]);
+        await page.keyboard.press("j");
+        assert.equal(await page.locator(".rh-fold, #rh-summary, #rh-grip").count(), 0);
+        if (mobile) {
+          const tabs = page.locator("#rh-dots button");
+          assert.equal(await tabs.count(), 4);
+          assert.ok(await tabs.evaluateAll(items => items.every(item => {
+            const box = item.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && box.height >= 44 && box.width >= 44;
+          })));
+          await press(button("Vue terrain"));
+          await press(button("Vue terrain"));
+          await page.locator("#rh-outlook").waitFor();
+          await press(button("État et effort"));
+          await page.locator("#rh-readings").waitFor();
+        }
         assert.equal(await page.locator("#rh-daylight").innerText(), "Coucher à 21:15");
         const clock = await page.locator(".rh-clock").boundingBox();
         const weather = await page.locator(".rh-weather").boundingBox();
@@ -435,7 +524,115 @@ for (const engine of [chromium, webkit]) {
         assert.ok(await plan.getByText("Annuler").evaluate(el => el === document.activeElement));
         await press(plan.getByText("Annuler"));
         assert.equal(await fills(), 2);
+
+        await page.evaluate(() => {
+          Object.assign(window.live, { adventure: false, canSit: true, camp: {}, camera: "chase" });
+          delete document.body.dataset.adventure;
+          delete document.body.dataset.adventureOnly;
+          document.body.dataset.trailLive = "discovery";
+        });
+        await page.locator('#race-hud[data-view="discovery"]').waitFor({ state: "attached" });
+        assert.equal(await page.locator("#rh-explore").count(), 0);
+        const measures = page.locator("#rh-stats");
+        const bounds = await measures.boundingBox();
+        await press(measures);
+        await page.locator("#rh-stats-info").waitFor();
+        assert.deepEqual(await measures.boundingBox(), bounds);
+        await press(button("Fermer les mesures"));
+        await press(page.locator("#rh-sit"));
+        await press(button("Bivouac"));
+        assert.ok(await button("Se relever").isHidden());
+        await press(button("Retour au paysage"));
+        await press(button("Bivouac"));
+        await page.keyboard.press("Escape");
+        await press(button("Se relever"));
+        await page.locator("#landscape-seat").waitFor({ state: "hidden" });
       }
+    });
+
+    await t.test("pre-run gear keeps long choices readable and changes private until saved", async () => {
+      await page.goto(origin);
+      await page.setViewportSize({ width: 320, height: 568 });
+      for (const name of ["pack-editor", "controls"])
+        await page.addStyleTag({ path: fileURLToPath(new URL(name + ".css", viewer)) });
+      await page.evaluate(async () => {
+        document.body.innerHTML = '<section id="course" hidden></section><dialog id="profil-dialog" hidden></dialog>';
+        const { packEditor } = await import("./pack-editor.js");
+        const crampons = { nom: "Petzl Irvis Leverlock Fil", masse_kg: 0.74, emporte: true,
+          reference: { id: "irvis" }, usages: { pente_raide: true } };
+        window.pyren3dCourse = raw => {
+          const request = JSON.parse(raw);
+          if (request.action === "bag") return JSON.stringify({
+            bag: { articles: [], vetements: [], contenants: [] }, gear: {}, catalog: [{ id: "irvis", gear: ["crampons", crampons] }],
+          });
+          window.saved = request;
+          return '{"saved":true}';
+        };
+        packEditor().edit();
+      });
+      assert.equal(await page.locator("#rh-kit details").count(), 0);
+      assert.ok(await button("Enregistrer").isVisible());
+      const choice = page.getByRole("combobox", { name: "Crampons", exact: true });
+      assert.ok((await choice.boundingBox()).height >= 44);
+      await choice.focus();
+      await choice.selectOption("irvis");
+      assert.ok(await choice.evaluate(el => document.activeElement === el));
+      const label = page.locator('.kit-gear:has([data-gear=crampons]) span');
+      assert.equal(await label.innerText(), "Petzl Irvis Leverlock Fil · 740\u00a0g · pente raide");
+      assert.ok(await label.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+      await button("Annuler").click();
+      assert.equal(await page.evaluate(() => window.saved), undefined);
+      await page.evaluate(() => document.getElementById("rh-kit").edit());
+      assert.equal(await choice.inputValue(), "");
+      await choice.selectOption("irvis");
+      await button("Enregistrer").click();
+      assert.equal(await page.evaluate(() => window.saved.gear.crampons.reference.id), "irvis");
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+
+    await t.test("route filters count matches, keep keyboard focus and clear the whole search", async () => {
+      await page.goto(origin);
+      for (const name of ["course", "controls"])
+        await page.addStyleTag({ path: fileURLToPath(new URL(name + ".css", viewer)) });
+      await page.evaluate(async () => {
+        document.body.innerHTML = '<section id="course" hidden></section><dialog id="profil-dialog" hidden></dialog>';
+        window.pyren3dMeteoInfo = window.pyren3dProfilInfo = () => "{}";
+        const routes = ["Paderna", "Rencluse"].map((name, index) => ({
+          name, dest: name, index, key: name, kind: "boucle", type: "Boucle", grade: "T3",
+          m: 10500, up: 700, down: 700, max: 2500, seconds: 10000,
+        }));
+        window.pyren3dCourse = raw => {
+          const { action, filters } = JSON.parse(raw);
+          if (action === "open") return JSON.stringify({ catalog: [], gear: {}, bag: { articles: [], vetements: [], contenants: [] } });
+          if (action === "routes") return JSON.stringify({ routes, starts: [], places: [], grid: { size: 54000 } });
+          if (action === "filter") return JSON.stringify({ indices: filters.grade === "T1" ? [] : [0, 1] });
+          return "{}";
+        };
+        await import("./course.js");
+        location.hash = "#course";
+      });
+      const filters = page.locator('[data-do="filters"]');
+      const modal = page.getByRole("dialog", { name: "Filtres et tri" });
+      const reset = button("Réinitialiser les filtres");
+      const search = page.getByLabel("Rechercher une destination");
+      await search.fill("Paderna");
+      await filters.press("Enter");
+      assert.equal(await modal.getByRole("status").innerText(), "1 parcours");
+      await reset.click();
+      assert.ok(await reset.isHidden());
+      const grade = modal.getByLabel("Difficulté max.");
+      await grade.selectOption("T1");
+      assert.equal(await modal.getByRole("status").innerText(), "0 parcours");
+      await page.keyboard.press("Escape");
+      await modal.waitFor({ state: "hidden" });
+      assert.ok(await filters.evaluate(el => document.activeElement === el));
+      assert.equal(await search.inputValue(), "");
+      assert.equal(await page.locator(".rc-route").count(), 0);
+      await filters.click();
+      assert.equal(await grade.inputValue(), "T1");
+      await reset.press("Enter");
+      await button("Voir les parcours").click();
+      assert.equal(await page.locator(".rc-route").count(), 2);
     });
 
     await t.test("battery saver persists and controls the main canvas", async () => {

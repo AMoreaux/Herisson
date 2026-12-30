@@ -92,7 +92,6 @@ test("the local reference sends only the selected start and intensity and leaves
   t.after(() => Object.assign(globalThis, old));
   const root = {
     isConnected: true,
-    querySelector: () => ({}),
     closest: () => ({
       close: () => {
         root.closed = true;
@@ -130,6 +129,8 @@ test("the local reference sends only the selected start and intensity and leaves
       assert.fail,
     );
   open();
+  assert.doesNotMatch(root.innerHTML, /<details|<summary/);
+  assert.match(root.innerHTML, /Essais locaux.*Rejeu local du serveur.*Contre-la-montre privé/s);
   const click = (ar) => root.onclick({ target: { closest: () => ({ dataset: { ar } }) } });
   const pending = click("simulate");
   root.onchange({ target: { dataset: { filter: "intensity" }, value: "80" } });
@@ -208,6 +209,40 @@ async function panel(t) {
     poll: [...timers][0],
   };
 }
+
+test("the public board offers a reset only for active filters and keeps the selected route", async (t) => {
+  const { root } = await panel(t);
+  const route = () => root.innerHTML.match(/<select data-filter="event".*?<\/select>/)?.[0];
+  const initial = route();
+  assert.ok(initial);
+  assert.doesNotMatch(initial, /rh-compact/);
+  assert.doesNotMatch(root.innerHTML, /<details|<summary/);
+  assert.match(root.innerHTML, /<h4[^>]*>Filtres<\/h4>/);
+  assert.match(root.innerHTML, /data-ar="facts" data-source="rank" data-key="Lou45" aria-haspopup="dialog"/);
+  assert.doesNotMatch(root.innerHTML, /<dt>Neige et névé<\/dt>/);
+  assert.doesNotMatch(root.innerHTML, /data-ar="clear"/);
+  assert.equal(root.innerHTML.match(/<div class="ar-filters">(.*?)<\/div>/)?.[1].match(/class="rh-compact"/g)?.length, 7);
+  root.onchange({ target: { dataset: { filter: "weather" }, value: "2" } });
+  assert.match(root.innerHTML, /Filtres · 1/);
+  assert.match(root.innerHTML, /Effacer les filtres/);
+  assert.match(root.innerHTML, /0 tentative · 0 concurrent/);
+  const visit = (key) => root.onclick({ target: { closest: () => ({ dataset: { ar: "section", key } }) } });
+  await visit("sharing");
+  assert.match(root.innerHTML, /<section data-ar-section="sharing">/);
+  assert.match(root.innerHTML, /<section data-ar-section="times" hidden>/);
+  await visit("stats");
+  assert.match(root.innerHTML, /<section data-ar-section="stats">/);
+  root.onchange({ target: { dataset: { filter: "metric" }, value: "peaks" } });
+  await visit("times");
+  assert.match(root.innerHTML, /<section data-ar-section="times">/);
+  assert.match(root.innerHTML, /<option value="peaks" selected>/);
+  assert.match(root.innerHTML, /<option value="2" selected>Pluie/);
+  assert.match(root.innerHTML, /Filtres · 1/);
+  await root.onclick({ target: { closest: () => ({ dataset: { ar: "clear" } }) } });
+  assert.doesNotMatch(root.innerHTML, /data-ar="clear"/);
+  assert.match(root.innerHTML, /2 tentatives · 2 concurrents/);
+  assert.equal(route(), initial);
+});
 
 test("background and failed board polls spare the database without delaying recovery", async (t) => {
   const { server, poll } = await panel(t);

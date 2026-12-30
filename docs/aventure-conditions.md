@@ -107,7 +107,7 @@ L’appelant doit avoir validé le passage, la cordée et les conditions. L’en
 
 ### Essayer les décisions d’escalade
 
-Depuis **Mon sac**, ouvre par exemple le casque puis **Matériel emporté pour l’escalade**. Un bouton **Essayer** apparaît pour chaque kit complet correspondant à la fiche, hors rappel. Range les bâtons et, sauf sur glace, le piolet. L’essai utilise une verticale fictive de 12 m. La voie équipée demande une corde de 40 m dans cet exercice.
+Dans **Équipement**, ouvre par exemple la fiche du casque. La rubrique **Matériel emporté pour l’escalade** affiche directement les kits complets et les éléments manquants. Un bouton **Essayer** apparaît pour chaque kit complet correspondant à la fiche, hors rappel. Range les bâtons et, sauf sur glace, le piolet. L’essai utilise une verticale fictive de 12 m. La voie équipée demande une corde de 40 m dans cet exercice.
 
 - Au pied, choisis de grimper, de récupérer une minute ou de quitter la voie.
 - En paroi, poursuis la montée ou désescalade depuis ta position. Les bras et les jambes continuent de travailler dans les deux sens.
@@ -357,7 +357,7 @@ Pour chaque voie rocheuse, prévoir une migration SQL qui reconnaît tous ses po
 
 ### S’entraîner au refuge
 
-Dans un refuge gardé, ouvre **Gardien → École de montagne** pour essayer [l’alpinisme et le parapente](sports-montagne.md). L’école prête le matériel dès l’Hospice de France. En parapente, tu peux choisir une pente sur la carte et [régler l’heure de départ](sports-montagne.md#choisir-lheure-de-départ). Essaie **Lever** et **Coucher** au même endroit pour comparer le vent et la lumière.
+Dans un refuge gardé, consulte la rubrique **École de montagne** chez le gardien pour essayer [l’alpinisme et le parapente](sports-montagne.md). L’école prête le matériel dès l’Hospice de France. En parapente, tu peux choisir une pente sur la carte et [régler l’heure de départ](sports-montagne.md#choisir-lheure-de-départ). Essaie **Lever** et **Coucher** au même endroit pour comparer le vent et la lumière.
 
 L’heure choisie vaut uniquement pour le vol. Le calendrier commun d’Aventure suit son cours et ton personnage reste au refuge avec son sac. Les essais ne valident aucun sommet et ne s’ajoutent pas au carnet de vol.
 
@@ -375,7 +375,7 @@ Les cinq voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json)
 | Le Pilier roux | 3 | 2 | 60 m |
 | L’Éperon des vents | 3 | 2 | 60 m |
 
-Dès l’Hospice de France, choisis **Gardien**, puis **Initiation à l’escalade** et **Emprunter le kit gratuitement**. Sans sommet ni achat préalable, le jeu fournit sur place le matériel de montée et de descente pour deux voies. La réservation reste active à la reprise de la partie. Tu peux l’annuler auprès du gardien. Elle prend fin quand tu entres à nouveau dans un refuge, en cas de secours ou de décès.
+Dès l’Hospice de France, va chez le **Gardien** et choisis **Emprunter le kit gratuitement** sous **Initiation à l’escalade**. Sans sommet ni achat préalable, le jeu fournit sur place le matériel de montée et de descente pour deux voies. La réservation reste active à la reprise de la partie. Tu peux l’annuler auprès du gardien. Elle prend fin quand tu entres à nouveau dans un refuge, en cas de secours ou de décès.
 
 Au pied du Rocher de la prairie en solo, la commande [Grimper prise par prise](escalade.md) te permet de contrôler les quatre appuis sur la voie d’initiation. La [fatigue des bras](escalade.md#lire-la-fatigue-des-bras) accumulée en Aventure se retrouve sur les deux jauges dès le départ.
 
@@ -411,7 +411,7 @@ Sur ordinateur, ces commandes rejoignent les mains et les poches. Sur mobile, el
 
 ### Journal des passages en paroi
 
-Dans **Carnet > Journal > Escalade**, ouvre un passage pour voir la date de départ dans le jeu, la durée totale et les distances parcourues en grimpe, en désescalade et en rappel. Le [journal](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/climb_log.rs) mesure les distances le long de la paroi. Le profil de sortie conserve sa distance horizontale habituelle. Sur la via ferrata, le sens du câble détermine la technique, même quand un segment redescend brièvement.
+Dans **Carnet > Journal > Escalade**, le dernier passage est visible dès l’ouverture du journal. Si tu en as déjà effectué plusieurs, choisis un passage pour voir la date de départ dans le jeu, la durée totale et les distances parcourues en grimpe, en désescalade et en rappel. Le journal garde les 20 derniers passages. Si celui que tu consultes quitte la liste, la fiche du plus récent s’affiche. Le [journal](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/climb_log.rs) mesure les distances le long de la paroi. Le profil de sortie conserve sa distance horizontale habituelle. Sur la via ferrata, le sens du câble détermine la technique, même quand un segment redescend brièvement.
 
 Le jeu conserve les 20 derniers passages terminés, du plus récent au plus ancien. L’historique est privé et fonctionne aussi en exploration libre, indépendamment du chronomètre de sortie. Les essais du sac et les tentatives d’entrée refusées ne créent aucune fiche.
 

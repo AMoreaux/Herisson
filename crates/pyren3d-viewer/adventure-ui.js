@@ -1,4 +1,4 @@
-import { esc } from "./course.js";
+import { esc } from "./course-ui.js";
 
 const numbers = new Map();
 export function num(n, d = 0) {
@@ -6,9 +6,7 @@ export function num(n, d = 0) {
   return numbers.get(d).format(Number(n || 0));
 }
 
-export function setText(element, value) {
-  if (element.textContent !== value) element.textContent = value;
-}
+export { setText } from "./live-panel.js";
 export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
 export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " m");
 export function iceDistance(gate) {
@@ -55,6 +53,31 @@ export const head = (k, v) => "<div><small>" + esc(k) + "</small><b>" + esc(v) +
 export const row = (k, v, tone = "") =>
   '<div class="av-line"><span>' + esc(k) + "</span><b" + (tone ? ' class="' + esc(tone) + '"' : "") + ">" + esc(v) + "</b></div>";
 export const note = (t) => '<p class="av-note">' + esc(t) + "</p>";
+
+// Keep the native picker mounted while the selected page changes. Long
+// titles wrap over it, including on narrow screens with large text.
+export function reader(label, entries) {
+  if (!entries.length) return "";
+  const first = esc(entries[0].title);
+  return `<div class="av-reader">
+    ${entries.length === 1 ? `<b>${first}</b>` : `<div class="av-reader-choice">
+      <select class="rh-compact" data-reader aria-label="${esc(label)}">
+        ${entries.map(({ id, title }) => `<option value="${esc(String(id))}">${esc(title)}</option>`).join("")}
+      </select>
+      <span class="rh-choice-value" aria-hidden="true">${first}</span>
+    </div>`}
+    ${entries.map(({ html }, i) => `<section${i ? " hidden" : ""}>${html}</section>`).join("")}
+  </div>`;
+}
+
+export function selectReading(select) {
+  const page = select.selectedIndex;
+  if (page < 0) return;
+  select.nextElementSibling.textContent = select.options[page].textContent;
+  select.closest(".av-reader").querySelectorAll(":scope > section").forEach((section, i) => {
+    section.hidden = i !== page;
+  });
+}
 
 export const drop =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C11 4 5 11 5 15a7 7 0 0 0 14 0c0-4-6-11-7-13Z" fill="#6bd3fc"/><path d="M8 15q0 3 3 3" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>';

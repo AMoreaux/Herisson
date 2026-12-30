@@ -100,6 +100,20 @@ test("en 2D une seule carte suit la session et seul un clic simple ordonne de ma
   map.update(s);
   assert.equal(canvas.hidden, false);
   assert.equal(mounted, 1);
+  // In landscape the controls run down the left. The walker's map origin
+  // must be in the free area, and a tap there must still target the walker.
+  canvas.clientWidth = 568;
+  canvas.clientHeight = 320;
+  const layout = {
+    "rh-mobile": { top: 70, right: 322, bottom: 284 },
+    "av-direction": { top: 126, right: 558, bottom: 172 },
+  };
+  document.getElementById = id => layout[id] && { getBoundingClientRect: () => layout[id] };
+  map.update(s);
+  const centre = { ...pointer, clientX: 445, clientY: 192 };
+  canvas.onpointerdown(centre);
+  canvas.onpointerup(centre);
+  assert.deepEqual(actions.at(-1), ["map-walk", { xy: s.journal.position }]);
   map.update(null);
   assert.equal(canvas.hidden, true);
 });

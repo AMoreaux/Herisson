@@ -4,7 +4,7 @@
   gap: 6px;
   width: min(430px, 43vw);
 }
-#credits details { min-width: 0; flex: 1; }
+#credits-open { min-width: 0; flex: 1; }
 #feedback-open {
   display: flex;
   align-items: center;

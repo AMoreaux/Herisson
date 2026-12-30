@@ -457,6 +457,7 @@ test("le bilan distingue le retour simulé du guidage et détaille le kit avant 
   assert.match(page, /34 %/);
   assert.match(page, /Froid/);
   assert.match(page, /Premier lac/);
+  assert.doesNotMatch(page, /<details|<summary/);
   assert.match(page, /Optimiser mon équipement/);
   assert.match(page, /Polaire &lt;test&gt;/);
   assert.match(page, /data-av="equip-plan" data-id="lake"/);

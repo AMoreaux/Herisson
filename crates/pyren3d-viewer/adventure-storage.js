@@ -101,7 +101,7 @@ function transferLabel(choice, choices, busy) {
   return "Déplacer vers " + choice.zone.label + (choice.seconds ? " · " + choice.seconds + " s" : "");
 }
 
-export function storagePanel(pack, model, art, name = "", ui = {}) {
+export function storagePanel(pack, model, art, name = "", ui = {}, wait = "") {
   const carrier = pack.items.find(i => i.id === model.id);
   const items = cargo(pack);
   const source = selectedItem(items, ui.stow);
@@ -121,6 +121,9 @@ export function storagePanel(pack, model, art, name = "", ui = {}) {
       ${held ? art(held) : ""}<span>${esc(zone.label)}<small>${esc(status)}</small></span>
     </button>`;
   });
+  // Use the disabled action's space for the timer. Removing a separate row
+  // would resize the scrollable pockets just as the action completes.
+  const label = wait || esc(transferLabel(null, choices, pack.busyS));
   const title = kinds[model.kind] || bagLabel(pack);
   const owner = name && (/^[aeiouyàâéèêëîïôùûü]/i.test(name) ? " d’" : " de ") + name;
   return `<section class="av-storage" data-inventory><div class="av-storage-content">
@@ -139,11 +142,11 @@ export function storagePanel(pack, model, art, name = "", ui = {}) {
       <div class="av-store-detail">${storageDetail(pack, items, source, choices)}</div>
     </div>
   </div>
-    ${source ? `<button aria-live="polite" data-transfer disabled>${esc(transferLabel(null, choices, pack.busyS))}</button>` : ""}
+    ${source ? `<button aria-live="${wait ? "off" : "polite"}" data-transfer disabled>${label}</button>` : wait}
   </section>`;
 }
 
-export function mountStorage(root, pack, ui, commit, notice) {
+export function mountStorage(root, pack, ui, commit, notice, signal) {
   const model = pack.storage.find(m => m.id === ui.storage);
   const items = cargo(pack);
   const details = root.querySelector(".av-store-detail");
@@ -160,20 +163,21 @@ export function mountStorage(root, pack, ui, commit, notice) {
     const zones = details.querySelector(".av-zones");
     if (zones) zones.toggleAttribute("data-more", zones.scrollTop + zones.clientHeight < zones.scrollHeight - 1);
   }
-  root.addEventListener("scroll", showOverflow, true);
+  root.addEventListener("scroll", showOverflow, { capture: true, signal });
   if (root.isConnected) {
     const storageObserver = new ResizeObserver((_, observer) => {
       if (!root.isConnected) return observer.disconnect();
       showOverflow();
     });
     storageObserver.observe(details);
+    signal?.addEventListener("abort", () => storageObserver.disconnect(), { once: true });
   }
   function highlight(choice) {
     destination = choice;
     for (const button of root.querySelectorAll("[data-zone]")) {
       button.setAttribute("aria-pressed", String(button.dataset.zone === choice?.zone.slot));
     }
-    if (transfer) {
+    if (transfer && !pack.busyS) {
       transfer.textContent = transferLabel(choice, choices, pack.busyS);
       transfer.disabled = !choice || !!pack.busyS;
     }
@@ -230,5 +234,5 @@ export function mountStorage(root, pack, ui, commit, notice) {
     if (!destination) return;
     const { op, data, message } = destination.action;
     commit(op, data, message);
-  });
+  }, { signal });
 }

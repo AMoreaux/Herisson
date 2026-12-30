@@ -3,6 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <script>
+      // Offline adventures also show attribution, but do not load ux.js.
+      document.addEventListener("DOMContentLoaded", () => {
+        const button = document.getElementById("credits-open");
+        const dialog = document.getElementById("credits-box");
+        button.addEventListener("click", () => dialog.showModal());
+        dialog.addEventListener("keydown", (event) => event.stopPropagation());
+        dialog.addEventListener("close", () => button.focus({ preventScroll: true }));
+      });
       // Bib and offline links have their own launch flow without an account check.
       if (!location.hash.startsWith("#dossard/") && !location.search.startsWith("?aventure=")) {
         const html = document.documentElement;
@@ -306,10 +314,12 @@
     <link data-trunk rel="copy-file" href="massif.js" />
     <link data-trunk rel="copy-file" href="analytics-dashboard.js" />
     <link data-trunk rel="css" href="analytics-dashboard.css" />
+    <link data-trunk rel="copy-file" href="live-panel.js" />
     <link data-trunk rel="copy-file" href="mobile.js" />
     <link data-trunk rel="css" href="mobile.css" />
     <link data-trunk rel="copy-file" href="feedback.js" />
     <link data-trunk rel="css" href="feedback.css" />
+    <link data-trunk rel="css" href="controls.css" />
     <link data-trunk rel="copy-file" href="auth.js" />
     <link data-trunk rel="copy-file" href="multiplayer.js" />
     <link data-trunk rel="copy-file" href="profil.js" />
@@ -679,8 +689,15 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h7"/></svg>
         Avis
       </button>
-      <details id="credits-box">
-        <summary id="credits-summary" title="Sources du relief, des photos, des sentiers, des refuges, des étoiles et de la météo — cliquer pour le détail">© Copernicus · IGN · OpenStreetMap · Refuges.info · Open-Meteo.com</summary>
+      <button id="credits-open" type="button" aria-haspopup="dialog" aria-controls="credits-box" title="Sources du relief, des photos, des sentiers, des refuges, des étoiles et de la météo">
+        <span>© Copernicus · IGN · OpenStreetMap · Refuges.info · Open-Meteo.com</span>
+        <span>Crédits</span>
+      </button>
+      <dialog id="credits-box" aria-labelledby="credits-title">
+        <form method="dialog">
+          <h2 id="credits-title">Sources et crédits</h2>
+          <button autofocus>Fermer</button>
+        </form>
         <div>Étoiles · Extrait adapté de <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG 4.0, David Nash</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></div>
         <div id="credit-glo30">Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.</div>
         <div id="credit-pnoa" lang="es" hidden>PNOA cedido por © Instituto Geográfico Nacional de España</div>
@@ -693,7 +710,7 @@
         <div id="credit-stands">Peuplements forestiers · Source IGN – BD Forêt version 2 (Haute-Garonne, édition 2019) et Source IGN – BD Forêt version 1 (1996), Licence Ouverte 2.0 · <span lang="es">Mapa Forestal de España 1:25.000 (MFE25). Fuente: © Ministerio para la Transición Ecológica y el Reto Demográfico.</span> Essences réparties par peuplement, diamètres estimés sur les profils de hauteur.</div>
         <div id="credit-lidar">Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es · MDT50cm © IGN/CNIG · ICGC CC BY 4.0 · LiDAR HD © IGN France, Licence Ouverte 2.0</div>
         <div id="credit-mdt05" lang="es" hidden>Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) © Instituto Geográfico Nacional / CNIG.</div>
-      </details>
+      </dialog>
     </div>
     <div id="render-notice" role="status" hidden>3D indisponible · Carte 2D activée</div>
     <section id="map-alternative" hidden aria-labelledby="map-title">

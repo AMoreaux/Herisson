@@ -163,7 +163,7 @@ function atRest({ velocity, speed }) {
   return (velocity ?? speed) === 0;
 }
 
-export function runnerGauges(s, compact = false, summary = false) {
+export function runnerGauges(s, compact = false) {
   const v = s.vitals;
   const heart = `<div class="tv-heart"><b>${icon("heart")}${s.bpm ? s.bpm + " bpm" : "Départ"}</b>
     ${s.bpm && s.zone ? `<span>Z${s.zone}</span>` : ""}
@@ -171,7 +171,7 @@ export function runnerGauges(s, compact = false, summary = false) {
   if (!v) return heart; // Older frames have no private readings.
   const { current: c, previous: p } = v;
   const weak = weakest(c);
-  const detail = summary ? "" : Object.entries({ ...groups, reserve: "Relance" }).map(([key, name]) =>
+  const detail = Object.entries({ ...groups, reserve: "Relance" }).map(([key, name]) =>
     gauge(key, name, percent(c[key]), trend(c[key], p?.[key]), track(c[key])),
   ).join("");
   return `<section class="tv-meters" aria-label="État du coureur">
@@ -187,12 +187,12 @@ export function runnerGauges(s, compact = false, summary = false) {
       v.dilution > 0 || c.water <= -1000)}
     ${gauge("carbs", "Glucides", percent(c.carbs), trend(c.carbs, p?.carbs), track(c.carbs),
       [lowReserve(c) ? "Réserve basse" : "Glycogène restant", v.digestingG == null ? "" : v.digestingG + " g à digérer"], lowReserve(c))}
-    ${summary ? "" : gauge("gut", "Digestion", digestion[v.digestion] ?? "Indisponible", trend(c.gut, p?.gut),
+    ${gauge("gut", "Digestion", digestion[v.digestion] ?? "Indisponible", trend(c.gut, p?.gut),
       track(c.gut), ["Charge · " + percent(c.gut), v.absorbingMl == null ? "" : v.absorbingMl + " ml à absorber"],
       v.digestion !== "comfortable")}
     ${thermalGauge(c, p)}
     ${s.solo ? '<h3 class="tv-reserve-heading">Réserves disponibles</h3>' : ""}
-    ${gauge("fresh", summary ? "Forme" : "Fraîcheur", (!compact && c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
+    ${gauge("fresh", "Fraîcheur", (!compact && c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
       trend(c[weak], p && p[weakest(p)]), track(c[weak]))}
     ${detail}
     </div>
@@ -405,14 +405,12 @@ export function mountReadings(host, compact) {
     set("[data-explanation]", explanation);
   }
 
-  let previousSummary = false;
-  return (next, summary = false) => {
+  return next => {
     state = next;
-    const html = runnerGauges(state, compact, summary);
+    const html = runnerGauges(state, compact);
     if (html !== last) {
       last = html;
-      if (summary !== previousSummary || !state.vitals || !host.querySelector(".tv-meters")) {
-        previousSummary = summary;
+      if (!state.vitals || !host.querySelector(".tv-meters")) {
         host.innerHTML = html;
         for (const gauge of host.querySelectorAll("[data-gauge]")) {
           const button = document.createElement("button");

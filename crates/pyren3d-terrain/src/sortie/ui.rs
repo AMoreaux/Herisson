@@ -679,9 +679,9 @@ fn strategy(b: &StoredBilan) -> String {
         r#"{comparison}<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
         <p>Intensité et effort moyens en mouvement · Effort mesuré en % de réserve cardiaque</p>
         <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b>{detail}</div>
-        </section><details class="db-more" data-report="stops"><summary>Arrêts et montées · {} d’arrêt</summary>
+        </section><section class="db-section" data-report="stops"><h3>Arrêts et montées · {} d’arrêt</h3>
         <div class="so-cols"><div>Temps par cause, hors pauses du jeu<ul>{stops}</ul></div>
-        <div>Vitesse ascensionnelle en mouvement<ul>{climbs}</ul></div></div></details>"#,
+        <div>Vitesse ascensionnelle en mouvement<ul>{climbs}</ul></div></div></section>"#,
         n.eaten_g,
         a.absorbed_g,
         a.used_g,
@@ -947,7 +947,7 @@ pub fn bilan_markup(
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{wildlife}<details class="db-more" data-report="body"><summary>Physiologie, équipement et météo</summary><p class="so-sub" data-report="play">{play}</p><div class="so-cols"><section class="so-sec"><h3>Zones cardiaques</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{souffle}{physio}</div><div class="so-cols" data-report="conditions">{materiel}{meteo}</div></details><details class="db-more" data-report="route"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{wildlife}<section class="db-section" data-report="body"><h3>Physiologie, équipement et météo</h3><p class="so-sub" data-report="play">{play}</p><div class="so-cols"><section class="so-sec"><h3>Zones cardiaques</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{souffle}{physio}</div><div class="so-cols" data-report="conditions">{materiel}{meteo}</div></section><section class="db-section" data-report="route"><h3>Événements et comparaison des traces</h3><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></section>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
         wildlife = if b.wildlife.iter().all(|n| *n == 0) {
             String::new()
         } else {
@@ -1263,6 +1263,7 @@ mod tests {
     #[test]
     fn bilan_screen_has_every_quantity_and_the_credit() {
         let html = bilan_markup(&bilan(), &[], Export::Ready, Axis::Distance);
+        assert!(!html.contains("<details") && !html.contains("<summary"));
         for s in [
             "Boucle du Forau d&#39;Aiguallut",
             "Terminée",
@@ -1276,6 +1277,8 @@ mod tests {
             "FC moyenne",
             "sous Z1",
             "Alimentation",
+            "data-report=\"body\"><h3>",
+            "data-report=\"route\"><h3>",
             "Événements clés",
             "Gel · 25 g",
             "Estimé 2:13:20",

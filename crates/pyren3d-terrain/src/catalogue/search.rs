@@ -20,9 +20,6 @@
 use super::{Catalogue, Categorie, Entree};
 use crate::search::fold_name;
 
-/// Brand chips shown before « + n ▾ ».
-pub const MARQUES_VISIBLES: usize = 7;
-
 /// The category chip (single choice).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Chip {

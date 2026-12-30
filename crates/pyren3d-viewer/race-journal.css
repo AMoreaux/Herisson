@@ -1,4 +1,4 @@
-/* A single non-modal journal shared by the runner, broadcast and report. */
+/* Journal shared by the runner, broadcast and report. */
 .jr {
   --jr-accent: #ff9a61;
   --jr-soft: #bdcfdf;
@@ -23,6 +23,7 @@
   pointer-events: auto;
   text-align: left;
 }
+.jr-sector:not([open]),
 .jr[hidden],
 .jr [hidden] {
   display: none !important;
@@ -37,6 +38,14 @@
 .jr-head {
   border-bottom: 1px solid var(--jr-stroke);
 }
+.jr-sector {
+  width: min(460px, 94vw);
+  max-height: 85dvh;
+  margin: auto;
+  padding: 0;
+  background: #0c1928;
+}
+.jr-sector::backdrop { background: #020914bd; }
 :is(#race-hud, #home, #sortie-bilan) .jr button {
   display: inline-flex;
   align-items: center;
@@ -55,8 +64,20 @@
   cursor: pointer;
 }
 :is(#race-hud, #home, #sortie-bilan) .jr .jr-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: #fff;
-  margin-right: auto;
+  margin: 0 auto 0 4px;
+  font-size: 14px;
+}
+:is(#race-hud, #home, #sortie-bilan) .jr-head select {
+  color: #edf6ff;
+  font-family: inherit;
+  width: auto;
+}
+:is(#home, #sortie-bilan) .jr-sector button {
+  min-height: 44px;
   font-size: 14px;
 }
 :is(#race-hud, #home, #sortie-bilan) .jr button:is(:hover, [aria-pressed="true"]) {
@@ -228,7 +249,7 @@ body:has(#sortie-overlay:not([hidden])) #rh-journal {
 }
 @media (max-height: 620px), (max-width: 770px) {
   #rh-journal {
-    max-height: 43px;
+    max-height: 102px;
   }
   #rh-journal[data-size="full"] {
     bottom: 0;
@@ -271,6 +292,7 @@ body:has(#sortie-overlay:not([hidden])) #rh-journal {
     max-height: none;
     width: 100%;
   }
+  .tv-rail .tv-journal .jr-head select { display: none; }
   .tv-rail .jr button {
     min-height: 40px;
   }

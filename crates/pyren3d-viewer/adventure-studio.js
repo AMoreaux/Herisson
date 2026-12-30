@@ -35,7 +35,7 @@ export function mountStudio(command, canvas) {
       <button type="button" data-id="photo" aria-pressed="true">Photo</button>
       <button type="button" data-id="replay" aria-pressed="false">Rejeu</button>
       <button type="button" data-id="highlights" aria-pressed="false">Moments forts</button>
-      <button type="button" data-id="preview" aria-expanded="true" aria-controls="av-studio-tools">Aperçu</button>
+      <button type="button" data-id="preview">Aperçu</button>
       <button type="button" data-id="close" title="Fermer · Échap" autofocus>Fermer</button>
     </header>
     <div data-id="tools" id="av-studio-tools">
@@ -187,7 +187,6 @@ export function mountStudio(command, canvas) {
   const preview = (hidden) => {
     dialog.toggleAttribute("data-preview", hidden);
     el("preview").textContent = hidden ? "Réglages" : "Aperçu";
-    el("preview").setAttribute("aria-expanded", String(!hidden));
     el("png").textContent = hidden || state?.cursor != null ? "Photo PNG" : "Enregistrer la photo";
   };
   el("preview").onclick = () => preview(!dialog.hasAttribute("data-preview"));

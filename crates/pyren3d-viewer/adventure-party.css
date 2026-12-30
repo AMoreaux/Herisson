@@ -25,7 +25,7 @@
 }
 #adventure-party > button::before,
 #av-group-status::before,
-#rh-mobile:has(#av-group-status[data-group]:not([hidden])) #rh-dots button:last-child:not([aria-current=true])::before {
+#rh-mobile:has(#av-group-status[data-group]:not([hidden])) #rh-dots button[data-page=activity]:not([aria-current=true])::before {
   content: "";
   flex: 0 0 18px;
   height: 18px;

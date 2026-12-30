@@ -141,9 +141,9 @@ export function navigation(command, toggleMap) {
   const host = document.createElement("section");
   host.id = "av-compass";
   host.hidden = true;
-  host.innerHTML = '<button type="button" class="av-dial" aria-keyshortcuts="M"><canvas width="240" height="240"></canvas><span></span></button><button type="button" class="av-fold"></button><button type="button" class="av-bearing"></button>';
+  host.innerHTML = '<button type="button" class="av-dial" aria-keyshortcuts="M"><canvas width="240" height="240"></canvas><span></span></button><button type="button" class="av-bearing"></button>';
   document.body.append(host);
-  const [face, fold, label] = host.querySelectorAll("button");
+  const [face, label] = host.querySelectorAll("button");
   host.addEventListener("av-toggle-map", toggleMap);
   face.onclick = event => {
     if (event.shiftKey && face.classList.contains("overview") && !document.body.hasAttribute("data-mobile")) {
@@ -165,10 +165,9 @@ export function navigation(command, toggleMap) {
   scale.title = "Échelle approximative au centre de la carte";
   host.append(tools, scale);
   const ctx = face.querySelector("canvas").getContext("2d");
-  let partner, local = null, expanded = true, radar, key, lastDial;
+  let partner, local = null, radar, key, lastDial;
 
   label.onclick = () => { local = null; };
-  fold.onclick = () => { expanded = !expanded; };
   function update(s) {
     const j = s?.map2d && s.journal ? { ...s.journal, heading: 0 } : s?.journal;
     host.toggleAttribute("hidden", !s?.adventure || !j?.position || !!j.room || !!j.sight);
@@ -179,15 +178,8 @@ export function navigation(command, toggleMap) {
     }
     const overview = s.camera === "map";
     const mobile = document.body.hasAttribute("data-mobile");
-    const watch = j.watch && !s.map2d && !(overview && mobile);
-    const show = expanded && !!watch;
-    host.classList.toggle("expanded", show);
-    fold.toggleAttribute("hidden", !watch);
-    if (fold.getAttribute("aria-expanded") !== String(show)) {
-      fold.textContent = show ? "−" : "+";
-      fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
-      fold.setAttribute("aria-expanded", String(show));
-    }
+    const show = !!j.watch && !s.map2d && !(overview && mobile);
+    host.classList.toggle("with-map", show);
     face.classList.toggle("overview", overview);
     setText(caption, overview ? (s.map2d ? "Marche" : "Trail") : "Carte");
     tools.toggleAttribute("hidden", !overview || !mobile);

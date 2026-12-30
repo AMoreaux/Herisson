@@ -176,9 +176,8 @@
 }
 .av-night-forecast { margin: 0 var(--room-pad) var(--room-pad); font-size: 14px; padding: 12px; }
 .av-night-forecast [data-night-outcome] { display: grid; gap: 2px; color: #c4deed; }
-.av-night-forecast summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
-.av-night-forecast summary::before { content: "＋"; }
-.av-night-forecast details[open] summary::before { content: "−"; }
+.av-night-forecast caption { padding: 6px 0; text-align: left; font-weight: 650; }
+.av-night-forecast tr[aria-current] { color: #ffce9c; background: #ff995712; }
 .av-night-forecast table { width: 100%; text-align: left; font-size: 13px; border-collapse: collapse; }
 .av-night-forecast th, .av-night-forecast td { padding: 5px 2px; border-block-start: 1px solid var(--av-line); }
 .av-night-forecast small { display: block; margin: 6px 0 10px; }
@@ -192,4 +191,18 @@
 @media (max-width: 720px) {
   .av-night-forecast { margin-bottom: 0; border: 0; border-top: 1px solid var(--av-line); padding-inline: 0; }
   .av-service:has(.av-night-forecast) .av-hut-scene { display: none; }
+}
+/* Keep the chosen forecast next to the slider and the payment options.
+   Only the comparison table and its explanatory note move below them. */
+@media (max-width: 599px), (max-width: 720px) and (min-height: 511px) {
+  .av-service:has(.av-night-forecast) { background: #102434; }
+  .av-service:has(.av-night-forecast) .av-hut-side,
+  .av-service .av-night-forecast { display: contents; }
+  .av-night-forecast > * { margin-inline: var(--room-pad); }
+  .av-night-forecast > b { margin-bottom: 4px; }
+  .av-night-forecast button { width: auto; margin: 8px var(--room-pad); }
+  .av-night-forecast table, .av-night-forecast small { order: 1; width: auto; }
+  .av-night-forecast small { margin: 6px var(--room-pad) var(--room-pad); }
+  .av-night-forecast table { margin-top: 8px; }
+  .av-service:has(.av-night-forecast) .av-rest-options { background: #0b1a28; }
 }

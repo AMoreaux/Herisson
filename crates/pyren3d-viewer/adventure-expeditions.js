@@ -524,11 +524,11 @@ function forecast(s, site, f) {
     <strong>${returning ? "Retour prévu le" : "Arrivée prévue le"} ${localArrival.format(f.arrivalMs)}</strong>
     <div>Fatigue finale ≈ ${fatigue} · ${thermal}</div>
     ${note("Sans pause, à effort et météo constants." + (f.round ? " Même chemin au retour." : ""))}
-    ${f.plan ? `<details><summary>Optimiser mon équipement</summary>
+    ${f.plan ? `<section><h4>Optimiser mon équipement</h4>
       ${note("Avec tes affaires et le coffre, sans achat. Vérifie le remplissage des flasques.")}
       <ul>${f.plan.changes.map(i => `<li>${esc(i.name)}${i.qty > 1 ? " ×" + i.qty : ""} · ${slotNames[i.slot]}</li>`).join("")}</ul>
       ${actions(button("equip-plan", "Appliquer et recalculer", site.id, held(s) ? "disabled" : 'class="av-primary"'))}
-    </details>` : ""}
+    </section>` : ""}
   </section>`;
 }
 
@@ -737,7 +737,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${markers(s, site)}
     ${route ? routeSketch(route) : ""}
     ${atHut && !loop && group <= s.status.size && !advice && !s.preparingGoal
-      ? '<details class="av-find-party"><summary>Rencontres au refuge</summary>' + actions(partners(site.id)) + '</details>' : ""}
+      ? '<section class="av-find-party"><h4>Rencontres au refuge</h4>' + actions(partners(site.id)) + '</section>' : ""}
     ${fallback}
     ${group > s.status.size && !held(s) && (!atHut || !approach) ? actions(partners(site.id)) : ""}
     ${site.kind === "sommet" && trackedTotal(s, site, route) >= 5
@@ -775,12 +775,12 @@ function nextStep(s) {
 }
 
 function climbingLoan(reserved) {
-  return `<details class="av-school">
-    <summary>Initiation à l’escalade · ${reserved ? "Kit réservé" : "Prêt gratuit"}</summary>
+  return `<section class="av-school">
+    <h4>Initiation à l’escalade · ${reserved ? "Kit réservé" : "Prêt gratuit"}</h4>
     <p>Sur la carte, cherche <strong>Le Rocher de la prairie</strong> sur la Boucle de l’Hospice pour ta première longueur, ou <strong>Le Mur école</strong> près de La Besurta pour découvrir le relais.</p>
     <p>Le matériel t’attend au pied de ces deux voies pour la montée et le rappel. Libère tes deux mains. La réservation prend fin au prochain refuge ou en cas de secours.</p>
     ${button("school-kit", reserved ? "Annuler la réservation" : "Emprunter le kit gratuitement")}
-  </details>`;
+  </section>`;
 }
 
 function guardian(s, trips, choice, easy, detail, editing) {
@@ -820,11 +820,11 @@ function guardian(s, trips, choice, easy, detail, editing) {
     <p>${esc(tip)}</p>
     ${localLinks.length ? actions(...localLinks) : ""}
     ${s.here.guarded ? climbingLoan(s.journey.schoolKit) : ""}
-    ${s.here.guarded && !s.store ? `<details class="av-school">
-      <summary>École de montagne · Alpinisme et parapente</summary>
+    ${s.here.guarded && !s.store ? `<section class="av-school">
+      <h4>École de montagne · Alpinisme et parapente</h4>
       <p>Matériel fourni. Vole sur le massif ou mène une cordée sur un sommet fictif. Ton sac et tes succès restent inchangés.</p>
       ${actions(button("practice", "Alpinisme", "alpinisme"), button("practice", "Parapente", "parapente"))}
-    </details>` : ""}
+    </section>` : ""}
     <h4>Progression</h4>
     ${note((last ? "Dernière étape · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
     ${actions(button("athlete", "Mes rangs"), button("animals", "Faune"))}

@@ -1,7 +1,10 @@
 # Calibration individuelle des aptitudes
 
 Depuis **Athlète**, relie Strava ou COROS à ton compte et complète ta fiche.
-Ouvre **Aptitudes trail** sur la fiche ou dans le profil en jeu.
+Dans **Mes services**, **Saisie manuelle** te ramène aux mesures. Au clavier,
+tu peux saisir directement ton poids. Sur écran tactile, touche le champ à modifier.
+
+Les réglages de calibration sont visibles dans **Aptitudes trail**, sur la fiche ou dans le profil en jeu.
 Dans **Calibrer avec mes sorties**, choisis Strava, COROS ou les deux.
 Les activités proviennent uniquement des services reliés.
 Lis les conditions de l’analyse et coche l’accord. Clique sur **Analyser**.
@@ -14,7 +17,7 @@ notes estimables. Un terrain sans estimation conserve son ancien rendement.
 **Réinitialiser le rendement** remet les deux coefficients à 100 %.
 Ces changements restent dans le brouillon jusqu’à **Enregistrer**.
 
-Chaque estimation s’ouvre sous le curseur. Elle indique la méthode, les dates
+Après analyse, chaque estimation apparaît sous son curseur avec la méthode, les dates
 de calcul en UTC, le nombre de sorties et la confiance. Clique sur **Appliquer**
 pour changer cette seule note dans le brouillon, puis **Enregistrer**.
 Les corrections manuelles sont conservées tant que tu ne choisis pas de les
@@ -154,7 +157,7 @@ l’ancien indicateur sur une minute reste disponible avec confiance faible.
 La [récupération cardiaque](https://www.sciencedirect.com/science/article/pii/S1566070219300463)
 dépend du protocole et ne mesure pas directement la récupération musculaire.
 
-Dans **Préciser mes sorties**, renseigne le terrain, les bâtons, les glucides
+Sous les résultats, **Préciser mes sorties** permet de renseigner le terrain, les bâtons, les glucides
 par heure, la gêne digestive et la fatigue au départ si tu les connais.
 Les bâtons exigent des montées avec et sans bâtons. La digestion est un indice
 déclaratif sur au moins 90 min utiles avec dose et tolérance renseignées.
@@ -251,7 +254,7 @@ Les agrégats et empreintes des sources se régénèrent avec
 
 Après l’analyse dans le profil en jeu, sous **Aptitudes trail**, clique sur **Utiliser
 les chronos dans Course**. Dans **Course → Départ**, la prévision personnalisée
-se déplie pour détailler le temps en mouvement et les pauses. Tu peux aussi
+détaille le temps en mouvement et les pauses. Tu peux aussi
 lancer l’analyse depuis **Estimer avec mes sorties**. **Retirer les chronos**
 efface ces données de l’onglet. Seuls le type de sortie, la distance, le D+ et
 les durées sont gardés en mémoire pour ce calcul. Le rechargement de la page
@@ -280,7 +283,7 @@ peuvent aussi concerner une compétition.
   80 % à partir de 90 min. Sinon, l’objectif par défaut est l’entraînement.
   Une séance intense ou un ultra peuvent être mal classés.
 - Au départ, le mode automatique suppose un objectif de compétition à
-  partir de 85 % d’intensité **choisie**. Déplie le chrono pour modifier
+  partir de 85 % d’intensité **choisie**. Sous le chrono, tu peux modifier
   cette hypothèse ou prévoir de longues pauses. Le réglage ne s’applique
   qu’à la prévision. Il ne planifie aucun arrêt dans le simulateur.
 
