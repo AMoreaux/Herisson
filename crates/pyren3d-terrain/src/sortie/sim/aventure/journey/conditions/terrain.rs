@@ -149,17 +149,22 @@ fn polygon(id: u64, rings: Vec<Vec<XY>>) -> LocalPolygon {
     }
 }
 
+/// Read the static grid without testing summits or glacier polygons on every step.
+pub(super) fn relief(p: XY) -> ((i32, i32), u8, u8) {
+    let x = ((p[0] + 10000.) / 50.).floor() as i32;
+    let y = ((p[1] + 10000.) / 50.).floor() as i32;
+    if (0..400).contains(&x) && (0..400).contains(&y) {
+        let index = 2 * (y * 400 + x) as usize;
+        const GRID: &[u8; 320000] = include_bytes!("relief.bin");
+        ((x, y), GRID[index], GRID[index + 1])
+    } else {
+        ((x, y), 0, 0)
+    }
+}
+
 impl Map {
     pub fn control(&self, p: XY) -> Control {
-        let x = ((p[0] + 10000.) / 50.).floor() as i32;
-        let y = ((p[1] + 10000.) / 50.).floor() as i32;
-        let (altitude, terrain) = if (0..400).contains(&x) && (0..400).contains(&y) {
-            let index = 2 * (y * 400 + x) as usize;
-            const GRID: &[u8; 320000] = include_bytes!("relief.bin");
-            (GRID[index], GRID[index + 1])
-        } else {
-            (0, 0)
-        };
+        let (cell, altitude, terrain) = relief(p);
         let ridge = self
             .summits
             .iter()
@@ -169,7 +174,7 @@ impl Map {
             .contours
             .iter()
             .position(|ice| ice.shape.contains(p[0], p[1]));
-        let arrival = self.arrivals.get(&(x, y)).and_then(|nodes| {
+        let arrival = self.arrivals.get(&cell).and_then(|nodes| {
             nodes
                 .iter()
                 .copied()

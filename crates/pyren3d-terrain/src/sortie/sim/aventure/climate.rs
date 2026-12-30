@@ -28,6 +28,18 @@ pub fn season(scene_s: f64) -> &'static str {
     }
 }
 
+/// Lower limit for persistent snow in the game, before recent snowfall.
+pub fn snow_line_m(month: u32, north: bool) -> f64 {
+    let limit = match month {
+        12 | 1..=4 => 2050.,
+        5 | 11 => 2600.,
+        6 | 10 => 2950.,
+        7 => 3200.,
+        _ => 3650.,
+    };
+    limit - if north { 120. } else { 0. }
+}
+
 pub fn service(hut: &RefugeSite, scene_s: f64) -> Etat {
     // Recurring seasons in the game. The hotel acts as a year-round refuge.
     let c = utc_to_madrid(scene_s * 1000.);

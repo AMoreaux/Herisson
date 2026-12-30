@@ -59,7 +59,8 @@ struct Frame {
     // Mean cloud top, extinction (1/m), integrated horizontal drift (m).
     valley: vec4<f32>,
     summit_deck: vec4<f32>, // centre, half depth, extinction, sample budget
-    // Integrated wind displacement (m), shadow contrast, view (0 off, 1 landscape, 2 walking, 3 seated).
+    // Integrated wind displacement (m), shadow contrast, view (0 off, 1 landscape,
+    // 2 walking, 3 seated, 4 walking in Adventure, 5 seated in Adventure).
     cloud_sheet: vec4<f32>,
     sky_rotation: mat4x4<f32>,
     moon: vec4<f32>,
@@ -459,6 +460,12 @@ fn canopy(s: vec4<f32>, broadleaf: f32, variation: f32) -> vec3<f32> {
     return mix(evergreen,mix(leaves,vec3<f32>(1.19,0.54,0.54),s.w),broadleaf);
 }
 
+// In Adventure the bands include seasonal snow. Adding the decorative
+// high-altitude cap again would paint bare summer rock white.
+fn background_snow(cover: f32) -> f32 {
+    return select(cover, 0., frame.cloud_sheet.w > 3.5);
+}
+
 // Interpolate adjacent altitude bands. Other modes keep their weather line.
 fn snow_cover(height: f32) -> f32 {
     if frame.cloud_sheet.w < 0.5 {
@@ -668,7 +675,7 @@ fn brocken(mist: vec3<f32>, dir: vec3<f32>, height: f32, light: f32) -> vec3<f32
     let range = max(height,0.)/sun.y;
     let scale = mix(0.123,0.032,smoothstep(0.,1350.,range));
     let p = vec2<f32>(abs(xy.x),-xy.y)/scale;
-    let seated = frame.cloud_sheet.w > 2.5;
+    let seated = frame.cloud_sheet.w == 3. || frame.cloud_sheet.w == 5.;
     let head = length(p*vec2<f32>(1.16,1.))-0.106;
     let torso = length((p-vec2<f32>(0.,0.35))*vec2<f32>(1.,0.46))-0.146;
     let arm = length(p-vec2<f32>(0.14+0.12*p.y,clamp(p.y,0.18,0.57)))-0.055;
@@ -1333,7 +1340,7 @@ fn lake_view(world: vec3<f32>, ray: vec3<f32>, spread: f32) -> vec3<f32> {
     let dx = vec2<f32>(grid.w,0.);
     let n = normalize(vec3<f32>(lake_height(uv-dx)-lake_height(uv+dx),
         2.*grid.w/grid.z,lake_height(uv-dx.yx)-lake_height(uv+dx.yx)));
-    let permanent = smoothstep(-90.,110.,h+180.*n.z-2850.);
+    let permanent = background_snow(smoothstep(-90.,110.,h+180.*n.z-2850.));
     let prior = smoothstep(-90.,110.,h+180.*n.z-min(2850.,frame.atmosphere.z));
     let snow = select(prior,max(snow_cover(h),permanent),frame.cloud_sheet.w>0.5)*smoothstep(0.35,0.83,n.y);
     let incidence = dot(n,sun);
@@ -1760,7 +1767,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     }
     let retention = smoothstep(0.54,0.82,n.y+broken_edge+0.23*apron+0.11*grain*close);
     let ice = smoothstep(0.12,0.88,mapped.a+broken_edge);
-    let permanent = max(ice,smoothstep(2780.,2890.,snowline+40.*apron)*retention);
+    let permanent = max(ice,background_snow(smoothstep(2780.,2890.,snowline+40.*apron)*retention));
     let snow = max(permanent,min(1.,fresh*(1.+apron*0.7))*retention);
 
     let grass = mix(vec3<f32>(0.026,0.039,0.068),vec3<f32>(0.041,0.126,0.095),day);
@@ -2498,7 +2505,7 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     let photo_snow = max(ice,fresh);
     let blue_ice = vec3<f32>(0.58,0.84,0.99);
     let mantle = mix(snow_lit,blue_ice,ice*(1.-fresh));
-    let permanent = retention*smoothstep(snow_line - 150.0, snow_line + 150.0, height - 32. * margin);
+    let permanent = background_snow(retention*smoothstep(snow_line - 150.0, snow_line + 150.0, height - 32. * margin));
     let snow = max(photo_snow,permanent);
     color = mix(color, mantle, clamp(snow, 0.0, 1.0));
 

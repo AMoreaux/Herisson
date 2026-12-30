@@ -194,7 +194,7 @@ impl World {
         self.areas.footing(x, y)
     }
 
-    pub fn at(&self, [x, y]: Point) -> (Ground, Surface, bool) {
+    pub fn at(&self, [x, y]: Point, scene_s: f64) -> (Ground, Surface, bool) {
         if self.areas.crossings.contains(x, y) {
             return (Ground::default(), Surface::Normal, false);
         }
@@ -210,8 +210,9 @@ impl World {
         } else {
             Surface::Normal
         };
+        let ground = ground_at(x, y, &|a, b| self.height([a, b]), flags, false);
         (
-            ground_at(x, y, &|a, b| self.height([a, b]), flags, false),
+            aventure::seasonal_ground(ground, [x, y], scene_s),
             surface,
             flags.water,
         )
@@ -251,7 +252,7 @@ fn verified_crossings_have_dry_footing_on_the_reference_terrain() {
             let heading = delta.x.atan2(delta.y).to_degrees();
             let [x, y] = (from + delta * 0.5).to_array();
             check_step(&world, from.x, from.y, x, y, heading).unwrap();
-            let (_, surface, swimming) = world.at([x, y]);
+            let (_, surface, swimming) = world.at([x, y], 0.);
             assert!(
                 matches!(surface, Surface::Normal) && !swimming,
                 "{}",

@@ -38,6 +38,10 @@ Passe à **Beau froid** pour observer la neige après la chute, puis à **Chaud*
 
 Cette couche temporaire complète les glaciers et la neige de fond. Elle disparaît en quittant le paysage et ne modifie ni les sauvegardes ni les conditions de progression dans les autres modes.
 
+En Aventure, le [manteau visible](../crates/pyren3d-viewer/src/snowpack.rs) tient compte de la saison et des précipitations récentes dès l’entrée dans le jeu. Sa limite saisonnière suit celle des [passages en montagne](aventure-conditions.md#règles-des-passages). En marchant, même sans photo aérienne, on ne voit plus de neige permanente sur tous les sommets en plein été. Le bruit des pas et le contact des bâtons suivent eux aussi la couverture du sol.
+
+Les transitions entre altitudes sont progressives. Le dessin des plaques reste approximatif, surtout près de la limite de neige. Les photos aériennes peuvent montrer de la neige à la date de prise de vue. Le jeu évalue le besoin de matériel au sol indépendamment de la qualité graphique.
+
 ## Lucioles
 
 En Découverte, assieds-toi près des herbes de La Besurta lors d’une douce soirée de juin, juillet ou août. Le jeu suit la date et l’heure de la scène, y compris quand tu accélères le temps. Les lueurs apparaissent avec le crépuscule, puis s’atténuent entre 23 h et 1 h, heure locale. Elles ne reviennent pas à l’aube.
