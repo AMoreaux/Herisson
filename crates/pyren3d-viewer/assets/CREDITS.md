@@ -2,6 +2,7 @@
 
 | File | Source | Author | Licence |
 | --- | --- | --- | --- |
+| [Forest canopy](forest-canopy.webp) | [Blender foliage and tree silhouettes](../../../tools/forest-canopy.py) | Hérisson | Project assets |
 | [Articulated WebGL climber](../climbing/rig-data.js), `climbing/scree.webp` | Original [Blender rig](../../../tools/cliff-rig.py), [face](../../../tools/cliff-face.py) and [scree](../../../tools/cliff-scree.py). | Hérisson | Project assets |
 | `climbing/three.js`, `climbing/three.core.js` | [Three.js](https://github.com/mrdoob/three.js) v0.188.0. Trunk copies the licence into `three-license.txt`. | © 2010-2026 three.js authors | [MIT](https://github.com/mrdoob/three.js/blob/r188/LICENSE) |
 | [David mesh](../climbing/wall-mesh-data.js), [sky panorama](../../../tools/cliff-sky.py), `climbing/drone-zirben.webp` | [Aerial Blender scene](../../../tools/cliff-drone-zirben.py), reconstructed from the [Rocktopo](https://doi.org/10.5281/zenodo.13838949) survey. Original lighting and surrounding landscape. | C. Bottaro, L.-Y. Chang, D. Thomas, S. Jai, A. Kedich and J. Doornbos, 2024. Adaptation by Hérisson. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |

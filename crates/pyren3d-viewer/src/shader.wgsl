@@ -370,7 +370,22 @@ fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let sunset = mix(vec3<f32>(0.76,0.61,0.69),vec3<f32>(1.0),daylight());
     let cloud = tone*sunset*(0.76+0.37*edge)*(1.0-night()*0.72) + 0.3*frame.atmosphere.w;
     let lining = (1.-smoothstep(0.,0.16,abs(field)))*max(dot(dir,frame.sun_dir.xyz),0.);
-    let backlit = cloud + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
+    var backlit = cloud + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
+    if frame.photo_gain.w > 0. && mask > 0. && resolved > 0. {
+        // Probe the sun-facing side of the drifting volume above the
+        // visible cloud base. Dense columns screen the direct component.
+        let sun = frame.sun_dir.xyz;
+        let base = frame.camera_pos.xz + dir.xz * (max(0., 4100. - frame.camera_pos.y) / dir.y)
+            - frame.cloud_sheet.xy;
+        let step_sun = sun.xz * (140. / max(0.24, sun.y));
+        let near = ridge_noise(cloud_uv(base + step_sun));
+        let far = ridge_noise(cloud_uv(base + 2. * step_sun));
+        let column = max(0., 0.64 * near + 0.36 * far + 1.35 * (cover - 0.5) + 0.2);
+        let transmission = exp(-1.65 * column);
+        let silver = pow(max(0., dot(dir, sun)), 12.) * (1. - mask);
+        backlit *= mix(vec3<f32>(0.69,0.75,0.84), vec3<f32>(1.09), transmission);
+        backlit += frame.sun_light.rgb * transmission * silver * 0.58;
+    }
     let ivory = mix(vec3<f32>(0.62,0.44,0.48),vec3<f32>(1.,0.86,0.68),step(0.42,edge));
     return mix(sky,mix(backlit,ivory,diorama()*0.68),mask*resolved*smoothstep(0.0,0.14,cover));
 }
@@ -1241,6 +1256,28 @@ fn lake_height(uv: vec2<f32>) -> f32 {
     return dot(rg,vec2<f32>(6528.,25.5));
 }
 
+// Separate spurs and gullies in the orthophoto without baking a second
+// sun direction into it. Compare five samples of the same continuous DEM
+// so a switch to a finer mesh cannot turn a ridge into a depression.
+fn slope_relief(world: vec3<f32>, sunlit: f32) -> vec3<f32> {
+    let grid = frame.lake_grid;
+    let p = (world.xz - grid.xy) * grid.z + 0.5 * grid.w;
+    let step_uv = vec2<f32>(60. * grid.z, 0.);
+    let border = min(min(p.x, p.y), min(1. - p.x, 1. - p.y));
+    if grid.z <= 0. || border < step_uv.x + 0.5 * grid.w { return vec3<f32>(1.); }
+    let center = lake_height(p);
+    let adjacent = vec4<f32>(lake_height(p + step_uv), lake_height(p - step_uv),
+                             lake_height(p + step_uv.yx), lake_height(p - step_uv.yx));
+    // Missing posts and clipped edges must not draw a bright rim.
+    let valid = 1. - smoothstep(120., 210., max(max(abs(adjacent.x - center), abs(adjacent.y - center)),
+                                              max(abs(adjacent.z - center), abs(adjacent.w - center))));
+    let fade = smoothstep(step_uv.x, 2. * step_uv.x, border - 0.5 * grid.w) * valid;
+    let rise = center - dot(adjacent, vec4<f32>(0.25));
+    let spur = smoothstep(0., 18., rise) * (0.08 + 0.13 * sunlit);
+    let hollow = smoothstep(0., 15., -rise) * (0.24 - 0.09 * sunlit);
+    return vec3<f32>(1.) + fade * (spur - hollow * vec3<f32>(1., 0.92, 0.76));
+}
+
 // Intersect the reflected ray with the base DEM. Logarithmic steps keep
 // the far shore and the skyline in range without a second scene pass.
 fn lake_view(world: vec3<f32>, ray: vec3<f32>, spread: f32) -> vec3<f32> {
@@ -1446,6 +1483,10 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility
         let scatter = mix(vec3<f32>(0.022,0.26,0.24),vec3<f32>(0.006,0.063,0.093),interior);
         let water_light = frame.ambient.rgb + 0.73*frame.sun_light.rgb*visibility;
         pool = mix(scatter*water_light,bed,transmission)*(1.+0.16*fetch+0.08*chop*detail);
+        // The moving surface refracts the shallow bed. A steeper wave
+        // lengthens the optical path on its lee side.
+        let bend = dot(slope, eye_ray.xz) * shallow * detail;
+        pool *= exp(clamp(bend, -0.15, 0.15) * vec3<f32>(1.8, 1.15, 0.75));
         pool = mix(body,pool,reflection);
         weight = (0.09+0.72*fresnel)*(1.-0.27*rough)*(0.68+0.32*interior);
     }
@@ -2243,6 +2284,16 @@ fn glacial_surface(lit: vec3<f32>, world: vec3<f32>, n: vec3<f32>, pixel: f32,
     if old_snow > 0.001 && exposed < 1. {
         surface *= 1. + old_snow * firn_relief(world, n, pixel, visibility);
     }
+    let view = normalize(frame.camera_pos.xyz - world);
+    let grazing = pow(1. - clamp(dot(view,n),0.,1.), 4.);
+    let powder = max(old_snow, fresh) * (1. - exposed);
+    if powder > 0.001 {
+        // Cool skylight on grazing snow, warmed where the sun shines
+        // through a thin lip of fresh snow.
+        let through = pow(max(0., dot(-view, frame.sun_dir.xyz)), 5.);
+        surface += powder * grazing * (frame.ambient.rgb * vec3<f32>(0.07,0.12,0.19)
+            + 0.14 * through * visibility * frame.sun_light.rgb);
+    }
     if exposed < 0.001 { return surface; }
     let drift = ridge_noise(world.xz*0.024);
     let fold = ridge_noise(world.xz*0.12 + drift);
@@ -2279,7 +2330,8 @@ fn glacial_surface(lit: vec3<f32>, world: vec3<f32>, n: vec3<f32>, pixel: f32,
     let tilt = dot(facet.xy,frame.sun_dir.xz);
     let bevel = 1.+(0.09+0.14*shear)*sky*tilt*broken+0.14*sky*rim;
     let blue = mix(vec3<f32>(0.91,0.98,1.04),vec3<f32>(0.58,0.84,1.03),broken);
-    let crystal = lit*blue*bevel*(1.+0.07*fold);
+    let reflected_sky = frame.ambient.rgb * vec3<f32>(0.57,0.81,1.08);
+    let crystal = mix(lit*blue*bevel*(1.+0.07*fold), reflected_sky, 0.46*grazing);
     return mix(surface,crystal*mix(vec3<f32>(1.),vec3<f32>(0.09,0.30,0.49),seam),exposed);
 }
 
@@ -2317,7 +2369,11 @@ fn mountain_air(color: vec3<f32>, world: vec3<f32>, ray: vec3<f32>, dist: f32) -
     let forward = pow(clamp(dot(ray,sun),0.,1.),5.);
     let haze = mix(frame.ridge_mist.rgb,frame.ridge_rim.rgb,0.36);
     let warm = mix(vec3<f32>(1.,0.94,0.82),vec3<f32>(1.,0.57,0.28),gold);
-    let scatter = haze*0.64+warm*(0.25+0.78*forward)*(beam/density);
+    // Short wavelengths scatter more strongly away from the solar disc.
+    let angle = dot(ray, sun);
+    let blue = vec3<f32>(0.58,0.79,1.) * (1. + angle * angle);
+    let scatter = mix(haze*0.64, blue*0.42, 0.26*(1.-gold))
+        + warm*(0.25+0.78*forward)*(beam/density);
     let extinction = 1.-exp(-span*density*(0.000014+0.000013*gold));
     return mix(color,scatter,weight*extinction);
 }
@@ -2529,12 +2585,34 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
             photo_rgb = mix(photo_rgb, under, w);
         }
     }
+    // In deep aerial shadows the sensor sometimes records almost no
+    // colour. Restore a little reflected skylight and leaf litter on
+    // low wooded slopes only, fading into the close ground material.
+    if frame.photo_gain.w >= 3. && coverage_photo > 0. && dist < 450. {
+        let luma = dot(photo.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let dark = 1. - smoothstep(0.005, 0.049, luma);
+        let wood = max(cover_map.r, forest_w * (1. - rock_w)) * (1. - max(cover_map.g, cover_map.b));
+        let fill = dark * wood * bare * smoothstep(12., 50., dist) * (1. - smoothstep(175., 450., dist));
+        if fill > 0.001 {
+            let litter = textureSampleGrad(strata_maps, strata_sampler, in.world.xz / 11., 3,
+                                           dx.xz / 11., dy.xz / 11.).rgb;
+            let moss = smoothstep(-0.45, 0.4, ridge_noise(in.world.xz * 0.18 + margin));
+            let hue = mix(vec3<f32>(0.91,0.82,0.70),vec3<f32>(0.56,0.91,0.54),moss);
+            photo_rgb += litter * litter * hue * (0.32 * fill);
+        }
+    }
     let sky_fill = mix(vec3<f32>(0.74,0.84,1.04),vec3<f32>(1.),visibility);
     let exposed = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.57)
         * mix(vec3<f32>(1.), sky_fill * cast_ratio, 0.65);
     // Keep the photographed crevasses, even inside a mapped glacier.
     let reflected = basin_light(exposed,in.world,geo_n,horizons,basin_uv,visibility*lambert,0.);
-    let photo_lit = mix(mix(exposed,reflected,0.42),blue_ice*light,ice*0.12);
+    var photo_lit = mix(mix(exposed,reflected,0.42),blue_ice*light,ice*0.12);
+    if cinema && coverage_photo > 0. && dist > 85. && dist < 5600. {
+        let weight = smoothstep(85., 300., dist) * (1. - smoothstep(2600., 5600., dist))
+            * (1. - night()) * bare;
+        let sunlit = visibility * max(dot(geo_n, sun), 0.);
+        photo_lit *= mix(vec3<f32>(1.), slope_relief(in.world, sunlit), weight);
+    }
     // Keep the full photo when detail is unavailable. Only replace stretched
     // areas where another source actually supplies rock, never with snow.
     let rock_detail = cliff * max(detail, stone);
@@ -2634,7 +2712,10 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         lit *= 1.+near*bare*(texture_band+(mottling-0.5)*0.26);
     }
     if frame.photo_gain.w>=2. && dist<95. && soil_pixel<0.24 && bare>0. {
-        let close=1.-smoothstep(32.,95.,dist);
+        // Preserve the photographed patches of grass and stone on a
+        // receding hillside instead of painting broad bands of substrate.
+        let photo_share = 0.58 * coverage_photo * smoothstep(8., 46., dist);
+        let close = (1. - smoothstep(32., 95., dist)) * (1. - photo_share);
         // Fade through the shared grit layer at both transitions. A fully
         // covered pixel still reads just one complete material.
         let layer = select(3, 6, blend > 0.5);
@@ -2651,6 +2732,25 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         }
         lit=mix(lit,mapped,close*bare*(1.-smoothstep(0.10,0.24,soil_pixel)));
     }
+    // Level 5 adds the seamless granite used on the climbing approach.
+    // Keep baked contact shadows but reuse the terrain lighting. Crossfade
+    // two sizes in broad patches to break up repetition without blurring
+    // individual stones everywhere.
+    if frame.photo_gain.w >= 5. && dist < 48. && soil_pixel < 0.075 {
+        let gravel = bare * max(cover_map.g, 0.64 * path_cover)
+            * (1. - smoothstep(30., 48., slope)) * (1. - smoothstep(18., 48., dist))
+            * (1. - smoothstep(0.018, 0.075, soil_pixel));
+        if gravel > 0.001 {
+            let uv = in.world.xz / 3.6;
+            let blocks = textureSampleGrad(strata_maps, strata_sampler, uv, 9, dx.xz / 3.6, dy.xz / 3.6).rgb;
+            let rot = mat2x2<f32>(vec2<f32>(0.8, 0.6), vec2<f32>(-0.6, 0.8)) * (1. / 1.8);
+            let chips = textureSampleGrad(strata_maps, strata_sampler, rot * in.world.xz, 9,
+                                          rot * dx.xz, rot * dy.xz).rgb;
+            let fine = smoothstep(-0.22, 0.22, ridge_noise(uv * 1.7) + 0.3 * path_cover);
+            let granite = mix(blocks, chips, fine);
+            lit = mix(lit, granite * granite * light, gravel * 0.87);
+        }
+    }
     lit *= tread;
     var contact_dist = dist;
     if school { contact_dist = distance(in.world.xz,frame.contact.xy); }
@@ -2658,6 +2758,19 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         let uv=(in.world.xz-frame.contact.xy)*frame.contact.z+0.5;
         let shade_at_foot=textureSampleLevel(contact_map,ortho_sampler,uv,0.).r;
         lit *= 1.-select(0.42,0.72,detailed)*shade_at_foot*(1.-smoothstep(frame.contact.w*0.6,frame.contact.w,contact_dist));
+        if cinema {
+            // A broad occlusion skirt around the compact contact mark.
+            // Offset the sunward lookup so the shadow falls down-sun.
+            let step_uv = frame.contact.z * 0.19;
+            let cast_contact = textureSampleLevel(contact_map,ortho_sampler,uv + sun.xz * step_uv,0.).r;
+            let side = vec2<f32>(step_uv, 0.);
+            let ao = textureSampleLevel(contact_map,ortho_sampler,uv + side,0.).r
+                + textureSampleLevel(contact_map,ortho_sampler,uv - side,0.).r
+                + textureSampleLevel(contact_map,ortho_sampler,uv + side.yx,0.).r
+                + textureSampleLevel(contact_map,ortho_sampler,uv - side.yx,0.).r;
+            let fade = 1. - smoothstep(frame.contact.w*0.55,frame.contact.w,contact_dist);
+            lit *= 1. - fade * (1. - shade_at_foot) * (0.045 * ao + 0.27 * cast_contact * visibility * daylight());
+        }
         if detailed { lit *= canopy_shade(in.world,sun); }
     }
     lit *= sail_shade(in.world, sun, visibility);
