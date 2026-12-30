@@ -23,7 +23,10 @@ export function pocketItems(items) {
   for (const item of items) {
     if (item.qty === 0) continue;
     if (["lamp", "crampons"].includes(item.kind) && dedicatedTool(items, item.kind) === item) continue;
-    if (item.portions) {
+    if (item.kind === "poles" && (item.quick || item.slot === "hand")) {
+      // Keep the pair beside the other straps when it moves into both hands.
+      pockets.push({ item, slot: "strap", qty: item.qty });
+    } else if (item.portions) {
       const parts = item.portions.filter(p => p.quick && p.qty);
       if (parts.length) pockets.push({ item, slot: parts[0].slot, qty: parts.reduce((n, p) => n + p.qty, 0) });
     } else if (item.quick ?? (item.hose || ["jacket", "pocket", "flaskright"].includes(item.slot))) {
@@ -128,7 +131,7 @@ export function actionEffect(quick, op, id, slot) {
     return g ? `${g} g de glucides · Digestion` : "Portion consommée";
   }
   if (op === "move" && item?.kind === "poles")
-    return slot === "hand" ? "Bâtons · Deux mains occupées" : "Bâtons rangés";
+    return slot === "hand" ? "Tu sors tes bâtons." : "Tu ranges tes bâtons.";
   if (op === "move" && item?.kind === "crampons")
     return slot === "worn" ? "Crampons chaussés" : "Crampons retirés";
 }
@@ -296,15 +299,18 @@ export function mountHands(row, command, refresh, openPack) {
       info.textContent = [stock.drinkName, stock.waterMl ? stock.waterMl + " ml" : "",
         stock.untreated ? "Risque de nausée" : "", stock.massG ? stock.massG + " g" : ""].filter(Boolean).join(" · ");
       if (info.textContent) menu.append(info);
-      const moves = stock.moves;
+      const canMove = slot => !gear.handActivity && stock.moves.some(m => m.slot === slot && !m.error);
       const data = stock.fromSlot ? { id: item.id, fromSlot: stock.fromSlot } : { id: item.id };
-      if (moves.some(m => m.slot === "hand" && !m.error)) {
+      if (item.kind === "poles") {
+        if (canMove("hand")) option("Sortir les bâtons", item, () => run("move", { ...data, slot: "hand" }));
+        if (canMove("strap")) option("Ranger sur la fixation", item, () => run("move", { ...data, slot: "strap" }));
+      } else if (canMove("hand")) {
         sides.forEach((side, i) => {
-          if (!gear.handActivity && !gear.hands[i] && (!bothHands(stock) || !gear.hands.some(Boolean))) option("Main " + labels[side].toLowerCase(), item,
+          if (!gear.hands[i] && (!bothHands(stock) || !gear.hands.some(Boolean))) option("Main " + labels[side].toLowerCase(), item,
             () => run("move", { ...data, slot: "hand", side }));
         });
       }
-      if (!gear.handActivity && moves.some(m => m.slot === "bag" && !m.error))
+      if (canMove("bag"))
         option("Ranger dans le sac", item, () => run("move", { ...data, slot: "bag" }));
       option("Fiche de l’objet", null, () => { menu.close(); openPack(item.id); });
     } else if (hand) {
@@ -409,6 +415,11 @@ export function mountHands(row, command, refresh, openPack) {
     cells.addEventListener(type, () => clearTimeout(timer));
   return {
     menu, cancel, offer,
+    togglePoles(item) {
+      if (locked || pending || gear.handActivity) return;
+      if (item.slot === "hand") return store(item);
+      run("move", { id: item.id, slot: "hand" });
+    },
     reset() { cancel(); pending = last = null; origins = {}; menu.close(); },
     inspect(anchor, id) {
       const item = gear?.items.find(i => i.id === id);
