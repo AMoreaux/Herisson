@@ -477,9 +477,9 @@ fn snow_cover(height: f32) -> f32 {
     return mix(frame.snowpack[i/4u][i%4u],frame.snowpack[j/4u][j%4u],level-f32(i));
 }
 
-// Cold high rock retains caps even after fresh snow has melted.
+// Rocks and trails follow the same seasonal cover as the surrounding terrain.
 fn alpine_pack(height: f32) -> f32 {
-    return max(snow_cover(height),smoothstep(2780.,2890.,height));
+    return max(snow_cover(height),background_snow(smoothstep(2780.,2890.,height)));
 }
 
 fn snow_palette(day: f32, warm: vec3<f32>, illumination: f32) -> vec3<f32> {
