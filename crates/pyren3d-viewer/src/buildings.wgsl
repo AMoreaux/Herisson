@@ -105,9 +105,9 @@ fn race_shade(world: vec3<f32>, n: vec3<f32>, dye: vec3<f32>, fabric: bool) -> v
         let color = ridge_tone(dye * (fill + light + direct * 0.75) + vec3<f32>(0.008,0.011,0.029) + vec3<f32>(gloss));
         return vec4<f32>(mix(color, ridge_sky(view), fog_amount(world)), 1.);
     }
-    let light = frame.ambient.rgb + frame.bounce.rgb * max(n.y,0.) + fill
+    let light = frame.ambient.rgb + frame.bounce.rgb * max(n.y,0.) + fill*frame.night.surface
         + frame.sun_light.rgb * (0.18 + 0.82 * beam * ridge_visibility(world,n,sun));
-    return vec4<f32>(mix(dye * light + vec3<f32>(gloss), haze_color(view), fog_amount(world)), 1.);
+    return vec4<f32>(mix(dye * light + vec3<f32>(gloss*frame.night.surface), haze_color(view), fog_amount(world)), 1.);
 }
 
 @fragment
@@ -127,8 +127,9 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     if kind == 14 {
         // The car park and driveway sit above the terrain mesh.
         let pavement = race_shade(in.world,n,in.finish.rgb,true);
+        let beam = headlamp_light(in.world,n)*(in.finish.rgb+vec3<f32>(0.18));
         let shade = runner_shade(in.world,dot(n,sun),ridge_visibility(in.world,n,sun));
-        return vec4<f32>(pavement.rgb * shade, pavement.a);
+        return vec4<f32>((pavement.rgb+beam)*shade, pavement.a);
     }
     var glow = vec3<f32>(0.);
     var color = in.finish.rgb;

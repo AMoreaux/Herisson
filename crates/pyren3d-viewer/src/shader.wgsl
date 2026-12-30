@@ -2,6 +2,13 @@
 // slope colours, decorative snow, the sun's cast shadows, procedural rock
 // detail close up, and a height fog that takes the sky's colour.
 
+struct NightLight {
+    surface: f32, // diffuse light on the ground, before local lamps
+    sky: f32, // background and clouds
+    lunar_power: f32, // visible moonlight competing with stars
+    beam: f32, // directional moonlight on terrain
+}
+
 struct Frame {
     view_proj: mat4x4<f32>,
     sky_rays: mat4x4<f32>,
@@ -57,6 +64,7 @@ struct Frame {
     sky_rotation: mat4x4<f32>,
     moon: vec4<f32>,
     moon_light: vec4<f32>,
+    night: NightLight,
     camp: vec4<f32>,
     lantern: vec4<f32>,
     strike: vec4<f32>,
@@ -360,6 +368,12 @@ struct CloudMask {
     opacity: f32, // Shared by the sky and the separate star pass.
 }
 
+// These colours are already dark. Soften the lunar and cloud attenuation
+// to keep the silhouette of the peaks visible on moonless nights.
+fn night_sky_gain() -> f32 {
+    return sqrt(frame.night.sky);
+}
+
 fn cloud_mask(field: f32, height: f32) -> CloudMask {
     // Merge grazing rays into the horizon to avoid thin, flickering stripes.
     let resolved = smoothstep(0.08,0.36,height);
@@ -383,7 +397,7 @@ fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     // At night the dense underside is darker than the wisps around it.
     let wisps = 1.-smoothstep(-0.2,0.65,field);
     let moonlit = mix(vec3<f32>(0.009,0.015,0.041),vec3<f32>(0.041,0.068,0.15),wisps)
-        * (1.+0.7*lunar_power());
+        * night_sky_gain();
     let lining = (1.-smoothstep(0.,0.16,abs(field)))*max(dot(dir,frame.sun_dir.xyz),0.);
     var backlit = mix(cloud,moonlit,night()) + 0.3*frame.atmosphere.w
         + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
@@ -430,7 +444,7 @@ fn face_light(color: vec3<f32>, exposure: f32) -> vec3<f32> {
 fn ridge_tone(color: vec3<f32>) -> vec3<f32> {
     let value = dot(color,vec3<f32>(0.213,0.715,0.072));
     let cool = mix(color,value*vec3<f32>(0.70,0.87,1.06),0.40*frame.atmosphere.x);
-    return cool*frame.atmosphere.y*mix(vec3<f32>(1.0),vec3<f32>(0.14,0.22,0.42),night())
+    return cool*frame.atmosphere.y*frame.night.surface*mix(vec3<f32>(1.0),vec3<f32>(0.14,0.22,0.42),night())
         + frame.atmosphere.w*(color+0.10);
 }
 
@@ -747,7 +761,7 @@ fn inversion(world: vec3<f32>) -> vec4<f32> {
     let highlight = mix(vec3<f32>(0.11,0.13,0.22),vec3<f32>(1.,0.99,0.97),light);
     let sunlit = mix(highlight,vec3<f32>(1.,0.64,0.39),warm*(0.34+0.50*facing));
     let relief = mix(0.38,contour,above);
-    let color = mix(shade,sunlit,relief)*(1.-0.31*frame.atmosphere.x)+0.25*frame.atmosphere.w;
+    let color = mix(shade,sunlit,relief)*(1.-0.31*frame.atmosphere.x)*frame.night.sky+0.25*frame.atmosphere.w;
     return vec4<f32>(color,veil);
 }
 
@@ -844,7 +858,7 @@ fn rain_shafts(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
         }
         start += span;
     }
-    let shaft = mix(vec3<f32>(0.018,0.026,0.055),frame.ridge_mist.rgb*0.68,daylight());
+    let shaft = mix(vec3<f32>(0.018,0.026,0.055)*frame.night.sky,frame.ridge_mist.rgb*0.68,daylight());
     return mix(color,shaft+0.17*frame.atmosphere.w,0.66*(1.-exp(-0.00052*rain*depth)));
 }
 
@@ -861,7 +875,7 @@ fn through_valley(source: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
         let light = smoothstep(-0.12,0.21,sun.y);
         let gold = frame.ridge_rim.w;
         let facing = smoothstep(0.39,1.,dot(ray,sun));
-        let shade = mix(vec3<f32>(0.009,0.017,0.048),vec3<f32>(0.34,0.47,0.71),light);
+        let shade = mix(vec3<f32>(0.035,0.05,0.11),vec3<f32>(0.34,0.47,0.71),light);
         let pearl = mix(vec3<f32>(1.,0.98,0.90),vec3<f32>(1.,0.54,0.29),gold);
         var beam = 0.;
         if sun.y > 0. && frame.atmosphere.x < 0.96 {
@@ -869,7 +883,7 @@ fn through_valley(source: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
                 *smoothstep(0.,0.09,sun.y)*(1.-smoothstep(0.66,0.96,frame.atmosphere.x));
         }
         let lit = (0.43+0.39*beam)*smoothstep(-0.42,0.35,upper.z);
-        let cloud = mix(shade,pearl,lit*(1.-night()))+0.22*frame.atmosphere.w;
+        let cloud = mix(shade,pearl,lit*(1.-night()))*frame.night.sky+0.22*frame.atmosphere.w;
         let shafts = sun_air(cloud,ray,upper.y);
         let paint = mix(cloud,shafts,0.54*beam)+pearl*beam*facing*(0.07+0.11*gold);
         let alpha = low.a+(1.-low.a)*upper.x;
@@ -936,13 +950,13 @@ fn convective_clouds(color: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
         let light = smoothstep(-0.74,0.83,dot(normal,frame.sun_dir.xyz)+p.y*0.76);
         let tint = mix(vec3<f32>(0.49,0.57,0.68),vec3<f32>(1.0,0.98,0.94),light+texture*0.25);
         let opacity = (1.-smoothstep(-0.10,0.07,edge)) * (0.52+0.38*cloud.w);
-        sky = mix(sky,tint,opacity);
+        sky = mix(sky,tint*frame.night.sky,opacity);
     }
     return sky;
 }
 
-// Keep the brighter navigation palette on the terrain. Above the ridges
-// a clear patch quickly deepens to indigo, even on a partly cloudy night.
+// Above the ridges a clear patch quickly deepens to indigo, even on a
+// partly cloudy night. Keep the terrain's fog colour at the horizon.
 fn sky_background(dir: vec3<f32>) -> vec3<f32> {
     var base: vec3<f32>;
     if cretes() { base = ridge_sky(dir); } else { base = sky_gradient(dir); }
@@ -950,7 +964,7 @@ fn sky_background(dir: vec3<f32>) -> vec3<f32> {
     if dark <= 0. { return base; }
     let rim = exp(-7.*max(0.,dir.y));
     let blue = mix(vec3<f32>(0.002,0.004,0.018),vec3<f32>(0.053,0.082,0.17),rim);
-    return mix(base,blue*(1.+0.6*lunar_power())+0.30*frame.atmosphere.w,dark);
+    return mix(base,blue*night_sky_gain()+0.30*frame.atmosphere.w,dark);
 }
 
 @fragment
@@ -1360,7 +1374,7 @@ fn lake_view(world: vec3<f32>, ray: vec3<f32>, spread: f32) -> vec3<f32> {
     let rock = stone*mix(vec3<f32>(0.5,0.61,0.89),vec3<f32>(2.4,2.1,1.8),direct);
     let ridge = mix(rock,vec3<f32>(0.31,0.38,0.52)+0.63*direct,snow);
     let lit = ridge_tone(alpenglow(ridge,h,sun.y,incidence,1.,snow));
-    let silver = lunar_power()*snow*max(0.,dot(n,frame.moon.xyz));
+    let silver = frame.night.beam*snow*max(0.,dot(n,frame.moon.xyz));
     let face = ridge_haze(lit+silver*vec3<f32>(0.29,0.36,0.47),d);
     let cliff = face*vec3<f32>(0.72,0.87,1.04);
     if best >= spread { return cliff; }
@@ -1947,7 +1961,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     }
     ground *= 1.-vec3<f32>(1.,0.92,0.78)*shelter*(1.-0.42*snow);
     let beam = headlamp_light(world,n) * (vec3<f32>(0.43) + min(ground,vec3<f32>(0.72)));
-    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world)+beam,dist);
+    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world),dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
     let width = max(fwidth(world.y),0.1);
@@ -1997,6 +2011,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         }
         local_lake = mask.r;
     }
+    // The worn path replaces the ground colour, but still receives the lamp.
+    ground += beam*(1.-atlas);
     let chip_weight = close*(1.-smoothstep(0.015,0.069,pixel))*(1.-snow)
         *smoothstep(0.52,0.84,n.y)*(1.-0.76*path_cover);
     if chip_weight > 0.01 && diorama() < 0.5 {
@@ -2645,8 +2661,7 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     let k = coverage_photo * (1. - max(0.32 * rock_detail, 0.58 * wall));
     lit = mix(lit, rock * light * (0.52 - 0.09 * wall), coverage_photo * max(rock_detail, wall));
     lit = alpenglow(mix(lit, mix(photo_lit,snow_lit*light,fresh), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
-        + moonlight(in.world,geo_n,snow)+camp_light(in.world)
-        + headlamp_light(in.world,geo_n)*(vec3<f32>(0.40)+mix(color,photo_rgb,k));
+        + moonlight(in.world,geo_n,snow)+camp_light(in.world);
 
     lit *= contrast;
     if frame.photo_gain.w > 0. {
@@ -2777,6 +2792,8 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
             lit = mix(lit, granite * granite * light, gravel * 0.87);
         }
     }
+    // Apply the beam after path and rock replacement, before contact shading.
+    lit += headlamp_light(in.world,geo_n)*(vec3<f32>(0.40)+mix(color,photo_rgb,k));
     lit *= tread;
     var contact_dist = dist;
     if school { contact_dist = distance(in.world.xz,frame.contact.xy); }
