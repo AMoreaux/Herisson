@@ -32,6 +32,22 @@ pub fn depth_delta(view_proj: Mat4) -> Vec4 {
     view_proj.row(2) - view_proj.row(3)
 }
 
+/// Map (ndc.x, ndc.y, 1) to a world direction. Inverting the full matrix
+/// and subtracting a kilometre-scale eye loses pixels as the camera moves.
+#[cfg(any(target_arch = "wasm32", test))]
+pub fn sky_rays(view_proj: Mat4) -> Mat4 {
+    // The perspective rows are the camera axes scaled by the focal lengths.
+    // Undo those scales and use the forward axis that gives clip.w.
+    let right = view_proj.row(0).truncate();
+    let up = view_proj.row(1).truncate();
+    Mat4::from_cols(
+        (right / right.length_squared()).extend(0.),
+        (up / up.length_squared()).extend(0.),
+        view_proj.row(3).truncate().extend(0.),
+        Vec4::W,
+    )
+}
+
 /// View-projection of the viewer camera, shared by the GPU, the labels, the
 /// track and photo overlays, and click-to-terrain picking (through its
 /// inverse). Left-handed so that east is on the right when looking north.
@@ -116,6 +132,29 @@ mod tests {
     fn venasque_eye() -> Vec3 {
         let eye = world(VENASQUE.0, VENASQUE.1, VENASQUE.2);
         eye + Vec3::Y * 1.7
+    }
+
+    #[test]
+    fn sky_rays_stay_aligned_with_stars_while_walking() {
+        let eye = Vec3::new(2300., 2100., 7000.);
+        for aspect in [1504. / 822., 390. / 844.] {
+            for near in [0.055, 0.075, 0.4, 50.] {
+                for step in 0..60 {
+                    let position = eye + Vec3::X * (step as f32 * 0.02);
+                    let vp = camera_view_proj(position, 82., 5., 55., aspect, near, 80_000.);
+                    for (x, y) in [(0., 0.), (0.43, 0.65), (-1., 1.)] {
+                        let ray = (sky_rays(vp) * Vec4::new(x, y, 1., 0.)).truncate();
+                        // The star pass projects a direction with w = 0.
+                        let clip = vp * ray.normalize().extend(0.);
+                        let error = (clip.x / clip.w - x).abs().max((clip.y / clip.w - y).abs());
+                        assert!(
+                            error < 1e-6,
+                            "step {step}, near {near}, aspect {aspect}, error {error}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
