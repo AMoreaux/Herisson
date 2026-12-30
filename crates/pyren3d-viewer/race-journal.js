@@ -446,10 +446,6 @@ const symbols = {
   weather: "M6 15a5 5 0 0 1 0-10 7 7 0 0 1 13 3 4 4 0 0 1 0 7H6 M8 18l-1 3 M13 18l-1 3 M18 18l-1 3",
   warning: "M12 3 1 21h22z M12 9v5 M12 17v.5",
   decision: "M9 5a4 4 0 1 1 6 5q-3 1-3 5 M12 19v1",
-  expand: "M4 10V4h6 M14 4h6v6 M4 14v6h6 M14 20h6v-6",
-  collapse: "M10 4v6H4 M14 4v6h6 M4 14h6v6 M20 14h-6v6",
-  minimize: "M5 12h14",
-  plus: "M5 12h14 M12 5v14",
 };
 function icon(key) {
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbols[key] ?? symbols.warning}"/></svg>`;
@@ -502,32 +498,47 @@ export function mountSectorJournals(root, entries, action) {
       if (!ongoing.length) cell.textContent = "Aucun événement enregistré";
       return;
     }
-    const details = document.createElement("details");
-    const summary = document.createElement("summary");
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    const sector = row.cells[0].textContent;
     const count = events.length + (events.length === 1 ? " événement" : " événements");
-    summary.textContent = "Journal · " + count;
+    trigger.textContent = "Journal · " + count;
+    trigger.setAttribute("aria-label", sector + " · " + trigger.textContent);
+    trigger.onclick = () => showSectorJournal(trigger, sector, events, action);
+    cell.append(trigger);
     const highlight = events.find(e => e.episodeLabel) ?? events.find(isAlert) ??
       events.find(e => e.tags.includes("decisions"));
-    if (highlight) summary.textContent += " · " + highlight.text;
-    summary.setAttribute("aria-label", row.cells[0].textContent + " · " + summary.textContent);
-    details.append(summary);
-    cell.append(details);
-    details.addEventListener("toggle", () => {
-      if (!details.open || details.querySelector(".jr")) return;
-      const log = document.createElement("div");
-      log.className = "jr";
-      log.dataset.size = "full";
-      log.innerHTML = `<ol tabindex="0" aria-label="Journal du secteur ${i + 1}">${events
-        .map(e => entryMarkup(e, action, true)).join("")}</ol>`;
-      if (action) log.addEventListener("click", event => {
-        const button = event.target.closest("button[data-entry]");
-        if (!button) return;
-        const entry = events.find(e => e.id === button.dataset.entry);
-        if (entry) action.activate(entry);
-      });
-      details.append(log);
-    });
+    if (highlight) cell.append(" · " + highlight.text);
   });
+}
+
+function showSectorJournal(trigger, sector, events, action) {
+  const title = "Journal · " + sector;
+  const dialog = document.createElement("dialog");
+  dialog.className = "jr jr-sector";
+  dialog.dataset.size = "full";
+  dialog.setAttribute("aria-label", title);
+  dialog.innerHTML = `<div class="jr-head"><h3 class="jr-title">${escape(title)}</h3>
+    <button type="button" autofocus>Fermer</button></div>
+    <ol tabindex="0" aria-label="Événements du secteur">${events
+      .map(e => entryMarkup(e, action, true)).join("")}</ol>`;
+  // Keep the report's Escape and playback shortcuts out of the nested dialog.
+  for (const key of ["keydown", "keyup"]) dialog.addEventListener(key, e => e.stopPropagation());
+  dialog.onclick = event => {
+    event.stopPropagation();
+    const button = event.target.closest("button");
+    if (!button) return;
+    dialog.close();
+    if (button.dataset.entry) {
+      const entry = events.find(e => e.id === button.dataset.entry);
+      if (entry) action.activate(entry);
+    }
+  };
+  dialog.onclose = () => dialog.remove();
+  trigger.closest(".plan-sectors").append(dialog);
+  trigger.focus({ preventScroll: true });
+  dialog.showModal();
 }
 
 // One instance per race, rebuilt from the authoritative history. No timers,
@@ -541,8 +552,11 @@ export function mountJournal(host, { categories, actionFor, activate, initial = 
   host.classList.add("jr");
   host.setAttribute("aria-label", "Journal de course");
   host.innerHTML = `<div class="jr-head">
-    <button type="button" class="jr-title">${icon("log")}Journal <span class="jr-count"></span></button>
-    <button type="button" data-size="mini"></button><button type="button" data-size="full"></button>
+    <h3 class="jr-title">${icon("log")}Journal <span class="jr-count"></span></h3>
+    <select class="rh-compact" aria-label="Vue du journal">
+      <option value="mini">Priorité</option><option value="compact">Récents</option>
+      <option value="full">Historique</option>
+    </select>
     </div>
     <div class="jr-tabs" role="group" aria-label="Filtrer le journal">
       ${["all", ...categories].map((k) => `<button type="button" data-category="${k}">${filters[k]}</button>`).join("")}
@@ -551,28 +565,25 @@ export function mountJournal(host, { categories, actionFor, activate, initial = 
     <span class="jr-announce" role="status"></span>`;
   const q = (s) => host.querySelector(s);
   const list = q("ol");
+  const picker = q("select");
   function resize(next) {
     mode = next;
     host.dataset.size = mode;
-    const full = mode === "full",
-      mini = mode === "mini";
-    q(".jr-tabs").hidden = !full || (document.body.hasAttribute("data-mobile") && !host.closest("#solo-live, #solo-results"));
-    q(".jr-title").setAttribute("aria-expanded", String(full));
-    for (const [k, glyph, hint] of [
-      ["mini", mini ? "plus" : "minimize", mini ? "Afficher les derniers événements" : "Réduire le journal"],
-      [
-        "full",
-        full ? "collapse" : "expand",
-        full ? "Revenir aux derniers événements" : "Ouvrir tout le journal",
-      ],
-    ]) {
-      const button = q("[data-size=" + k + "]");
-      button.innerHTML = icon(glyph);
-      button.title = hint;
-      button.setAttribute("aria-label", hint);
-    }
+    picker.value = mode;
+    q(".jr-tabs").hidden = mode !== "full" ||
+      (document.body.hasAttribute("data-mobile") && !host.closest("#solo-live, #solo-results"));
     draw(true);
   }
+  picker.onchange = () => {
+    if (mode === "full")
+      for (const e of shownEntries(entries, mode, category)) {
+        if (e.tone === "critical") {
+          read.add(e.id);
+          e.read = true;
+        }
+      }
+    resize(picker.value);
+  };
   function draw(reset = false) {
     const full = mode === "full";
     const visible = shownEntries(entries, mode, category);
@@ -609,24 +620,6 @@ export function mountJournal(host, { categories, actionFor, activate, initial = 
     } else if (b.dataset.category) {
       category = b.dataset.category;
       draw(true);
-    } else {
-      const next = b.dataset.size || "full";
-      if (mode === "full")
-        for (const e of shownEntries(entries, mode, category)) {
-          if (e.tone === "critical") {
-            read.add(e.id);
-            e.read = true;
-          }
-        }
-      resize(mode === next ? "compact" : next);
-    }
-  });
-  host.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && mode === "full" && !host.closest("#solo-live, #solo-results")) {
-      event.preventDefault();
-      event.stopPropagation();
-      resize("compact");
-      q(".jr-title").focus();
     }
   });
   resize(initial);

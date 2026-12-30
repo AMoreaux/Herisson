@@ -25,7 +25,9 @@ Pour changer d’activité, repasse par l’accueil. Quitter Aventure enregistre
 
 En Découverte, choisis **S’asseoir** près des commandes de caméra pour faire une pause à ta position sur la terre ferme. Glisse pour regarder autour de toi. Les commandes disparaissent après quelques secondes. Clique ou touche le paysage pour les retrouver. Le soleil avance par défaut d’une minute par seconde (×60). Choisis ×1 pour le temps réel ou ×600 pour voir une heure passer en six secondes.
 
-**Se relever** ou **Échap** rétablit la caméra et le réglage de lumière précédents. La pause suspend la marche et ses compteurs. Seul l’éclairage accélère, pour laisser observer le paysage sans modifier la météo ni les simulations de course.
+À l’arrêt, **Bivouac** ouvre les commandes de la tente. **Retour au paysage** ou **Échap** te ramène aux commandes de la pause. **Mesures** affiche les données de ta marche sans déplacer la barre de commandes.
+
+**Se relever** ou **Échap** depuis la pause rétablit la caméra et le réglage de lumière précédents. La pause suspend la marche et ses compteurs. Seul l’éclairage accélère, pour laisser observer le paysage sans modifier la météo ni les simulations de course.
 
 Dans **Réglages**, **Ambiance de la vallée** règle le vent, les feuillages, la pluie, le clapotis des lacs et les chants synthétisés. Le volume est mémorisé sur cet appareil, indépendamment des cours d’eau et de la faune. Le navigateur a besoin d’un clic, d’un toucher ou d’une touche pour démarrer le son.
 
@@ -47,11 +49,13 @@ Sur ces 12 boucles, le jeu remplit les contenants et remplace les portions conso
 
 **Compétitions** regroupe les courses privées et le partage de parcours.
 
-**Athlète** réunit les mesures, les neuf aptitudes sur 100 et la frise des zones cardiaques. Modifie les valeurs sur place ou utilise les boutons Strava et COROS pour comparer les estimations de tes activités. Les modifications partagent un seul brouillon. « Enregistrer » et « Annuler » apparaissent dès qu’une valeur change et disparaissent si tu rétablis les valeurs de départ.
+**Athlète** réunit les mesures, les neuf aptitudes sur 100 et la frise des zones cardiaques. Modifie les valeurs sur place ou utilise les boutons Strava et COROS pour comparer les estimations de tes activités. Choisis **Saisie manuelle** pour revenir aux champs du profil. Sélectionner à nouveau le même service conserve la comparaison. Les modifications partagent un seul brouillon. « Enregistrer » et « Annuler » apparaissent dès qu’une valeur change et disparaissent si tu rétablis les valeurs de départ.
 
 Sous la frise, **Sudation et estimations** affiche ta VO₂max en altitude et tes allures en zone 2. Laisse le taux de transpiration sur **Auto** si tu ne l’as jamais mesuré. Si tu saisis ton taux en litres par heure, précise la température ressentie et l’intensité de l’effort lors de cette mesure. Le jeu adapte ensuite les pertes en eau aux conditions de chaque sortie. Efface le taux pour revenir au calcul automatique.
 
 Dans **Mon sac**, ouvre **Alimentation**. Sur téléphone, passe du catalogue à **Mon sac** pour afficher le contenu et les réglages. Choisis ta réserve de glucides au départ. Le choix s’applique à la prévision et à la simulation de cette course. À la prochaine préparation, tu retrouves la valeur initiale de ton profil. Les vivres dans le sac se règlent séparément.
+
+Dans le profil en jeu, sous **Physiologie**, le champ **Stock personnalisé** permet de saisir une réserve en grammes. Efface la valeur pour retrouver le niveau de glucides choisi.
 
 Avec ton accord, le compte synchronise aussi le sexe et les zones cardiaques. Les modes **Réserve**, **% FC max** et **Personnalisées** sont conservés avec les cinq limites en bpm pour le dernier mode. Pour reprendre d’anciens réglages locaux, ouvre la fiche sur l’appareil qui les possède. Les valeurs déjà enregistrées sur le compte restent prioritaires, y compris « Non renseigné » et « Réserve ». Ces données restent privées et ne figurent pas sur le dossard.
 
@@ -72,7 +76,7 @@ cargo run -p pyren3d-terrain --example home_routes -- --catalogue > crates/pyren
 
 Sur téléphone et sur ordinateur, la préparation solo comporte trois étapes. Sur téléphone, **Carte** et **Préparation** permettent de passer du tracé au formulaire sans changer d’étape.
 
-1. **Parcours** rassemble la distance, le dénivelé et la météo. Choisis les conditions de départ ou un scénario évolutif sur 48 h dans le même sélecteur. **Modifier** ouvre les itinéraires et le tracé sur mesure. **Filtres et tri** affine la liste par durée, dénivelé, altitude, difficulté, matériel, type de destination ou accès à l’eau.
+1. **Parcours** rassemble la distance, le dénivelé et la météo. Choisis les conditions de départ ou un scénario évolutif sur 48 h dans le même sélecteur. **Modifier** ouvre les itinéraires et le tracé sur mesure. **Filtres et tri** ouvre une fenêtre dédiée pour laisser la liste accessible sur téléphone. Affine ta recherche par durée, dénivelé, altitude, difficulté, matériel, type de destination ou accès à l’eau. Le nombre de parcours se met à jour immédiatement. **Voir les parcours**, la croix ou Échap reviennent à la liste avec tes critères. **Réinitialiser** efface aussi la recherche, le type de trajet et le tri, en gardant le point de départ.
 2. **Mon sac** permet de choisir chaque article ou de compléter le sac avec un kit facultatif. **Terminé** conserve les modifications pour la préparation en cours. **Annuler** ou Échap rétablit le contenu à l’ouverture du catalogue. Seul le lancement enregistre le sac.
 3. **Départ** affiche la prévision avant les réglages. Choisis le mode de décision et la vitesse de lecture. Dans **Effort par secteur**, glisse directement sur le profil pour créer une portion. Déplace ensuite les poignées, scinde ou fusionne les secteurs et ajuste leur intensité. La liste donne accès à toutes les portions et au réglage de celle que tu as choisie. **Annuler** revient au découpage précédent. **Options de simulation** regroupe les imprévus, la frontale et les réglages personnalisés disponibles. **Stratégie** revient à la vue d’ensemble.
 
@@ -98,13 +102,15 @@ Sur ordinateur, le contenu reste visible à côté du catalogue. Sur téléphone
 
 Les kits ajoutent uniquement les références absentes et conservent les quantités déjà choisies. Ils ne garantissent pas la présence du matériel technique.
 
+Avant le départ en mode Trail, tu peux aussi ouvrir **Mon sac** depuis la vue 3D. **Matériel** affiche directement les modèles et leur poids. Les choix **Ne pas emporter** restent en retrait pour repérer les pièces déjà sélectionnées. Fais défiler la liste pour accéder aux kits, à l’eau, à la nutrition puis aux vêtements. **Enregistrer** applique les modifications au sac, **Annuler** les abandonne. Cet éditeur est indisponible pendant la course et en Découverte.
+
 ### Vérifier la nuit et le sac au départ
 
 À l’étape **Départ**, la projection utilise ton profil, le tracé et l’intensité choisie. Elle additionne les périodes entre coucher et lever du soleil à l’heure simulée du massif. Si la projection s’arrête avant l’arrivée, la durée de nuit reste inconnue. La luminosité de la vue 3D peut rester fixe pendant que l’horloge avance.
 
 Le résumé indique l’eau prévue à l’arrivée ou au point d’arrêt et précise le nombre de remplissages simulés aux sources et aux refuges. Le bandeau du sac indique le stock au départ. Un remplissage peut donc compenser les gorgées consommées en chemin.
 
-En cas de froid prévu, **Revoir les vêtements** reste près du bouton de départ, même sur téléphone. Tu peux ajouter une polaire ou une doudoune et la cocher **Porté au départ**. Le calcul se met à jour sans perdre ta stratégie. **Détails de l’isolation** donne les valeurs en clo au point haut, estimées pour un effort en zone 2.
+En cas de froid prévu, **Revoir les vêtements** reste près du bouton de départ, même sur téléphone. Tu peux ajouter une polaire ou une doudoune et la cocher **Porté au départ**. Le calcul se met à jour sans perdre ta stratégie. La prévision et la rubrique des vêtements indiquent directement l’isolation portée et le minimum simulé en clo au point haut, pour un effort en zone 2.
 
 Avec les **Imprévus** activés, compare cette durée à l’autonomie de la frontale dans le mode choisi. Chaque rechange ajoute une charge complète. La frontale s’allume et s’éteint automatiquement au passage de la nuit et du jour. Vérifie aussi le remplacement des piles à la panne. La prévision ne tient pas compte des futurs incidents, des arrêts pour changer les piles ni des ralentissements dus à l’éclairage.
 
@@ -180,7 +186,7 @@ Sur la boucle de Villamuerta, vérifier que le D− progresse dès la première 
 
 ### Exploration libre sur ordinateur
 
-En survol, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Le carnet naturaliste reste accessible avec Maj + N. Le paysage reste illustré. Les préférences proposent un mode Automatique ou cinq niveaux de qualité, d’Économe à Ultra.
+En survol, les commandes des traces, des sentiers, des joueurs et du profil sont directement accessibles à gauche. Le carnet naturaliste reste accessible avec Maj + N. Le paysage reste illustré. Les préférences proposent un mode Automatique ou cinq niveaux de qualité, d’Économe à Ultra.
 
 La météo se choisit pendant la préparation ou en exploration libre. En survol, ouvrir « Météo » à côté de « Réglages ». À pied en exploration, ouvrir « Commandes », cliquer sur la température puis sur « Modifier la météo ».
 

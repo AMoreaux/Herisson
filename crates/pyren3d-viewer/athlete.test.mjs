@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { moveStart, zoneRows } from "./heart-zones.js";
 import { athleteIdentity, avatars, avatarIcon } from "./race-avatar.js";
-import { canPrefill, identityMarkup, mountAthlete, portrait } from "./athlete.js";
+import { canPrefill, identityMarkup, mountAthlete, portrait, showManualForm } from "./athlete.js";
 
 const starts = [94, 113, 140, 150, 169];
 
@@ -116,6 +116,21 @@ test("the sheet waits for the account event without polling and ignores events a
     assert.equal(opens, 1);
     opens = 0;
   }
+});
+
+test("manual entry focuses weight from the keyboard, scrolls on tap and leaves typing alone", () => {
+  const actions = [];
+  const form = {
+    scrollIntoView: () => actions.push("scroll"),
+    querySelector: selector => ({ focus: () => actions.push(selector) }),
+  };
+  showManualForm(form, { isTrusted: false, detail: 0 });
+  assert.deepEqual(actions, []);
+  showManualForm(form, { isTrusted: true, detail: 1 });
+  assert.deepEqual(actions, ["scroll"]);
+  actions.length = 0;
+  showManualForm(form, { isTrusted: true, detail: 0 });
+  assert.deepEqual(actions, ["scroll", "#pf-mass"]);
 });
 
 test("login prefill only targets a pristine sheet for the verified account", () => {

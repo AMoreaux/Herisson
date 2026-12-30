@@ -573,25 +573,21 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
     let stock = super::profile::parse_number(&d.stock)
         .ok()
         .flatten()
-        .filter(|_| d.advanced)
         .unwrap_or_else(|| d.carbs.preset_g(p));
     left.push_str(&format!(
-            r#"<div class="pf-field"><span class="pf-label" id="pf-carbs-title">Disponibilité en glucides au départ</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-carbs-title">{carbs}</div><p class="pf-stock">Stock de départ : <span id="pf-stock-value">{stock:.0} g</span> · <button type="button" class="pf-link" data-pf="advanced" aria-expanded="{adv}">Avancé ›</button> <span class="pf-badge is-hyp">Hypothèse</span></p></div>"#,
-            adv = d.advanced,
-        ));
-    if d.advanced {
-        left.push_str(&field_markup(
-            Field::Stock,
-            "Stock de glycogène au départ",
-            "g",
-            &d.stock,
-            e,
-            None,
-            None,
-            &format!("{:.0}", d.carbs.preset_g(p)),
-            None,
-        ));
-    }
+            r#"<div class="pf-field"><span class="pf-label" id="pf-carbs-title">Disponibilité en glucides au départ</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-carbs-title">{carbs}</div><p class="pf-stock">Stock de départ : <span id="pf-stock-value">{stock:.0} g</span> <span class="pf-badge is-hyp">Hypothèse</span></p></div>"#,
+    ));
+    left.push_str(&field_markup(
+        Field::Stock,
+        "Stock personnalisé (laisser vide pour utiliser le niveau choisi)",
+        "g",
+        &d.stock,
+        e,
+        None,
+        None,
+        &format!("{:.0}", d.carbs.preset_g(p)),
+        None,
+    ));
     left.push_str(&sweat_markup(d, e));
     let sliders = super::athlete_ui::controls(d.aptitudes);
     let overview = d.validate(true).map_or_else(
@@ -676,7 +672,7 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
         html.push_str(&format!(
             r#"<label class="runner-szone">Effort pendant le test<select id="pf-szone">{options}</select></label>
             </div>
-            <details><summary>Comment mesurer mon taux ?</summary><p>Pèse-toi avant et après une heure d’effort. Ajoute les litres bus aux kilos perdus. Par exemple, 0,5 kg perdu et 0,3 L bu donnent 0,8 L/h.</p></details>"#
+            <p><strong>Comment mesurer mon taux ?</strong> Pèse-toi avant et après une heure d’effort. Ajoute les litres bus aux kilos perdus. Par exemple, 0,5 kg perdu et 0,3 L bu donnent 0,8 L/h.</p>"#
         ));
         return html;
     }
@@ -941,7 +937,6 @@ mod tests {
         assert!(!base.contains("Avant le ravitaillement") && base.contains("Position actuelle"));
         d.carbs = Carbs::Low;
         assert_eq!(base, sheet_estimates(&d, Some(1850.0)));
-        d.advanced = true;
         d.stock = "650".into();
         let html = sheet_markup(&view(&d, Role::Visitor));
         for removed in ["Nutrition", "pf-stock", r#"data-pf="carbs""#, "Glycogène"] {
@@ -954,6 +949,8 @@ mod tests {
         let mut d = draft();
         let html = sheet_markup(&view(&d, Role::Visitor));
         assert!(html.contains(r#"placeholder="Auto""#));
+        assert!(html.contains("Comment mesurer mon taux ?"));
+        assert!(!html.contains("<details"));
         assert!(html.contains(r#"id="pf-sweat-conditions" hidden"#));
         assert!(html.contains(r#"<option value="2" selected>Z2 · Facile"#));
         d.sweat_rate = "0,8".into();
@@ -1072,6 +1069,8 @@ mod tests {
         assert!(html.contains("pf-tab-coros"));
         assert_eq!(html.matches(">Estimer<").count(), 2);
         assert!(html.contains(r#"data-v="normal" aria-checked="true""#));
+        assert!(html.contains(r#"id="pf-stock""#));
+        assert!(!html.contains("aria-expanded"));
         assert!(html.contains("Stock de départ : <span id=\"pf-stock-value\">540\u{202f}g</span>"));
         assert!(html.contains("Hypothèse"));
         assert!(html.contains("Sur cet appareil uniquement"));

@@ -103,7 +103,7 @@ test("solo sectors show measured times when the forecast was unavailable", () =>
   const html = measuredSectors(report, String);
   assert.match(html, /data-passage-s="512"/);
   assert.match(html, /<td>212<\/td><td>512<\/td>/);
-  assert.doesNotMatch(html, /Prévu|Écart/);
+  assert.doesNotMatch(html, /Prévu|Écart|<details|<summary/);
   assert.equal(measuredSectors({ ...report, completed: false }, String), "");
   assert.equal(measuredSectors({ ...report, comparison: { planned: report.actual } }, String), "");
 });
@@ -137,6 +137,7 @@ test("solo saves and private race results show only recorded thermal exposure an
   assert.match(race, /Chaleur.*0:01:02.*62 %/s);
   assert.match(race, /Froid.*0:02:00.*71,1 %/s);
   assert.match(race, /Pics par secteur.*1,25 km.*1,4 %.*42 %.*2 km.*71,1 %.*62 %/s);
+  assert.doesNotMatch(race, /<details|<summary/);
   assert.equal(thermalRecap(thermalHistory, thermalSectors), race);
   assert.doesNotMatch(thermalRecap(thermalHistory), /Pics par secteur/);
   assert.doesNotMatch(soloSummary(report, String), /Thermique/);

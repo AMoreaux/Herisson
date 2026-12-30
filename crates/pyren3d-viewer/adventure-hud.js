@@ -1,4 +1,3 @@
-import { sheetGrip, sheetStep } from "./mobile.js";
 import { tentOverlay } from "./tent-view.js";
 import { dreamOverlay } from "./dream.js";
 import { stories } from "./parentheses.js";
@@ -220,8 +219,8 @@ export function adventurePanorama(viewport) {
 
   return (state, blocked) => {
     if (!panoramaReady(state) || blocked || document.hidden || document.querySelector(
-      "#av-tutorial[data-mode=playing], #av-tutorial[data-mode=welcome], dialog[open], :is(:popover-open), #credits-box[open], #race-hud :focus-visible, #av-quick :focus-visible, " +
-      "#rh-navigation > .rh-fold[aria-expanded=true] ~ #rh-stats-info :is(#av-expedition, #party-actions):not([hidden]), " +
+      "#av-tutorial[data-mode=playing], #av-tutorial[data-mode=welcome], dialog[open], :is(:popover-open), #race-hud :focus-visible, #av-quick :focus-visible, " +
+      "#rh-navigation > #rh-stats-info :is(#av-expedition, #party-actions):not([hidden]), " +
       "#rh-sheet-body:not([hidden]) #rh-field:not([data-inactive]) :is(#av-expedition, #party-actions):not([hidden]), " +
       "#viewport:active, #help:not([hidden]), #fiche:not([hidden]), #trail-card:not([hidden]), " +
       "#reglages-drawer:not([hidden]), #rh-readings:not([hidden]) .is-strained, " +
@@ -259,63 +258,8 @@ export const adventureHelp = `
     <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste.</dd>
   </dl>`;
 
-// A tap toggles the last open view. A long swipe crosses both stops.
-export function adventureStep(step, dy, restoreDrawer) {
-  if (!dy) return step ? 0 : restoreDrawer ? 2 : 1;
-  if (Math.abs(dy) >= 120) return dy > 0 ? 2 : 0;
-  return sheetStep(step, dy);
-}
-
-// Folding the sheet never sends a simulation command.
-export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
-  const grip = document.createElement("button");
-  grip.id = "rh-grip";
-  // Pointerup already moves the sheet. A synthetic click at the old position
-  // could activate the history button underneath, especially with reduced motion.
-  grip.ontouchend = event => event.preventDefault();
-  grip.type = "button";
-  grip.setAttribute("aria-controls", content.id);
-  grip.title = "Glisser pour ajuster le panneau ou toucher pour le replier et le rouvrir";
-  grip.innerHTML = `<span><i id="rh-mini-recording" hidden></i>${icon("trail")}<b id="rh-mini-distance"></b></span>
-    <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
-    <time id="rh-trip-time" hidden></time><span id="rh-map-state">État</span>
-    <b id="rh-mini-speed" title="Vitesse et pente"></b>${icon("arrow")}`;
-  sheet.prepend(grip);
-  let restore = "";
-  function fold(closed) {
-    content.hidden = closed;
-    grip.setAttribute("aria-expanded", String(!closed));
-    if (closed) grip.setAttribute("aria-describedby", "rh-mini-recording rh-mini-distance rh-mini-hr rh-mini-speed");
-    else grip.removeAttribute("aria-describedby");
-    grip.setAttribute("aria-label", closed ? "Afficher les jauges et les actions" : "Replier les jauges et les actions");
-    viewport.toggleAttribute("data-sheet", !closed);
-  }
-  sheetGrip(grip, dy => {
-    const gauges = content.querySelector(".rh-stats:not([data-inactive])");
-    const open = gauges && !content.hasAttribute("data-compact");
-    const step = content.hidden ? 0 : open ? 2 : 1;
-    const next = adventureStep(step, dy, restore);
-    if (step === next) return;
-    const top = sheet.getBoundingClientRect().top;
-    if (step > 0) restore = open ? "state" : "";
-    if (gauges && next) {
-      content.removeAttribute("data-minimal");
-      content.toggleAttribute("data-compact", next === 1);
-    }
-    fold(next === 0);
-    panel(next === 2 ? restore || "state" : "");
-    content.scrollTop = 0;
-    sheet.style.translate = "";
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const offset = top - sheet.getBoundingClientRect().top;
-      sheet.animate([{ translate: "0 " + offset + "px" }, { translate: "none" }], {
-        duration: 180, easing: "ease-out",
-      });
-    }
-  }, dy => {
-    sheet.style.translate = dy ? "0 " + Math.max(-18, Math.min(-dy, sheet.offsetHeight - grip.offsetHeight)) + "px" : "";
-  });
-  // The terrain and the map share gauges, but not the drawer position.
+// Keep the map clear and restore the previous view and its scroll position on return.
+export function adventureSheet(sheet, content, viewport, pages) {
   let saved;
   function measure() {
     if (!saved) return;
@@ -330,38 +274,21 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   function map(active) {
     if (active === !!saved) return;
     if (active) {
-      const current = drawer();
-      saved = {
-        closed: content.hidden, restore, scroll: content.scrollTop,
-        drawer: ["state", "stats"].includes(current) ? current : "",
-      };
-      restore = "state";
-      if (current !== "state" || content.hidden) {
-        panel();
-        fold(true);
-      }
+      saved = { index: pages.current, scroll: content.scrollTop };
+      if (pages.current !== 0) pages.show(3);
       observer.observe(sheet);
       observer.observe(viewport);
       measure();
     } else {
-      observer.disconnect();
-      delete viewport.dataset.mapWindow;
-      restore = saved.restore;
-      fold(saved.closed);
-      panel(saved.drawer);
+      pages.show(saved.index);
       content.scrollTop = saved.scroll;
-      saved = undefined;
+      reset();
     }
   }
-  function reset(active) {
+  function reset() {
     observer.disconnect();
     delete viewport.dataset.mapWindow;
     saved = undefined;
-    grip.hidden = !active;
-    restore = "";
-    content.hidden = false;
-    sheet.style.translate = "";
-    if (active) fold(false);
   }
-  return { reset, map, fold };
+  return { reset, map };
 }

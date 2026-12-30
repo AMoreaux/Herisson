@@ -87,8 +87,10 @@ test("pack presets add only missing items and preserve quantities", () => {
   assert.equal(inventory.bag.contenants.length, 0);
 });
 
-test("the route filter panel restores combined criteria after a redraw", () => {
-  const html = filterPanel({ grade:"T3", min:30, water:true, targets:["col"] },true);
+test("the dedicated route filter view restores all criteria together", () => {
+  const html = filterPanel({ grade:"T3", min:30, water:true, targets:["col"] });
+  assert.doesNotMatch(html, /<details|<summary/);
+  assert.equal(html.match(/<select class="rh-compact"/g).length, 3);
   assert.match(html,/value="T3" selected/);
   assert.match(html,/filter:min" value="30"/);
   assert.match(html,/filter:water" checked/);
@@ -106,7 +108,8 @@ test("solo cold forecast links to warm layers even without incidents, and shows 
   assert.match(warning, /Froid prévu à 2\s350 m.*polaire ou une doudoune/);
   assert.match(warning, /data-do="fix:layer:warm".*aria-haspopup="dialog".*Revoir les vêtements/);
   assert.doesNotMatch(warning, /clo/);
-  assert.match(render(initial, 0.3), /<details><summary>Détails de l’isolation<\/summary>.*0,3 clo/);
+  assert.match(render(initial, 0.3), /Isolation insuffisante.*0,3 clo.*minimum simulé de 1 clo/);
+  assert.doesNotMatch(render(initial, 0.3), /<details|<summary/);
   assert.match(coldWarning(initial, 2350, 3), /Froid prévu en route/);
   assert.equal(coldWarning({cold:false}, 2350, 3), "");
   const layer = {type:"polaire", masse_g:240, portee_au_depart:false};

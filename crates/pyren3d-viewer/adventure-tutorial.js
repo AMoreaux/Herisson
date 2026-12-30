@@ -25,7 +25,6 @@ export function advance(p, s, event = "") {
     // A refill may have happened with the lesson suspended. During normal
     // play the HUD can still show the pre-drink volume until the next tick.
     if (p.step === 5 && p.drank && s.capacity > 0 && s.water >= s.capacity) p.step++;
-    if (event === "start") p.small = false;
     Object.assign(p, { mode: "playing", heading: j.heading, camera: s.camera, intensity: s.intensity });
     return true;
   }
@@ -135,7 +134,7 @@ export function lesson(p, s, page, touch, detail) {
           if (!detail.querySelector(flask) && detail.querySelector(".av-filters")) {
             const clear = '[data-av="clear"]';
             return ["Retrouve ta flasque", "Efface les filtres pour retrouver ta flasque.",
-              detail.querySelector(clear) ? clear : '[data-av="find-gear"]'];
+              detail.querySelector(clear) ? clear : '.av-filters [data-field="query"]'];
           }
           return ["Sélectionne ta flasque", "Dans Équipement, sélectionne ta flasque puis ouvre sa fiche.", flask];
         }
@@ -192,7 +191,6 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
   panel.setAttribute("aria-live", "polite");
   const touch = matchMedia("(pointer: coarse)");
   let key, live, page, lastStep, lastHTML, highlighted;
-  let inStorage = false, expandStorage = false;
   let owner, created = false, nearby = false, guidedMeeting = false;
   let p = fresh(), tip, expires = 0, nextTip = 0;
   function save() {
@@ -278,9 +276,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     } else if (action === "pause") {
       p.mode = "paused";
       notify("Reprends le tutoriel dans Carnet › Guide");
-    } else if (action === "fold" && inStorage) expandStorage = !expandStorage;
-    else if (action === "fold") p.small = !p.small;
-    else if (action === "dismiss") tip = null;
+    } else if (action === "dismiss") tip = null;
     else {
       if (p.mode === "choice") p.mode = "finished";
       if (action === "guide") tip = null;
@@ -313,7 +309,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     if (step !== lastStep && host === document.body && step != null) showControls?.(step);
     if (host === document.body || step == null) lastStep = step;
     let html, target;
-    const waiting = p.mode === "playing" && p.step === 9 && !p.small && distance(live) < 1000 && j.recording && !j.recording.paused;
+    const waiting = p.mode === "playing" && p.step === 9 && distance(live) < 1000 && j.recording && !j.recording.paused;
     const available = !["playing", "choice", "welcome"].includes(p.mode) || waiting;
     if (available && p.tips && host === document.body && !live.paused && (waiting || !fieldAdvice(live)) && currentTip()) {
       const [title] = advice[tip];
@@ -333,20 +329,16 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     } else if (p.mode === "playing") {
       if (page && !["book", "pack", "board", "advice", "collections", "feats", "outings"].includes(page)) return hide();
       const storage = page === "pack" && host.querySelector(storageView);
-      inStorage = !!storage;
-      if (!inStorage) expandStorage = false;
-      const folded = inStorage ? !expandStorage : p.small;
       const detail = step === 6 && dialog.open ? dialog.querySelector(loopDetail)
         : step === 5 ? storage || host.querySelector(page === "pack" ? ".av-detail" : ".hut-gift:not([hidden])") : null;
       const [title, body, selector, extra = ""] = lesson(p, live, page, touch.matches, detail?.getClientRects().length ? detail : null);
-      if ((!folded || inStorage) && selector) {
+      if (selector) {
         const matches = [...host.querySelectorAll(selector)].filter(el => el.getClientRects().length);
         target = matches.find(el => el.matches('[data-av="drink"], .av-anchor, [data-av="fill"]')) || matches[0];
       }
-      html = `<div class="trail-line"><strong>${p.step}/10 · ${title}</strong>
-        <button data-lesson="fold" aria-expanded="${!folded}" aria-label="${folded ? "Développer" : "Réduire"} le tutoriel">${folded ? "+" : "−"}</button></div>
-        ${folded ? "" : `<progress value="${p.step}" max="10" aria-label="Étape"></progress><p>${body}</p>
-          <div>${extra}${button("skip", "Passer l’étape")}${button("pause", "Suspendre le tutoriel")}</div>`}`;
+      html = `<div class="trail-line"><strong>${p.step}/10 · ${title}</strong></div>
+        <progress value="${p.step}" max="10" aria-label="Étape"></progress><p>${body}</p>
+          <div>${extra}${button("skip", "Passer l’étape")}${button("pause", "Suspendre le tutoriel")}</div>`;
     } else return hide();
     if (target !== highlighted && step === 6 && target?.closest(loopDetail) && !target.closest(".av-depart"))
       target.scrollIntoView({ block: "nearest" });

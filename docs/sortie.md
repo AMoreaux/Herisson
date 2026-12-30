@@ -14,7 +14,7 @@ En solo, le haut-parleur active les pas et le souffle. En suivi automatique, les
 
 Le bandeau reprend le nom du catalogue et précise le nom local du parcours s’il diffère. Sur téléphone, ces noms figurent dans **État** pour garder le chrono visible. Les anciennes reprises sans nom de catalogue conservent le nom local.
 
-Dans **État**, sélectionne une jauge pour comprendre sa valeur. Les **Réserves disponibles** indiquent ce qu’il te reste. Par exemple, si tes jambes ont encore 94 % de réserve, **Effort réel** indique 6 % de fatigue. Ce panneau explique d’abord ce qui limite ton allure. En mouvement, **Voir le calcul** détaille les contributions à l’effort. Le chrono continue pendant la lecture. Utilise **Pause** pour figer les valeurs. En essai, la mention « Simulation · profil fictif » rappelle quel profil sert au calcul.
+Dans **État**, sélectionne une jauge pour comprendre sa valeur. Les **Réserves disponibles** indiquent ce qu’il te reste. Par exemple, si tes jambes ont encore 94 % de réserve, **Effort réel** indique 6 % de fatigue. Ce panneau explique d’abord ce qui limite ton allure. En mouvement, la rubrique **Calcul de l’effort** détaille les contributions de chaque facteur. Le chrono continue pendant la lecture. Utilise **Pause** pour figer les valeurs. En essai, la mention « Simulation · profil fictif » rappelle quel profil sert au calcul.
 
 **Boire** indique le volume de la prochaine gorgée, puis le stock total. La dernière gorgée d’une flasque peut être plus petite. Après la prise, le jeu confirme la quantité bue et, dans **Mon sac**, la flasque utilisée. Le stock baisse immédiatement. La jauge **Hydratation** suit le bilan entre les pertes et l’eau absorbée progressivement.
 
@@ -154,7 +154,9 @@ fallback at ×50.
 
 ### Reprendre une sortie solo
 
-Sur ordinateur et mobile, choisis **Pause** puis **Sauvegarder et quitter**. Le jeu revient à l’accueil après confirmation de l’écriture sur cet appareil. Si la sauvegarde échoue, la course reste ouverte et tu peux réessayer ou choisir **Reprendre**. Sur un profil fictif, seule la reprise immédiate est possible.
+Sur ordinateur et mobile, **Pause** affiche directement les actions disponibles. Choisis **Sauvegarder et quitter** pour conserver ta progression. Le jeu revient à l’accueil après confirmation de l’écriture sur cet appareil. Si la sauvegarde échoue, la course reste ouverte et tu peux réessayer ou choisir **Reprendre**. Sur un profil fictif, seule la reprise immédiate est possible.
+
+Sur téléphone en paysage, les actions de pause restent au-dessus de l’onglet actif pour laisser les commandes de carte et de son accessibles. Dans **Carte**, elles passent dans le coin opposé à ces commandes.
 
 Si le navigateur se ferme, reviens sur **Accueil** ou **Itinéraires** avec le même compte, sur le même navigateur et le même appareil. **Reprendre ma sortie** indique le parcours, la distance et l’heure du dernier enregistrement. La course revient en pause. Vérifie la carte et les réserves, puis choisis **Reprendre**. Le temps écoulé pendant ton absence ne compte pas.
 
@@ -212,12 +214,14 @@ Le décompte reste suspendu pendant la consultation et reprend avec la course.
 ### Mobile controls
 
 Solo and competition share Course, Carte and Journal. Only competitions
-show Classement. Tap the distance and heart rate strip or swipe it vertically
-to move between a compact strip, effort with quick actions and essential
-gauges, and the complete controls. Swipe sideways on the kit strip for
-more actions if the runner has additional supplies or equipment.
-All ten gauges share two columns above the station block. The mobile
-journal shows the whole feed without category controls. The station uses
+show Classement. In a competition, Course keeps distance, altitude, speed
+and heart rate visible above the controls. Scroll down for gauges, the aid
+station and conditions. A new decision brings the top of Course back into
+view once, without interrupting a different tab. Use Carte for the map.
+Swipe sideways on the kit strip for more actions if the runner has
+additional supplies or equipment. All ten gauges share two columns above
+the station block. The competition journal shows the whole feed without
+category controls. The station uses
 five columns and only shows services available on that route. Supply
 quantities live on the action tiles. The flask badge counts remaining
 sips, including the last partial sip of each container. Its label shows

@@ -114,9 +114,14 @@ test("Les passages en paroi restent distincts des sorties et des traces GPS", ()
   assert.doesNotMatch(show(), /av-climb-log/);
   const passage = { route: "Le Pilier roux", at: 100, seconds: 123, relays: 1, relayS: 15,
     stoppedS: 3, climbM: 16.2, downclimbM: 0, rappelM: 16.2, outcome: "returned" };
-  state.climbs = [passage, { ...passage, route: "<script>", partial: true, outcome: "interrupted" }];
+  state.climbs = [passage];
+  assert.doesNotMatch(show(), /data-reader|<details|<summary/);
+  state.climbs.push({ ...passage, at: 90, route: "<script>", partial: true, outcome: "interrupted" });
   const html = show();
   assert.match(html, /Escalade · 2 passages/);
+  assert.match(html, /data-reader aria-label="Passage en paroi"/);
+  assert.match(html, /<option value="90">&lt;script&gt;/);
+  assert.doesNotMatch(html, /<details|<summary/);
   assert.match(html, /Le Pilier roux · Demi-tour/);
   assert.match(html, /En mouvement.*01:45/);
   assert.match(html, /Temps au relais.*00:15/);

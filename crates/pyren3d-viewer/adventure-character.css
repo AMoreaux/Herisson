@@ -1,5 +1,14 @@
 /* One header for the four player views. Keep the journal and the shop's
    remote catalogue separate, including their original accessibility labels. */
+#av-dialog[data-roster][open],
+#av-dialog[data-roster]::backdrop {
+  --night: #071b2b;
+  background: var(--night);
+}
+/* Keep the terrain sized for the simulation, but out of the scrolling scene. */
+body:has(> #av-dialog[data-roster][open]):not(:has(#massif-flight[open])) > :is(#viewport, #av-fallback) {
+  visibility: hidden;
+}
 #av-dialog[data-roster][open] {
   /* Match the bundled Inter weights and keep text sizes stable between tabs. */
   --av-title: clamp(24px, min(2.5vw, 4.7dvh), 40px);
@@ -15,7 +24,6 @@
   font-size: var(--av-body);
   font-synthesis: none;
   font-variant-numeric: tabular-nums;
-  --night: #071b2b;
   --ice: #70dcff;
   --av-line: #87aec64d;
   width: 100%;
@@ -24,10 +32,9 @@
   max-height: none;
   border-radius: 0;
   border: none;
-  background: var(--night);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.av-dialog[data-roster] :is(h3, b, strong, summary) { font-weight: 600; }
+.av-dialog[data-roster] :is(h3, b, strong) { font-weight: 600; }
 .av-dialog[data-roster] h3 {
   font-size: var(--av-section);
   line-height: 1.2;
@@ -42,6 +49,7 @@
 .av-dialog[data-roster] > .av-scroll {
   flex: 1;
   padding: 0;
+  background: var(--night);
   scrollbar-color: #476177 transparent;
   scrollbar-width: thin;
 }

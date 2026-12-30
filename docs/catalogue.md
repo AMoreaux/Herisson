@@ -181,7 +181,8 @@ hidden and the drawer closes (D38-13).
   Never by popularity: nothing is counted.
 * Chips: one category (Tout, Alimentation, Hydratation, Vêtements, Alpinisme,
   Récents); brands of that category, several at once (OR between them, AND
-  with the rest), alphabetical, one neutral style, 7 visible then « + n ▾ ».
+  with the rest). All brands in the selected category are visible in
+  alphabetical order and share the same neutral style.
 * Rows: product · variant, key values (mass, carbohydrates and type, volume
   and « filtre », layer, usages), « + » that becomes « − n + »; at 0 the line
   leaves the Sac with « Annuler » for 5 s. Caps 99 portions of food, 9 of

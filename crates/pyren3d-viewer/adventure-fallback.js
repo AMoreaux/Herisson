@@ -254,12 +254,16 @@ export function fallbackMap(command, notify, gesture) {
       bounds = null;
       invalidate();
     }
-    const bottom = document.getElementById("rh-mobile")?.getBoundingClientRect().top || canvas.clientHeight;
+    const sheet = document.getElementById("rh-mobile")?.getBoundingClientRect();
+    // In landscape the side panel leaves more room beside it than above it.
+    const beside = sheet && sheet.right > 0 && sheet.right < canvas.clientWidth * 0.7;
+    const x = beside ? (sheet.right + canvas.clientWidth) / 2 : canvas.clientWidth / 2;
+    const bottom = (beside ? sheet.bottom : sheet?.top) || canvas.clientHeight;
     const guide = document.getElementById("av-tutorial")?.getBoundingClientRect();
     const direction = document.getElementById("av-direction")?.getBoundingClientRect();
-    const top = guide?.right > canvas.clientWidth / 2 ? guide.bottom :
-      direction?.right > canvas.clientWidth / 2 ? Math.max(100, direction.bottom) : 100;
-    origin = [canvas.clientWidth / 2, Math.min(canvas.clientHeight * 0.6, (top + bottom) / 2)];
+    const top = guide?.right > x ? guide.bottom :
+      direction?.right > x ? Math.max(100, direction.bottom) : 100;
+    origin = [x, Math.min(canvas.clientHeight * 0.6, (top + bottom) / 2)];
     const key = [j.trip, j.rev, s.walkName, s.walkRemaining != null, j.objective?.id, j.goal?.id].join("/");
     if (version !== key) {
       version = key;

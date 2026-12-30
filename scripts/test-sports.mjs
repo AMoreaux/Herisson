@@ -522,7 +522,8 @@ async function atHut(page, press) {
     controls.insertAdjacentHTML("beforeend", '<button data-av="advice">Gardien</button>');
     controls.querySelector("[data-av=advice]").click();
   });
-  await press("details:has([data-av=practice]) summary");
+  assert.ok(await page.locator('[data-av="practice"][data-id="alpinisme"]').isVisible());
+  assert.equal(await page.locator("#av-dialog details").count(), 0);
   await press("[data-id=alpinisme]");
   await press("#alpine-school [data-alp=leave]");
   await press("[data-id=parapente]");

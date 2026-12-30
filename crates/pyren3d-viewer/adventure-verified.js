@@ -311,16 +311,12 @@ export async function installVerified(host, { owner, command, notice, visible, r
     live = tracking({ owner, avatar, command, notify: notice, changed: redraw });
   }
   const controller = live;
-  const title = document.createElement("summary");
-  const section = document.createElement("details");
-  section.open = controller.status().active;
-  section.append(title);
+  const title = document.createElement("h3");
   const info = document.createElement("p");
   const detail = document.createElement("small");
   const actions = document.createElement("div");
   actions.className = "av-actions";
-  section.append(info, detail, actions);
-  host.replaceChildren(section);
+  host.replaceChildren(title, info, detail, actions);
   let last;
   const draw = () => {
     if (!visible() || controller !== live) return;

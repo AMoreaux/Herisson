@@ -41,7 +41,10 @@ test("préparer le lendemain garde le choix pour le séjour sans lancer une sort
 test("dortoir, les cinq projections annoncent récupération, repas, météo et nuit en route", () => {
   const s = { here, nights };
   const brief = hours => nightForecast(s, { nextTrip, sleepHours: hours });
-  assert.equal(brief(4).match(/<tr><th>\d h/g).length, 5);
+  assert.equal(brief(4).match(/<th scope="row">\d h/g).length, 5);
+  assert.match(brief(4), /<tr aria-current="true"><th scope="row">4 h/);
+  assert.match(brief(8), /<tr aria-current="true"><th scope="row">8 h/);
+  assert.doesNotMatch(brief(8), /<details|<summary/);
   assert.match(brief(4), /Lac &lt;gelé&gt;.*11:00.*12:30.*Nuages · -4 °C · vent 33 km\/h.*Forme ≈ 50 %.*55 % · 73 % en demi-pension/s);
   assert.doesNotMatch(brief(4), /Prévois une frontale/);
   assert.match(brief(8), /11:06.*12:36.*Prévois une frontale.*Forme ≈ 90 %/s);

@@ -152,7 +152,6 @@ impl App {
         let html = band_markup(
             &band,
             &BandView {
-                open: crate::sac::band_open(),
                 choice: choice_key,
                 chips: &chips,
                 cursor_from_s: from,

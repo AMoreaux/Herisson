@@ -1,7 +1,7 @@
 import { legacySips } from "./race-catalog.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setMobileViews, gestures, transform, mobileClock, sheetGrip, sheetStep, drinkStock, raceConditions } from "./mobile.js";
+import { setMobileViews, gestures, transform, mobileClock, mountRaceControls, drinkStock, raceConditions } from "./mobile.js";
 
 test("broadcast and renderer share steady 30 Hz deadlines across jitter and suspend", () => {
   for (const hz of [30, 60, 75, 90, 120, 144]) {
@@ -101,13 +101,40 @@ test("live camera switches keep the same bib moving without reloading the world"
   scene.destroy();
 });
 
-test("race panel ignores small movements and moves one level per swipe", () => {
-  assert.equal(sheetStep(1, -12), 1);
-  assert.equal(sheetStep(1, 45), 2);
-  assert.equal(sheetStep(1, -45), 0);
-  assert.equal(sheetStep(0, 340), 1);
-  assert.equal(sheetStep(0, -50), 0);
-  assert.equal(sheetStep(2, 50), 2);
+test("race metrics stay visible and a decision only scrolls the active controls once", () => {
+  const root = new EventTarget();
+  root.dataset = { screen: "run" };
+  const metrics = {}, rail = { scrollTop: 140 };
+  const nodes = {
+    ".tv-mobile": { querySelector: () => null },
+    ".tv-rail": rail,
+    ".race-metrics": metrics,
+    "[data-kit], [data-drive] > .tv-actions": { classList: { add() {} } },
+    ".tv-distance": { textContent: "5 km · 1800 m · 8 km/h" },
+    ".tv-heart b": { textContent: "138 bpm" },
+  };
+  root.querySelector = selector => nodes[selector];
+  const controller = new AbortController();
+  const refresh = mountRaceControls(root, controller.signal);
+  refresh();
+  assert.equal(metrics.textContent, "5 km · 1800 m · 8 km/h · 138 bpm");
+  assert.equal(rail.scrollTop, 140);
+  nodes["[data-decision]"] = { dataset: { decision: "1" } };
+  refresh();
+  assert.equal(rail.scrollTop, 0);
+  rail.scrollTop = 90;
+  nodes[".tv-heart b"].textContent = "142 bpm";
+  refresh();
+  assert.equal(rail.scrollTop, 90);
+  assert.match(metrics.textContent, /142 bpm/);
+  root.dataset.screen = "journal";
+  nodes["[data-decision]"].dataset.decision = "2";
+  refresh();
+  assert.equal(rail.scrollTop, 90);
+  root.dispatchEvent(new Event("show-race-controls"));
+  assert.equal(rail.scrollTop, 0);
+  controller.abort();
+  assert.equal(root.dataset.raceControls, undefined);
 });
 
 test("drink tiles count each flask's last sip and update through empty and refill", () => {
@@ -137,40 +164,6 @@ test("race conditions distinguish night from lamp use and missing readings from 
   assert.match(raceConditions(null, true, true), /Frontale allumée/);
   assert.match(raceConditions({ wind: 0, temp: 0 }, false), /0 km\/h.*0 °C.*Jour/s);
   assert.doesNotMatch(raceConditions(null), /Jour|Nuit|NaN|undefined/);
-});
-
-test("a grip commits only the captured gesture, including taps and keyboard activation", () => {
-  const events = [], preview = [];
-  const handle = { setPointerCapture(id) { assert.equal(id, 1); } };
-  sheetGrip(handle, dy => events.push(dy), dy => preview.push(dy));
-  function send(type, y, x = 0, id = 1) {
-    handle["onpointer" + type]({ pointerId: id, isPrimary: id === 1, button: 0, clientY: y, clientX: x });
-  }
-  send("down", 100);
-  send("move", 60);
-  send("up", 50, 0, 2);
-  send("up", 40);
-  handle.onclick({ detail: 1 });
-  assert.deepEqual(events, [60]);
-  assert.deepEqual(preview, [40, 0]);
-  send("down", 100);
-  send("up", 155);
-  send("down", 100);
-  send("up", 102);
-  handle.onclick({ detail: 0 });
-  assert.deepEqual(events, [60, -55, 0, 0]);
-  send("down", 100);
-  send("up", 80);
-  send("down", 100);
-  send("up", 40, 120);
-  send("down", 100);
-  send("cancel", 20);
-  send("up", 20);
-  send("down", 100);
-  handle.onlostpointercapture({ pointerId: 1 });
-  send("up", 20);
-  assert.deepEqual(events, [60, -55, 0, 0]);
-  assert.equal(preview.at(-1), 0);
 });
 
 test("Adventure starts in drone view with four views and restores the race menu on exit", () => {

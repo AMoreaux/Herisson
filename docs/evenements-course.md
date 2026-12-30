@@ -40,10 +40,12 @@ inscription ou un changement de stratégie ne peut pas la remplacer.
 
 ## Journal en course
 
-Le journal reste disponible même avec les imprévus désactivés. Il se réduit
-à une entrée ou affiche les quatre dernières, avec priorité aux décisions
-en attente et aux alertes critiques. L’ouvrir permet de filtrer l’historique.
-En compétition, la consultation ne suspend jamais le chrono.
+Le journal reste disponible même avec les imprévus désactivés. Sur la carte,
+choisis **Priorité** pour suivre un événement, **Récents** pour en suivre
+quatre ou **Historique** pour parcourir le fil complet. Une décision en
+attente ou une alerte critique passe en tête des deux premières vues.
+L’onglet **Journal** donne directement accès à l’historique. En compétition,
+la consultation ne suspend jamais le chrono.
 
 - **Course** réunit les événements publics de `feed`, dont le départ,
   les dépassements, les ravitaillements, les encouragements et les arrivées.
@@ -67,7 +69,7 @@ Après reconnexion, le client remplace sa liste par le journal du serveur.
 Les anciennes courses terminées peuvent manquer d’actions privées. Si les
 traces sont disponibles, le journal permet de revenir à un moment du rejeu.
 
-En solo, le journal se trouve au-dessus des mesures. Les raccourcis utilisent
+En solo, ouvre l’onglet **Journal**. Les raccourcis utilisent
 le contenu réel du sac et restent proposés pendant deux minutes simulées au
 maximum après une alerte. Le bilan permet de retrouver les événements conservés
 sur le profil de la sortie, au point de mesure disponible à partir de leur heure.
@@ -191,8 +193,9 @@ référence conserve son récapitulatif habituel.
 
 ### Temps par secteur
 
-Dans **Ton plan de départ**, ouvre **Temps par secteur** pour comparer les
-durées entre deux repères. **Écart** mesure le gain (−) ou le retard (+)
+En solo, choisis **Secteurs** dans l’analyse du bilan. En compétition, le
+tableau **Temps par secteur** suit directement **Ton plan de départ**.
+Il compare les durées entre deux repères. **Écart** mesure le gain (−) ou le retard (+)
 sur ce seul secteur. **Cumul** compare les temps de passage depuis le départ.
 Par exemple, après 5 min 31 s de retard, reprendre 4 min 33 s sur le secteur
 suivant ramène le retard à 58 s. Le dernier cumul correspond à l’écart final.
@@ -216,9 +219,12 @@ ou un ancien bilan sans passages laisse le bilan global disponible.
 
 ### Relire le journal d’un secteur
 
-Sous les temps du secteur, ouvre **Journal** pour retrouver les actions,
-les alertes, les décisions et les faits de course qui te concernent, dans
-l’ordre du chrono. Une alerte et sa réponse automatique peuvent partager
+Sous les temps du secteur, **Journal** ouvre une fenêtre consacrée à ce
+secteur. **Fermer** ou **Échap** te ramène à la même ligne du tableau.
+Seuls les événements du secteur choisi sont chargés dans la fenêtre pour
+garder le tableau facile à parcourir sur les longues sorties. Tu y retrouves
+les actions, les alertes, les décisions et les faits de course qui te concernent
+dans l’ordre du chrono. Une alerte et sa réponse automatique peuvent partager
 la même seconde. Le journal affiche alors l’alerte en premier. Un épisode
 déjà en cours à l’entrée du secteur est rappelé avec son heure de début
 si sa durée est connue. Il ne compte pas comme un nouvel événement.

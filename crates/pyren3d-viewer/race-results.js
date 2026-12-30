@@ -48,7 +48,7 @@ export function thermalRecap(history, sectors) {
   const rows = thermalRows(history);
   if (!rows.length) return "";
   const peaks = thermalPeaks(sectors);
-  const detail = peaks ? `<details class="plan-sectors"><summary>Pics par secteur</summary>${peaks}</details>` : "";
+  const detail = peaks ? `<section class="plan-sectors"><h4>Pics par secteur</h4>${peaks}</section>` : "";
   return `<section class="tv-impact" aria-label="Bilan thermique">
     <h3>Thermique</h3>
     <dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
@@ -148,8 +148,8 @@ export function measuredSectors(report, clock) {
     previous = at;
     return row;
   });
-  return `<section class="plan-comparison"><details class="plan-sectors" ${rows.length <= 6 ? "open" : ""}>
-    <summary>Temps par secteur (${rows.length})</summary>
+  return `<section class="plan-comparison"><section class="plan-sectors">
+    <h3>Temps par secteur (${rows.length})</h3>
     <table aria-label="Temps par secteur"><thead><tr><th>Secteur</th><th>Temps</th><th>Cumul</th></tr></thead>
-    <tbody>${rows.join("")}</tbody></table></details></section>`;
+    <tbody>${rows.join("")}</tbody></table></section></section>`;
 }

@@ -25,16 +25,14 @@ export const button = (op, title, id = "", revision) =>
   esc(title) +
   "</button>";
 export const actions = (content) => '<div class="av-actions">' + content + "</div>";
-export function choose(key, title, values, current, blank = "Tous") {
+export function choose(key, title, values, current, { filter = false, compact = filter } = {}) {
   const option = (value, text) =>
     '<option value="' + esc(value) + '" ' + (value === current ? "selected" : "") + ">" + esc(text) + "</option>";
   return (
     "<label>" +
     esc(title) +
-    '<select data-filter="' +
-    key +
-    '">' +
-    (blank ? option("", blank) : "") +
+    `<select data-filter="${key}"${compact ? ' class="rh-compact"' : ""}>` +
+    (filter ? option("", "Tous") : "") +
     values.map(([k, label]) => option(String(k), label)).join("") +
     "</select></label>"
   );
@@ -205,6 +203,13 @@ export function facts(row) {
     "</dl>"
   );
 }
+function resultLink(row, source, heading, score, caption) {
+  return `<button type="button" class="ar-result" data-ar="facts" data-source="${source}" data-key="${esc(row.id)}" aria-haspopup="dialog">
+    <span class="ar-rank"><strong>${esc(heading)}</strong><b>${esc(score)}</b></span>
+    <small>${esc(caption)}</small>
+  </button>`;
+}
+
 function performance(row, heading, controls, privateRow = false, scope = "rank") {
   const tags = [
     row.conditions.changed ? "Groupe modifié · hors classement" : "",
@@ -217,19 +222,8 @@ function performance(row, heading, controls, privateRow = false, scope = "rank")
     '<section class="ar-attempt' +
     (privateRow ? " ar-private" : row.mine ? " ar-mine" : "") +
     '">' +
-    '<div class="ar-rank"><strong>' +
-    esc(heading) +
-    "</strong><b>" +
-    duration(row.seconds) +
-    "</b></div>" +
+    resultLink(row, scope, heading, duration(row.seconds), label(row)) +
     (tags.length ? "<small>" + esc(tags.join(" · ")) + "</small>" : "") +
-    '<details data-ar-pane="' +
-    esc(scope + row.id) +
-    '"><summary>' +
-    esc(label(row)) +
-    "</summary>" +
-    facts(row) +
-    "</details>" +
     (controls ? actions(controls) : "") +
     "</section>"
   );
@@ -270,10 +264,9 @@ function filtersPanel(rows, selected, filters) {
       [
         ["none", "Aucun"],
         ["some", "Avec neige"],
-        ["half", "Au moins 50 %"],
+        ["half", "≥ 50 %"],
       ],
     ],
-    ...(paths.length > 1 || filters.via ? [["via", "Voie", paths]] : []),
     ...(team(selected)
       ? [
           [
@@ -287,24 +280,23 @@ function filtersPanel(rows, selected, filters) {
           ],
         ]
       : []),
+    ...(paths.length > 1 || filters.via ? [["via", "Voie", paths]] : []),
   ];
   const count = Object.values(filters).filter(Boolean).length;
   return (
-    '<details data-ar-pane="filters" ' +
-    (count ? "open" : "") +
-    "><summary>Filtrer les résultats" +
+    '<section class="ar-criteria"><div class="ar-filter-title"><h4 tabindex="-1">Filtres' +
     (count ? " · " + count : "") +
-    '</summary><div class="ar-filters">' +
+    "</h4>" +
+    (count ? '<button type="button" class="rh-quiet" data-ar="clear">Effacer les filtres</button>' : "") +
+    '</div><div class="ar-filters">' +
     options
       .map(([k, title, val]) => {
         // Preserve a selected option when its last matching result is withdrawn.
         if (filters[k] && !val.some(([v]) => sameValue(v, filters[k]))) val.push([filters[k], "Plus de résultat"]);
-        return choose(k, title, val, filters[k]);
+        return choose(k, title, val, filters[k], { filter: true });
       })
       .join("") +
-    "</div>" +
-    actions(button("clear", "Effacer les filtres")) +
-    "</details>"
+    "</div></section>"
   );
 }
 function privateRows(rows) {
@@ -332,8 +324,7 @@ function privateRows(rows) {
 function publicTimes(rows, selected, filters) {
   const general = leaderboard(rows, selected),
     { leaders, eligible } = leaderboard(rows, selected, filters);
-  const overall = general.leaders[0],
-    fastest = leaders[0];
+  const overall = general.leaders[0];
   const mine = general.leaders.find((r) => r.mine),
     me = leaders.find((r) => r.mine);
   const group = team(selected);
@@ -354,15 +345,13 @@ function publicTimes(rows, selected, filters) {
         "</small>"
       : "<p>Aucun chrono public sur ce parcours.</p>") +
     filtersPanel(rows, selected, filters) +
-    "<p>" +
+    '<p role="status">' +
     plural(eligible.length, "tentative") +
     " · " +
     (group ? plural(leaders.length, "cordée") : plural(leaders.length, "concurrent")) +
     (me ? " · Mon rang " + me.rank : "") +
     "</p>" +
-    (fastest
-      ? '<p class="ar-rank"><strong>Meilleur temps de la sélection</strong><b>' + duration(fastest.seconds) + "</b></p>"
-      : "<p>Aucun résultat vérifié pour cette sélection.</p>") +
+    (leaders.length ? "" : "<p>Aucun résultat vérifié pour cette sélection.</p>") +
     leaders
       .map((r) =>
         performance(
@@ -375,7 +364,7 @@ function publicTimes(rows, selected, filters) {
   );
 }
 
-function statistics(online, state, view, summit) {
+function statistics(online, state, view, summit, summitName) {
   let out = "<h3>Endurance et exploration</h3>";
   const stamped = state.peaks?.filter((p) => p.visited).length;
   out +=
@@ -387,79 +376,49 @@ function statistics(online, state, view, summit) {
     "</dl>" +
     "<small>Mes records privés. L’endurance ne compte que les expéditions terminées sans secours.</small>";
   const personal = state.attempts.filter((r) => r.kind === "endurance").reverse();
-  if (personal.length)
-    out +=
-      '<details data-ar-pane="endurance"><summary>Mes expéditions sans secours · ' +
-      personal.length +
-      "</summary>" +
-      personal
-        .map((r) =>
-          performance(r, "D+ " + number(r.ascent) + " m · " + number(r.metres / 1000) + " km", "", true, "expedition"),
-        )
-        .join("") +
-      "</details>";
-  if (!online.ready) return out;
+  const metrics = personal.length ? [["personal", "Mes expéditions sans secours"]] : [];
+  if (online.ready) {
+    metrics.push(
+      ["metres", "Distance en une expédition"],
+      ["ascent", "D+ en une expédition"],
+      ...(summit ? [["count", "Ascensions de ce sommet"]] : []),
+      ["peaks", "Sommets distincts"],
+      ["passport", "Passeport complété"],
+    );
+  }
+  if (!metrics.length) return out;
+  if (!metrics.some(([key]) => key === view.metric)) view.metric = metrics[0][0];
+  const key = view.metric;
+  out += metrics.length > 1
+    ? choose("metric", "Tableau", metrics, key, { compact: true })
+    : "<h4>Mes expéditions sans secours</h4>";
+  if (key === "personal") {
+    return out + "<p>" + plural(personal.length, "expédition") + "</p>" +
+      personal.map((r) =>
+        performance(r, "D+ " + number(r.ascent) + " m · " + number(r.metres / 1000) + " km", "", true, "expedition"),
+      ).join("");
+  }
   const versions = unique([state.catalogue, ...online.board.map((r) => r.catalogue)].filter(Boolean));
   if (!versions.includes(view.catalogue)) view.catalogue = versions[0];
   if (versions.length > 1)
-    out += choose(
-      "catalogue",
-      "Version du catalogue",
-      versions.map((v) => [v, v]),
-      view.catalogue,
-      null,
-    );
+    out += choose("catalogue", "Version du catalogue", versions.map((v) => [v, v]), view.catalogue, { compact: true });
   else if (view.catalogue) out += "<small>Catalogue du " + esc(view.catalogue) + "</small>";
-  const metrics = [
-    ["metres", "Distance en une expédition"],
-    ["ascent", "D+ en une expédition"],
-    ...(summit ? [["count", "Ascensions de ce sommet"]] : []),
-    ["peaks", "Sommets distincts"],
-    ["passport", "Passeport complété"],
-  ];
-  for (const [key, name] of metrics) {
-    const rows = totals(online.board, key, view.catalogue, summit, online.explorers);
-    out +=
-      '<details data-ar-pane="' +
-      key +
-      '"><summary>' +
-      name +
-      " · " +
-      plural(rows.length, "concurrent") +
-      "</summary>" +
-      (rows
-        .map((r) => {
-          const value = number(r.score) + (key === "passport" ? " %" : ["metres", "ascent"].includes(key) ? " m" : "");
-          const label = "#" + r.rank + " " + r.name + (r.mine ? " · Moi" : "");
-          return (
-            '<div class="ar-rank"><strong>' +
-            esc(label) +
-            "</strong><b>" +
-            value +
-            "</b></div>" +
-            (r.row
-              ? '<details data-ar-pane="' +
-                esc(key + r.row.id) +
-                '"><summary>Fiche · ' +
-                duration(r.row.seconds) +
-                "</summary>" +
-                facts(r.row) +
-                "</details>"
-              : "")
-          );
-        })
-        .join("") || "<p>Aucun résultat public pour cette version du catalogue.</p>") +
-      "</details>";
-  }
-  return out;
+  const rows = totals(online.board, key, view.catalogue, summit, online.explorers);
+  out += "<p>" + (key === "count" ? esc(summitName) + " · " : "") + plural(rows.length, "concurrent") + "</p>";
+  return out + (rows.map((r) => {
+    const value = number(r.score) + (key === "passport" ? " %" : ["metres", "ascent"].includes(key) ? " m" : "");
+    const label = "#" + r.rank + " " + r.name + (r.mine ? " · Moi" : "");
+    return r.row
+      ? resultLink(r.row, key, label, value, "Fiche · " + duration(r.row.seconds))
+      : '<div class="ar-rank"><strong>' + esc(label) + "</strong><b>" + value + "</b></div>";
+  }).join("") || "<p>Aucun résultat public pour cette version du catalogue.</p>");
 }
 
 function consents(online) {
-  if (!online.ready) return "";
   let out =
-    '<details data-ar-pane="sharing"><summary>Mes partages · ' +
+    "<h3>Mes partages · " +
     plural(online.mine.length, "résultat vérifié", "résultats vérifiés") +
-    "</summary><small>La publication est facultative. Retirer ton accord masque le résultat, le poids et le fantôme pour tout le monde.</small>";
+    "</h3><small>La publication est facultative. Retirer ton accord masque le résultat, le poids et le fantôme pour tout le monde.</small>";
   if (!online.mine.length)
     out += "<p>Aucun résultat vérifié à partager. Les tentatives jouées hors ligne restent privées.</p>";
   for (const r of [...online.mine].sort((a, b) => b.at - a.at)) {
@@ -497,11 +456,11 @@ function consents(online) {
         ].join(" · ") +
         "</small>";
   }
-  return out + "</details>";
+  return out;
 }
 
 // Selecting a summit with no recorded approach must still open its guestbook.
-export function boards(state, online, view) {
+export function boards(state, online, view, local = "") {
   const publicRows = distinct(online.board);
   const all = [...state.attempts, ...publicRows, ...online.mine].filter((r) => !privateTrace(r));
   const venues = pairs([
@@ -524,9 +483,9 @@ export function boards(state, online, view) {
     view.filters = {};
   }
   const selected = events.get(view.event);
-  let html = consents(online) + "<h3>Livre d’or et segments</h3>";
+  let html = "<h3>Livre d’or et segments</h3>";
   if (venues.length)
-    html += '<div class="ar-route">' + choose("venue", "Sommet ou segment", venues, view.venue, null) + "</div>";
+    html += '<div class="ar-route">' + choose("venue", "Sommet ou segment", venues, view.venue) + "</div>";
   if (summit) {
     const attempts = publicRows.filter((r) => r.kind === "summit" && r.to === summit);
     if (online.ready)
@@ -545,7 +504,7 @@ export function boards(state, online, view) {
     ]);
     html +=
       '<div class="ar-route">' +
-      choose("event", summit ? "Départ et catégorie" : "Parcours et catégorie", options, view.event, null) +
+      choose("event", summit ? "Départ et catégorie" : "Parcours et catégorie", options, view.event) +
       "</div>";
     html += privateRows(state.attempts.filter((r) => event(r) === view.event));
     if (online.ready)
@@ -560,7 +519,20 @@ export function boards(state, online, view) {
       (summit ? "Aucun chrono disponible pour ce sommet. " : "") +
       "Le chrono démarre au premier pas depuis un départ ou un refuge. Rejoins un autre refuge, un col ou un sommet pour enregistrer une tentative.</p>";
   }
-  return html + statistics(online, state, view, summit);
+  const sections = [
+    ["times", "Chronos", html],
+    ["stats", "Endurance", statistics(online, state, view, summit, venues.find(([id]) => id === summit)?.[1])],
+  ];
+  if (online.ready) sections.push(["sharing", "Mes partages", consents(online)]);
+  if (local) sections.push(["local", "Essais locaux", local]);
+  if (!sections.some(([key]) => key === view.section)) view.section = "times";
+  return '<nav class="ar-sections" aria-label="Rubriques des records">' +
+    sections.map(([key, title]) =>
+      `<button type="button" data-ar="section" data-key="${key}" aria-pressed="${view.section === key}">${title}</button>`
+    ).join("") + "</nav>" +
+    sections.map(([key, , body]) =>
+      `<section data-ar-section="${key}"${view.section === key ? "" : " hidden"}>${body}</section>`
+    ).join("\n");
 }
 
 // Full courses have their own replay. Stage records and local attempts can

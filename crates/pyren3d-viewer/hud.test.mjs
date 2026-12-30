@@ -1,7 +1,7 @@
 import { actionEffect, pocketKeys, equipmentSlots, pageAfterSwipe, storageOptions, storedQuantity } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
+import { adventureClock, adventureSheet, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
 import { walkBanner, gpsSummary, pipIndicators, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, drinkReceipt, effortSections, raceMenuBlocked, hungerWarning, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
@@ -439,19 +439,6 @@ test("GPS keeps distance and ascent while paused and hides after arrival", () =>
   assert.equal(gpsSummary({ walkRemaining: null }), "");
 });
 
-test("the adventure grip has compact, actions and readings stops", () => {
-  assert.equal(adventureStep(0, 45), 1);
-  assert.equal(adventureStep(1, 45), 2);
-  assert.equal(adventureStep(2, -45), 1);
-  assert.equal(adventureStep(1, -45), 0);
-  assert.equal(adventureStep(2, -160), 0);
-  assert.equal(adventureStep(0, 160), 2);
-  assert.equal(adventureStep(1, 0), 0);
-  assert.equal(adventureStep(2, 0), 0);
-  assert.equal(adventureStep(0, 0, ""), 1);
-  for (const drawer of ["stats", "state"]) assert.equal(adventureStep(0, 0, drawer), 2);
-});
-
 test("Aventure réserve les consommables aux mains et vérifie le filtre et la pause", () => {
   const s = { adventure: true, discovery: true, free: true, capacity: 0.5, water: 0.05,
     quick: { water: { sip: 50 }, food: { name: "Barre", g: 38, count: 2 },
@@ -472,7 +459,8 @@ test("Aventure réserve les consommables aux mains et vérifie le filtre et la p
 test("mobile action swipes leave short gestures alone and stop at either end", () => {
   assert.equal(pageAfterSwipe(0, +70), 1);
   assert.equal(pageAfterSwipe(1, +60), 2);
-  assert.equal(pageAfterSwipe(2, +60), 2);
+  assert.equal(pageAfterSwipe(2, +60), 3);
+  assert.equal(pageAfterSwipe(3, +60), 3);
   assert.equal(pageAfterSwipe(1, 16), 1);
   assert.equal(pageAfterSwipe(0, 2, 8), 0);
   assert.equal(pageAfterSwipe(0, 110, 8), 1);
@@ -492,48 +480,37 @@ test("equipment slots reflect the selected side, two-handed tools and worn equip
   assert.deepEqual(equipmentSlots({ items: [poles], hands: ["pair", "pair"] }).map(s => s.item), [poles, poles]);
 });
 
-test("la carte garde les jauges ouvertes et restaure le panneau du terrain", t => {
-  const grip = { setAttribute() {}, removeAttribute() {} };
-  const sheet = { style: {}, prepend() {}, offsetTop: 700 };
-  const viewport = { clientHeight: 800, dataset: {}, toggleAttribute() {}, getBoundingClientRect: () => ({ top: 0 }) };
-  const content = { id: "body", hidden: false, scrollTop: 32 };
-  let menu = "state", resize;
-  globalThis.document = { createElement: () => grip };
+test("la carte garde les jauges et restaure la vue et le défilement au retour", t => {
+  const sheet = { offsetTop: 700 };
+  const viewport = { clientHeight: 800, dataset: {}, getBoundingClientRect: () => ({ top: 0 }) };
+  const content = { scrollTop: 32 };
+  const pages = { current: 0, show(index) { this.current = index; content.scrollTop = 0; } };
+  let resize;
+  t.after(() => { delete globalThis.ResizeObserver; });
   globalThis.ResizeObserver = class {
     constructor(callback) { resize = callback; }
     observe() {}
     disconnect() {}
   };
-  t.after(() => {
-    delete globalThis.document;
-    delete globalThis.ResizeObserver;
-  });
-  const controls = adventureSheet(sheet, content, viewport, () => "", () => menu, name => { menu = name || ""; });
-  const release = new Event("touchend", { cancelable: true });
-  grip.ontouchend(release);
-  assert.equal(release.defaultPrevented, true);
-  controls.reset(true);
+  const controls = adventureSheet(sheet, content, viewport, pages);
   controls.map(true);
-  assert.equal(content.hidden, false);
-  assert.equal(menu, "state");
+  assert.equal(pages.current, 0);
+  assert.equal(content.scrollTop, 32);
   assert.equal(viewport.dataset.mapWindow, "0.15,0.86");
-  content.hidden = false;
-  content.scrollTop = 0;
-  menu = "stats";
+  pages.show(2);
   sheet.offsetTop = 212;
   resize();
   controls.map(true);
   assert.equal(viewport.dataset.mapWindow, "0.15,0.25");
-  assert.equal(content.hidden, false);
   controls.map(false);
-  assert.equal(menu, "state");
+  assert.equal(pages.current, 0);
   assert.equal(content.scrollTop, 32);
   assert.equal(viewport.dataset.mapWindow, undefined);
-  content.hidden = true;
-  menu = "";
+  pages.show(1);
   controls.map(true);
+  assert.equal(pages.current, 3);
   controls.map(false);
-  assert.equal(content.hidden, true);
+  assert.equal(pages.current, 1);
 });
 
 test("un détour conserve le nom du trajet et distingue arrêt et annulation", () => {

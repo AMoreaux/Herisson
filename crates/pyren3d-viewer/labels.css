@@ -1,6 +1,6 @@
 /* Keep keyboard focus visible without a ring, including on native controls. */
 :focus { outline: none !important; }
-:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
   filter: brightness(1.25);
 }
 a, abbr[title] { text-decoration: none; }
@@ -39,6 +39,40 @@ a, abbr[title] { text-decoration: none; }
 #leaders { z-index: 2; }
 #labels { z-index: 3; }
 #status, #credits, #fatal { z-index: 4; }
+
+#render-measures {
+  position: fixed;
+  left: 12px;
+  bottom: 72px;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: min(330px, calc(100vw - 24px));
+  max-height: min(58dvh, calc(100dvh - 84px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #87ddbf;
+  border-radius: 12px;
+  background: #102235ee;
+  color: white;
+  padding: 12px;
+  font: 14px/1.45 system-ui;
+}
+#render-measures h2 { font-size: 16px; margin: 0; }
+#render-measures p { margin: 8px 0; }
+#render-measures p:empty { display: none; }
+#render-measures button {
+  min-height: 40px;
+  margin: 2px 0;
+  padding: 0 9px;
+  border: 1px solid #ffffff40;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: #ffffff10;
+  cursor: pointer;
+}
+#render-measures button:disabled { opacity: .65; cursor: default; }
+#render-measures a { color: #87ddbf; text-decoration: underline; }
 
 .peak {
   position: absolute;

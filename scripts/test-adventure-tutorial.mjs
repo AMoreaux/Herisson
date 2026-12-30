@@ -44,7 +44,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
         <link rel="stylesheet" href="adventure-storage.css"><link rel="stylesheet" href="adventure-tutorial.css">
         <body data-account="alice" data-adventure ${mobile ? "data-mobile" : ""}>
           <dialog id="av-dialog" class="av-dialog" data-book><header><button data-av="back">‹</button>Carnet</header><div class="av-scroll">Journal</div></dialog>` });
-      if (!/^adventure(-tutorial|-guide|-storage|-character)?\.(js|css)$/.test(file)) return route.abort();
+      if (!/^(adventure(-tutorial|-guide|-storage|-character|-ui)?|course-ui|live-panel)\.(js|css)$/.test(file)) return route.abort();
       return route.fulfill({ contentType: file.endsWith(".js") ? "text/javascript" : "text/css",
         body: await readFile(new URL(file, viewer)) });
     });
@@ -73,9 +73,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     await page.evaluate(() => join("first", true));
     assert.match(await panel.innerText(), /Carnet › Guide/);
     await act("start");
-    await act("fold");
-    assert.equal(await panel.locator("progress").count(), 0);
-    await act("fold");
+    assert.equal(await panel.locator("progress").count(), 1);
     // A source seen during the lesson is no longer available when it is suspended.
     await page.evaluate(() => {
       state.quick = { fill: { allowed: true } };
@@ -192,9 +190,8 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     await visibleTarget("back");
     await showPack(flaskPage());
     assert.match(await panel.innerText(), /Sélectionne ta flasque/);
-    assert.equal(await panel.locator("progress").count(), 0);
+    assert.equal(await panel.locator("progress").count(), 1);
     await visibleTarget("stow");
-    await act("fold");
     await showPack(flaskPage({ stow: { id: flaskId } }));
     assert.match(await panel.innerText(), /Ouvre la fiche de la flasque/);
     await visibleTarget("pick");

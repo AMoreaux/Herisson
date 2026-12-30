@@ -44,10 +44,11 @@ test("la veste garde son humidité et indique la durée réelle jusqu’au séch
 test("retirer ses chaussures donne accès aux pieds et à la vraie gêne signalée", () => {
   const dressed = wardrobe(state(shoes()));
   assert.match(dressed, /data-slot="reserve"[^>]*>Se déchausser/);
-  assert.doesNotMatch(dressed, /<summary>Examiner mes pieds/);
+  assert.doesNotMatch(dressed, /av-foot-check|data-feet/);
   const s = state(garment("pair", "Paire", "shoes", false));
   assert.match(wardrobe(s), /data-slot="worn"[^>]*>Se rechausser/);
-  assert.match(wardrobe(s), /<summary>Examiner mes pieds.*Aucune ampoule.*4,8 km.*31 %/s);
+  assert.doesNotMatch(wardrobe(s), /<details|<summary/);
+  assert.match(wardrobe(s), /État de mes pieds.*Aucune ampoule.*4,8 km.*31 %/s);
   assert.match(wardrobe(s), /data-id="pansement" data-stock="shop"/);
   s.status.effect = {title:"Ampoule", remaining: 125};
   s.pack.items.push({id:"pansement", name:"Pansement", qty:1});

@@ -89,6 +89,8 @@ La trace publique ne contient ni le sol détaillé ni la réserve d’effort des
 
 Sur mobile, **Course** regroupe les réserves et les commandes, **Carte** la position de chacun et le profil, **Classement** les écarts et les duels. Cliquer sur un pseudo change le dossard suivi. Les commandes restent liées à son propre dossard.
 
+Si une décision arrive pendant la lecture du **Classement**, la liste garde sa position. Reviens dans **Course** pour retrouver les choix encore disponibles. Au clavier, le focus suit le même dossard quand son rang change. Si le bouton **Encourager** disparaît à l’arrivée ou après un abandon, le focus passe au pseudo de ce coureur.
+
 En **Auto**, le cycle de 75 secondes en immersion et 15 secondes en drone suit le temps de visionnage. Accélérer la course ou le rejeu conserve la durée des plans. Mettre le rejeu en pause suspend le cycle. En direct, un changement de rang ou le passage près du ravitaillement ou du sommet peut déclencher un plan drone. Le cycle repart alors pour éviter deux changements de vue rapprochés.
 
 Fais glisser la jauge **Effort cible** de 30 à 95 %. Relâche le curseur pour envoyer ta consigne. Les points de suspension indiquent que la cible attend une confirmation. Si tu ajustes encore l’effort, le jeu garde le dernier réglage et l’envoie après confirmation du précédent. Le serveur accepte au plus une consigne par seconde réelle, même à ×60. En cas de refus ou de perte de connexion, un message explique le problème et la jauge retrouve la dernière valeur confirmée. Vérifie la cible avant de réessayer.

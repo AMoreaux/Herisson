@@ -20,14 +20,14 @@ test("luminance reversals ignore fades and small changes", () => {
 test("a 120 Hz screen capped at 30 FPS only counts presented frames", async t => {
   const speed = {}, link = {}, status = {};
   const box = {
-    style: {},
+    setAttribute(name, value) { this[name] = value; },
     querySelectorAll: () => [speed, {}],
     querySelector: key => key === "a" ? link : status,
   };
   globalThis.window = {};
   globalThis.document = {
     getElementById: () => ({ dataset: { backend: "webgpu" }, width: 800, height: 600 }),
-    createElement: () => box,
+    createElement(tag) { assert.equal(tag, "section"); return box; },
     body: { append() {} },
     querySelector() {},
     addEventListener() {},
@@ -39,6 +39,7 @@ test("a 120 Hz screen capped at 30 FPS only counts presented frames", async t =>
   });
   let tick = 0;
   const frame = measureFrames(() => tick % 4 === 0);
+  assert.ok(box.innerHTML.includes(`<h2 id="${box["aria-labelledby"]}">Mesurer le rendu</h2>`));
   speed.onclick();
   for (; tick <= 2400; tick++) frame(tick * 1000 / 120);
   const report = await (await fetch(link.href)).json();

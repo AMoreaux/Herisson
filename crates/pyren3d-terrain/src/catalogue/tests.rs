@@ -348,7 +348,7 @@ fn category_single_brands_or_and_with_the_rest_and_exact_counter() {
 }
 
 #[test]
-fn seven_brand_chips_then_more() {
+fn all_brand_filters_are_visible() {
     let mut text = String::from(
         r#"{"version_schema":1,"revision":"2026-12-11","avertissement":"M","articles":["#,
     );
@@ -381,8 +381,7 @@ fn seven_brand_chips_then_more() {
         query: "",
         chip: Chip::Tout,
         marques: &marques,
-        marques_on: &[],
-        marques_open: false,
+        marques_on: &["J".into()],
         results: &results,
         selected: None,
         preview: false,
@@ -391,9 +390,12 @@ fn seven_brand_chips_then_more() {
         undo: None,
         error: None,
     });
-    assert_eq!(html.matches(r#"data-sac="cat-brand""#).count(), 7);
-    assert!(html.contains("+ 3 ▾"));
-    assert!(html.contains(r#"data-v="A""#) && !html.contains(r#"data-v="J""#));
+    assert_eq!(
+        html.matches(r#"data-sac="cat-brand""#).count(),
+        marques.len()
+    );
+    assert!(html.contains(r#"data-v="A" aria-pressed="false""#));
+    assert!(html.contains(r#"data-v="J" aria-pressed="true""#));
 }
 
 #[test]
@@ -849,7 +851,6 @@ fn drawer(c: &Catalogue, preview: bool, sac: &Sac, q: &str) -> String {
         chip,
         marques: &marques,
         marques_on: &[],
-        marques_open: false,
         results: &results,
         selected: Some(1),
         preview,
@@ -924,7 +925,6 @@ fn drawer_is_neutral_and_complete() {
         chip: Chip::Tout,
         marques: &[],
         marques_on: &[],
-        marques_open: false,
         results: &[],
         selected: None,
         preview: false,

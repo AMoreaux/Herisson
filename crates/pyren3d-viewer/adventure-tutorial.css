@@ -80,7 +80,6 @@ dialog > #av-tutorial {
   color: #1a2028;
   background: #ff9a57;
 }
-#av-tutorial button[data-lesson=fold] { font-size: 21px; min-width: 38px; padding: 2px; }
 #av-tutorial button:is([data-lesson=pause],[data-lesson=stop]) { border-color: transparent; background: transparent; }
 .av-detail [data-lesson-target] { scroll-margin-block: 8px; }
 #av-dialog .av-detail:has([data-av=fill][data-lesson-target]) [data-av=drink] {
@@ -104,19 +103,12 @@ dialog > #av-tutorial {
 }
 .trail-guide { padding: 4px; }
 .trail-options { display: flex; flex-wrap: wrap; gap: 6px; }
-.trail-guide details { border-top: 1px solid var(--av-line); padding: 6px 0; }
-.trail-guide summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-weight: 650;
-  min-height: 50px;
-  cursor: pointer;
-}
-.trail-guide summary::-webkit-details-marker { display: none; }
-.trail-guide summary::after { content: "+"; color: var(--av-gold); font-size: 21px; margin-left: auto; }
-.trail-guide details[open] summary::after { content: "−"; }
-.trail-guide summary svg { flex: none; width: 48px; height: 42px; }
+.trail-guide .av-reader { margin-top: 20px; }
+.trail-guide .av-reader section { display: flow-root; }
+.trail-guide .av-reader svg { float: left; width: 58px; height: 54px; margin: 0 14px 6px 0; }
+.trail-guide .av-reader p:first-of-type { margin-top: 0; }
+.trail-guide .av-reader p + p { clear: left; }
+.av-dialog .trail-guide button { min-height: 44px; }
 .trail-guide p { color: #c6d9e8; }
 .trail-guide b { color: #ffb680; display: block; }
 @media (max-width: 800px), (max-height: 510px) {

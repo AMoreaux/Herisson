@@ -147,9 +147,9 @@ See [`materiel.md`](materiel.md).
 
 ## US-35: hourly weather band
 
-Under the banner's line, an unfoldable band (« replier ▴ / déplier ▾ »,
-unfolded by default) from the chosen start to the estimated arrival + 2 h:
-one column per hour at the point where the runner should be then (the
+The banner always shows the hourly forecast from the chosen start until
+2 h after the estimated arrival. Each column covers the point where the
+runner should be at that hour (the
 US-27 estimate of the run's route, of « Partir en Réaliste » or of the route
 in focus in Découvrir, spread along the route in proportion to the
 distance; without a route, 6 h + 2 h at the reference point): sky icon,
@@ -163,8 +163,7 @@ pluie de 7 h à 9 h · gel prévu au-dessus de 2 900 m dès 9 h 30 · crampons
 prévus 9 h 40 – 12 h 20 » and the line « Gel prévu au-dessus de … dès … »
 (US-34's left-over); « Données météo : Open-Meteo.com (CC BY 4.0) ». During
 a run the band shows the run's frozen series from its start. Refuges on the
-way: US-36 (`BandPlan::stops` takes them). Hooks: `pyren3dSacSet({ bandOpen,
-depart, meteo })`, `pyren3dSacInfo().meteoBand`.
+way: US-36 (`BandPlan::stops` takes them). Hooks: `pyren3dSacSet({ depart, meteo })`, `pyren3dSacInfo().meteoBand`.
 
 ## US-36: « Au refuge » and the refuges in the Eau column
 

@@ -70,12 +70,12 @@ function outcome(night, next) {
     ${Number.isFinite(carbs) ? `<span>Glucides ${Math.round(carbs / 10)} %${Number.isFinite(board) ? " · " + Math.round(board / 10) + " % en demi-pension" : ""}</span>` : ""}`;
 }
 
-function comparison(rows, next) {
+function comparison(rows, next, hours) {
   return rows.map(n => {
     const { hour, dark, arrival } = schedule(n, next);
     const form = condition(n.sleep);
     const daylight = Number.isFinite(n.daylightS) ? dark ? "Nuit" : "Jour" : "—";
-    return `<tr><th>${n.hours} h</th><td>${hour}</td><td>${form == null ? "—" : form + " %"}</td><td class="${dark ? "av-caution" : ""}">${arrival || daylight}</td></tr>`;
+    return `<tr${n.hours === hours ? ' aria-current="true"' : ""}><th scope="row">${n.hours} h</th><td>${hour}</td><td>${form == null ? "N/D" : form + " %"}</td><td class="${dark ? "av-caution" : ""}">${arrival || daylight}</td></tr>`;
   }).join("");
 }
 
@@ -87,11 +87,9 @@ export function nightForecast(s, ui) {
   return `<section class="av-night-forecast" aria-label="Prévisions au réveil">
     ${next ? `<b>${esc(next.name)}</b>` : ""}
     <div data-night-outcome aria-live="polite">${outcome(night, next)}</div>
-    <details><summary>Comparer les réveils</summary>
-      <table><thead><tr><th>Repos</th><th>Réveil</th><th>Forme</th><th>${next ? "Arrivée" : "Lumière"}</th></tr></thead><tbody>
-      ${comparison(rows, next)}</tbody></table>
-      <small>Le repos accélère la récupération. Une minute réelle fait passer six minutes dans le massif.${next ? " Arrivée estimée à ton allure actuelle, sans pause. Vérifie le passage au réveil." : ""}</small>
-    </details>
+    <table><caption>Comparer les réveils</caption><thead><tr><th>Repos</th><th>Réveil</th><th>Forme</th><th>${next ? "Arrivée" : "Lumière"}</th></tr></thead><tbody>
+      ${comparison(rows, next, night.hours)}</tbody></table>
+    <small>Le repos accélère la récupération. Une minute réelle fait passer six minutes dans le massif.${next ? " Arrivée estimée à ton allure actuelle, sans pause. Vérifie le passage au réveil." : ""}</small>
     ${s.here?.guarded ? button("morning-trip", next ? "Changer de destination" : "Choisir une destination", next?.id) : ""}
   </section>`;
 }
@@ -99,10 +97,15 @@ export function nightForecast(s, ui) {
 export function refreshForecast(root, s, ui, all = false) {
   const block = root.querySelector(".av-night-forecast");
   if (!block) return;
-  const night = s.nights?.find(n => n.hours === (ui.sleepHours ?? 8));
+  const rows = s.nights?.filter(n => Number.isFinite(n.scene) && n.sleep);
+  const night = rows?.find(n => n.hours === (ui.sleepHours ?? 8));
   if (!night) return;
   block.querySelector("[data-night-outcome]").innerHTML = outcome(night, ui.nextTrip);
-  if (all) block.querySelector("tbody").innerHTML = comparison(s.nights, ui.nextTrip);
+  if (all) block.querySelector("tbody").innerHTML = comparison(rows, ui.nextTrip, night.hours);
+  else block.querySelectorAll("tbody tr").forEach((row, i) => {
+    if (rows[i]?.hours === night.hours) row.setAttribute("aria-current", "true");
+    else row.removeAttribute("aria-current");
+  });
 }
 
 export function awakening(s, ui) {

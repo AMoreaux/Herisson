@@ -290,10 +290,12 @@ function campAdvice(camp) {
     (camp.offset ? note("Aller-retour de " + num(2 * camp.offset) + " m inclus dans la marche de l’étape suivante.") : "");
 }
 
+const hutServices = { sleep: "Dortoir", "half-board": "Demi-pension" };
+
 function stayDetails(stay) {
   if (!stay) return "";
   const { night, cost, remaining, closed, missing } = stay;
-  const service = night.service === "half-board" ? "Demi-pension" : "Dortoir";
+  const service = hutServices[night.service];
   return row(service + " · " + night.hours + " h", drops(cost)) +
     row("Solde estimé", drops(remaining)) +
     (closed ? note("Service chaud fermé à l’arrivée estimée. Choisis le dortoir ou change ton étape.") : "") +
@@ -303,22 +305,14 @@ function stayDetails(stay) {
 
 function hutBudget(cost, balance) {
   if (!cost) return "";
-  return row("Nuits en refuge", drops(cost)) +
-    row("Solde actuel", drops(balance)) +
+  return '<div class="av-night-budget">' + row("Nuits en refuge", drops(cost)) +
+    row("Solde actuel", drops(balance)) + '</div>' +
     (cost > balance ? row("Il manque au total", drops(cost - balance), "av-short") : "") +
-    note("Sans gains futurs ni autres dépenses. Aucune réservation ni dépense automatique.");
+    note("Budget indicatif, sans réservation ni paiement automatique.");
 }
 
 const campMeals = { dinner: "Dîner", both: "Dîner et petit-déjeuner", breakfast: "Petit-déjeuner", none: "Sans cuisson" };
 const campLight = { off: "Éteinte", halfHour: "30 min", hour: "1 h", twoHours: "2 h", overnight: "Jusqu’au réveil" };
-
-function campPicker(options, i, number) {
-  const select = (field, label, values) => '<label class="av-night">' + label + '<select data-' + field + '="' + i +
-    '" aria-label="' + label + ' au bivouac après l’étape ' + number + '">' +
-    Object.entries(values).map(([key, text]) => '<option value="' + key + '"' +
-      (options?.[field] === key ? " selected" : "") + '>' + text + '</option>').join("") + '</select></label>';
-  return select("meals", "Repas", campMeals) + select("light", "Lanterne", campLight);
-}
 
 function campShortage(usage) {
   const lamp = usage?.lantern;
@@ -422,25 +416,26 @@ function stageReport(s, legs) {
     if (gap) warnings.push("Capacité à ajouter entre deux pleins · " + num(gap) + " ml");
     const alert = issue || campShortage(f.campBudget?.usage) || f.stay?.closed || f.stay?.missing || warnings.length || f.missingMl || f.missingG;
     if (alert && first < 0) first = i;
-    const open = shortage >= 0 ? i === shortage : i === first;
     const line = (label, need, left, missing, unit) => row(label + " · " + num(need) + unit,
       missing ? "Manque " + num(missing) + unit : "Reste " + num(left) + unit, missing ? "av-short" : "");
-    return '<details' + (open ? " open" : "") + '><summary>' +
+    return '<section class="av-stage-report" data-leg="' + i + '" tabindex="-1"><h3>' +
       esc((offset + i + 1) + ". " + name) +
       (pitch ? " · Bivouac" : f.refuge ? " · Nuit en refuge" : "") +
-      (alert ? " <span>" + (issue ? "Bivouac à revoir" : "À vérifier") + "</span>" : "") + "</summary>" +
+      (alert ? " <span>" + (issue ? "Bivouac à revoir" : "À vérifier") + "</span>" : "") + "</h3>" +
       note(metres(length) + " · D+ " + num(up) + " m · " + clock(Math.ceil(seconds)) + " en marche") +
       line("Eau", f.needMl, f.leftMl, f.missingMl, " ml") +
       line("Glucides", f.needG, f.leftG, f.missingG, " g") +
       (f.fills.length ? note("Faire le plein · " + f.fills.join(", ")) : note("Aucun plein prévu.")) +
       (f.skipped.length ? note("Sans filtre, arrêt écarté · " + f.skipped.join(", ")) : "") +
       stagePhysiology(f) +
-      warnings.map(w => '<p class="av-warning">' + esc(w) + "</p>").join("") + "</details>";
+      warnings.map(w => '<p class="av-warning">' + esc(w) + "</p>").join("") + "</section>";
   });
+  const target = shortage >= 0 ? shortage : first;
+  const message = (shortage >= 0 ? "Manque dès l’étape " : "Vérifier l’étape ") + (offset + target + 1);
+  const distance = metres(total) + " · D+ " + num(climb) + " m";
   return '<div class="av-stages-result" tabindex="-1" role="region" aria-label="Bilan de l’itinéraire">' +
-    row(metres(total) + " · D+ " + num(climb) + " m", shortage >= 0 ? "Manque dès l’étape " + (offset + shortage + 1)
-      : first < 0 ? "Provisions suffisantes" : "Vérifier l’étape " + (offset + first + 1),
-      first < 0 ? "av-enough" : "av-short") +
+    (target < 0 ? row(distance, "Provisions suffisantes", "av-enough") :
+      '<div class="av-line">' + distance + button("stage-alert", message, String(target), 'class="rh-thin"') + '</div>') +
     hutBudget(legs.reduce((sum, leg) => sum + (leg.supplies.stay?.cost ?? 0), 0), s.status.drops) +
     campTotals(camps, cooking) +
     (stock.deficitMl ? note("Déficit initial de " + num(stock.deficitMl) + " ml ajouté aux besoins de marche.") : "") +
@@ -487,21 +482,21 @@ function planProgress({ plan, names }) {
       if (leg.refuge) lodging = leg.stay?.closed || leg.stay?.missing ? " · Nuit en refuge à revoir" : " · Nuit prévue en refuge";
       else lodging = campWarning(leg.camp) || campShortage(leg.campBudget?.usage) ? " · Bivouac à revoir" : " · Bivouac prévu";
     }
-    return "<details><summary>" + esc(title) + "<small>" + status +
+    return '<section class="av-stage-report"><h3>' + esc(title) + "</h3><small>" + status +
       (actual ? " · " + metres(actual.metres) + " · " + clock(actual.seconds) : " · Prévision enregistrée") +
       lodging +
-      "</small></summary>" + stayDetails(leg.stay) + campAdvice(leg.camp) + campDetails(leg.campBudget) + comparisonTable(title, planned, actual) +
+      "</small>" + stayDetails(leg.stay) + campAdvice(leg.camp) + campDetails(leg.campBudget) + comparisonTable(title, planned, actual) +
       (actual ? note("Le GPS prévoit le trajet jusqu’au repère. La mesure s’arrête dès que le passeport valide l’arrivée dans son périmètre.") : "") +
       (direct ? note("Prévision en liaison directe hors réseau.") : "") +
-      (interrupted ? note("Retour par les secours pendant cette étape. Seule la marche est comptée.") : "") + "</details>";
+      (interrupted ? note("Retour par les secours pendant cette étape. Seule la marche est comptée.") : "") + "</section>";
   }).join("");
   const done = comparisons.slice(0, completed).filter(c => c?.actual);
   const sum = key => done.reduce((total, c) => ({
     metres: total.metres + c[key].metres, up: total.up + c[key].up, seconds: total.seconds + c[key].seconds,
   }), { metres: 0, up: 0, seconds: 0 });
   const title = "Cumul des " + done.length + " étapes comparées";
-  return list + (done.length > 1 ? "<details><summary>" + title + "</summary>" +
-      comparisonTable(title, sum("planned"), sum("actual")) + "</details>" : "") +
+  return list + (done.length > 1 ? '<section class="av-stage-report"><h3>' + title + "</h3>" +
+      comparisonTable(title, sum("planned"), sum("actual")) + "</section>" : "") +
     (done.length ? note("Un écart positif indique une valeur supérieure à la prévision. Durées hors pauses et nuits. Écart de fatigue en points de pourcentage.") : "") +
     (comparisons.filter(Boolean).length < names.length ? note("Les étapes enregistrées sans prévision restent sans comparaison.") : "");
 }
@@ -543,27 +538,39 @@ function savedItinerary(s) {
     (saved.best ? row("Record personnel", clock(saved.best.seconds)) : "") +
     row(done ? "Plan terminé" : "Étapes validées", completed + " / " + ids.length) +
     (cost && !result ? row("Nuits à venir · Plan enregistré", drops(cost)) : "") +
-    (trek ? traverseProgress(saved) : planProgress(saved)) +
+    (trek ? traverseProgress(saved) : "") +
     (done ? "" : note("Rejoins chaque arrivée dans l’ordre, à pied ou avec le guidage. Le carnet valide le passage sur place.")) +
     (!done && s.status.camp ? note("Replie ton abri pour lancer le guidage.") : "") +
     (!done && !canEstimate ? note("Pour recalculer la suite, porte un GPS ou consulte le gardien. Vérifie que le prochain lieu est disponible et que tu as quitté son périmètre.") : "") +
     (guide || canEstimate ? actions(guide ? main("plan-guide", "Guider vers l’étape " + (completed + 1), next) : "",
       canEstimate ? button("stage-estimate", "Recalculer la suite") : "") : "") +
     actions(!trek && !done && places.length ? button("plan-edit", "Modifier la suite") : "", button("plan-forget", trek && !done ? "Abandonner la traversée" : "Effacer le plan")) +
+    (trek ? "" : planProgress(saved)) +
     (result ? note("Nouvelle estimation depuis ta position. Les prévisions enregistrées restent inchangées.") + stageReport(s, result) : "");
 }
 
-function nightPicker(plan, i, number) {
-  const stay = plan.stays?.[i];
-  const option = (service, label) => '<option value="' + service + '"' +
-    (stay?.service === service ? " selected" : "") + '>' + label + ' · ' + drops(plan.rates[service]) + '</option>';
-  const picker = '<label class="av-night">Nuit<select data-night="' + i + '" aria-label="Nuit après l’étape ' + number + '">' +
-    '<option value="camp">Bivouac</option>' + option("sleep", "Dortoir") + option("half-board", "Demi-pension") + '</select></label>';
-  if (!stay) return picker;
-  const hours = [4, 5, 6, 7, 8].map(h => '<option value="' + h + '"' + (stay.hours === h ? " selected" : "") + '>' + h + ' h</option>');
-  return picker + '<label class="av-night">Sommeil<select data-hours="' + i + '" aria-label="Sommeil après l’étape ' +
-    number + '">' + hours.join("") + '</select></label>' +
-    (stay.service === "half-board" ? '<small class="av-night">Dîner et petit-déjeuner inclus si le service chaud est ouvert à l’arrivée.</small>' : "");
+function overnight(plan, i, number, guarded) {
+  const stay = guarded && plan.stays?.[i];
+  const camp = plan.camps?.[i];
+  function field(key, label, values, current) {
+    const options = Object.entries(values).map(([id, value]) =>
+      '<option value="' + id + '"' + (id === current ? " selected" : "") + '>' + esc(value) + '</option>');
+    return '<label>' + label + '<select class="rh-compact" data-' + key + '="' + i +
+      '" aria-label="' + label + ' après l’étape ' + number + '">' + options.join("") +
+      '</select><span class="rh-choice-value" aria-hidden="true">' + esc(values[current]) + '</span></label>';
+  }
+  const lodging = guarded ? field("night", "Nuit", {
+    camp: "Bivouac",
+    sleep: hutServices.sleep + " · " + drops(plan.rates.sleep),
+    "half-board": hutServices["half-board"] + " · " + drops(plan.rates["half-board"]),
+  }, stay?.service ?? "camp") : '<strong>Bivouac</strong>';
+  const settings = stay
+    ? field("hours", "Sommeil", { 4: "4 h", 5: "5 h", 6: "6 h", 7: "7 h", 8: "8 h" }, String(stay.hours)) +
+      (stay.service === "half-board" ? '<small>Dîner et petit-déjeuner inclus si le service chaud est ouvert à l’arrivée.</small>' : "")
+    : field("meals", "Repas", campMeals, camp?.meals ?? "dinner") +
+      field("light", "Lanterne", campLight, camp?.light ?? "off");
+  return '<div class="av-overnight" data-overnight="' + i + '" role="group" aria-label="Nuit après l’étape ' +
+    number + '">' + lodging + settings + '</div>';
 }
 
 export function itinerary(s) {
@@ -578,26 +585,32 @@ export function itinerary(s) {
   const ids = plan.ids || [""];
   const fields = ids.map((id, i) => {
     const places = plan.places.filter(p => i ? p.id !== ids[i - 1] : !p.here && p.id !== saved?.ids[offset - 1]);
-    const night = !id || i + 1 === ids.length ? "" : places.find(p => p.id === id)?.guarded
-      ? nightPicker(plan, i, offset + i + 1)
-      : '<small class="av-night">Nuit en bivouac</small>';
-    const controls = night && !plan.stays?.[i] ? campPicker(plan.camps?.[i], i, offset + i + 1) : "";
-    return '<div class="av-leg-picker"><label><span>' + (offset + i + 1) + '</span><select data-stage="' + i +
-      '" aria-label="Arrivée de l’étape ' + (offset + i + 1) + '"><option value="">Choisir une arrivée</option>' +
+    const number = offset + i + 1;
+    const destination = places.find(p => p.id === id);
+    const ambiguous = destination && places.some(p => p.id !== id && p.name === destination.name);
+    const label = destination && (ambiguous ? destination.name + " · " + destination.kind : destination.name);
+    const night = destination && i + 1 < ids.length ? overnight(plan, i, number, destination.guarded) : "";
+    return '<div class="av-leg-picker"><label><span>' + number + '</span><select data-stage="' + i +
+      '" class="rh-compact" aria-label="Arrivée de l’étape ' + number + '"><option value="">Choisir une arrivée</option>' +
       places.map(p => '<option value="' + esc(p.id) + '"' + (id === p.id ? " selected" : "") + '>' +
-        esc(p.name + " · " + p.kind) + "</option>").join("") + "</select></label>" +
-      (ids.length > 1 ? button("stage-remove", "×", String(i), 'aria-label="Retirer l’étape ' + (offset + i + 1) + '"') : "") + night + controls + "</div>";
+        esc(p.name + " · " + p.kind) + "</option>").join("") + "</select>" +
+      (label ? `<span class="rh-choice-value" aria-hidden="true">${esc(label)}</span>` : "") + "</label>" +
+      (ids.length > 1 ? button("stage-remove", "×", String(i), 'class="rh-quiet" aria-label="Retirer l’étape ' + number + '"') : "") + night + "</div>";
   });
   const ready = ids.every(Boolean);
   const cost = plan.stays?.reduce((sum, stay) => sum + (stay ? plan.rates[stay.service] : 0), 0);
-  return (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · " + plan.limit + " étapes maximum. Ravitaillement aux sources accessibles et aux refuges gardés intermédiaires.") +
-    '<div class="av-stages">' + fields.join("") + (plan.result ? "" : hutBudget(cost, s.status.drops)) +
+  return (saved?.ids.length ? '<div class="av-edit-plan">' +
+    note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") +
+    button("plan-cancel", "Annuler", "", 'class="rh-quiet"') + '</div>' : "") +
+    note("Départ ici · " + plan.limit + " étapes maximum. Pleins aux sources accessibles et aux refuges gardés intermédiaires.") +
+    '<div class="av-stages">' + fields.join("") +
+    (plan.result ? stageReport(s, plan.result) : hutBudget(cost, s.status.drops)) +
     (ready ? "" : note("Choisis une arrivée pour chaque étape avant de poursuivre.")) + actions(
-      ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
-      button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +
-    actions(saved?.ids.length ? button("plan-cancel", "Annuler") : "",
-      button("plan-save", saved?.ids.length ? "Enregistrer la suite" : "Enregistrer le plan", "", ready ? "" : "disabled")) +
-    (plan.result ? stageReport(s, plan.result) : "") + "</div>";
+      ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", 'class="rh-thin"' + (ready ? "" : " disabled")) : "",
+      button("plan-save", "Enregistrer", "", 'class="' + (plan.result ? "av-primary" : "rh-quiet") + '" aria-label="' +
+        (saved?.ids.length ? "Enregistrer la suite" : "Enregistrer le plan") + '"' + (ready ? "" : " disabled")),
+      button("stage-estimate", "Estimer", "", 'class="' + (plan.result ? "rh-quiet" : "av-primary") + '"' +
+        (ready ? "" : " disabled"))) + "</div>";
 }
 
 function provisions(s) {
@@ -1036,12 +1049,12 @@ function climbingDetails(kind, checks = []) {
     </div>
     <div data-trial-result tabindex="-1" aria-live="polite" hidden></div>
   </div>` : "";
-  return `<details><summary>Matériel emporté pour l’escalade</summary>${relevant.map(check =>
+  return `<section><h3>Matériel emporté pour l’escalade</h3>${relevant.map(check =>
     row(techniques[check.technique], check.ready ? "Kit de base complet" : "Incomplet") +
     (check.missing.length ? note("À emporter · " + names(check.missing)) : "") +
     (check.equip.length ? note("À équiper · " + names(check.equip)) : "") +
     (check.incompatible.length ? note("Modèle incompatible · " + names(check.incompatible)) : "")
-  ).join("")}${note("Simulation uniquement. La carte indique la via ferrata de Sacs, des voies rocheuses fictives avec rappel et des cascades de glace fictives accessibles en hiver.")}${trial}</details>`;
+  ).join("")}${note("Simulation uniquement. La carte indique la via ferrata de Sacs, des voies rocheuses fictives avec rappel et des cascades de glace fictives accessibles en hiver.")}${trial}</section>`;
 }
 
 export function climbingTrial({ technique, seconds, arms, legs, decision, ended }) {
@@ -1085,7 +1098,7 @@ function describe(i, s, ui, group) {
      ${canAttach ? button("try-slot", "Au sac", i.id) : ""}
      ${canTry ? button("try", "Essayer", i.id) : ""}`;
   const choices = group.length < 2 ? "" :
-    `<select data-variant aria-label="Choisir le goût">${group.map(a =>
+    `<select data-variant class="rh-compact" aria-label="Choisir le goût">${group.map(a =>
       `<option value="${esc(a.id)}" ${a.id === i.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
   const lamp = !shop && i.kind === "lamp"
     ? row(i.low ? "Batterie faible" : "Charge", num(i.chargePct) + " %" +
@@ -1175,37 +1188,43 @@ function kitEditor(items, kit, plan) {
   const rows = items.map(i => {
     const chosen = layout[i.id];
     const total = (i.qty || 0) + (i.reserve || 0);
-    const slots = (i.slots || [chosen?.[0], i.slot]).filter(slot => slot && slot !== "reserve");
+    const slots = [...new Set(i.slots || [chosen?.[0], i.slot])].filter(slot => slot && slot !== "reserve");
     const preferred = slots[0] === "pocket" && slots.includes("hand") ? "hand" : slots[0];
     const slot = chosen?.[0] || (i.qty ? i.slot : preferred);
     const split = chosen?.[2] ?? (i.portions?.length > 1 && !chosen ? i.portions.slice(1).map(p => [p.slot,p.qty]) : null);
     const name = esc(fullName(i));
     const location = [i.qty && portionLocations(i), i.reserve && "Coffre"].filter(Boolean).join(" · ");
+    // A single destination can replace the origin, but never a split stack.
+    const current = i.qty && !i.reserve && !(i.portions?.length > 1) ? i.slot : "";
     return `<div class="av-kit-choice" data-kit-id="${esc(i.id)}" ${split ? `data-split="${esc(JSON.stringify([slot, chosen?.[1] ?? i.qty, split]))}"` : ""}>
       <label><input type="checkbox" ${chosen ? "checked" : ""}>${art(i)}
-        <span>${name}<small>${location}</small></span></label>
-      <div ${chosen ? "" : "hidden"}>
-        <select aria-label="Emplacement de ${name}" ${slots.length === 1 ? "disabled" : ""}>
+        <span>${name}<small data-current="${esc(current)}" ${chosen && current === slot ? "hidden" : ""}>${esc(location)}</small></span></label>
+      <div class="av-kit-placement" ${chosen ? "" : "hidden"}>
+        <select class="rh-compact" aria-label="Emplacement de ${name}" ${slots.length === 1 ? "disabled" : ""}>
           ${slots.map(s => `<option value="${s}" ${slot === s ? "selected" : ""}>${slotNames[s]}</option>`).join("")}
         </select>
-        ${total > 1 ? `<input type="number" required aria-label="Quantité de ${name}" min="1" max="${total}" value="${chosen?.[1] ?? (split ? i.qty : 1)}" inputmode="numeric"> / ${total}` : ""}
+        ${total > 1 ? `<span><input type="number" required aria-label="Quantité de ${name}" min="1" max="${total}" value="${chosen?.[1] ?? (split ? i.qty : 1)}" inputmode="numeric"> / ${total}</span>` : ""}
       </div>
     </div>`;
   }).join("");
   const count = items.filter(i => layout[i.id]).length;
   const absent = plan?.missing?.filter(m => !items.some(i => i.id === m.id)) || [];
-  return `<section class="av-workbench av-kit-editor av-kits" data-selected>
-    <div class="av-kit-title">${plan ? `<h3>Modifier « ${esc(plan.name)} »</h3>` :
-      '<input id="av-config" maxlength="40" placeholder="Nom du kit" aria-label="Nom du kit" autocomplete="off">'}
-      <output aria-label="Objets sélectionnés">${count} / ${items.length}</output></div>
-    ${absent.length ? note("Retirés du kit à l’enregistrement faute de stock · " + absent.map(i => i.name).join(", ")) : ""}
+  return `<section class="av-workbench av-kit-editor av-kits" data-selected aria-label="${plan ? "Modifier le kit" : "Nouveau kit"}">
+    <div class="av-kit-title">
+      ${plan ? `<h3>Modifier « ${esc(plan.name)} »</h3>` :
+        `<div class="av-kit-name"><label for="av-config">Nom du kit</label>
+          <input id="av-config" maxlength="40" required placeholder="Ex. Sortie à la journée" autocomplete="off"></div>`}
+      <div class="av-kit-base">
+        <span>Objets du kit <output aria-label="Objets sélectionnés">${count} / ${items.length}</output></span>
+        ${!plan && items.some(i => i.qty) ? button("kit-base", kit.empty ? "Reprendre ma tenue" : "Tout décocher", "", 'class="rh-quiet"') : ""}
+      </div>
+    </div>
     <div class="av-info" tabindex="-1">
-      ${!plan && items.some(i => i.qty) ? `<div class="av-kit-base">
-        ${note("Le kit reprend ta tenue et ton sac. Créer le kit ne change rien à ton équipement.")}
-        ${button("kit-base", kit.empty ? "Reprendre ma tenue" : "Tout décocher")}
-      </div>` : ""}
+      ${absent.length ? note("Retirés du kit à l’enregistrement faute de stock · " + absent.map(i => i.name).join(", ")) : ""}
       ${rows || note("Aucun objet disponible.")}</div>
-    <div class="av-kit-actions">${button("kit-cancel", "Annuler")}
+    <div class="av-kit-actions">
+      ${note("Enregistrer le kit ne change pas ton équipement.")}
+      ${button("kit-cancel", "Annuler")}
       ${main("save", plan ? "Enregistrer" : "Créer le kit")}</div>
   </section>`;
 }
@@ -1272,10 +1291,10 @@ function kitPanel(s, plan) {
     return `<div>${art(item)}<span>${qty > 1 ? qty + " × " : ""}${esc(item.name)}</span><small>${location}</small></div>`;
   }).join("");
   const picker = plans.length ? `<div class="av-kit-picker">
-    <select aria-label="Kit" data-kit-picker>
+    <select aria-label="Kit" data-kit-picker class="rh-compact">
       ${plans.map(p => `<option ${plan === p ? "selected" : ""} value="${esc(p.name)}">${esc(p.name)}</option>`).join("")}
     </select>
-    ${guarded && plan ? button("kit-new", "Nouveau") : ""}</div>` : "";
+    ${guarded && plan ? button("kit-new", "Nouveau", "", 'class="rh-thin"') : ""}</div>` : "";
 
   let heading = "", buttons = "";
   if (!guarded) {
@@ -1289,7 +1308,7 @@ function kitPanel(s, plan) {
     : kitLoad(plan, same ? "Équipé" : "Charge prévue") + kitTransfers(items, plan).html);
   return `<section class="av-detail av-kits" aria-label="Mes kits">
     <div class="av-info" tabindex="-1">
-      <div class="av-kit-heading"><h3>Mes kits</h3>${button("kit-close", "Retour")}</div>
+      <div class="av-kit-heading"><h3>Mes kits</h3>${button("kit-close", "Retour", "", 'class="rh-quiet"')}</div>
       ${picker}${heading}${summary}
       <div class="av-kit">${rows || (!missing ? note("Aucun objet emporté.") : "")}</div>
     </div>
@@ -1328,7 +1347,7 @@ function quantityPicker(s, item) {
   const owned = s.pack.items?.find(i => i.id === item.id);
   const max = Math.min(9, Math.floor((s.journey?.drops ?? 0) / item.price));
   const stock = `Sac ${owned?.qty || 0} · Coffre ${owned?.reserve || 0}`;
-  return `<div class="av-quantity">${stock}${max > 1 ? `<label>Quantité <select data-quantity>
+  return `<div class="av-quantity">${stock}${max > 1 ? `<label>Quantité <select data-quantity class="rh-compact">
     ${Array.from({ length: max }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label>` : ""}</div>`;
 }
 
@@ -1345,11 +1364,11 @@ function filters(ui, stock, sellsTablets) {
   const categories = { "": "Tout", ...captions };
   if (Object.hasOwn(routeGear, ui.category))
     categories[ui.category] = routeGear[ui.category] + (ui.compatibleTools ? " adaptés au trajet" : "");
-  return `<div class="av-filters">
+  return `<div class="av-filters"${ui.compatibleTools && Object.hasOwn(routeGear, ui.category) ? " data-route" : ""}>
     <input type="search" data-field="query" aria-label="Rechercher un objet" placeholder="Rechercher…" value="${esc(ui.query || "")}">
-    <select aria-label="Catégorie" data-field="category">${Object.entries(categories).filter(([key]) => !key || key === ui.category || (key === "water" && sellsTablets) || stock.some(i => matches(i, key))).map(
+    <select aria-label="Catégorie" data-field="category" class="rh-compact">${Object.entries(categories).filter(([key]) => !key || key === ui.category || (key === "water" && sellsTablets) || stock.some(i => matches(i, key))).map(
       ([key, label]) => `<option value="${key}" ${key === ui.category ? "selected" : ""}>${label}</option>`).join("")}</select>
-    ${shop ? `<select data-field="sort" aria-label="Trier les articles">
+    ${shop ? `<select data-field="sort" class="rh-compact" aria-label="Trier les articles">
       <option value="">Suggestions</option><option value="price" ${ui.sort === "price" ? "selected" : ""}>Prix croissant</option>
       <option value="mass" ${ui.sort === "mass" ? "selected" : ""}>Poids croissant</option></select>` : ""}
     </div>`;
@@ -1428,8 +1447,8 @@ export function inventory(s, view, ui = {}) {
   if (model) {
     const back = button("back", "‹ Sur moi");
     const info = button("pick", "Fiche de la pièce", model.id);
-    return `<div class="av-equip-return">${back}${info}</div>` + wait +
-      storagePanel(s.pack, model, art, s.avatar?.name, ui);
+    return `<div class="av-equip-return">${back}${info}</div>` +
+      storagePanel(s.pack, model, art, s.avatar?.name, ui, wait);
   }
   if (section === "pack" && (!ui.kit || !s.here?.guarded)) {
     const stock = inventoryRows(s, "pack");
@@ -1443,7 +1462,7 @@ export function inventory(s, view, ui = {}) {
       avatar: outfit(s, ui, art),
       panel: item && describe(item, s, options, [item]),
       stock: visible.filter(i => i.kind !== "tablet"),
-      filters: ui.findGear || filtered ? filters(options, stock) : "",
+      filters: stock.length > 6 || filtered ? filters(options, stock) : "",
       empty: tablet ? "" : empty(s, options),
       tools: (tablet ? tile([tablet], null, section, s) : "") +
         (outside && (!filtered || ui.steps?.length) ? sequenceEditor(s, ui.steps) : "") +

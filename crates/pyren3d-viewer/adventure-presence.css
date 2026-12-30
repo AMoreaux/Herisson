@@ -48,7 +48,7 @@ button#av-message {
   width: min(460px, calc(100vw - 20px));
   max-height: 92dvh;
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   --social-pad: clamp(16px, 4vw, 24px);
   padding: var(--social-pad);
   border: 1px solid #ffffff36;
@@ -109,6 +109,8 @@ button#av-message {
   cursor: pointer;
 }
 #av-social > button,
+#av-social .av-offline button,
+#av-social .av-post button,
 #av-social select,
 #av-social .av-messages > button {
   width: 100%;
@@ -162,7 +164,6 @@ button#av-message {
   color: #b7cfe3;
   margin: 0;
 }
-#av-social :is(p, small):empty, #av-social [hidden] { display: none; }
 #av-social .av-sharing,
 #av-social .av-messages {
   margin-top: 20px;
@@ -247,3 +248,4 @@ button#av-message {
 #av-social .av-departures small { color: #bdd9ee; }
 #av-social .av-departures button { width: 100%; }
 #av-social button:disabled { opacity: .6; cursor: default; }
+#av-social :is(p, small):empty, #av-social [hidden] { display: none !important; }

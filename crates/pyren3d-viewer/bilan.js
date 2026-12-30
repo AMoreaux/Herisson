@@ -185,7 +185,7 @@ function enhanceLegacyChart(chart) {
     const fallback = root.querySelector(".so-events");
     if (fallback) {
       fallback.hidden = true;
-      fallback.closest("details").querySelector("summary").textContent = "Comparaison des traces";
+      fallback.closest('[data-report="route"]').querySelector("h3").textContent = "Comparaison des traces";
     }
     const jump = (t) => {
       const i = series.findIndex((r) => r[1] >= t);
@@ -217,7 +217,7 @@ function enhanceLegacyChart(chart) {
     mountSectorJournals(root, entries, action);
     const journal = mountJournal(log, {
       categories: incidents ? ["me", "decisions", "actions", "race", "weather"] : ["me", "race", "weather"],
-      initial: "mini",
+      initial: "full",
       actionFor: () => action,
       activate: action.activate,
     });
@@ -338,9 +338,7 @@ function mountResults(dialog, report, showAnalysis) {
   selector.onchange = () => showTopic(selector.value);
   const move = (parent, ...nodes) => parent.append(...nodes.filter(Boolean));
   function unpack(parent, el) {
-    const heading = document.createElement("h3");
-    heading.textContent = el.querySelector("summary").textContent;
-    parent.append(heading, ...Array.from(el.children).slice(1));
+    parent.append(...el.children);
     el.remove();
   }
   let jump;
@@ -372,7 +370,7 @@ function mountResults(dialog, report, showAnalysis) {
   move(athlete, body.querySelector(".db-brief"));
   const physiology = body.querySelector('[data-report="body"]');
   if (physiology) {
-    physiology.querySelector("summary").remove();
+    physiology.querySelector(":scope > h3").remove();
     athlete.append(...physiology.children);
     physiology.remove();
   }
@@ -384,7 +382,7 @@ function mountResults(dialog, report, showAnalysis) {
     athlete.querySelector('[data-report="conditions"]'), body.querySelector(".so-credit"));
   const traces = body.querySelector('[data-report="route"]');
   if (traces) {
-    traces.querySelector("summary").remove();
+    traces.querySelector(":scope > h3").remove();
     if (entries.length) traces.querySelector(".so-events")?.remove();
     traces.replaceWith(...traces.children);
   }

@@ -181,8 +181,8 @@ async function walkWithPoles(page, mobile) {
   // can leave the controls hidden in panorama mode during these frames.
   await page.mouse.move(30, 50);
   if (mobile) {
-    await page.locator("#rh-grip[aria-expanded=true]").tap();
-    await page.locator("#rh-grip[aria-expanded=false]").waitFor();
+    await page.locator("#rh-dots [data-page=terrain]").tap();
+    await page.locator("#rh-dots [data-page=terrain][aria-current=true]").waitFor();
   }
   const terrain = page.locator("#viewport");
   const { width, height } = await terrain.boundingBox();
@@ -247,7 +247,7 @@ async function firstWalk(page) {
   assert.equal(await page.locator('#av-tutorial[data-mode=playing]').count(), 0, "le trajet laisse le tutoriel désactivé");
   await page.locator("#av-dialog [data-av=close]").tap();
   assert.equal(await page.locator('[data-h="stop-walk"] span').innerText(), "Arrêter le trajet");
-  await page.locator("#rh-grip[aria-expanded=true]").tap();
+  await page.locator("#rh-dots [data-page=terrain]").tap();
   await page.locator("#rh-pause").tap();
   await page.locator("#rh-pause[aria-label=Reprendre]").waitFor();
   const menu = page.locator("#av-idle[open]");
@@ -338,8 +338,9 @@ async function refuge(page) {
   await step(page, 8);
   await press("Explorer librement");
   await step(page, 4);
-  const goal = () => page.locator("#av-goal").evaluate(e => e.click());
-  await goal();
+  await page.locator("#rh-dots [data-page=activity]").tap();
+  const goal = page.locator("#av-goal");
+  await goal.filter({ hasText: "Rejoindre" }).tap();
   // Walk ahead along the driveway before handing steering back to the GPS.
   await step(page, 5);
   const remaining = () => page.evaluate(() => command("hud-now").walkRemaining);
@@ -351,7 +352,8 @@ async function refuge(page) {
   const resumed = await remaining();
   assert.ok(resumed > 0 && resumed < before, "le guidage doit reprendre plus loin sur le chemin");
   await step(page, 315);
-  await goal();
+  // The HUD polls independently of the accelerated simulation.
+  await goal.filter({ hasText: "Entrer au refuge" }).tap();
   await step(page, 5);
   await page.locator("#av-room:not(.hut-loading)").waitFor();
   await service("advice");
@@ -406,7 +408,7 @@ async function refuge(page) {
   assert.match(await room.locator(".hut-gift b").innerText(), /Tenue incomplète/);
   await service("pack");
   await action("wardrobe");
-  await desk.locator(".av-foot-check summary").tap();
+  assert.ok(await desk.locator(".av-foot-check [data-feet]").isVisible());
   assert.match(await desk.innerText(), /Aucune ampoule signalée/);
   await press("Se rechausser");
   await step(page, 25);
@@ -425,13 +427,12 @@ async function refuge(page) {
     const forecast = desk.locator(".av-night-forecast");
     await forecast.waitFor();
     assert.match(await forecast.innerText(), /Boucle de l’Hospice/);
-    await forecast.locator("summary").tap();
-    assert.equal(await forecast.locator("tbody tr").count(), 5);
-    await forecast.locator("summary").tap();
+    assert.equal(await forecast.locator("tbody tr:visible").count(), 5);
     assert.equal(await desk.locator("#sleep-hours").inputValue(), night === "sleep" ? "8" : "4");
     const full = await forecast.locator("[data-night-outcome]").innerText();
     await desk.locator("#sleep-hours").press("Home");
     assert.equal(await desk.locator("#sleep-hours").inputValue(), "4");
+    assert.equal(await forecast.locator("tbody tr[aria-current] th").innerText(), "4 h");
     if (night === "sleep") assert.notEqual(await forecast.locator("[data-night-outcome]").innerText(), full);
     await action(night);
     await step(page, 8);

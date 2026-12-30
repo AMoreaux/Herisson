@@ -194,7 +194,7 @@ pub fn estimate_vo2max(hr_max: f64, hr_rest: f64) -> f64 {
 }
 
 impl Profile {
-    /// Starting glycogen: the advanced stock, else the preset.
+    /// Starting glycogen: the optional manual stock, else the preset.
     pub fn glycogen0_g(&self, p: &Params) -> f64 {
         self.carb_stock_g.unwrap_or_else(|| self.carbs.preset_g(p))
     }
@@ -349,8 +349,6 @@ pub struct Draft {
     pub threshold: String,
     pub carbs: Carbs,
     pub stock: String,
-    /// « Avancé › » open (stock in grams).
-    pub advanced: bool,
     pub vo2max_estimated: bool,
     pub hr_max_estimated: bool,
     /// US-29: « Taux de sueur (L/h) », « mesuré à … °C », zone (1 … 5).
@@ -461,7 +459,6 @@ impl Draft {
             threshold,
             carbs: p.carbs,
             stock: p.carb_stock_g.map(format_number).unwrap_or_default(),
-            advanced: p.carb_stock_g.is_some(),
             vo2max_estimated: p.vo2max_estimated,
             hr_max_estimated: p.hr_max_estimated,
             sweat_rate: p.sweat_rate_l_h.map(format_number).unwrap_or_default(),
@@ -751,17 +748,13 @@ impl Draft {
                 )),
             },
         }
-        let stock = if self.advanced {
-            match parse_number(&self.stock) {
-                Ok(None) => None,
-                Ok(Some(g)) if in_range(g, STOCK_G) => Some(g),
-                _ => {
-                    errors.push((Field::Stock, "Stock entre 100 et 1 000 g."));
-                    None
-                }
+        let stock = match parse_number(&self.stock) {
+            Ok(None) => None,
+            Ok(Some(g)) if in_range(g, STOCK_G) => Some(g),
+            _ => {
+                errors.push((Field::Stock, "Stock entre 100 et 1 000 g."));
+                None
             }
-        } else {
-            None
         };
         // US-29, optional: the conditions only count with a rate.
         let sweat = match parse_number(&self.sweat_rate) {
@@ -1248,14 +1241,13 @@ pub(crate) mod tests {
         d.set(Field::Threshold, "1:00");
         assert!(err(&d)[0].1.contains("Allure seuil"));
         let mut d = draft();
-        d.advanced = true;
         d.set(Field::Stock, "50");
         assert_eq!(err(&d), vec![(Field::Stock, "Stock entre 100 et 1 000 g.")]);
         d.set(Field::Stock, "600");
         let p = d.validate(true).unwrap();
         assert_eq!(p.glycogen0_g(Params::v1()), 600.0);
-        // Stock ignored when « Avancé » is closed.
-        d.advanced = false;
+        // Clearing the override restores the preset.
+        d.set(Field::Stock, "");
         let p = d.validate(true).unwrap();
         assert_eq!(p.glycogen0_g(Params::v1()), 540.0);
     }

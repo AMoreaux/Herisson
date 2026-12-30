@@ -448,8 +448,16 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   const element = tag => ({
     tag, children: [],
     append(node) { node.parentElement = this; this.children.push(node); },
+    insertBefore(node, next) {
+      node.remove();
+      node.parentElement = this;
+      this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, node);
+    },
+    add(option) { this.append(option); this.value ??= option.value; },
+    get isConnected() { return !!this.parentElement; },
     get options() { return this.children; },
     get firstChild() { return this.children[0]; },
+    get lastChild() { return this.children.at(-1); },
     replaceChildren(...nodes) {
       this.children = nodes;
       if (tag === "select") this.value = nodes[0]?.value || "";
@@ -458,7 +466,10 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
     addEventListener() {}, setAttribute(name, value) { this[name] = value; }, querySelectorAll: () => [],
     showModal() { this.open = true; },
     close() { this.open = false; this.onclose(); },
-    remove() { this.open = false; },
+    remove() {
+      if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(n => n !== this);
+      this.parentElement = null;
+    },
   });
   globalThis.Option = class {
     constructor(textContent, value) { Object.assign(this, { textContent, value, children: [] }); }
@@ -471,11 +482,15 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   const control = label => visible(dialog()).find(node => node.onclick && (node["aria-label"] || node.textContent) === label);
   const click = label => control(label).click();
   let local = sample(0);
+  const places = {
+    here: "hut", huts: [{ id: "hut", name: "Refuge" }], sites: [{ id: "peak", name: "Sommet" }],
+  };
   const scene = [];
   globalThis.window = Object.assign(new EventTarget(), {
     pyren3dCourse(raw) {
       const { event, peers } = JSON.parse(raw);
       if (event === "move") scene.push(peers);
+      if (event === "board") return JSON.stringify(places);
       return JSON.stringify(event === "self" ? local : {});
     },
   });
@@ -490,10 +505,13 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
     delete globalThis.window;
     delete globalThis.document;
   });
-  let now = 0, tick, attempts = 0, mine = true;
+  let now = 0, tick, boardTick, attempts = 0, mine = true;
   t.mock.method(performance, "now", () => now);
   t.mock.method(Date, "now", () => now);
-  t.mock.method(globalThis, "setInterval", fn => { tick = fn; });
+  t.mock.method(globalThis, "setInterval", (fn, delay) => {
+    if (delay === 1000) boardTick = fn;
+    else tick = fn;
+  });
   const user = { id: "alice", identities: [{ provider: "custom:coros", user_id: "alice", id: "id" }] };
   api.auth = { getSession: async () => ({ data: { session: { user } } }) };
   const last = Promise.withResolvers();
@@ -518,8 +536,13 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
     async send(message) { sent.push(message.payload); return "ok"; },
   });
   api.removeChannel = async () => {};
+  openPeople();
+  assert.match(message(), /Connecte-toi/);
+  dialog().close();
   connectPeople("alice", lifetime.signal, () => true);
   openPeople();
+  const firstDialog = dialog();
+  const sharing = control("Mon personnage");
   await new Promise(setImmediate);
   assert.match(message(), /autre onglet/);
   assert.doesNotMatch(message(), /complet/);
@@ -536,6 +559,8 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   last.resolve({ data: 0 });
   await new Promise(setImmediate);
   assert.equal(people().online, true);
+  assert.ok(dialog() === firstDialog, "la reconnexion garde la fenêtre ouverte");
+  assert.ok(control("Mon personnage") === sharing);
   assert.match(message(), /Jusqu’à 10 joueurs dans le massif, toi compris/);
   assert.match(message(), /Aucun autre joueur visible/);
   assert.match(message(), /moins de 30 m/);
@@ -644,13 +669,16 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   assert.doesNotMatch(message(), /met ta cordée en attente/);
   assert.ok(control("Inviter"));
   click("Coordination");
+  const hide = control("Masquer Player 1 pour moi");
   seats = 3;
   hooksByType.presence();
   hooksByType.broadcast({ payload: motion(2, 1, 8) });
+  assert.ok(control("Masquer Player 1 pour moi") === hide, "une arrivée conserve les actions des autres joueurs");
   const to = visible(dialog()).find(n => n.tag === "select");
   assert.equal(to.value, guest.id);
   assert.equal(control("Coordination")["aria-pressed"], "true");
   hooksByType.broadcast({ payload: motion(1, 5, 35) });
+  assert.ok(control("Masquer Player 1 pour moi") === hide, "la distance change les actions de proximité seulement");
   assert.equal(to.value, "");
   assert.match(message(), /destinataire n’est plus disponible/);
   now += 2000;
@@ -658,6 +686,61 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   visible(dialog()).find(n => n.className === "av-phrases").firstChild.click();
   assert.equal(sent.length, before, "un message ne doit pas changer de destinataire");
   dialog().onclose();
+
+  openPeople("board");
+  const board = dialog();
+  const fields = () => visible(dialog()).filter(n => n.tag === "select");
+  const departure = fields()[2];
+  departure.value = "30";
+  fields()[3].value = "3";
+  const listing = { destination: "peak", place: "hut", spaces: 1, departure: "15", at: scheduledDeparture("15") };
+  hooksByType.broadcast({ payload: { ...motion(2, 2), kind: "board", listing } });
+  boardTick();
+  const invite = control("Inviter Player 2 dans le groupe");
+  assert.ok(invite);
+  now += 60_000;
+  boardTick();
+  assert.match(message(), /dans 14 min/);
+  assert.ok(control("Inviter Player 2 dans le groupe") === invite, "le décompte conserve le bouton");
+  hooksByType.broadcast({ payload: { ...motion(1, 6), kind: "board",
+    listing: { ...listing, departure: "now", at: now } } });
+  boardTick();
+  assert.match(message(), /maintenant.*Player 1.*dans 14 min.*Player 2/);
+  assert.ok(control("Inviter Player 2 dans le groupe") === invite, "une annonce insérée conserve les autres lignes");
+  Object.defineProperty(navigator, "onLine", { value: false });
+  tick();
+  assert.ok(dialog() === board);
+  assert.equal(control("Inviter Player 2 dans le groupe"), undefined);
+  assert.equal(control("Publier mon annonce").disabled, true);
+  Object.defineProperty(navigator, "onLine", { value: true });
+  tick();
+  await new Promise(setImmediate);
+  assert.ok(dialog() === board && fields()[2] === departure);
+  assert.deepEqual(fields().map(field => field.value), ["peak", "hut", "30", "3"]);
+  assert.equal(control("Publier mon annonce").disabled, false);
+  async function reconnectAt(here) {
+    Object.defineProperty(navigator, "onLine", { value: false });
+    tick();
+    places.here = here;
+    Object.defineProperty(navigator, "onLine", { value: true });
+    tick();
+    await new Promise(setImmediate);
+    assert.ok(dialog() === board);
+  }
+  await reconnectAt(null);
+  assert.equal(fields().length, 0, "pas de publication hors du refuge");
+  assert.equal(control("Publier mon annonce"), undefined);
+  places.huts = [{ id: "other", name: "Autre refuge" }];
+  places.sites.push({ id: "lake", name: "Lac" });
+  await reconnectAt("other");
+  assert.deepEqual(fields().map(field => field.value), ["peak", "other", "30", "3"]);
+  assert.equal(fields()[0].options.length, 2);
+  assert.equal(control("Publier mon annonce").disabled, false);
+  places.sites.shift();
+  await reconnectAt("other");
+  assert.equal(fields()[0].value, "", "ne pas publier une autre destination à la place du choix disparu");
+  assert.equal(control("Publier mon annonce").disabled, true);
+  dialog().close();
 });
 
 test("status sharing follows profile opt-in and only accepts known titles", () => {

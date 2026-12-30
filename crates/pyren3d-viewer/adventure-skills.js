@@ -187,7 +187,7 @@ function technique(s, d, t, pin) {
       <div>${t.rest ? num(t.rest) + " s → " : ""}<strong>${num(t.stop)} s</strong></div>
     </div>
     <div class="atlas-goal">
-      ${known ? "Disponible lors de cet incident" : `Encore <b>${left} XP</b> en ${esc(d.name)}`}
+      <span>${known ? "Disponible lors de cet incident" : `Encore <b>${left} XP</b> en ${esc(d.name)}`}</span>
       ${s.avatar?.id && (!known || pinned) ?
         `<button type="button" data-av="skill-pin" data-id="${t.level}" aria-pressed="${pinned}">${icon("pin")}${label}</button>` : ""}
       ${pinned && sessionPins.has(s.avatar.id) ? "<small>Suivi pour cette session uniquement.</small>" : ""}
@@ -199,8 +199,8 @@ function specializations(j, d) {
   const mountain = j.mountainSkills || [];
   const skills = [...(j.skills || []), ...mountain].filter(a => d.specialties?.includes(a.key));
   const pending = skills.filter(a => a.rank > a.active);
-  return `<details class="atlas-skills">
-    <summary>Spécialisations · ${skills.length}${pending.length ? " · " + pending.length + " au réveil" : ""}</summary>
+  return `<section class="atlas-skills">
+    <h3>Spécialisations · ${skills.length}${pending.length ? " · " + pending.length + " au réveil" : ""}</h3>
     <div>
       <b>${esc(d.name)} · ${num(d.xp)} XP${d.historical ? " · dont " + num(d.historical) + " XP estimés sur tes anciennes sorties" : ""}</b>
       <p>${esc(training[d.name])}</p>
@@ -215,7 +215,7 @@ function specializations(j, d) {
           <small>${next}${a.next || a.active < a.rank ? " · " + activation : ""}</small></section>`;
       }).join("")}
     </div>
-  </details>`;
+  </section>`;
 }
 
 export function skillAtlas(s, gear = {}, statsHtml = "") {
@@ -225,6 +225,6 @@ export function skillAtlas(s, gear = {}, statsHtml = "") {
   return `<div class="av-atlas">
     <div class="atlas-layout">${disciplines(s, d, pin)}${skillPath(d, t, pin)}${technique(s, d, t, pin)}</div>
     <div class="atlas-more">${specializations(s.journey, d)}
-      ${statsHtml ? `<details class="atlas-stats"><summary>Statistiques et condition physique</summary><div>${statsHtml}</div></details>` : ""}
+      ${statsHtml ? `<section class="atlas-stats"><h3>Statistiques et condition physique</h3><div>${statsHtml}</div></section>` : ""}
     </div></div>`;
 }

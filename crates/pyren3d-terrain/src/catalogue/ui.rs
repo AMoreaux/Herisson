@@ -17,7 +17,7 @@
 //! * During a run every « + Ajouter » is hidden ([`hide_add`], D38-13).
 
 use super::sac::{count, etat, lignes, Etat, Ligne};
-use super::search::{compteur, Chip, MARQUES_VISIBLES};
+use super::search::{compteur, Chip};
 use super::{Catalogue, Categorie, Entree, TypeGlucides};
 use crate::physio::materiel::{Item, MaterielSac};
 use crate::physio::params::Params;
@@ -292,7 +292,6 @@ pub struct DrawerView<'a> {
     /// Brands of the chip's category, in order.
     pub marques: &'a [String],
     pub marques_on: &'a [String],
-    pub marques_open: bool,
     /// Results, indices in `Catalogue::articles`, best first.
     pub results: &'a [usize],
     /// The row chosen with ↑ / ↓.
@@ -384,37 +383,20 @@ pub fn drawer_markup(v: &DrawerView<'_>) -> String {
             )
         })
         .collect();
-    let shown = if v.marques_open {
-        v.marques.len()
-    } else {
-        // The chips on stay visible even beyond the seventh.
-        MARQUES_VISIBLES
-    };
     let mut brands = String::new();
-    for (i, m) in v.marques.iter().enumerate() {
+    for m in v.marques {
         let on = v.marques_on.contains(m);
-        if i >= shown && !on {
-            continue;
-        }
         brands.push_str(&format!(
             r#"<button type="button" class="cat-brand" data-sac="cat-brand" data-v="{m}" aria-pressed="{on}">{m}</button>"#,
             m = esc(m),
         ));
     }
-    if v.marques.len() > MARQUES_VISIBLES {
-        brands.push_str(&if v.marques_open {
-            r#"<button type="button" class="cat-brand cat-more" data-sac="cat-brands-more" aria-expanded="true">moins ▴</button>"#.to_string()
-        } else {
-            format!(
-                r#"<button type="button" class="cat-brand cat-more" data-sac="cat-brands-more" aria-expanded="false">+ {} ▾</button>"#,
-                v.marques.len() - MARQUES_VISIBLES
-            )
-        });
-    }
     let brands = if v.marques.is_empty() {
         String::new()
     } else {
-        format!(r#"<div class="cat-brands"><span class="cat-k">Marque</span>{brands}</div>"#)
+        format!(
+            r#"<div class="cat-brands" role="group" aria-label="Marques"><span class="cat-k">Marques</span>{brands}</div>"#
+        )
     };
     let rows: String = v
         .results

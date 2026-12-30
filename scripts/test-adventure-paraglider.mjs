@@ -12,8 +12,8 @@ try {
     await page.route("**/*", async route => {
       const file = new URL(route.request().url()).pathname.slice(1);
       if (!file) return route.fulfill({ contentType: "text/html",
-        body: '<link rel="stylesheet" href="adventure.css"><body data-adventure><input hidden id="master-volume" type="range" value="60">' });
-      if (!["adventure.css", "adventure-paraglider.js", "master-audio.js", "sports/wing-audio.js", "sports/wing-nav.js", "sports/wing-map.js", "sports/wing-departure.js", "public-assets.js"].includes(file)) return route.abort();
+        body: '<link rel="stylesheet" href="adventure.css"><link rel="stylesheet" href="controls.css"><body data-adventure><input hidden id="master-volume" type="range" value="60">' });
+      if (!["adventure.css", "controls.css", "adventure-ui.js", "live-panel.js", "course-ui.js", "adventure-paraglider.js", "master-audio.js", "sports/wing-audio.js", "sports/wing-nav.js", "sports/wing-map.js", "sports/wing-departure.js", "public-assets.js"].includes(file)) return route.abort();
       await route.fulfill({
         contentType: file.endsWith(".css") ? "text/css" : "text/javascript",
         body: await readFile(new URL("../crates/pyren3d-viewer/" + file, import.meta.url)),
@@ -73,8 +73,14 @@ try {
     assert.ok(await effects.isVisible());
     assert.match(await effects.innerText(), /À l’atterrissage.*chrono à pied.*records d’endurance.*repars du décollage/);
     assert.ok(await button("launch").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
-    await page.locator("summary").click();
+    await button("controls").click();
     await page.getByText(/dans un rayon de 1 km/).waitFor();
+    assert.ok(await page.locator(".wing-check").isHidden());
+    await page.keyboard.press("Escape");
+    assert.ok(await button("controls").evaluate(el => el === document.activeElement));
+    await button("controls").click();
+    await button("return").click();
+    assert.ok(await button("launch").isEnabled());
     await button("launch").click();
     await page.keyboard.press("r");
     assert.equal(await page.evaluate(() => readings.reserves), 0);
@@ -175,8 +181,10 @@ try {
       count: 2, totalM: 2468, longestM: 1234, highestM: 1960, strongestMps: 5.2,
       badges: ["landing"], recent: [flight, { ...flight, hard: true, reserve: true, impactMps: 5 }],
     };
-    await page.evaluate(html => {
+    await page.evaluate(async html => {
+      const { selectReading } = await import("./adventure-ui.js");
       const dialog = document.createElement("dialog");
+      dialog.addEventListener("change", e => selectReading(e.target));
       dialog.className = "av-dialog";
       dialog.innerHTML = '<header>Carnet de vol</header><div class="av-scroll">' + html + '</div>';
       document.body.append(dialog);
@@ -186,9 +194,13 @@ try {
       const body = document.querySelector(".av-dialog .av-scroll");
       return body.clientWidth > 0 && body.scrollWidth <= body.clientWidth;
     }), "Journal overflow on " + width + " × " + height);
-    await page.locator(".av-air-log summary").last().click();
+    const flightPicker = page.getByLabel("Vol à consulter");
+    await flightPicker.focus();
+    await flightPicker.selectOption("1");
+    assert.ok(await flightPicker.evaluate(el => el === document.activeElement));
     await page.getByText(/Blessure · Secours déployé/).waitFor();
-    assert.equal(await page.locator(".av-air-log details[open]").count(), 1);
+    assert.equal(await page.locator(".av-air-log details").count(), 0);
+    assert.equal(await page.locator(".av-air-log .av-air-charts:visible").count(), 1);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.locator(".av-air-log a:visible").click(),

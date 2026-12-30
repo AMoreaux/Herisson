@@ -46,7 +46,7 @@ function setup(planning) {
       <label><input type="checkbox" name="swap" checked> Remplacer à la panne</label>
     </fieldset>
     <p data-weight></p>
-    <details><summary>Consignes automatiques</summary>
+    <section><h3>Consignes automatiques</h3>
       <p>${automaticRule} Avec « Me demander », la course se met en pause pour te laisser choisir.</p>
       <label>Nausées<select name="digest">${options({slow:"Ralentir",hold:"Suspendre les prises prévues",rest:"Pause de 5 min",continue:"Garder le plan"})}</select></label>
       <label>Pluie<select name="rain">${options({continue:"Garder le plan",slow:"Ralentir",jacket:"Enfiler l’imperméable si disponible"})}</select></label>
@@ -56,7 +56,7 @@ function setup(planning) {
       ${crampPolicyMarkup()}
       <label>Chute<select name="fall">${injury}</select></label>
       <label>Ampoule<select name="blister">${injury}</select></label>
-    </details>
+    </section>
     </div>
     ${planning ? "" : '<button type="submit" class="se-primary">Activer les imprévus</button>'}`;
 }

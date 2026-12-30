@@ -14,6 +14,17 @@
   align-items: start;
 }
 
+@media (max-width: 760px) {
+  .sac-card:has(.cat-split) { padding-inline: 12px; }
+  .cat-split { grid-template-columns: minmax(0, 1fr); }
+  .cat-split .cat-drawer { grid-row: 1; padding-inline: 10px; }
+  .cat-drawer .cat-head { flex-wrap: wrap; }
+  .cat-drawer .cat-sub { order: 1; flex-basis: 100%; }
+  .cat-drawer .cat-close { margin-left: auto; }
+  .cat-drawer :is(.cat-chip, .cat-brand, .cat-plus) { min-height: 32px; }
+  .cat-drawer .cat-rt { overflow-wrap: anywhere; }
+}
+
 /* « Dans le Sac » */
 .cat-left-h {
   display: flex;
@@ -289,10 +300,6 @@
   border-color: rgba(255, 255, 255, 0.55);
   background: rgba(255, 255, 255, 0.12);
   color: #f3f5f7;
-}
-
-.cat-more {
-  border-style: dashed;
 }
 
 .cat-list {

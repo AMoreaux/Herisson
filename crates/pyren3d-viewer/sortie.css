@@ -533,8 +533,7 @@ kbd {
 .db-plan tbody th {font-weight:500; color:#c0cfde;}
 .db-plan p { color:#aab8ca; margin:4px 0 10px; font-size:11px; }
 .db-carbs { display:flex; gap:16px; border-top:1px solid #ffffff19; padding-top:9px; }
-.db-more { border-top:1px solid #ffffff21; padding:9px 0; }
-.db-more summary { cursor:pointer; font-weight:600; color:#dae5f0; }
-.db-more[open] summary { margin-bottom:9px; color:#ffb385; }
-.db-more .so-cols ul {list-style:none;padding:0; margin:6px 0;}
-.db-more .so-cols li {display:flex;justify-content:space-between;padding:3px 0; color:#cbd8e6;}
+.db-section { border-top:1px solid #ffffff21; padding:9px 0; }
+.db-section > h3 { margin:0 0 9px; color:#ffb385; font-size:16px; font-weight:600; }
+.db-section .so-cols ul {list-style:none;padding:0; margin:6px 0;}
+.db-section .so-cols li {display:flex;justify-content:space-between;padding:3px 0; color:#cbd8e6;}

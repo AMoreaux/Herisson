@@ -62,6 +62,8 @@ and sorted by one criterion (choice 6.7 A, no composite score), timed by the
 US-25 engine from the runner's profile (middle of Z2, moving time) or, with
 no profile, by the generic Tobler estimate, clearly marked.
 
+The diagnostic panel shows the departure selector and all four filter groups together. Each heading reports its active filters.
+
 Desktop only, like the other left panels. No history, no favourites
 (6.6 A). Nothing is stored or sent: the estimate runs in the page, so a
 local profile never leaves the device, and nothing reaches the

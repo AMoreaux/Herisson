@@ -72,8 +72,8 @@ export function sequenceEditor(state, steps = []) {
   const count = steps.length + (steps.length === 1 ? " geste" : " gestes");
   const battery = steps.find(s => s.op === "battery");
   const mix = steps.some(s => s.bottle && s.id !== "pastille-eau");
-  return `<details class="av-sequence" ${steps.length ? "open" : ""}>
-    <summary>Enchaîner des actions du sac</summary>
+  return `<section class="av-sequence" aria-labelledby="av-sequence-title">
+    <h3 id="av-sequence-title">Enchaîner des actions du sac</h3>
     <p>Choisis les gestes dans l’ordre. Le sac reste ouvert et chaque geste garde sa durée.</p>
     <div>${buttons.join("")}</div>
     <ol>${plan}</ol>
@@ -81,7 +81,7 @@ export function sequenceEditor(state, steps = []) {
     ${battery ? impactNote(batteryImpact(state.pack.items.find(i => i.id === battery.id), state.pack.items)?.text) : ""}
     ${steps.length ? `<div aria-live="polite">${button("sequence-start", "Commencer · " + count + " · " +
       total + " s de jeu", "", 'class="av-primary"')}</div>` : ""}
-  </details>`;
+  </section>`;
 }
 
 function stock(pack, step) {

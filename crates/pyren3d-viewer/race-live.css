@@ -23,10 +23,6 @@
   margin: 16px 0;
   font-size: 14px;
 }
-.an-alert summary {
-  cursor: pointer;
-  font-weight: 650;
-}
 #home .an-alert button {
   width: 100%;
   margin: 4px 0;
@@ -256,14 +252,6 @@ html[data-render-mode="2d"] :is(#home, #solo-results) .tv-stage .tv-cameras { di
   html[data-render-mode="2d"] :is(#home, #solo-results) .tv-stage .tv-cameras { inset: 70px 10px auto auto; }
   html[data-render-mode="2d"] .tv-cameras [data-sound] span { display: none; }
   html[data-render-mode="2d"] .tv-cameras [data-sound][aria-checked=true] { color: var(--orange); }
-  /* Keep the map above the runner's collapsible controls when filming stops. */
-  html[data-render-mode="2d"] body[data-mobile] #home .is-live[data-screen=run]:is([data-panel=low], [data-panel=mid]) {
-    grid-template-rows: 68px minmax(0, 1fr) auto auto;
-    & .tv-stage { display: block; overflow: hidden; }
-    & .tv-rail { grid-row: 3; max-height: calc(100dvh - 137px - env(safe-area-inset-bottom)); }
-    & .tv-mobile { grid-row: 4; }
-    &[data-panel=mid] .race-chart { display: none; }
-  }
 }
 :is(#home, #solo-live, #solo-results) .tv-cameras svg {
   width: 20px;
@@ -379,6 +367,7 @@ html[data-render-mode="2d"] :is(#home, #solo-results) .tv-stage .tv-cameras { di
 .tv-rail {
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: none;
   background: linear-gradient(160deg, #142c46, #0b192c 62%);
   border-left: 1px solid var(--line);
   padding: 0 22px 24px;
@@ -1450,7 +1439,7 @@ body.race-tv #aneto-labels {
 }
 
 .plan-sectors { margin-top: 14px; border-top: 1px solid #c5ddff24; }
-.plan-sectors summary { padding-top: 12px; font-size: 15px; font-weight: 650; cursor: pointer; }
+.plan-sectors > :is(h3, h4) { margin: 0; padding-top: 12px; font-size: 15px; font-weight: 650; }
 .plan-sectors td.gain { color: #7de4c2; font-weight: 650; }
 .plan-sectors td small { margin-top: 2px; font-size: 11px; font-weight: 400; }
 .plan-sectors tbody tr:first-child { font-weight: inherit; }
@@ -1460,17 +1449,21 @@ body.race-tv #aneto-labels {
   grid-column: 1 / -1;
   padding: 0 0 6px;
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: left;
   font-size: 12px;
 }
-.plan-sectors .sector-log summary {
+:is(#home, #sortie-bilan) .plan-sectors .sector-log button {
+  min-height: 44px;
   padding: 7px 0;
   color: #a4d8ff;
-  font-size: 12px;
-  overflow-wrap: anywhere;
+  font-size: 14px;
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
-.plan-sectors .sector-log .jr { max-height: min(320px, 45dvh); margin-bottom: 5px; }
-.plan-sectors .sector-log .jr ol { padding-inline: 9px; }
 .plan-sectors > small + small { margin-top: 6px; }
 
 .tv-overview {

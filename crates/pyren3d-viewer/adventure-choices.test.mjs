@@ -86,7 +86,7 @@ test("Un incident résolu reste un imprévu, jamais la cause supposée du secour
 
 test("Le profil d’une sortie secourue renvoie uniquement à son bilan si la correspondance est unique", () => {
   const state = { ...journal(report), recordings: [{ at: 100, end: "Secours", profile: [], meters: 10, seconds: 2 }] };
-  assert.match(renderBook("outings", state), /data-av="entry" data-id="1"[^>]*>Voir le bilan de secours/);
+  assert.match(renderBook("outings", state), /data-av="entry" data-id="1" data-row-key="report:100">Voir le bilan de secours/);
   state.history.push(report);
   assert.doesNotMatch(renderBook("outings", state), /Voir le bilan de secours/);
 });

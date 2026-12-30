@@ -1,0 +1,80 @@
+/* Shared by the adventure dialogs, the pre-race pack, the journal and the route planner.
+   Keep the native picker and a generous hit area, including on mobile WebKit. */
+.av-dialog select.rh-compact,
+#rh-kit select.rh-compact,
+.jr select.rh-compact,
+#course select.rh-compact {
+  appearance: none;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 28px 6px 10px;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 500;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--rh-choice-bg, #193144) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23b1c8da' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 9px center / 14px no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.av-dialog select.rh-compact:disabled {
+  background: transparent;
+  color: var(--av-muted);
+  opacity: 1;
+  cursor: default;
+}
+/* Overlay a wrapping value in the same grid cell when the native select
+   would truncate a name. The select still handles focus, taps and speech. */
+.rh-choice-value {
+  z-index: 1;
+  padding: 7px 29px 7px 11px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  pointer-events: none;
+}
+:is(.av-dialog, #rh-kit) select.rh-compact:has(+ .rh-choice-value) {
+  align-self: stretch;
+  color: transparent;
+  outline-color: #abd9ed;
+}
+select.rh-compact:has(+ .rh-choice-value) option { color: CanvasText; background: Canvas; }
+.av-dialog button:is(.rh-quiet, .rh-thin),
+#rh-kit button:is(.rh-quiet, .rh-thin),
+#course button:is(.rh-quiet, .rh-thin) {
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--rh-quiet-ink, var(--av-blue, #abd9ed));
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.av-dialog .av-actions button.rh-quiet { flex: 0 1 auto; }
+:is(.av-dialog, #rh-kit, #course, .jr) button.rh-thin {
+  color: inherit;
+  border-color: var(--av-line, #ffffff35);
+  padding-inline: 12px;
+}
+@media (max-width: 720px), (pointer: coarse) {
+  :is(.av-dialog, #rh-kit, #course, .jr) select.rh-compact { font-size: 16px; }
+}
+@media (hover: hover) {
+  :is(.av-dialog, #rh-kit, #course, .jr) select.rh-compact:enabled:hover { border-color: var(--av-blue, #abd9ed); }
+  :is(.av-dialog, #rh-kit, #course, .jr) button:is(.rh-quiet, .rh-thin):enabled:hover { background: #ffffff10; }
+}
+:is(.av-dialog, #rh-kit, #course, .jr) :is(.rh-compact, .rh-quiet, .rh-thin):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .rh-choice-value { display: none; }
+  :is(.av-dialog, #rh-kit) select.rh-compact:has(+ .rh-choice-value) { color: ButtonText; }
+  :is(.av-dialog, #rh-kit, #course, .jr) select.rh-compact {
+    appearance: auto;
+    background: none;
+    padding-inline: 6px;
+    border-color: ButtonText;
+  }
+}

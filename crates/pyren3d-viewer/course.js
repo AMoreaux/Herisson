@@ -84,8 +84,7 @@ function isolationNote(isolation, altitude, source = "") {
   if (!isolation?.valid) return "";
   const low = isolation.effective < isolation.minimum;
   const status = low ? "Isolation insuffisante" : "Minimum d’isolation atteint";
-  const detail = note(`${status} à ${fmt(altitude)} m en zone 2 · ${fmt(isolation.effective,2)} clo portés, minimum simulé de ${fmt(isolation.minimum,2)} clo.${source}`, low);
-  return `<details><summary>Détails de l’isolation</summary>${detail}</details>`;
+  return note(`${status} à ${fmt(altitude)} m en zone 2 · ${fmt(isolation.effective,2)} clo portés, minimum simulé de ${fmt(isolation.minimum,2)} clo.${source}`, low);
 }
 
 export function coldDetails(preview, isolation, altitude) {
@@ -152,7 +151,19 @@ function frame() {
     <section class="rc-roadbook" aria-label="Déroulé simulé" hidden></section><div class="rc-bottom"><div class="rc-stats"></div>
       <canvas class="race-chart" aria-label="Profil altimétrique de la course"></canvas>
     </div>
-  </section></div><dialog class="rc-picker"></dialog>`;
+  </section></div><dialog class="rc-picker"></dialog>
+  <dialog class="rc-refine" aria-labelledby="rc-filter-title">
+    <form method="dialog" novalidate>
+      <header><h2 id="rc-filter-title">Filtres et tri</h2><span role="status"></span>
+        <button class="rh-quiet" aria-label="Retour aux parcours" autofocus>${icon("close")}</button>
+      </header>
+      <div class="rc-criteria"></div>
+      <footer class="rc-actions">
+        ${button("resetFilters", "Réinitialiser", 'class="rh-quiet" aria-label="Réinitialiser les filtres"')}
+        <button class="rc-primary">Voir les parcours</button>
+      </footer>
+    </form>
+  </dialog>`;
 }
 
 const adjustments = {
@@ -171,26 +182,23 @@ export function courseAdjustments(values) {
 }
 
 const targets = { sommet: "Sommets", lac: "Lacs", col: "Cols", refuge: "Refuges" };
-export function filterPanel(f, open) {
+export function filterPanel(f) {
   const select = (field, label, options) =>
-    `<label>${label}<select data-field="filter:${field}">${Object.entries(options)
+    `<label>${label}<select class="rh-compact" data-field="filter:${field}">${Object.entries(options)
       .map(([value, name]) => option(value, name, value === (f[field] || ""))).join("")}</select></label>`;
   const number = (field, label) =>
     `<label>${label}<input type="number" min="0" placeholder="Libre" data-field="filter:${field}" value="${f[field] ?? ""}"></label>`;
-  const active = Object.keys(f).length;
-  return `<details class="rc-refine" ${open ? "open" : ""}>
-    <summary>Filtres et tri${active ? " · " + active : ""}</summary>
-    <div class="rc-grid">
+  return `<div class="rc-grid">
       ${number("min","Durée min. (min)")}${number("max","Durée max. (min)")}
       ${number("up","D+ max. (m)")}${number("alt","Altitude max. (m)")}
-      ${select("grade","Difficulté max.",{"":"Toutes", ...Object.fromEntries([1,2,3,4,5,6].map(n => ["T"+n,"T"+n]))})}
-      ${select("gear","Matériel accepté",{"":"Tous",aucun:"Aucun",crampons:"Crampons","crampons-piolet":"Crampons et piolet"})}
+      <div class="rc-requirements">
+        ${select("grade","Difficulté max.",{"":"Toutes", ...Object.fromEntries([1,2,3,4,5,6].map(n => ["T"+n,"T"+n]))})}
+        ${select("gear","Matériel accepté",{"":"Tous",aucun:"Aucun",crampons:"Crampons","crampons-piolet":"Crampons et piolet"})}
+      </div>
       ${Object.entries(targets).map(([key,label]) => toggle("target:"+key,label,!f.targets || f.targets.includes(key))).join("")}
     </div>
     ${toggle("filter:water", "Point d’eau ou refuge ouvert", f.water)}
-    ${select("sort","Trier par",{"":"Durée",distance:"Distance",dplus:"Dénivelé",altitude:"Altitude décroissante",technicite:"Difficulté"})}
-    ${button("resetFilters", "Réinitialiser les filtres")}
-  </details>`;
+    ${select("sort","Trier par",{"":"Durée",distance:"Distance",dplus:"Dénivelé",altitude:"Altitude décroissante",technicite:"Difficulté"})}`;
 }
 
 export function compareForecast(current, saved) {
@@ -234,7 +242,6 @@ function setPreview(root, open) {
   if (!toggle) return;
   root.toggleAttribute("data-preview", open);
   toggle.textContent = open ? "Préparation" : "Carte";
-  toggle.setAttribute("aria-expanded", String(open));
   window.dispatchEvent(new Event("resize"));
 }
 
@@ -242,13 +249,14 @@ function planner(root, inventory, exit, featured, worker) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
   const dialog = find(".rc-picker");
+  const refine = find(".rc-refine");
   let baseline;
   let observed = window.pyren3dCourseSamples?.();
   let timings = finishHistory(profile().scope);
   let intent = "auto", extendedStops = false;
   const enabled = new Set();
   const identity = (p) => JSON.stringify([p.scope, p.profile, p.form, p.downhill]);
-  let filters = {}, refined = false, sorted = [], kit, returnToCold = false;
+  let filters = {}, sorted = [], kit, returnToCold = false;
   let awaitingProfile = false;
   const mobile = document.body.hasAttribute("data-mobile");
   let changingRoute = false, profilePoints = [], effortKey, effortHost;
@@ -440,9 +448,12 @@ function planner(root, inventory, exit, featured, worker) {
   }
   function results() {
     const routes = matches(sorted, tab, query);
+    const active = Object.keys(filters).length;
     const index = routes.indexOf(route);
     if (index > 0 && !filters.sort) routes.unshift(...routes.splice(index, 1));
-    return `<div class="rc-count">${routes.length} parcours${
+    return `<div class="rc-result-tools">
+      ${button("filters", "Filtres et tri" + (active ? " · " + active : ""), 'class="rh-thin" aria-haspopup="dialog"')}
+      <span class="rc-count">${routes.length} parcours</span>${
       hasProfile && !demo && route ? button("ghost", "Fantôme GPX", 'title="Générer le fantôme du parcours sélectionné avec le sac enregistré"') : ""
     }</div>${
       routes
@@ -475,7 +486,7 @@ function planner(root, inventory, exit, featured, worker) {
      ]
        .map(([k, v]) => choice("filter:" + k, v, k === tab))
        .join("")}</div>
-     ${filterPanel(filters, refined)}<div class="rc-results">${results()}</div>`
+     <div class="rc-results">${results()}</div>`
       );
     return (
       tabs +
@@ -955,7 +966,7 @@ function planner(root, inventory, exit, featured, worker) {
       case "chrono-profile":
         window.pyren3dProfilOpen();
         document.getElementById("pf-tab-skills")?.click();
-        document.querySelector("#pf-calibration details")?.setAttribute("open", "");
+        document.getElementById("ca-title")?.focus();
         return;
       case "chrono-clear":
         setFinishHistory();
@@ -987,11 +998,15 @@ function planner(root, inventory, exit, featured, worker) {
         if (reply.opened) return exit(false, "explorer");
         return error(reply.error);
       }
+      case "filters":
+        showFilters();
+        return refine.showModal();
       case "resetFilters":
         filters = {};
         tab = query = "";
         filterData();
-        return filterRoutes();
+        showFilters();
+        return find(".rc-refine [autofocus]").focus();
       case "view":
         return showView(val, true);
       case "fix":
@@ -1139,7 +1154,7 @@ function planner(root, inventory, exit, featured, worker) {
     } else if (b.dataset.do) {
       const keyboard = e.detail === 0;
       click(b.dataset.do);
-      if (keyboard && root.isConnected && !root.hidden && !awaitingProfile && !/^(?:profile|view:|fix:|pick:)/.test(b.dataset.do)) {
+      if (keyboard && !refine.open && root.isConnected && !root.hidden && !awaitingProfile && !/^(?:profile|view:|fix:|pick:)/.test(b.dataset.do)) {
         (find(`[data-do="${b.dataset.do}"]`) || find("[aria-current]"))?.focus({
           preventScroll: true,
         });
@@ -1155,9 +1170,37 @@ function planner(root, inventory, exit, featured, worker) {
     }
     render();
   }
-  fields.addEventListener("toggle", (event) => {
-    if (event.target.matches(".rc-refine") && fields.contains(event.target)) refined = event.target.open;
-  }, true);
+  function filterCount() {
+    find(".rc-refine [role=status]").textContent = matches(sorted, tab, query).length + " parcours";
+    find("[data-do=resetFilters]").hidden = !(tab || query || Object.keys(filters).length);
+  }
+  function showFilters() {
+    const panel = find(".rc-criteria");
+    panel.innerHTML = filterPanel(filters);
+    panel.scrollTop = 0;
+    filterCount();
+  }
+  // Keep the controls in place while typing. Update the route list once on return.
+  refine.oninput = ({ target: el }) => {
+    const [field, key] = el.dataset.field.split(":");
+    if (field === "target") {
+      const selected = [...refine.querySelectorAll('[data-field^="target:"]:checked')].map(e => e.dataset.field.slice(7));
+      if (selected.length === Object.keys(targets).length) delete filters.targets;
+      else filters.targets = selected;
+    } else {
+      const value = el.type === "checkbox" ? el.checked : el.type === "number" && el.value ? Math.max(0,el.valueAsNumber) : el.value;
+      if (value === "" || value === false) delete filters[key];
+      else filters[key] = value;
+    }
+    filterData();
+    filterCount();
+  };
+  refine.onsubmit = refine.oncancel = event => {
+    event.preventDefault();
+    refine.close();
+    filterRoutes();
+    find('[data-do="filters"]')?.focus({ preventScroll:true });
+  };
   root.oninput = (e) => {
     if (e.target.id === "rc-intensity") {
       intensity = e.target.valueAsNumber;
@@ -1190,8 +1233,7 @@ function planner(root, inventory, exit, featured, worker) {
       return forecast();
     }
     if (!el.dataset.field) return;
-    const [field, i] = el.dataset.field.split(":");
-    switch (field) {
+    switch (el.dataset.field) {
       case "weather":
         mode = el.value;
         previousWeather = "";
@@ -1203,20 +1245,6 @@ function planner(root, inventory, exit, featured, worker) {
       case "speed":
         speed = +el.value;
         return;
-      case "target":
-      case "filter":
-        if (field === "target") {
-          const selected = [...fields.querySelectorAll('[data-field^="target:"]:checked')].map((e) => e.dataset.field.slice(7));
-          if (selected.length === Object.keys(targets).length) delete filters.targets;
-          else filters.targets = selected;
-        } else {
-          const value = el.type === "checkbox" ? el.checked : el.type === "number" && el.value ? Math.max(0,el.valueAsNumber) : el.value;
-          if (value === "" || value === false) delete filters[i];
-          else filters[i] = value;
-        }
-        refined = true;
-        filterData();
-        return filterRoutes();
       case "start":
         via = [];
         preferred = null;
@@ -1239,7 +1267,7 @@ function planner(root, inventory, exit, featured, worker) {
   let sceneMinute = initialWeather.sceneMinute;
   previousWeather = weatherStamp(initialWeather);
   const poll = setInterval(() => {
-    if (find(".rc-space").inert || dialog.open) return;
+    if (find(".rc-space").inert || dialog.open || refine.open) return;
     const p = profile();
     if (p.open) return;
     // Cancelling setup leaves the draft and scroll position intact.

@@ -53,7 +53,12 @@ test("mapped summits, forecasts and GPS distinguish a closed path from a party r
     passage: "Col",
   };
   const book = renderBook("passages", { passages: [route, { ...route, name: "Variante B" }] });
-  assert.match(book, /2 approches/);
+  assert.doesNotMatch(book, /<details|<summary/);
+  assert.match(book, /<h3[^>]*>Pic &lt;nord&gt; · 2 approches<\/h3>.*<h4>Variante A<\/h4>.*<h4>Variante B<\/h4>/s);
+  assert.equal(book.match(/data-av="route"/g)?.length, 1);
+  const noGps = renderBook("passages", { passages: [route], status: { gps: false } });
+  assert.match(noGps, /1 approche<\/h3>/);
+  assert.doesNotMatch(noGps, /data-av="route"/);
   assert.match(book, /Météo indisponible · dernière estimation conservée/);
   assert.match(book, /15 déc.*2026/);
   assert.match(book, /41 m sur les emprises de glace/);

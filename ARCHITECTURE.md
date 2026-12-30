@@ -9,6 +9,12 @@ Le [workspace Cargo](Cargo.toml) contient trois crates. Le navigateur exécute d
 3. [pyren3d-terrain](crates/pyren3d-terrain/src/) regroupe la projection, le découpage spatial et les niveaux de détail dans `projection.rs`, `quadtree.rs` et `lod.rs`. Pour un tracé qui flotte au-dessus du sol, examiner aussi `redrape.rs`.
 4. [pyren3d-viewer](crates/pyren3d-viewer/src/) organise la scène dans `app.rs` et les modules `app_*`. Le rendu passe par `gpu.rs` et les shaders WGSL. La 3D nécessite WebGPU sur ordinateur et mobile. Le relief, les ombres et les orthophotos partagent la classification du même adaptateur. Les orthophotos [PNOA](docs/pnoa.md) et [IGN France](docs/ign-france.md) sont chargées à la demande.
 
+### Défilement pendant les mises à jour
+
+Le [rendu des panneaux](crates/pyren3d-viewer/live-panel.js) conserve les éléments affichés quand une donnée change dans le Carnet, la fiche du personnage, les rangements ou le classement. Remplacer le contenu entier peut effacer une sélection et ramener la liste en haut avant même de rétablir sa position. Pour une liste qui change d’ordre, `data-row-key` identifie chaque élément indépendamment de sa position, par exemple avec le dossard.
+
+Les panneaux qui portent des gestionnaires sur chaque ligne, comme [Rencontres](crates/pyren3d-viewer/adventure-presence.js), conservent leurs contrôles et partagent la logique de déplacement des lignes. Les rangements renouvellent leurs gestionnaires avec les actions disponibles. Un changement de vue demandé par le joueur garde sa propre gestion du focus et du défilement.
+
 ## Un personnage pour le sentier et le refuge
 
 Le [squelette](crates/pyren3d-terrain/src/trail_mode/skeleton.rs) du traileur et les [fonctions de pose et d’habillage](crates/pyren3d-viewer/src/outfit/actor.rs) sont communs au Trail, à l’Aventure et aux personnages proches. Chaque acteur conserve son horloge, ses appuis et son emplacement de rendu. Le jeu reconstruit la marche des [compagnons](crates/pyren3d-viewer/src/outfit/actor/companion.rs) depuis les positions publiques et le terrain. Les jauges du joueur et le contenu du sac restent locaux.

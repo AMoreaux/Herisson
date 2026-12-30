@@ -571,7 +571,7 @@ export function mountHands(row, command, refresh, openPack) {
 // The first page sits at the right edge. Pull right to reveal the next one.
 export function pageAfterSwipe(index, dx, dy = 0) {
   if (Math.abs(dx) <= Math.abs(dy)) return index;
-  return Math.max(0, Math.min(2, index + (Math.abs(dx) >= 32 ? Math.sign(dx) : 0)));
+  return Math.max(0, Math.min(3, index + (Math.abs(dx) >= 32 ? Math.sign(dx) : 0)));
 }
 
 export function mobileActions(root, cancelHold) {
@@ -579,23 +579,33 @@ export function mobileActions(root, cancelHold) {
   const strip = find("#rh-sheet-body");
   const stats = find(".rh-stats"), controls = find(".rh-controls"), trip = find("#rh-field");
   const effort = find(".rh-effort"), details = find("#rh-stats-info");
-  const pages = [stats, controls, trip];
+  const pages = [stats, controls, trip, find("#rh-outlook")];
   const dots = document.createElement("div");
   dots.id = "rh-dots";
-  let current = 0;
-  ["État et effort", "Actions et équipement", "Activité et guidage"].forEach((label, index) => {
+  dots.setAttribute("role", "group");
+  dots.setAttribute("aria-label", "Vues de marche");
+  let current;
+  const views = [
+    ["state", "État", "État et effort", "M2 12h5l3-8 4 16 3-8h5"],
+    ["gear", "Actions", "Actions et équipement", "M4 8h16v13H4z M8 8V4h8v4 M8 14h8"],
+    ["activity", "Activité", "Activité et guidage", "M5 22V3l14 4-14 5"],
+    ["terrain", "Terrain", "Vue terrain", "M2 20 9 5l4 8 3-5 6 12z"],
+  ];
+  views.forEach(([key, title, label, path], index) => {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-label", label);
-    const path = ["M2 12h5l3-8 4 16 3-8h5", "M4 8h16v13H4z M8 8V4h8v4 M8 14h8", "M5 22V3l14 4-14 5"][index];
+    button.dataset.page = key;
     button.title = label;
-    button.innerHTML = `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="${path}"/></svg>`;
+    button.innerHTML = `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="${path}"/></svg>${title}`;
     button.onclick = () => show(index);
     dots.append(button);
   });
   // Keep the next swipe over the sheet even when the hands need less space.
   let settle;
   function show(index, swipe = false) {
+    if (index === current) return;
+    document.getElementById("viewport").toggleAttribute("data-sheet", index !== 3);
     const height = swipe ? strip.clientHeight : 0;
     settle?.cancel();
     current = index;
@@ -630,12 +640,6 @@ export function mobileActions(root, cancelHold) {
       if (settle?.playState === "paused") settle.play();
       if (end.type !== "pointerup") return;
       const dx = end.clientX - e.clientX, dy = end.clientY - e.clientY;
-      if (!current && Math.abs(dy) > 32 && Math.abs(dy) > Math.abs(dx)) {
-        const level = strip.hasAttribute("data-minimal") ? 2 : Number(strip.hasAttribute("data-compact"));
-        const nextLevel = level + Math.sign(dy);
-        strip.toggleAttribute("data-compact", nextLevel >= 1);
-        strip.toggleAttribute("data-minimal", nextLevel >= 2);
-      }
       const next = pageAfterSwipe(current, dx, dy);
       if (next === current) return;
       show(next, true);
@@ -645,28 +649,26 @@ export function mobileActions(root, cancelHold) {
   }
   return {
     show,
+    get current() { return current; },
     mount() {
       stats.append(effort);
       trip.append(details);
       strip.append(trip);
       strip.before(dots);
-      strip.toggleAttribute("data-compact", innerHeight <= 620);
       strip.addEventListener("pointerdown", drag);
       show(0);
     },
     unmount() {
       settle?.cancel();
       strip.removeEventListener("pointerdown", drag);
-      strip.removeAttribute("data-compact");
-      strip.removeAttribute("data-minimal");
+      current = undefined;
       dots.remove();
       for (const page of pages) {
         page.removeAttribute("data-inactive");
         page.inert = false;
       }
       controls.prepend(effort);
-      find("#rh-stats").after(details);
-      root.append(trip);
+      root.append(details, trip);
     },
   };
 }

@@ -98,14 +98,14 @@ const markup = (mobile) => `
   <div><h1></h1><small data-local-name></small></div>
 </header>
 <section class="solo-pause" aria-label="Pause">
-  <details hidden>
-    <summary>Sortie en pause</summary>
+  <div class="solo-pause-actions" hidden>
+    <h2>Sortie en pause</h2>
     <div>
       <button data-solo="resume" aria-label="Reprendre la course">Reprendre</button>
       <button data-solo="finish" aria-label="Terminer la sortie et voir le bilan">Terminer la sortie</button>
       <button data-solo="save">Sauvegarder et quitter</button>
     </div>
-  </details>
+  </div>
   <small class="solo-save" role="status"></small>
 </section>
 <section class="tv-stage">
@@ -212,11 +212,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   }
 
   const updateGauges = mountReadings(gauges, true);
-  const pause = q(".solo-pause details"), notice = q(".solo-save");
+  const pause = q(".solo-pause-actions"), notice = q(".solo-save");
   let lastConditions, state;
   const showReadings = () => updateGauges({ ...localReadings(state), solo: true });
   function pane(key) {
-    if (small.matches) pause.open = false;
     view.dataset.screen = key;
     for (const b of view.querySelectorAll("[data-pane]"))
       b.setAttribute("aria-pressed", b.dataset.pane === key);
@@ -416,10 +415,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       }
       if (first) q('[data-solo="save"]').hidden = !!s.demo;
       const paused = s.paused && s.free && !s.ready && !s.finished;
-      if (pause.hidden && paused) {
-        q('[data-solo="finish"]').disabled = false;
-        pause.open = true;
-      }
+      if (pause.hidden && paused) q('[data-solo="finish"]').disabled = false;
       pause.hidden = !paused;
       q('[data-h="follow"]').hidden = s.auto || !s.free || !s.canFollow;
       put("[data-distance]", fmt(s.cursor));

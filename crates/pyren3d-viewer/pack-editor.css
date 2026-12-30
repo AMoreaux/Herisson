@@ -16,7 +16,7 @@
 #rh-kit[open] { display: flex; flex-direction: column; }
 #rh-kit::backdrop { background: #06121e91; }
 #rh-kit * { box-sizing: border-box; min-width: 0; }
-#rh-kit :is(header, footer, summary, .kit-item, .kit-quantity, .kit-presets, .kit-summary) {
+#rh-kit :is(header, footer, .kit-item, .kit-quantity, .kit-presets, .kit-summary) {
   display:flex;
   align-items:center;
   gap:10px;
@@ -52,17 +52,10 @@
 #rh-kit .kit-summary b { font-size:17px; }
 #rh-kit small { display:block; font-size:13px; font-weight:450; color:#b9cad9; margin-top:3px; }
 #rh-kit .kit-scroll { overflow:auto; overscroll-behavior:contain; }
-#rh-kit details { border-bottom:1px solid #ffffff1c; }
-#rh-kit summary { min-height:55px; font-weight:650; list-style:none; cursor:pointer; }
-#rh-kit summary::-webkit-details-marker { display:none; }
-#rh-kit summary span { color:#ffab78; font-size:14px; margin-left:auto; }
-#rh-kit summary::after {
-  content:""; width:7px; height:7px; margin:0 6px 4px 3px; border:solid #aabecf;
-  border-width:0 2px 2px 0; transform:rotate(45deg);
-}
-#rh-kit [data-group=kits] summary::after { margin-left:auto; }
-#rh-kit details[open] summary::after { transform:rotate(225deg); margin-bottom:-3px; }
-#rh-kit details[open] { padding-bottom:14px; }
+#rh-kit section { padding:12px 0; }
+#rh-kit section + section { border-top:1px solid #ffffff1c; }
+#rh-kit h3 { margin:0 0 10px; font-size:16px; }
+#rh-kit h3 span { margin-left:8px; color:#ffab78; font-size:14px; }
 #rh-kit .kit-presets { align-items:stretch; margin-bottom:9px; }
 #rh-kit .kit-presets button { flex:1; text-align:left; padding:12px; border-color:#ffffff20; }
 #rh-kit .kit-presets b { color:#ffab78; }
@@ -72,10 +65,23 @@
 #rh-kit label { display:flex; align-items:center; min-height:44px; gap:7px; }
 #rh-kit input { width:21px; height:21px; accent-color:#ff8a4b; margin:0; flex:none; }
 #rh-kit select { font-size:16px; width:100%; min-width:0; text-overflow:ellipsis; }
-#rh-kit .kit-gear { display:grid; margin:0 0 12px; font-size:14px; }
+#rh-kit .kit-gear {
+  display:grid;
+  grid-template-columns:6em minmax(0,1fr);
+  margin-bottom:5px;
+  font-size:14px;
+}
+#rh-kit .kit-gear select.rh-compact, #rh-kit .kit-gear span {
+  grid-area:1 / 2;
+  font-size:16px;
+}
+#rh-kit .kit-gear select:only-child {
+  --rh-choice-bg:transparent;
+  color:#aec6d6;
+}
 #rh-kit p { color:#ffc49c; margin:10px 0 0; font-size:14px; }
 #rh-kit p:empty { display:none; }
-#rh-kit footer { padding-top:14px; }
+#rh-kit footer { border-top:1px solid #ffffff1c; padding-top:14px; }
 #rh-kit footer button { min-height:48px; padding-inline:16px; }
 #rh-kit [data-save] { flex:1; color:#0e1925; background:#ff8a4b; }
 body[data-mobile] #rh-kit {

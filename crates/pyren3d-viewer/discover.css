@@ -556,7 +556,7 @@
 }
 
 /* US-33 (S-4) — « Réinitialiser » in the head, the « Départ » combobox and
-   the four accordion sections of the filters. */
+   the four filter groups. */
 
 .dc-reset {
   margin-left: auto;
@@ -662,35 +662,29 @@
   font-size: 12px;
 }
 
-.dc-acc {
+.dc-section {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.dc-acc-h {
-  margin: 0;
-  font: inherit;
-}
-
-.dc-acc-head {
+.dc-section-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  min-height: 30px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
+  min-width: 0;
+}
+
+.dc-section-head h3 {
+  flex: none;
+  margin: 0;
   color: #f3f5f7;
   font: 600 12px/16px Inter, "Segoe UI", sans-serif;
-  text-align: left;
-  cursor: pointer;
 }
 
-.dc-acc-title {
-  flex: none;
-}
-
-.dc-acc-sum {
+.dc-section-sum {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -702,7 +696,7 @@
   white-space: nowrap;
 }
 
-.dc-acc-count {
+.dc-section-count {
   flex: none;
   min-width: 16px;
   height: 16px;
@@ -715,33 +709,6 @@
   text-align: center;
 }
 
-.dc-acc-count[hidden] {
-  display: none;
-}
-
-.dc-acc-chev {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin: 0 2px 3px 0;
-  border-right: 1.5px solid var(--ink);
-  border-bottom: 1.5px solid var(--ink);
-  transform: rotate(45deg);
-  transition: transform 120ms ease;
-}
-
-.dc-acc-head[aria-expanded="true"] .dc-acc-chev {
-  margin-bottom: -2px;
-  transform: rotate(-135deg);
-}
-
-.dc-acc-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0 0 10px;
-}
-
-.dc-acc-body[hidden] {
+.dc-section-count[hidden] {
   display: none;
 }

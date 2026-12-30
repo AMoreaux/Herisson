@@ -230,7 +230,7 @@ function showcase({ journey, avatar, here }, feat, items, done, favorite) {
     ? (done ? "" : progress(journey, title)) + `<div class="av-criteria">${passportProof(journey, title, done)}</div>`
     : done ? memory(journey, feat) : challenge(journey, feat);
   const pinned = title === favorite;
-  return `<article class="av-showcase" id="av-showcase"${bag ? " data-first-km" : ""} tabindex="-1">
+  return `<article class="av-showcase" data-row-key="${esc(title)}" id="av-showcase"${bag ? " data-first-km" : ""} tabindex="-1">
     ${medal(feat)}
     <div class="av-proof" aria-live="polite">
       <h3>${esc(title)}${bag ? " cumulé" : ""}</h3>
@@ -273,7 +273,7 @@ export function exploits(state, gear) {
     const feat = catalog.get(title);
     const label = favorite === title ? star : feat.recent ? "<small>Cette sortie</small>" : "";
     return `<button type="button" class="av-feat" data-av="feat" data-id="${esc(title)}"
-      aria-pressed="${title === selected}" aria-controls="av-showcase">
+      data-row-key="${esc(title)}" aria-pressed="${title === selected}" aria-controls="av-showcase">
       ${medal(feat)}<b>${esc(title)}</b>
       ${rewards.has(title) ? `<span class="av-prize-mark" role="img" aria-label="Matériel associé">${icon("backpack")}</span>` : ""}
       ${done ? label : progress(j, title)}

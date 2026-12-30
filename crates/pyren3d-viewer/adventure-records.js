@@ -5,7 +5,7 @@ import { accountId } from "./access.js";
 import { currentClient } from "./auth.js";
 import { member, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./project.js";
 
-import { actions, boards, button, choose, duration, esc, number } from "./adventure-records-board.js";
+import { actions, boards, button, choose, duration, esc, facts, number } from "./adventure-records-board.js";
 export { leaderboard, totals } from "./adventure-records-board.js";
 
 async function remote(owner, body = {}) {
@@ -148,13 +148,12 @@ export function privateTrial({ origin, starts, gps = true, visible, paint, notic
     );
   }
   function html() {
-    let out =
-      "<details " + (trial || opening ? "open" : "") + "><summary>Contre-la-montre privé · serveur local</summary>";
+    let out = "<h3>Contre-la-montre privé · serveur local</h3>";
     if (!trial) {
       out +=
         "<p>Rejoins La Rencluse avec un personnage neuf en été. Règle son effort pendant la montée. Ta partie passe en pause. Le résultat reste privé et ne rapporte aucune goutte.</p>" +
-        choose("trial-origin", "Départ", Object.entries(starts), from, null) +
-        choose("trial-effort", "Intensité de départ", options, intensity, null) +
+        choose("trial-origin", "Départ", Object.entries(starts), from, { compact: true }) +
+        choose("trial-effort", "Intensité de départ", options, intensity, { compact: true }) +
         actions(control("start", opening ? "Préparation…" : "Lancer le chrono"));
     } else {
       out += "<p>" + esc(starts[from]) + " → La Rencluse</p>";
@@ -189,7 +188,7 @@ export function privateTrial({ origin, starts, gps = true, visible, paint, notic
           actions(control("reset", "Abandonner"));
       }
     }
-    return out + "</details>";
+    return out;
   }
   function reset() {
     revision++;
@@ -346,10 +345,35 @@ export function records(
         },
       })
     : null;
+  function openFacts(trigger) {
+    const { source, key } = trigger.dataset;
+    // The same id may have different fields in the public and personal lists.
+    const rows = source === "local" || source === "expedition" ? state.attempts
+      : source === "mine" ? online.mine : online.board;
+    const row = rows.find((r) => String(r.id) === key);
+    if (!row) return;
+    const sheet = document.createElement("dialog");
+    sheet.className = "av-dialog ar-sheet";
+    sheet.setAttribute("aria-label", "Fiche du chrono");
+    sheet.dataset.source = source;
+    sheet.dataset.key = key;
+    sheet.innerHTML = `<header><h2>Fiche du chrono</h2><form method="dialog"><button aria-label="Fermer la fiche">×</button></form></header>
+      <div class="av-scroll"><div class="ar-rank"><strong>${esc(trigger.querySelector("strong").textContent)}</strong><b>${duration(row.seconds)}</b></div>
+      ${facts(row)}</div>`;
+    root.append(sheet);
+    const owner = root.closest("dialog");
+    const dismiss = () => sheet.close();
+    owner?.addEventListener("close", dismiss);
+    sheet.onclose = () => {
+      owner?.removeEventListener("close", dismiss);
+      sheet.remove();
+    };
+    trigger.focus({ preventScroll: true });
+    sheet.showModal();
+  }
   function show() {
-    const display = new Set(
-      [...(root.querySelectorAll?.("details[data-ar-pane][open]") || [])].map((el) => el.dataset.arPane),
-    );
+    const sheet = root.querySelector?.(".ar-sheet[open]");
+    sheet?.close();
     let html = '<small role="status" class="ar-status">' + esc(status) + "</small>";
     if (state.selected) {
       const chosen = [...state.attempts, ...online.board].find((r) => r.id === state.selected) || state.reference;
@@ -364,24 +388,23 @@ export function records(
         actions(button("off", "Masquer le fantôme")) +
         "</div>";
     }
+    let reference = "";
     if (practice) {
-      html +=
+      reference =
         "<h3>Parcours de référence</h3><p>" +
         esc(starts[state.origin]) +
         " → La Rencluse</p>" +
         (state.gps === false ? "<p>Porte le GPS de randonnée pour suivre le parcours.</p>" : actions(button("gps", "Suivre le parcours au GPS")));
       if (localServer)
-        html +=
-          '<details data-ar-pane="reference" ' +
-          (replay ? "open" : "") +
-          "><summary>Rejeu local du serveur</summary>" +
+        reference +=
+          "<h4>Rejeu local du serveur</h4>" +
           "<p>Personnage de départ, météo estivale. La référence ne crée ni gain ni classement.</p>" +
           choose(
             "intensity",
             "Intensité de la référence",
             [50, 65, 70, 80, 90, 100].map((n) => [n, n + " %"]),
             intensity,
-            null,
+            { compact: true },
           ) +
           actions(button("simulate", "Calculer un fantôme")) +
           (replay
@@ -393,13 +416,15 @@ export function records(
               duration(replay.seconds) +
               "</p>" +
               actions(button("race", "Courir avec ce fantôme"))
-            : "") +
-          "</details>";
+            : "");
     }
-    if (trial) html += '<section class="ar-trial">' + trial.html() + "</section>";
-    root.innerHTML = html + boards(state, online, view);
-    for (const el of root.querySelectorAll?.("details[data-ar-pane]") || [])
-      if (display.has(el.dataset.arPane)) el.open = true;
+    const local = trial ? reference + '<section class="ar-trial">' + trial.html() + "</section>" : "";
+    root.innerHTML = html + (trial ? "" : reference) + boards(state, online, view, local);
+    if (sheet) {
+      const { source, key } = sheet.dataset;
+      const link = root.querySelector(`[data-ar="facts"][data-source="${source}"][data-key="${CSS.escape(key)}"]`);
+      if (link) openFacts(link);
+    }
   }
 
   async function refresh(fields) {
@@ -441,15 +466,11 @@ export function records(
     if (key === "intensity") {
       intensity = e.target.value;
       replay = null;
-      show();
-      root.querySelector('[data-ar-pane="reference"]').open = true;
-      return;
-    }
-    if (key === "event" || key === "venue") {
+    } else if (key === "event" || key === "venue") {
       view[key] = e.target.value;
       view.picked = true;
       view.filters = {};
-    } else if (key === "catalogue") view.catalogue = e.target.value;
+    } else if (key === "catalogue" || key === "metric") view[key] = e.target.value;
     else if (key) view.filters[key] = e.target.value;
     show();
     if (key) root.querySelector?.('[data-filter="' + key + '"]')?.focus?.({ preventScroll: true });
@@ -468,9 +489,17 @@ export function records(
     const el = e.target.closest("[data-ar]");
     if (!el || pending) return;
     const { ar, key, revision: shownRevision } = el.dataset;
+    if (ar === "section") {
+      view.section = key;
+      show();
+      root.querySelector?.('.ar-sections [aria-pressed="true"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (ar === "facts") return openFacts(el);
     if (ar === "clear") {
       view.filters = {};
       show();
+      root.querySelector?.(".ar-filter-title h4")?.focus();
       return;
     }
     pending = true;

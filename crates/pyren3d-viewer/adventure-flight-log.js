@@ -1,4 +1,4 @@
-import { clock, date, head, metres, note, num, row } from "./adventure-ui.js";
+import { clock, date, head, metres, note, num, reader, row } from "./adventure-ui.js";
 
 const goals = [
   ["landing", "Premier posé", "Atterris en douceur."],
@@ -64,13 +64,12 @@ export function flightGpx(report) {
 <trk><name>Vol simulé · Hérisson</name><type>Simulation</type><trkseg>${fixes.join("")}</trkseg></trk></gpx>`;
 }
 
-function details(report, i, count) {
+function flightEntry(report, id) {
   const gpx = flightGpx(report);
   const earned = goals.filter(([key]) => report.earned?.includes(key)).map(([, title]) => title);
   const outcome = report.severity >= 0.6 ? "Choc grave" : report.hard ? "Blessure" : "Posé en douceur";
-  return `<details name="av-air-report" ${i === 0 ? "open" : ""}>
-    <summary>Vol ${num(count - i)} · ${date(report.startedS)} <b>${metres(report.distanceM)} · ${clock(Math.round(report.elapsedS))}</b></summary>
-    <small>${outcome}${report.reserve ? " · Secours déployé" : ""} · ${altitude(report.hikeAscentM)} D+ à pied</small>
+  const title = `Vol ${num(id)} · ${date(report.startedS)} · ${metres(report.distanceM)} · ${clock(Math.round(report.elapsedS))}`;
+  const html = `<small>${outcome}${report.reserve ? " · Secours déployé" : ""} · ${altitude(report.hikeAscentM)} D+ à pied</small>
     ${charts(report)}
     <div class="av-kpis">${head("Altitude max.", altitude(report.maxAltitudeM))}
       ${head("Meilleur thermique", vertical(report.bestThermalMps))}
@@ -78,8 +77,8 @@ function details(report, i, count) {
     ${row("Gain en thermique", altitude(report.thermalGainM))}
     ${report.hard ? row("Vitesse d’impact", vertical(report.impactMps)) : ""}
     ${earned.length ? note("Défis réussis · " + earned.join(" · ")) : ""}
-    ${gpx ? `<a href="data:application/gpx+xml;charset=utf-8,${encodeURIComponent(gpx)}" download="herisson-vol-simule-${count - i}.gpx">Télécharger la trace simulée · GPX</a>` : ""}
-  </details>`;
+    ${gpx ? `<a href="data:application/gpx+xml;charset=utf-8,${encodeURIComponent(gpx)}" download="herisson-vol-simule-${id}.gpx">Télécharger la trace simulée · GPX</a>` : ""}`;
+  return { id, title, html };
 }
 
 export function renderFlightLog({ flightLog: log = {}, hikeAscent = 0 }) {
@@ -98,7 +97,7 @@ export function renderFlightLog({ flightLog: log = {}, hikeAscent = 0 }) {
         <small>${altitude(climbed)} D+ depuis le départ ou le dernier vol</small>` : ""}
     </li>`).join("")}</ul>
     <h3>Derniers vols</h3>
-    ${log.recent?.length ? log.recent.map((r, i) => details(r, i, log.count)).join("") +
+    ${log.recent?.length ? reader("Vol à consulter", log.recent.map((r, i) => flightEntry(r, log.count - i))) +
       note("Les 24 derniers vols sont archivés. Les traces du jeu ne conviennent pas à la navigation réelle.") :
       note("Ton premier vol apparaîtra ici après l’atterrissage. Les distances à pied et en vol sont comptées séparément.")}
   </section>`;

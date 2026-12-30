@@ -19,12 +19,6 @@
   min-height: max(500px, calc(100% - 58px));
   background: linear-gradient(160deg, #0d293e, #061724 36%, #0c2536);
 }
-@media (min-width: 901px) {
-  .av-atlas:has(.atlas-more details[open]) .atlas-layout {
-    min-height: max(475px, calc(100% - 280px));
-    --medal: clamp(52px, min(6vw, 8dvh), 98px);
-  }
-}
 .av-atlas .atlas-layout svg:not([stroke]):not(.atlas-trail):not(.atlas-item) {
   fill: none;
   stroke: currentColor;
@@ -260,15 +254,8 @@
   border-top: 1px solid var(--av-line);
   background: var(--night);
 }
-.av-atlas .atlas-more details { padding: 0; border: 0; }
-.av-atlas .atlas-more summary {
-  display: list-item;
-  padding: 16px 1.5em;
-  min-height: 56px;
-  color: var(--cream);
-}
-.av-atlas .atlas-more summary:hover { background: #ffffff0f; }
-.av-atlas .atlas-more details > div { padding: 0 1.5em 1.5em; }
+.av-atlas .atlas-more > section { min-width: 0; padding: 1.25em 1.5em 1.5em; overflow-wrap: anywhere; }
+.av-atlas .atlas-more > section > h3 { margin: 0 0 1em; color: var(--cream); }
 .av-atlas .atlas-more .atlas-stats { border-left: 1px solid var(--av-line); }
 .av-atlas .atlas-skills section { border-top: 1px solid var(--av-line); padding-block: 12px; }
 .av-atlas .atlas-skills p { color: #c4d9ea; margin: 6px 0; }
@@ -312,8 +299,7 @@
   .av-dialog .av-atlas .atlas-goal button { margin-top: 8px; padding: 10px; }
   .av-atlas .atlas-more { grid-template-columns: 100%; }
   .av-atlas .atlas-more .atlas-stats { border-left: 0; border-top: 1px solid var(--av-line); }
-  .av-atlas .atlas-more summary { padding: 13px 15px; min-height: 46px; }
-  .av-atlas .atlas-more details > div { padding: 0 15px 15px; }
+  .av-atlas .atlas-more > section { padding: 15px; }
 }
 
 @media (min-width: 660px) and (max-height: 510px) {
@@ -329,5 +315,5 @@
   .av-atlas .atlas-label { font-size: 12px; padding: 5px 5px 5px 30px; gap: 2px; }
   .av-atlas .atlas-detail { padding: 12px; font-size: 13px; }
   .av-atlas .atlas-effect > div { font-size: 22px; }
-  .av-atlas .atlas-more summary { padding: 12px; min-height: 45px; font-size: 13px; }
+  .av-atlas .atlas-more > section { padding: 12px; font-size: 13px; }
 }

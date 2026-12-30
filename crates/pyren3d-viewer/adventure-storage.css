@@ -332,6 +332,7 @@
   margin: 0 clamp(14px, 2.1cqw, 38px) clamp(10px, 2cqh, 24px);
   padding-block: 10px;
 }
+.av-storage [data-transfer] [data-gear-time] { padding: 0; background: none; }
 .av-storage > button[data-transfer]:disabled {
   opacity: 1;
   background: #243546;
@@ -704,7 +705,7 @@
 }
 @container equip (max-width: 675px) {
   .av-equip-head button, .av-equip-stats { font-size: 13px; }
-  .av-equip-head button:not([data-av=find-gear]) svg { display: none; }
+  .av-equip-head button svg { display: none; }
   .av-dialog[data-roster] .av-equip-head h3 { font-size: 22px; }
   .av-pocket-group h4 { font-size: 17px; }
   .av-pockets .av-pocket { font-size: 13px; }
@@ -732,16 +733,24 @@
   .av-equipment {
     --gutter: 10px;
     grid-template-columns: minmax(0,1fr);
-    grid-template-rows: clamp(224px, 32dvh, 316px) minmax(0,1fr);
+    /* Fit four outfit shortcuts and reserve space for filters and a pocket. */
+    grid-template-rows: clamp(142px, 100% - 220px, min(32dvh, 316px)) minmax(0,1fr);
   }
-  .av-equipment > .av-browse { border-top: 1px solid var(--av-line); border-left: 0; }
-  .av-equipment:is([data-selected], :has(.av-arrange, .av-filters)) { grid-template-rows: minmax(0,1fr); }
-  .av-equipment:is([data-selected], :has(.av-arrange, .av-filters)) > .av-outfit { display: none; }
+  .av-equipment > .av-browse { border-top: 1px solid var(--av-line); border-left: 0; overflow-y: auto; }
+  .av-equipment .av-list { min-height: 64px; }
+  /* A tap on an item blurs the filter before the click reaches the item. */
+  .av-equipment:is([data-selected], :has(.av-arrange,
+      .av-filters input:not(:placeholder-shown), .av-filters option:checked:not([value=""]))) {
+    grid-template-rows: minmax(0,1fr);
+    & > .av-outfit { display: none; }
+  }
+}
+@media (max-height: 600px) {
+  .av-equip-head { padding-block: 4px; }
 }
 @media (max-height: 510px) and (orientation: landscape) {
   .av-equipment { --gutter: 8px; grid-template-columns: minmax(0,40%) minmax(0,1fr); }
   .av-equipment:has(.av-arrange) .av-equip-stats { display: none; }
-  .av-equip-head { padding-block: 4px; }
   .av-equip-head button { min-height: 33px; }
   .av-arrange { padding-block: 5px; }
 }
@@ -751,9 +760,6 @@
   .av-equip-head svg { width: 15px; }
   .av-equip-stats strong { font-size: 12px; }
   .av-dialog[data-roster] .av-equip-head h3 { font-size: 16px; }
-}
-@media (max-height: 570px) and (orientation: portrait) {
-  .av-equipment { grid-template-rows: 32dvh minmax(0,1fr); }
 }
 .av-pack-issues {
   border-inline-start: 3px solid var(--av-gold);

@@ -90,7 +90,7 @@ function resultPanel(report, result, update) {
 
 function questionnaire(container, runs, compute, profile) {
   container.innerHTML =
-    "<summary>Préciser mes sorties · facultatif</summary><p>Indique uniquement les conditions que tu connais. Une grande fatigue au départ exclut la sortie du calcul.</p>";
+    "<h4>Préciser mes sorties · facultatif</h4><p>Indique uniquement les conditions que tu connais. Une grande fatigue au départ exclut la sortie du calcul.</p>";
   const list = document.createElement("div");
   list.className = "ca-list";
   for (const run of [...runs].reverse()) {
@@ -199,8 +199,8 @@ function showRating(key, result) {
   const el = slider.closest(".ath-adjust").querySelector(".ca-evidence");
   const { score, range, confidence, n, dates, checked } = result;
   el.replaceChildren();
-  const summary = document.createElement("summary");
-  summary.textContent =
+  const rating = document.createElement("strong");
+  rating.textContent =
     score == null
       ? "Données insuffisantes"
       : "Estimation " +
@@ -221,7 +221,7 @@ function showRating(key, result) {
       : checked
         ? "Contrôle sur " + checked + (checked === 1 ? " jour récent." : " jours récents.")
         : "Sans contrôle indépendant.");
-  el.append(summary, explanation);
+  el.append(rating, explanation);
   if (dates.length) {
     const used = document.createElement("p");
     used.textContent =
@@ -238,7 +238,6 @@ function showRating(key, result) {
     use.onclick = () => {
       slider.value = String(score);
       slider.dispatchEvent(new Event("input", { bubbles: true }));
-      el.open = false;
       slider.focus();
     };
     el.append(use);
@@ -424,10 +423,10 @@ export function calibrationPanel(uid) {
   const controller = new AbortController();
   active = controller;
   const { signal } = controller;
-  root.innerHTML = `<details class="ca-box"><summary>Calibrer avec mes sorties <span>12 derniers mois</span></summary>
+  root.innerHTML = `<section class="ca-box" aria-labelledby="ca-title"><h3 id="ca-title" tabindex="-1">Calibrer avec mes sorties <span>12 derniers mois</span></h3>
     <p class="ca-info">Estime tes aptitudes à partir des activités de tes comptes Strava et COROS reliés.</p>
     <button type="button" class="pf-link ca-reset" hidden>Réinitialiser le rendement</button>
-    </details>`;
+    </section>`;
   const update = efficiencyEditor(root);
   const box = root.querySelector(".ca-box");
   if (!uid) {
@@ -451,7 +450,7 @@ export function calibrationPanel(uid) {
     <label class="ca-consent"><input class="ca-wellness" type="checkbox"> <span>J’autorise aussi la lecture de mon sommeil sur 14 jours et de ma récupération actuelle COROS pour la forme du jour.</span></label>
     <label class="ca-consent"><input class="ca-weather" type="checkbox"> <span>Compléter la météo via Open-Meteo en envoyant les dates et une position par sortie arrondie à 0,1°.</span></label>
     <p class="ca-info">Les fichiers FIT comptent dans le quota COROS. Pas de stockage des tracés ou de la forme sur le serveur. Les plages indiquent la sensibilité de l’estimation, sans garantie statistique.</p>
-    <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
+    <p role="status"></p><div class="ca-results"></div><section class="ca-notes" hidden></section>
     <p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>`,
   );
   const deep = root.querySelector(".ca-deep"),
@@ -467,14 +466,14 @@ export function calibrationPanel(uid) {
   const offerForm = dailyControls(box, scope, signal);
   const evidence = [];
   for (const key of Object.keys(skills)) {
-    const details = document.createElement("details");
-    details.hidden = true;
-    details.className = "ca-evidence";
-    document.getElementById("pf-hint-" + key).after(details);
-    evidence.push(details);
+    const estimation = document.createElement("section");
+    estimation.hidden = true;
+    estimation.className = "ca-evidence";
+    document.getElementById("pf-skill-" + key).closest(".ath-adjust").append(estimation);
+    evidence.push(estimation);
   }
   let pending;
-  const title = root.querySelector("summary span");
+  const title = root.querySelector("#ca-title span");
   const clear = () => {
     title.textContent = "12 derniers mois";
     pending?.abort();
