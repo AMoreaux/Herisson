@@ -3,9 +3,7 @@
 //! `ortho_gpu.rs`. Reads the camera; never moves it.
 
 use glam::Mat4;
-use pyren3d_terrain::{
-    box_in_frustum, distance_to_tile, u16_to_meters, LocalRect, TerrainTileView, TileId,
-};
+use pyren3d_terrain::{distance_to_tile, u16_to_meters, LocalRect, TerrainTileView, TileId};
 
 use super::{now_ms, App};
 use crate::ortho_gpu::OrthoFrame;
@@ -47,12 +45,11 @@ impl App {
                 None => fallback,
             };
             let rect = LocalRect { x0, z0, size };
-            // Skirts hang below the tile: widen the box a little downward.
-            let visible = box_in_frustum(
-                &matrix,
-                [x0 as f32, lo - 50.0, z0 as f32],
-                [(x0 + size) as f32, hi + 5.0, (z0 + size) as f32],
-            );
+            let visible = self
+                .relief
+                .nearby_mesh(&id)
+                .or_else(|| self.meshes.get(&id))
+                .is_some_and(|mesh| mesh.visible(&matrix));
             tiles.push(TerrainTileView {
                 id,
                 rect,

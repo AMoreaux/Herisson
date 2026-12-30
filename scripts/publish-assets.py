@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,6 +37,17 @@ def plan(folder, existing):
             raise ValueError(f"Unexpected public file {name}")
         key = "public/" + name
         files[key] = path
+        # A site deploy carries only the small index. Every referenced row
+        # must already have been staged by the independent photo publisher.
+        if name.endswith("/assets/ortho-index.json"):
+            for row in json.loads(path.read_text()):
+                length = sum(row["sizes"])
+                if not length:
+                    continue
+                photo = (f"public/{row['sha256']}/assets/ortho/{row['source']}/"
+                         f"{row['z']}/{row['row']}.bin")
+                if existing.get(photo, {}).get("Size") != length:
+                    raise ValueError(f"Missing or incomplete orthophoto row {photo}")
         item = existing.get(key)
         if item is None:
             missing.append(key)
@@ -71,7 +83,7 @@ def publish(folder):
         list(pool.map(upload, missing))
     for sample in ["tiles/index.json", "tiles/6/42/44.u16", "terrain-v2.bin", "assets/home-routes.json",
                    "assets/relief.webp", "assets/runner.glb", "assets/fonts/inter-400.woff2",
-                   "assets/sons/massif.mp3"]:
+                   "assets/sons/massif.mp3", "assets/ortho-index.json"]:
         key = next(k for k in files if k.endswith("/" + sample))
         with urlopen(CDN + key, timeout=20) as response:
             if (response.status != 200 or response.url != CDN + key or

@@ -1,4 +1,5 @@
 import hashlib
+import json
 import runpy
 import tempfile
 import unittest
@@ -28,6 +29,21 @@ class PublicAssets(unittest.TestCase):
         self.asset.write_bytes(b"new")
         with self.assertRaisesRegex(ValueError, "Conflicting"):
             plan(self.folder, existing)
+
+    def test_site_index_points_to_existing_photo_rows(self):
+        index = self.asset.with_name("ortho-index.json")
+        digest = "d" * 64
+        index.write_text(json.dumps([
+            {"source": "fr", "z": 16, "row": 24154, "sha256": digest, "sizes": [12, 0, 25]},
+            {"source": "fr", "z": 16, "row": 24155, "sha256": "", "sizes": [0, 0, 0]},
+        ]))
+        key = f"public/{digest}/assets/ortho/fr/16/24154.bin"
+        for existing in ({}, {key: {"Size": 12}}):
+            with self.assertRaisesRegex(ValueError, "orthophoto row"):
+                plan(self.folder, existing)
+        files, _, size = plan(self.folder, {key: {"Size": 37}})
+        self.assertIn(index, files.values())
+        self.assertEqual(size, 37 + 3 + index.stat().st_size)
 
     def test_storage_overflow_and_private_files_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "storage"):

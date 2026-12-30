@@ -153,6 +153,14 @@ pub struct GpuMesh {
     pub serial: u64,
 }
 
+impl GpuMesh {
+    /// Use the same bounds for the photo cache and the draw pass, including
+    /// skirts and the high-resolution mesh around the player.
+    pub fn visible(&self, matrix: &[[f32; 4]; 4]) -> bool {
+        self.index_count != 0 && pyren3d_terrain::box_in_frustum(matrix, self.lo, self.hi)
+    }
+}
+
 #[path = "exploration.rs"]
 mod exploration;
 
@@ -1872,9 +1880,7 @@ impl Gpu {
             // include skirts so tile borders stay covered at grazing angles.
             let matrix = view_proj.to_cols_array_2d();
             for (id, mesh) in meshes {
-                if mesh.index_count == 0
-                    || !pyren3d_terrain::box_in_frustum(&matrix, mesh.lo, mesh.hi)
-                {
+                if !mesh.visible(&matrix) {
                     continue;
                 }
                 pass.set_bind_group(1, self.ortho.bind_group(*id), &[]);
