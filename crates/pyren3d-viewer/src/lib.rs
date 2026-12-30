@@ -175,6 +175,8 @@ mod tracks;
 mod trail_actions;
 #[cfg(target_arch = "wasm32")]
 mod trail_mode;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod trail_window;
 #[cfg(target_arch = "wasm32")]
 mod trails;
 #[cfg(target_arch = "wasm32")]

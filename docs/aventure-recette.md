@@ -802,6 +802,22 @@ Pour vérifier, comparer deux essais sur le même appareil à luminosité fixe. 
 3. Aux Crabioules, basculer entre Économe et Équilibré sans bouger. Contrôler que les appuis, le D+ et le D− restent identiques. Les hauteurs des 341 tuiles régionales restent disponibles en mémoire. Seuls les maillages nécessaires à la vue sont construits au premier rendu. Le total alloué aux tampons au démarrage et le pic de mémoire GPU sont deux mesures distinctes.
 4. Activer la préparation hors ligne après le lancement. Le [service worker](../crates/pyren3d-viewer/race-worker.js) relit le manifeste, vérifie les empreintes des fichiers réutilisables et retente le réseau si une réponse du cache HTTP est périmée. Couper la connexion pendant une installation, reprendre puis contrôler le démarrage hors ligne. Une version incomplète doit laisser la dernière version validée disponible. Les cas de cache interrompu ou périmé se rejouent avec `node --test crates/pyren3d-viewer/adventure-cache.test.mjs`.
 
+### Comparer la fluidité en marche et en escalade
+
+Reprendre les deux distributions et les mêmes tuiles. En Économe, garder la caméra en Poursuite, le GPS en enregistrement et le recalage sur sentier désactivé. Fixer la date du jeu et avancer la simulation par pas de 1/30 s. Refaire au moins quatre paires en alternant la version qui passe en premier.
+
+| Parcours | Départ local (x, y) en mètres | Cap | Contrôle en mouvement |
+| --- | --- | --- | --- |
+| Arête des Crabioules | −6858,14 et 4676,91 | 292,27° | Avancer 8 s, sans faire varier la caméra |
+| Face des Crabioules | −6853,92652 et 4662,2 | 0° | Avec le kit d’escalade, avancer 45 s hors voie en été, sur plus de 50° |
+| Dalles claires | 2576,92 et 5589,85 | 270° | Lancer la montée sur la première longueur équipée pendant 20 s |
+
+1. Relever séparément le temps de calcul avant soumission et le temps jusqu’à la fin des commandes WebGPU. Comparer les médianes et les 95ᵉ percentiles par parcours. Distinguer les 30 premières images de la suite. Refaire un passage à 30 Hz en comptant les images terminées après l’échéance de 33,33 ms, retard de départ compris.
+2. Toutes les dix images, comparer les coordonnées, le cap, l’altitude, les appuis, le D+, le D− et la fatigue des bras en escalade. Le sol doit rester au niveau 6. Sur la longueur équipée, comparer séparément la position sur la corde et le sol sous la voie. La corde droite entre deux ancrages peut s’écarter de la paroi.
+3. Vérifier la continuité du dessin des sentiers en dépassant 48 m de déplacement puis en revenant sur ses pas. Tester un changement de qualité à l’arrêt et contrôler les pierres de gué au chargement du relief. Les tests de [sélection des tronçons](../crates/pyren3d-viewer/src/trail_window.rs) couvrent les traversées du rayon visible et les lacets. Les [tests de végétation](../crates/pyren3d-terrain/src/vegetation/place.rs) contrôlent les bords des exclusions et les tuiles sans arbres.
+
+Une fenêtre tactile émulée permet de reproduire les commandes et la taille de rendu. Pour évaluer la cadence à l’écran et l’effet de la chauffe, poursuivre sur téléphone.
+
 ## Mesurer Aventure sur un téléphone physique
 
 Le mode de mesure est facultatif. Sur une version qui l’intègre, ouvrir `/?mesures=aventure#aventure` dans le navigateur du téléphone, avec un compte de test déjà connecté. Le bouton **Mesurer** apparaît une fois dans Aventure. Une URL ordinaire ne charge pas le module de mesure. Le relevé reste en mémoire et ne contient ni compte, ni coordonnées, ni nom d’appareil. Aucun envoi automatique.

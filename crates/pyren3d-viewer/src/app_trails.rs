@@ -12,6 +12,7 @@
 use std::rc::Rc;
 
 use glam::{Mat4, Vec3};
+use pyren3d_terrain::vegetation::place::TrailFootprint;
 use pyren3d_terrain::{
     distance_to_projected, drape_trail_with_levels, drawn_height_and_level, push_trail_segments,
     trail_card_markup, trail_tooltip, Difficulty, OsmAreas, RedrapeLine, Trail, TrailSegment,
@@ -30,6 +31,8 @@ pub(super) struct TrailState {
     pub parties: Vec<crate::buildings::night::Party>,
     /// Draped ways, viewer frame, lifted like the GPX ribbons.
     pub world: Vec<Vec<[f32; 3]>>,
+    /// One horizontal vegetation exclusion bound per way, including hidden ones.
+    pub footprints: Vec<TrailFootprint>,
     /// Per way, its draped heights and spans for the re-drape (US-23).
     pub lines: Vec<RedrapeLine>,
     /// Per way, its first segment and segment count in the instance buffer.
@@ -60,6 +63,7 @@ impl TrailState {
             camp_paths: std::cell::OnceCell::new(),
             parties: Vec::new(),
             world: Vec::new(),
+            footprints: Vec::new(),
             lines: Vec::new(),
             slots: Vec::new(),
             loaded: false,
@@ -175,6 +179,7 @@ impl App {
             .collect();
         state.camp_paths.take();
         state.trails = list;
+        state.footprints = world.iter().map(|line| TrailFootprint::new(line)).collect();
         state.world = world;
         state.lines = lines;
         state.loaded = true;

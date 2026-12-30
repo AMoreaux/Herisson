@@ -218,6 +218,18 @@ marche, le dénivelé enregistré et les conditions de passage continuent
 d’utiliser les données de navigation. Un itinéraire GPS hors sentier ne
 crée aucun chemin dans le paysage.
 
+En exploration, le dessin du réseau sur le versant devient transparent
+à 900 m du personnage, en distance horizontale. Le moteur conserve les
+tronçons qui peuvent entrer dans ce rayon pendant les 48 m de déplacement
+suivants. Il inclut les traversées dont les deux extrémités sont plus
+loin. La carte et le GPS gardent les tracés complets. Cette sélection
+ne change ni le relief sous les pieds ni le calcul du dénivelé.
+
+Pour placer la végétation, le moteur conserve l’emprise horizontale de
+chaque chemin, même masqué. Si la carte de la canopée indique une tuile sans
+arbres, le moteur saute les calculs de plantation. Il traite les rochers
+et les autres éléments de la tuile séparément.
+
 Sur ordinateur, cocher **Vue immersive** sous **Au sol > Cinématique** pour
 masquer les lignes et les repères en vol ou en Trail libre. Le guidage GPS
 reste visible. La carte et les courses gardent leurs indications. Décocher

@@ -759,7 +759,6 @@ impl App {
                 pass.map(|(_, center)| {
                     (
                         center.to_array().map(f32::to_bits),
-                        self.vegetation.drawn_sig,
                         self.relief.stride(),
                         self.trail_state.world.len(),
                         self.vegetation_tier(),
@@ -955,10 +954,18 @@ impl App {
         if sig == self.vegetation.drawn_sig {
             return;
         }
+        // Ford stones and tufts sample the drawn ground directly, even
+        // where every placement record is empty. Keep them on the new
+        // surface at rest. A new record alone can also reset drawn_sig.
+        if self.vegetation.drawn != sorted {
+            self.vegetation.binned = None;
+            self.vegetation.drawn = sorted;
+        }
         self.vegetation.drawn_sig = sig;
-        self.vegetation.drawn = sorted.clone();
         let layout = &self.layout;
-        let rects: Vec<(TileId, [f64; 4])> = sorted
+        let rects: Vec<(TileId, [f64; 4])> = self
+            .vegetation
+            .drawn
             .iter()
             .map(|id| {
                 let (x0, y0) = layout.tile_origin(*id);
@@ -968,6 +975,9 @@ impl App {
             .collect();
         let state = &mut self.vegetation;
         for (key, rec) in state.records.iter_mut() {
+            if rec.items.is_empty() {
+                continue;
+            }
             let (lo, hi) = record_rect(*key);
             let ids: Vec<&TileId> = rects
                 .iter()
@@ -1023,13 +1033,14 @@ impl App {
                 let Some(key) = self.next_job_key() else {
                     return;
                 };
-                let ctx = self.job_context(key);
                 let rule = self.vegetation.rule.unwrap_or(PhotoRule::FollowPhoto);
-                self.vegetation.job = Some(ActiveJob {
-                    key,
-                    job: TileJob::of_kind(key.0, key.1, key.2, rule),
-                    ctx,
-                });
+                let job = TileJob::with_mapped_canopy(key.0, key.1, key.2, rule);
+                if job.done() {
+                    self.finish_job(key, job);
+                    continue;
+                }
+                let ctx = self.job_context(key);
+                self.vegetation.job = Some(ActiveJob { key, job, ctx });
             }
             let base_max = self.relief.base_max();
             let layout = &self.layout;
@@ -1062,7 +1073,7 @@ impl App {
             let Some(active) = self.vegetation.job.take() else {
                 return;
             };
-            self.finish_job(active);
+            self.finish_job(active.key, active.job);
         }
     }
 
@@ -1078,8 +1089,7 @@ impl App {
         None
     }
 
-    fn finish_job(&mut self, active: ActiveJob) {
-        let ActiveJob { key, job, .. } = active;
+    fn finish_job(&mut self, key: RecKey, job: TileJob) {
         let rule = job.rule;
         let zoom = job.photo_zoom_min;
         let missing = job.missing_photo;
@@ -1120,21 +1130,27 @@ impl App {
             });
             rec.keys.push(p.key);
         }
-        let drawn = self.drawn_set();
-        snap_record(
-            &mut rec,
-            &self.layout,
-            &self.heights,
-            &drawn,
-            self.relief.stride(),
-        );
+        let populated = !rec.items.is_empty();
+        if populated {
+            let drawn = self.drawn_set();
+            snap_record(
+                &mut rec,
+                &self.layout,
+                &self.heights,
+                &drawn,
+                self.relief.stride(),
+            );
+        }
         let state = &mut self.vegetation;
         state.regen.remove(&key);
-        state.records.insert(key, rec);
-        state.generation += 1;
+        let previous = state.records.insert(key, rec);
         state.jobs_done += 1;
-        // Its snap signature is computed by the next drawn-set change.
-        state.drawn_sig = 0;
+        // A newly discovered empty tile changes no instance. A regeneration
+        // that removed the last item must still refresh the GPU lists.
+        if populated || previous.is_some_and(|r| !r.items.is_empty()) {
+            state.generation += 1;
+            state.drawn_sig = 0;
+        }
     }
 
     /// Everything a job reads around its tile: base heights, OSM areas,
@@ -1151,31 +1167,19 @@ impl App {
             a.rasterize([lo[0] - pad, lo[1] - pad], GRID_STEP_M, n, n)
         });
         let mut field = ExclusionField::new(lo, hi);
-        // A polyline matters when its box comes within the largest ramp.
-        let near = |line: &[[f64; 2]]| {
-            let (mut a, mut b) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-            for p in line {
-                for k in 0..2 {
-                    a[k] = a[k].min(p[k]);
-                    b[k] = b[k].max(p[k]);
-                }
-            }
-            line.len() >= 2
-                && b[0] >= lo[0] - 60.0
-                && a[0] <= hi[0] + 60.0
-                && b[1] >= lo[1] - 60.0
-                && a[1] <= hi[1] + 60.0
-        };
         // Trails, even when the layer is hidden (L), and the ways of the
         // trails extract that are roads or tracks.
-        for (trail, points) in self.trail_state.trails.iter().zip(&self.trail_state.world) {
+        let trails = &self.trail_state;
+        for (index, bounds) in trails.footprints.iter().enumerate() {
+            if !bounds.near(lo, hi) {
+                continue;
+            }
+            let trail = &trails.trails[index];
+            let points = &trails.world[index];
             let line: Vec<[f64; 2]> = points
                 .iter()
                 .map(|p| [f64::from(p[0]), f64::from(p[2])])
                 .collect();
-            if !near(&line) {
-                continue;
-            }
             let kind = if is_path_like(&trail.highway) {
                 ExclusionKind::Trail
             } else {
@@ -2245,6 +2249,11 @@ impl App {
         };
         let mut draws = Vec::with_capacity(SLOTS);
         for (slot, s) in self.vegetation.slots.iter().enumerate() {
+            // The GPU assigns uniform offsets in draw order. An empty list
+            // has no shadow casters either, so it needs no uniform upload.
+            if s.count == 0 {
+                continue;
+            }
             let (mesh, kind, band) = slot_info(slot, illustrated);
             let (thresholds, count, group, shadow, flatten) = match kind {
                 DrawKind::Tree | DrawKind::Impostor => {

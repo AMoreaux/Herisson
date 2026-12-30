@@ -4,6 +4,7 @@
 //! it is; same frame uniforms, same depth test, no depth write.
 
 use crate::illustration::TrailView;
+use crate::trail_window::{TrailWindow, FADE_END_M};
 use std::borrow::Cow;
 
 use pyren3d_terrain::{
@@ -18,6 +19,7 @@ pub struct TrailsGpu {
     casing: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
     halo: wgpu::RenderPipeline,
+    window: TrailWindow,
     all: Option<(wgpu::Buffer, u32)>,
     selected: Option<(wgpu::Buffer, u32)>,
     /// « Découvrir » (US-27): the routes passing the filters, and the one in
@@ -48,6 +50,7 @@ impl TrailsGpu {
              const TRAIL_CASING: vec4<f32> = vec4<f32>({:.6}, {:.6}, {:.6}, {:.6});\n\
              const TRAIL_CASING_EXTRA_PX: f32 = {:.3};\n\
              const TRAIL_HALO_PX: f32 = {:.3};\n\
+             const TRAIL_FADE_END_M: f32 = {FADE_END_M:.1};\n\
              {TRAILS_WGSL}",
             casing[0], casing[1], casing[2], casing[3], TRAIL_CASING_EXTRA_PX, TRAIL_HALO_PX,
         );
@@ -109,6 +112,7 @@ impl TrailsGpu {
             casing: pipeline("vs_trail_casing"),
             line: pipeline("vs_trail_line"),
             halo: pipeline("vs_trail_halo"),
+            window: TrailWindow::default(),
             all: None,
             selected: None,
             discover: None,
@@ -127,6 +131,7 @@ impl TrailsGpu {
         queue: &wgpu::Queue,
         segments: &[TrailSegment],
     ) {
+        self.window.index(segments);
         upload(&mut self.all, device, queue, "trail-segments", segments);
     }
 
@@ -204,13 +209,22 @@ impl TrailsGpu {
         );
     }
 
-    fn draw_map(&self, pass: &mut wgpu::RenderPass<'_>) {
+    fn draw_map(&mut self, pass: &mut wgpu::RenderPass<'_>, network: Option<glam::Vec2>) {
         if self.visible {
             if let Some((buffer, count)) = &self.all {
                 pass.set_vertex_buffer(0, buffer.slice(..));
+                // Only fs_trail's network branch fades to zero at 900 m.
+                // Keep both passes in their original order, including joins.
+                let full = 0..*count;
+                let ranges = match (self.view, network) {
+                    (TrailView::Exploration, Some(walker)) => self.window.visible(walker),
+                    _ => std::slice::from_ref(&full),
+                };
                 for pipeline in [&self.casing, &self.line] {
                     pass.set_pipeline(pipeline);
-                    pass.draw(0..6, 0..*count);
+                    for range in ranges {
+                        pass.draw(0..6, range.clone());
+                    }
                 }
             }
         }
@@ -244,9 +258,14 @@ impl TrailsGpu {
     }
 
     /// After the terrain, before the GPX ribbons (frame bind group set).
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, defer_route: bool) {
+    pub fn draw(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'_>,
+        defer_route: bool,
+        network: Option<glam::Vec2>,
+    ) {
         if self.view.lines() {
-            self.draw_map(pass);
+            self.draw_map(pass, network);
         }
         if !defer_route && self.view.route() {
             self.draw_route(pass);

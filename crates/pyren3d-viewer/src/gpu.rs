@@ -1749,6 +1749,8 @@ impl Gpu {
             refuge_shadows: self.buildings.shadows,
             station_shadows: self.buildings.station_shadows(),
         };
+        let network = (uniforms.lake[3] == MaskLayer::Network as u8 as f32)
+            .then(|| glam::Vec2::new(uniforms.swimmer[0], uniforms.swimmer[1]));
         // Supplement the terrain sun map with a camera-local object cascade.
         // Reuse the animated vertices and leaf cutouts. Restore the main
         // uniforms in command order before the eye pass.
@@ -1873,7 +1875,8 @@ impl Gpu {
                 pass.draw_indexed(range, 0, 0..1);
             }
             if illustrated {
-                self.trails.draw(&mut pass, self.explored.is_some());
+                self.trails
+                    .draw(&mut pass, self.explored.is_some(), network);
             }
             self.buildings.draw(&mut pass);
             self.vegetation.draw(&mut pass);
@@ -1886,7 +1889,8 @@ impl Gpu {
             self.fauna.draw(&mut pass);
             self.others.draw(&mut pass);
             if !illustrated {
-                self.trails.draw(&mut pass, self.explored.is_some());
+                self.trails
+                    .draw(&mut pass, self.explored.is_some(), network);
             }
             if let Some(ribbons) = self.ribbons.as_ref().filter(|_| self.trails.view.lines()) {
                 pass.set_pipeline(&self.track);
