@@ -82,7 +82,7 @@ pub fn keep_grass(d2: f32, x: i32, z: i32) -> bool {
 }
 
 use glam::Vec3;
-use pyren3d_terrain::vegetation::mesh::{block_mesh, VegMesh, VegVertex};
+use pyren3d_terrain::vegetation::mesh::{VegMesh, VegVertex};
 
 fn vertex(mesh: &mut VegMesh, position: Vec3, normal: Vec3, part: f32) {
     mesh.vertices.push(VegVertex {
@@ -240,41 +240,25 @@ fn build_pine(seed: i32, distant: bool, woody: bool) -> VegMesh {
     mesh
 }
 
-/// Recover the unit directions from the game's icosphere. Give each face
-/// its own normal to catch the light on the fractured upper surface.
+/// Blender exports each triangle as a flat normal and three positions,
+/// all signed 16-bit components in viewer coordinates (tools/granite-blocks.py).
 pub fn granite(variant: u8) -> VegMesh {
-    let mut base = block_mesh(variant);
-    for v in &mut base.vertices {
-        let [x, y, z] = v.position;
-        let p = Vec3::new(x, y / (0.6 + 0.08 * variant as f32) - 0.18, z / 0.85).normalize();
-        let [x, y, z] = p.to_array();
-        let rough = noise(
-            (x * 100. + y * 1000.).round() as i32,
-            (z * 100.).round() as i32,
-            variant.into(),
-        );
-        let f = 0.94
-            + 0.12 * rough
-            + 0.11 * (5. * x + variant as f32).sin() * (6. * y + z).cos()
-            + 0.045 * (z * 12. + x * 9.).sin();
-        let x = x * f + y * 0.19;
-        let z = z * f;
-        v.position = [x, (y * f).clamp(-0.72, 0.69) + x * 0.14 - z * 0.07, z];
-    }
+    let blocks: [&[u8]; 3] = [
+        include_bytes!("granite/0.bin"),
+        include_bytes!("granite/1.bin"),
+        include_bytes!("granite/2.bin"),
+    ];
+    let data = blocks[usize::from(variant)];
+    let vector = |bytes: &[u8]| {
+        let component = |i: usize| i16::from_le_bytes([bytes[i], bytes[i + 1]]) as f32 / 32767.;
+        Vec3::new(component(0), component(2), component(4))
+    };
     let mut mesh = VegMesh::default();
-    for face in base.indices.chunks_exact(3) {
-        let points = [0, 1, 2].map(|i| Vec3::from(base.vertices[face[i] as usize].position));
-        let [a, b, c] = points;
-        let mut n = (b - a).cross(c - a).normalize_or_zero();
-        if n == Vec3::ZERO {
-            continue;
-        }
-        if n.dot(a) < 0. {
-            n = -n;
-        }
-        for p in points {
+    for face in data.chunks_exact(24) {
+        let normal = vector(face).normalize();
+        for point in face[6..].chunks_exact(6) {
             mesh.indices.push(mesh.vertices.len() as u16);
-            vertex(&mut mesh, p * 0.5, n, 0.);
+            vertex(&mut mesh, vector(point), normal, 0.);
         }
     }
     mesh
@@ -537,6 +521,20 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn granite_faces_survive_quantization_and_point_outward() {
+        for variant in 0..3 {
+            let mesh = granite(variant);
+            assert!((100..=320).contains(&(mesh.indices.len() / 3)));
+            for face in mesh.vertices.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(face[i].position));
+                let normal = Vec3::from(face[0].normal);
+                assert!((b - a).cross(c - a).dot(normal) > 0.);
+                assert!(normal.dot(a) > 0.);
+            }
+        }
+    }
+
     #[test]
     fn cinema_models_are_repeatable_and_indexed() {
         for make in [

@@ -1,9 +1,15 @@
 //! Colour, OpenGL normal and AO/roughness/metal layers. At most one
 //! outstanding decode and one upload per frame. Retry each layer once,
-//! then keep only the complete sets already uploaded.
+//! then keep only the complete sets already uploaded. The independent
+//! foliage atlas loads first so missing ground maps cannot hide it.
 use crate::ortho_gpu::{fetch_square, upload_mips};
 use std::{cell::RefCell, rc::Rc};
 use wgpu::*;
+
+// Three PBR sets followed by one seamless granite scree layer.
+const SCREE: u32 = 9;
+const CANOPY: u32 = SCREE + 1;
+const LAYERS: u32 = CANOPY + 1;
 
 type Inbox = Rc<RefCell<Option<Result<Vec<u8>, ()>>>>;
 
@@ -12,7 +18,9 @@ pub(super) struct Library {
     pub sampler: Sampler,
     controller: Option<web_sys::AbortController>,
     inbox: Inbox,
+    // Load the canopy into the last slot, then ground layers 0..=SCREE.
     layer: u32,
+    pub canopy_ready: bool,
     waiting: bool,
     layer_failures: u8,
 }
@@ -31,7 +39,7 @@ impl Library {
             size: Extent3d {
                 width: side,
                 height: side,
-                depth_or_array_layers: 9,
+                depth_or_array_layers: LAYERS,
             },
             mip_level_count: side.ilog2() + 1,
             sample_count: 1,
@@ -54,7 +62,8 @@ impl Library {
             sampler,
             controller: None,
             inbox: Default::default(),
-            layer: 0,
+            layer: CANOPY,
+            canopy_ready: false,
             waiting: false,
             layer_failures: 0,
         }
@@ -67,14 +76,29 @@ impl Library {
             self.waiting = false;
             if let Ok(bytes) = result {
                 upload_mips(&self.texture, queue, self.layer, bytes);
-                self.layer += 1;
+                if self.layer == CANOPY {
+                    self.canopy_ready = true;
+                    self.layer = 0;
+                } else if self.layer == SCREE {
+                    self.layer = LAYERS;
+                } else {
+                    self.layer += 1;
+                }
                 self.layer_failures = 0;
             } else {
                 self.layer_failures += 1;
+                if self.layer == CANOPY && self.layer_failures == 2 {
+                    self.layer = 0;
+                    self.layer_failures = 0;
+                }
             }
         }
-        let level = 1. + (self.layer / 3) as f32;
-        if self.layer_failures < 2 && !self.waiting && self.layer < 9 {
+        let level = match self.layer {
+            CANOPY => 1.,
+            LAYERS => 5.,
+            n => 1. + (n / 3) as f32,
+        };
+        if self.layer_failures < 2 && !self.waiting && self.layer < LAYERS {
             let Ok(controller) = web_sys::AbortController::new() else {
                 return level;
             };
@@ -82,11 +106,18 @@ impl Library {
             self.controller = Some(controller);
             let inbox = self.inbox.clone();
             let i = self.layer as usize;
-            let name = ["grit", "floor", "stone"][i / 3];
-            let kind = ["color", "normal", "arm"][i % 3];
+            let path = if self.layer == CANOPY {
+                "assets/forest-canopy.webp".to_owned()
+            } else if self.layer == SCREE {
+                "assets/climbing/scree.webp".to_owned()
+            } else {
+                let name = ["grit", "floor", "stone"][i / 3];
+                let kind = ["color", "normal", "arm"][i % 3];
+                format!("assets/cinema/{name}-{kind}.jpg")
+            };
             self.waiting = true;
             wasm_bindgen_futures::spawn_local(async move {
-                let url = crate::asset_url(&format!("assets/cinema/{name}-{kind}.jpg"));
+                let url = crate::asset_url(&path);
                 let pixels = fetch_square(&url, &signal, 1024).await.map_err(|_| ());
                 *inbox.borrow_mut() = Some(pixels);
             });

@@ -109,8 +109,14 @@ async function walkWithPoles(page, mobile) {
   await boot(page, mobile, false, false, "poles");
   await step(page, 5);
   await page.evaluate(() => command("hud-control", { name: "camera", value: "chase" }));
-  if (mobile) await page.locator("#rh-grip[aria-expanded=true]").tap();
   const initial = await step(page, 15);
+  // The HUD polls independently of the simulation. A slow WebGPU startup
+  // can leave the controls hidden in panorama mode during these frames.
+  await page.mouse.move(30, 50);
+  if (mobile) {
+    await page.locator("#rh-grip[aria-expanded=true]").tap();
+    await page.locator("#rh-grip[aria-expanded=false]").waitFor();
+  }
   const terrain = page.locator("#viewport");
   const { width, height } = await terrain.boundingBox();
   const position = { x: Math.round(width * 0.6), y: Math.round(height * (mobile ? 0.55 : 0.58)) };

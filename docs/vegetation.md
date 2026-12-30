@@ -175,12 +175,24 @@ Les trois variantes reprennent les branches du modèle de base. Le feuillage
 proche suit aussi les rameaux secondaires. À moyenne distance, cinq plans
 par branche principale suffisent à garder une couronne ajourée, y compris
 en survol. Le jeu charge ces maillages à la première utilisation du mode.
-Le [shader](../crates/pyren3d-viewer/src/vegetation.wgsl) découpe les feuilles
-dans les coordonnées de chaque groupe et atténue les détails des feuilles
-et des aiguilles quand leur taille passe sous le pixel.
+En Cinématique, [Blender](../tools/forest-canopy.py) produit une
+[texture de feuillage](../crates/pyren3d-viewer/assets/forest-canopy.webp)
+de 1 024 × 1 024 pixels. Les deux motifs du haut représentent des rameaux
+de feuillu et de résineux. Le [shader](../crates/pyren3d-viewer/src/vegetation.wgsl)
+les découpe sur les branches en mouvement et dans les ombres proches.
+Les quatre silhouettes du bas remplacent les contours pleins des arbres
+lointains. Deux variantes par famille et leur orientation dépendent de
+l’arbre. Les trous entre les feuilles laissent apparaître le versant.
+Le rouge indique la couverture, le vert la lumière relative et le bleu
+les parties ligneuses. La saison et le soleil restent calculés en jeu.
 
-Au loin, une silhouette orientée vers la caméra reprend le profil effilé
-et la teinte des résineux proches. Les feuillus gardent un contour lobé.
+Depuis la racine, `blender -b --factory-startup -t 3 --python-exit-code 1 -P tools/forest-canopy.py`
+régénère la texture. La vérifier en été à l’Hospice de France avec
+`?paysage&vue=sol&style=realiste&detail=cinema&sun=matin#cam=0.655306,42.719994,1400,184,14`.
+Contrôler les trouées, le raccord des branches et le retour des fourches
+nues en hiver. Si le téléchargement échoue, le jeu conserve les silhouettes
+procédurales et charge les matériaux du sol.
+
 Les silhouettes partagent le diamètre et le port des arbres proches.
 La forme exacte des rameaux peut encore changer au passage d’un niveau
 à l’autre, surtout en mouvement. Les arbres très éloignés restent moins
