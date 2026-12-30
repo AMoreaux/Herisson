@@ -109,7 +109,7 @@ function pockets(s, items, ui, art) {
   const filtered = ui.query || ui.category;
   const group = (title, body, type, model) => {
     if (!body) return "";
-    const label = model ? `<button data-av="focus-gear" data-id="${esc(model.id)}" title="Voir en 3D">${title}${icon("chevron-right")}</button>` : title;
+    const label = model ? `<button data-av="focus-gear" data-id="${esc(model.id)}" title="Voir les rangements">${title}${icon("chevron-right")}</button>` : title;
     return `<section class="av-pocket-group ${type}"><h4>${label}</h4><div class="av-pockets${type === "av-on-hands" ? " av-hands" : ""}">${body}</div></section>`;
   };
   const render = z => {

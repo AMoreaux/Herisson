@@ -115,8 +115,7 @@ test("Personnage présente la tenue en 2D et garde le portrait de départ en sec
     assert.match(html, /av-portrait-art" role="img" aria-label="Tenue de Alex &quot;Trail&quot;"/);
     assert.ok(html.includes(`src="assets/athlete-${image}.webp"`));
     assert.match(html, /alt="Portrait de Alex &quot;Trail&quot;"/);
-    assert.match(html, /Tenue 3D/);
-    assert.match(html, /<canvas data-model hidden/);
+    assert.doesNotMatch(html, /Tenue [23]D|av-portrait-switch|data-av="turn"|<canvas data-model/);
   }
 });
 
@@ -125,7 +124,7 @@ test("Le personnage ne présente que les objets portés ou tenus", () => {
     {id:"hat",name:"Chapeau",kind:"cap",slot:"worn",qty:1},
     {id:"pole",name:"Canne",slot:"hand",side:"left",qty:1},
     {id:"boot",name:"Botte",slot:"worn",qty:0,reserve:1}]}});
-  assert.match(html,/data-model/);
+  assert.match(html, /av-portrait-art/);
   assert.match(html,/Gauche · Canne/);
   assert.match(html,/Chapeau/);
   assert.doesNotMatch(html,/Botte/);

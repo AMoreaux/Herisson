@@ -62,26 +62,6 @@ export function dropAction(item, target, bottle, label = labels[target]) {
     message: name + " · " + label + (move?.seconds ? " · " + move.seconds + " s" : "") };
 }
 
-// Use the projected pins so the drop area follows rotation and resizing.
-// Include incompatible pockets to avoid snapping past one into a neighbour.
-export function nearbyPocket(view, x, y) {
-  let nearest;
-  let distance = Math.max(26, Math.min(view.clientWidth, view.clientHeight) * .12);
-  const bounds = view.getBoundingClientRect?.();
-  for (const pin of view.querySelectorAll("[data-zone]:not([hidden])")) {
-    const projected = bounds && pin.dataset.x != null;
-    const rect = projected ? bounds : pin.getBoundingClientRect();
-    const dx = projected ? Number(pin.dataset.x) : .5;
-    const dy = projected ? Number(pin.dataset.y) : .5;
-    const d = Math.hypot(x - rect.left - rect.width * dx, y - rect.top - rect.height * dy);
-    if (d < distance) {
-      nearest = pin;
-      distance = d;
-    }
-  }
-  return nearest;
-}
-
 // A food stack can span a hand and several pockets. Only the portion
 // being picked up (or already held) contributes to hand occupancy.
 export function handQuantity(item) {
@@ -91,8 +71,7 @@ export function handQuantity(item) {
 
 export const bothHands = item => ["poles", "rope"].includes(item.kind) || handQuantity(item) === 2;
 
-// Keep the simulation's preview, cost and command together. A pocket label,
-// its projected point and a shortcut can all represent the same destination.
+// A pocket and its shortcut share the same preview, cost and command.
 export function dropChoices(item, pack, chest = false) {
   const choices = new Map();
   const zones = pack.storage?.flatMap(model => model.zones) || [];
@@ -163,22 +142,22 @@ function showChoice(el, action, hovered) {
 }
 
 // During a drag the selected tile may be a different item. Temporarily replace
-// the pins' click instructions, including the native tooltip and AT state.
-function previewPins(root, map) {
+// the slot instructions, including the native tooltip and AT state.
+function previewSlots(root, map) {
   const saved = new Map();
-  for (const pin of root.querySelectorAll(".av-storage-turn button[data-zone]")) {
+  for (const slot of root.querySelectorAll(".av-storage-slots button[data-zone]")) {
     const attributes = ["aria-label", "aria-disabled", "aria-pressed", "title"];
-    saved.set(pin, attributes.map(key => [key, pin.getAttribute(key)]));
-    const action = map.get(pin);
+    saved.set(slot, attributes.map(key => [key, slot.getAttribute(key)]));
+    const action = map.get(slot);
     const label = action?.error || (action ? "Déplacer ici" + (action.seconds ? " · " + action.seconds + " s" : "") : "Emplacement actuel");
-    pin.setAttribute("aria-label", pin.title + " · " + label);
-    pin.setAttribute("aria-disabled", String(!action || !!action.error));
-    pin.removeAttribute("aria-pressed");
-    pin.removeAttribute("title");
+    slot.setAttribute("aria-label", slot.title + " · " + label);
+    slot.setAttribute("aria-disabled", String(!action || !!action.error));
+    slot.removeAttribute("aria-pressed");
+    slot.removeAttribute("title");
   }
   return () => {
-    for (const [pin, attrs] of saved)
-      for (const [key, value] of attrs) if (value !== null) pin.setAttribute(key, value);
+    for (const [slot, attrs] of saved)
+      for (const [key, value] of attrs) if (value !== null) slot.setAttribute(key, value);
   };
 }
 
@@ -192,13 +171,13 @@ function linkTargets(dialog, root, item, choices, pack) {
     map.set(el, action);
     showChoice(el, action, false);
   };
-  for (const el of area.querySelectorAll("[data-zone], [data-pin]")) {
-    const zone = el.dataset.zone || el.dataset.pin;
+  for (const el of area.querySelectorAll("[data-zone]")) {
+    const zone = el.dataset.zone;
     bind(el, zone === "hand" && el.dataset.side ? el.dataset.side : zone);
   }
   const body = choices.has("worn") ? "worn" : ["hand", "left", "right"].find(side => choices.get(side)?.op && !choices.get(side).error);
-  bind(area.querySelector(".av-portrait:not([data-outfit]) [data-painted], .av-wear > canvas:not([hidden])"), body);
-  bind(area.querySelector(".av-doll > canvas:not([hidden])"), "worn");
+  bind(area.querySelector(".av-portrait > :is(canvas, img):not([hidden]), .av-wear > canvas"), body);
+  bind(area.querySelector(".av-doll > canvas"), "worn");
   for (const el of area.querySelectorAll(".av-wear button, .av-doll .av-anchor")) {
     if (el.dataset.zone) continue;
     if (el.dataset.kind === "bag" && item.kind !== "bag") bind(el, "bag");
@@ -216,7 +195,6 @@ function linkTargets(dialog, root, item, choices, pack) {
   for (const el of area.querySelectorAll("[data-av=pick], [data-av=stow], [data-equipped]")) {
     const key = (item.kind === "bottle" ? "powder:" : "mix:") + (el.dataset.equipped || el.dataset.id);
     bind(el, key);
-    if (el.dataset.zone) bind(area.querySelector(`[data-pin="${el.dataset.zone}"]`), key);
   }
   bind(dialog.querySelector('[data-av=section][data-id=reserve]'), "reserve");
   return map;
@@ -269,14 +247,14 @@ function makeTray(drag, dialog) {
   }
   tray.append(grid);
   const rect = details?.getBoundingClientRect();
-  // Reuse the details panel without moving the inventory or the 3D anchors.
+  // Reuse the details panel without moving the inventory or its slots.
   // On short screens dock on the side opposite the initial contact.
   if (rect && rect.top >= 0 && rect.bottom <= innerHeight + 1) details.append(tray);
   else {
     tray.classList.add("av-floating-tray");
     if (rect) {
       // On very small phones the detail panel extends below the screen.
-      // Leave the 3D model, the flip control and the pickup point accessible.
+      // Keep the slots and the pickup point accessible.
       const room = Math.max(100, innerHeight - rect.top - 10);
       tray.style.maxHeight = Math.min(room, innerHeight * .44) + "px";
       if (room < 160) tray.classList.add("av-tray-compact");
@@ -373,7 +351,7 @@ export function handDropPreview(source, item, pack, cells, strip, origin) {
 // Only scroll a list under the pointer. The two edge bands must never overlap
 // on a one-row phone grid, even when the finger is outside the viewport.
 function autoScroll(el, y) {
-  let panel = el?.closest(".av-drop-grid, .av-list, .av-store, .av-storage-content");
+  let panel = el?.closest(".av-drop-grid, .av-list, .av-store, .av-storage-view, .av-storage-content");
   if (panel && panel.scrollHeight <= panel.clientHeight)
     panel = panel.closest(".av-storage-content");
   if (!panel || panel.scrollHeight <= panel.clientHeight) return false;
@@ -391,11 +369,9 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
   function reset() {
     if (drag) {
       cancelAnimationFrame(drag.scroll);
-      clearTimeout(drag.flip);
-      drag.face?.removeAttribute("data-turning");
       drag.tag?.remove();
       drag.tray?.remove();
-      drag.restorePins?.();
+      drag.restoreSlots?.();
       drag.root.removeAttribute("data-dragging");
       drag.source.removeAttribute("data-lifted");
       if (drag.source.hasPointerCapture?.(drag.pointer)) drag.source.releasePointerCapture(drag.pointer);
@@ -420,7 +396,7 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     const chest = root.hasAttribute("data-chest");
     if (chest && !source.hasAttribute("data-stored")) return;
     // The text and edges of a tile retain native vertical scrolling.
-    if (e.pointerType === "touch" && !e.target.closest(".av-art, [data-zone][data-equipped]")) return;
+    if (e.pointerType === "touch" && !e.target.closest(".av-art")) return;
     drag = { source, root, chest, pointer: e.pointerId, x: e.clientX, y: e.clientY };
     source.setPointerCapture(e.pointerId);
   });
@@ -438,7 +414,7 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     drag.item = from === "hand" && side ? { ...item, side } : item;
     drag.choices = dropChoices(drag.item, pack, chest);
     drag.map = linkTargets(dialog, root, drag.item, drag.choices, pack);
-    drag.restorePins = previewPins(root, drag.map);
+    drag.restoreSlots = previewSlots(root, drag.map);
     drag.startBox = source.getBoundingClientRect();
     source.dataset.lifted = "";
     root.dataset.dragging = "";
@@ -447,21 +423,6 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     return true;
   }
 
-  // Rotating the model is only a preview. It never submits a move.
-  function turnOnHover(el) {
-    const face = el?.closest(".av-face [data-angle][aria-pressed=false]");
-    if (face === drag.face) return;
-    clearTimeout(drag.flip);
-    drag.face?.removeAttribute("data-turning");
-    drag.face = face;
-    if (!face) return;
-    face.dataset.turning = "";
-    drag.flip = setTimeout(() => {
-      face.click();
-      face.removeAttribute("data-turning");
-      if (drag?.tag) preview();
-    }, 460);
-  }
   function target(el) {
     // A compact tray can overlap the edge of the original tile. Returning
     // there should cancel, even if a new destination is now under the finger.
@@ -469,14 +430,11 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
       const {clientX, clientY, startBox: b} = drag;
       if (clientX >= b.left && clientX <= b.right && clientY >= b.top && clientY <= b.bottom) return;
     }
-    if (el?.matches(".av-storage-turn > canvas") && drag.root.contains(el))
-      el = nearbyPocket(el.parentElement, drag.clientX, drag.clientY);
     while (el && !drag.map.has(el)) el = el.parentElement;
     return drag.map.get(el);
   }
   function preview() {
     const el = document.elementFromPoint(drag.clientX, drag.clientY);
-    turnOnHover(el);
     updateHover(drag, target(el));
     positionTag(drag);
     cancelAnimationFrame(drag.scroll);
@@ -499,7 +457,7 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     drag.clientX = e.clientX;
     drag.clientY = e.clientY;
     const result = target(document.elementFromPoint(e.clientX, e.clientY));
-    // A scroll or a late 3D load may have moved a different pocket under us.
+    // Scrolling may have moved a different pocket under the pointer.
     finish(result === drag.over ? result : null);
   });
   dialog.addEventListener("click", e => {

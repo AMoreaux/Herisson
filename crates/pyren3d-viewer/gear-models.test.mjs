@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
-import { avatarFaces, fittingItem, inspect, npcLook, previewMesh, roomLook, thumbnail, visitorMesh } from "./adventure-avatar.js";
+import { avatarFaces, fittingItem, npcLook, previewMesh, roomLook, thumbnail, visitorMesh } from "./adventure-avatar.js";
 import { renderBook } from "./adventure-carnet.js";
 import { gearColors, gripMesh } from "./gear-models.js";
 import { renderMesh } from "./gear-render.js";
@@ -232,7 +232,22 @@ test("les pièces Blender du catalogue et du coureur ont la même géométrie", 
 });
 
 
-test("la tenue sur le sentier et les portraits utilisent le maillage indexé sans relire le sac à chaque rotation", t => {
+test("la fiche d’un article offre une illustration fixe et un essayage sans rotation", () => {
+  const item = { id:"kiprun-flasque-running-500", slot:"flaskright", slots:["pocket","hand"],
+    name:"Flasque", kind:"bottle", qty:1, reserve:1, available:true, price:10 };
+  const state = { here:{ guarded:true }, pack:{ items:[item], shop:[item], handsFree:2 } };
+  for (const section of ["pack","reserve","shop"]) {
+    const html = renderBook(section === "shop" ? "shop" : "pack", state, { section, selected:item.id });
+    const stage = html.match(/<div class="av-stage">(.*?)<\/div>/s)?.[1];
+    assert.match(stage, /<canvas [^>]*role="img" aria-label="Flasque"/);
+    assert.match(stage, /data-av="zoom-item" aria-label="Agrandir l’image" aria-expanded="false"/);
+    assert.match(stage, /data-av="try"/);
+    assert.doesNotMatch(stage, /av-reset-item|3D|[Tt]ourner|tabindex/);
+  }
+  assert.equal(fittingItem(item).slot, "flaskright");
+});
+
+test("les portraits du refuge utilisent uniquement le maillage de l’apparence publique", t => {
   const calls = [];
   const original = globalThis.wasmBindings;
   t.after(() => { globalThis.wasmBindings = original; });
@@ -247,20 +262,14 @@ test("la tenue sur le sentier et les portraits utilisent le maillage indexé san
     },
   };
   const canvas = surface(68, 96);
-  const local = { id:"local", name:"Privé" };
-  const bag = [{ id:"reserve-privee", slot:"reserve" }];
-  const item = fittingItem({ id:"kiprun-flasque-running-500", slot:"flaskright", slots:["pocket","hand"] });
-  inspect(canvas, local, bag, item);
-  canvas.onkeydown({ key:"ArrowRight", preventDefault() {} });
-  assert.deepEqual(calls, [["local", "", item.id, "flaskright", "body"]]);
-  assert.ok(canvas.getContext("2d").pixels.some((n,i) => n > 100 && i % 4 === 0));
   const visitor = npcLook([0,1,0,1,0,2,1], "kiprun-run-900-pluie-h");
   const mesh = visitorMesh(visitor);
   assert.equal(visitor.models.length,14);
   assert.equal(visitor.top,"veste");
-  assert.deepEqual(calls[1], ["", JSON.stringify(visitor), "", "", "body"]);
+  assert.deepEqual(calls, [["", JSON.stringify(visitor), "", "", "body"]]);
   renderMesh(canvas, mesh, .18, .2);
   const pixels = canvas.getContext("2d").pixels;
+  assert.ok(pixels.some((n,i) => n > 100 && i % 4 === 0));
   renderMesh(canvas, avatarFaces(mesh), .18, .2);
   assert.deepEqual(canvas.getContext("2d").pixels, pixels);
 });

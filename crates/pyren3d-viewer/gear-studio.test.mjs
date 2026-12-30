@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { decodeStudio, studioMesh } from "./gear-studio.js";
-import { studioAnchors } from "./adventure-storage.js";
 import { renderMesh } from "./gear-render.js";
 
 const bytes = new Uint8Array(await readFile(new URL("./assets/adventure-studio.bin", import.meta.url))).buffer;
@@ -101,13 +100,10 @@ test("les ouvertures de la veste et du short correspondent aux poches utilisable
     const item = { id, kind };
     const mesh = studioMesh(clothes, null, [item]);
     assert.deepEqual(mesh.layers.filter(l => ["left","right","thigh","back"].includes(l)), expected, id);
-    const pins = studioAnchors(item);
-    if (kind === "jacket") assert.ok(pins.jacket[1] > pins.coatleft[1]);
-    else assert.ok(pins.shortback[2] < 0 && pins.shortright[2] > 0);
   }
 });
 
-test("le rendu éclairé tourne avec les ancrages, sans modifier la géométrie source", () => {
+test("le rendu éclairé conserve la géométrie source sous tous les angles", () => {
   const ctx = {
     createImageData: (w,h) => ({data:new Uint8ClampedArray(w*h*4)}),
     putImageData: img => { ctx.pixels = img.data; },
@@ -117,13 +113,10 @@ test("le rendu éclairé tourne avec les ancrages, sans modifier la géométrie 
   const canvas = { width:360, height:280, getContext:()=>ctx };
   const model = studioMesh(studio,null,[vest,flask]);
   const before = model.positions.slice();
-  const anchors = studioAnchors(vest);
-  const front = renderMesh(canvas,model,0,.1);
+  renderMesh(canvas,model,0,.1);
   const pixels = ctx.pixels;
   assert.ok(pixels.filter((v,i) => i%4===3 && v).length > 16000);
-  assert.ok(front(anchors.pocket)[0] > front(anchors.flaskright)[0]);
-  const back = renderMesh(canvas,model,Math.PI,.1);
-  assert.ok(back(anchors.pocket)[0] < back(anchors.flaskright)[0]);
+  renderMesh(canvas,model,Math.PI,.1);
   assert.ok(model.lit.every(Number.isFinite));
   assert.notDeepEqual(pixels,ctx.pixels);
   assert.deepEqual(before,model.positions);

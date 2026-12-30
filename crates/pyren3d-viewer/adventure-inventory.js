@@ -602,7 +602,6 @@ function provisions(s) {
   if (!capacityMl) alerts.push("Aucun contenant pour l’eau");
   else if (!food.waterMl) alerts.push("Réserve d’eau vide");
   else if (food.mixMl > food.waterMl) alerts.push("Il manque " + num(food.mixMl - food.waterMl) + " ml pour les poudres");
-  if (food.deficitMl) alerts.push("Déficit hydrique · " + num(food.deficitMl) + " ml");
   const cooking = k.portions || k.stove || k.gasG || k.ignitions;
   if (cooking) {
     const missing = [];
@@ -750,9 +749,9 @@ function bivouac(s) {
 }
 
 const emptySlots = { shorts: "shorts", bottle: "flask", jacket: "jacket", middle: "insulation", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
-export function art(i) {
+export function art(i, size = 160) {
   if (!i.id) return `<svg class="av-art" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/race-pack.svg#${emptySlots[i.kind]}"/></svg>`;
-  return `<canvas class="av-art" width="160" height="160" data-product="${esc(i.id)}" aria-hidden="true"></canvas>`;
+  return `<canvas class="av-art" width="${size}" height="${size}" data-product="${esc(i.id)}" aria-hidden="true"></canvas>`;
 }
 
 const fold = (text = "") => text.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
@@ -1036,16 +1035,11 @@ function describe(i, s, ui, group) {
     ? button("storage", "Voir les compartiments", i.id)
     : worn && s.here?.guarded && i.kind === "shoes" ? button("browse", "Chaussures du coffre", "shoes") : "";
   const visual =
-    `<canvas width="800" height="480" tabindex="0" aria-label="${esc(fullName(i))} en 3D. Glisse ou utilise les flèches pour tourner."></canvas>
-     <button type="button" class="av-zoom-item" aria-label="Agrandir la vue 3D" aria-expanded="false">
+    `<canvas width="720" height="720" role="img" aria-label="${esc(fullName(i))}"></canvas>
+     <button type="button" class="av-zoom-item" data-av="zoom-item" aria-label="Agrandir l’image" aria-expanded="false">
        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
          <path d="M14 4h6v6M20 4l-6 6M10 20H4v-6m0 6 6-6"/>
          <path d="M20 10h-6V4m0 6 6-6M4 14h6v6m0-6-6 6"/>
-       </svg>
-     </button>
-     <button type="button" class="av-reset-item" aria-label="Vue initiale" title="Vue initiale" hidden>
-       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-         <path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6"/>
        </svg>
      </button>
      ${canAttach ? button("try-slot", "Au sac", i.id) : ""}
@@ -1376,9 +1370,7 @@ export function fieldCharacter(stock, handsFree, portrait = false) {
     ${portrait ? "" : "<h3>Sur moi</h3>"}
     <div class="av-wear">
       <div>${clothes.slice(0, split).join("")}</div>
-      ${portrait
-        ? '<canvas data-model hidden width="380" height="520" tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>'
-        : illustratedRunner("Ma tenue actuelle")}
+      ${portrait ? "" : illustratedRunner("Ma tenue actuelle")}
       <div>${clothes.slice(split).join("")}</div>
     </div>
     ${portrait ? "" : `<h3>En main</h3><div class="av-hands">${held}</div>`}

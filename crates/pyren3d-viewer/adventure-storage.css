@@ -1,4 +1,4 @@
-/* Clothing and bag storage share the same turntable and inventory. */
+/* Show every pocket alongside the inventory, including the back of a garment. */
 .av-storage {
   --edge: #7191a9;
   --mint: #78f3be;
@@ -21,13 +21,13 @@
   flex-direction: column;
   align-items: center;
   min-width: 0;
-  gap: 6px;
-  padding: clamp(12px, 2.8cqh, 32px) 0;
+  gap: 12px;
+  overflow-y: auto;
+  padding: clamp(12px, 2.8cqh, 32px) 4%;
   text-shadow: 0 2px 6px #000b;
 }
 .av-storage-title {
   align-self: stretch;
-  margin-inline: 4%;
   border-left: 3px solid var(--av-gold);
   padding-inline-start: 14px;
   font-size: var(--av-label);
@@ -36,55 +36,60 @@
   color: #ddeaf4;
 }
 .av-storage-title h3 { color: var(--av-fg); }
-.av-storage-turn {
+.av-storage-view > canvas.av-art {
   flex: 1;
-  position: relative;
   width: 100%;
-  min-height: 0;
-}
-.av-storage-turn canvas, .av-storage-turn svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  min-height: 100px;
   max-height: none;
-  object-fit: fill;
-  background: none;
-  cursor: grab;
   filter: drop-shadow(0 10px 12px #02050880);
 }
-.av-storage-turn canvas:active { cursor: grabbing; }
-.av-storage-turn svg {
-  pointer-events: none;
-  filter: drop-shadow(0 1px 2px #000);
-  stroke: #fff;
-  stroke-width: 2;
-  stroke-linecap: round;
+.av-storage-slots {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(90px, 30%), 1fr));
+  gap: clamp(8px, .8cqw, 14px);
 }
-.av-storage-turn line, .av-storage-turn circle { vector-effect: non-scaling-stroke; }
-.av-storage-turn circle { fill: white; stroke-width: clamp(4px, .55cqw, 8px); }
-.av-storage .av-storage-turn button {
-  position: absolute;
-  transform: translateY(-50%);
+.av-storage-slots > [data-zone=bag]:first-child:nth-last-child(3n+1) { grid-column: 1 / -1; }
+.av-storage .av-storage-slots button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: clamp(58px, 10cqh, 88px);
   color: #fff;
   border: 1px solid #aac3d7;
-  background: #0b111af0;
-  padding: 6px 10px;
-  max-width: 31%;
-  min-width: 22%;
+  background: #071724ed;
+  padding: 6px 8px;
   font-size: var(--av-body);
   line-height: 1.2;
   box-shadow: 0 2px 6px #040b1580;
   overflow-wrap: anywhere;
 }
-.av-storage:not([data-dragging]) .av-storage-turn button[aria-pressed=true] {
+.av-storage-slots button span { min-width: 0; }
+.av-storage-slots small {
+  display: block;
+  margin-top: 3px;
+  color: var(--av-muted);
+  font-size: var(--av-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.av-storage-slots button[data-equipped] { text-align: left; }
+.av-storage-slots button .av-art {
+  width: clamp(32px, 3.8cqw, 56px);
+  height: clamp(32px, 3.8cqw, 56px);
+  flex: none;
+}
+.av-storage:not([data-dragging]) .av-storage-slots button[aria-pressed=true] {
   background: var(--av-selected);
   color: var(--av-gold);
   border-style: solid;
   border-color: var(--av-gold);
   box-shadow: inset 0 0 0 1px var(--av-gold);
 }
-.av-storage-turn button[aria-disabled=true] {
+.av-storage .av-storage-slots button[aria-disabled=true] {
   border-style: dashed;
   color: #e3e7ed;
 }
@@ -92,41 +97,6 @@
   background: #12363a;
   border: 1px solid var(--mint);
   color: var(--mint);
-}
-.av-storage .av-storage-turn button[data-equipped] {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-  padding-block: 3px;
-  touch-action: none;
-}
-.av-storage-turn button[data-equipped] canvas.av-art {
-  position: static;
-  width: clamp(24px, 2.8cqw, 38px);
-  height: clamp(24px, 2.8cqw, 38px);
-  object-fit: contain;
-  flex: none;
-}
-.av-face {
-  display: flex;
-  background: #080e17e6;
-  border: 1px solid var(--edge);
-  border-radius: 11px;
-}
-.av-storage .av-face button {
-  border: 2px solid transparent;
-  margin: -1px;
-  border-radius: 11px;
-  padding: 7px clamp(18px, 2.2cqw, 36px);
-  font-size: var(--av-body);
-  color: #fff;
-  background: transparent;
-}
-.av-storage .av-face button[aria-pressed=true] {
-  background: var(--av-selected);
-  color: var(--av-gold);
-  border-color: var(--av-gold);
 }
 
 /* The grid shows real stacks. Empty cells are visual guides, never extra capacity. */
@@ -391,21 +361,7 @@
   background: #101c2a;
   box-shadow: none;
 }
-.av-storage-turn .av-aura { display: none; }
-.av-storage-turn [data-pin][data-drop] { stroke: var(--glow); }
-.av-storage-turn [data-pin][data-drop] circle { fill: var(--glow); }
-.av-storage-turn [data-pin][data-drop=blocked] {
-  opacity: .63;
-  stroke-dasharray: 4 5;
-}
-.av-storage-turn [data-pin]:is([data-drop=ready], [data-drop=over], [data-drop=denied]) .av-aura {
-  display: block;
-  stroke-width: clamp(22px, 3cqw, 44px);
-  opacity: .32;
-}
-.av-storage-turn [data-pin]:is([data-drop=over], [data-drop=denied]) line { stroke-width: 4; }
-.av-storage-turn [data-pin]:is([data-drop=over], [data-drop=denied]) circle:not(.av-aura) { stroke-width: 11; }
-.av-storage-turn button[data-drop]::after {
+.av-storage-slots button[data-drop]::after {
   content: "+";
   position: absolute;
   top: -9px;
@@ -422,14 +378,9 @@
   color: #0a1622;
   text-shadow: none;
 }
-.av-storage-turn button[data-drop=over]::after { content: "✓"; }
-.av-storage-turn button:is([data-drop=blocked], [data-drop=denied])::after { content: "×"; }
-.av-storage .av-face button[data-turning] { border-color: #ffbf65; background: #72451b; }
-@media (prefers-reduced-motion: no-preference) {
-  .av-storage-turn [data-drop=ready] .av-aura { animation: av-pulse 1.35s ease-in-out infinite alternate; }
-  @keyframes av-pulse { from { opacity: .15; } to { opacity: .42; } }
-}
-[data-gear] .av-storage :is(button, canvas):focus-visible {
+.av-storage-slots button[data-drop=over]::after { content: "✓"; }
+.av-storage-slots button:is([data-drop=blocked], [data-drop=denied])::after { content: "×"; }
+[data-gear] .av-storage button:focus-visible {
   outline: 3px solid white;
   outline-offset: -4px;
 }
@@ -447,9 +398,9 @@
     display: block;
     overflow-y: auto;
   }
-  .av-storage-view { min-height: clamp(208px, 36cqh, 320px); }
-  .av-storage-turn { min-height: 132px; }
-  .av-storage-turn > canvas, .av-store-item canvas { touch-action: pan-y; }
+  .av-storage-view { overflow: visible; }
+  .av-storage-view > canvas.av-art { flex: none; min-height: 0; height: clamp(64px, 16cqh, 140px); }
+  .av-store-item canvas { touch-action: pan-y; }
   .av-storage .av-store { overflow: visible; }
   .av-storage .av-store .av-list { flex: none; overscroll-behavior: auto; }
   .av-storage .av-store-detail { min-height: 0; flex: none; }
@@ -460,7 +411,7 @@
   .av-storage { grid-template-columns: minmax(240px, 1fr) max(340px, 49%); }
 }
 @container storage (max-width: 760px) or (max-height: 480px) {
-  .av-storage-view { padding-block: 8px; gap: 0; }
+  .av-storage-view { padding: 10px 12px; gap: 8px; }
   .av-storage-title {
     font-size: 13px;
     padding-left: 8px;
@@ -470,19 +421,12 @@
     gap: 8px;
   }
   .av-storage-view, .av-store { --av-title: 20px; --av-small: 12px; }
-  .av-storage .av-storage-turn button {
+  .av-storage .av-storage-slots button {
     font-size: 12px;
-    padding: 4px;
-    min-height: 36px;
-    border-width: 1px;
+    padding: 4px 2px;
+    min-height: 44px;
+    gap: 3px;
   }
-  .av-storage .av-storage-turn button[data-equipped] {
-    gap: 2px;
-    max-width: 35%;
-    padding-inline: 3px;
-  }
-  .av-storage .av-storage-turn button[data-equipped][data-zone=bag] canvas { display: none; }
-  .av-storage .av-face button { font-size: 13px; padding: 4px 16px; min-height: 36px; }
   .av-store { --space: 9px; padding-inline: 12px; }
   .av-store-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .av-store-stats { margin: 0; gap: 5px; }
@@ -494,10 +438,28 @@
   .av-store-item canvas { max-height: 58px; }
   .av-store .av-zones button { gap: 7px; padding: 5px 7px; }
   .av-store .av-list { min-height: 64px; max-height: 20cqh; }
-  /* Landscape still scrolls the pockets separately from the model. */
+  /* In landscape the destination list scrolls separately from the illustration. */
   .av-store-detail { flex-shrink: 1; min-height: 252px; }
   .av-store-detail > :not(.av-zones) { flex-shrink: 0; }
   .av-storage .av-store-item button { padding-inline: 9px; font-size: 13px; }
+}
+@container storage (max-width: 900px) or (max-height: 480px) {
+  .av-storage .av-storage-slots button[data-equipped] {
+    flex-direction: column;
+    text-align: center;
+  }
+  .av-storage-slots button span { max-width: 100%; }
+}
+@container storage (max-height: 480px) {
+  .av-storage-view:has(.av-storage-slots > :nth-child(4)) {
+    display: grid;
+    grid-template-columns: 1fr 48px;
+    align-content: start;
+  }
+  .av-storage-view .av-storage-title { display: block; align-self: center; }
+  .av-storage-view:has(.av-storage-slots > :nth-child(4)) > canvas.av-art { min-height: 0; height: 48px; }
+  .av-storage-slots { grid-column: 1 / -1; }
+  .av-storage-slots [data-equipped] small { display: none; }
 }
 @container storage (max-width: 345px) {
   .av-store-stats svg { display: none; }

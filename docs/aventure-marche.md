@@ -132,7 +132,7 @@ Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent
 
 ### Reconnaître ton personnage
 
-À la création d’une aventure, choisis **Coureur** ou **Coureuse**. Dans **Personnage**, tu vois ton personnage en pied, de face. L’illustration 2D suit ta tenue. Si tu enfiles une veste par-dessus une polaire, la veste apparaît. Range-la pour retrouver la polaire. Tu peux passer de **Tenue 2D** à **Tenue 3D** pour tourner le personnage.
+À la création d’une aventure, choisis **Coureur** ou **Coureuse**. Dans **Personnage**, tu vois ton personnage en pied, de face. L’illustration 2D suit ta tenue. Si tu enfiles une veste par-dessus une polaire, la veste apparaît. Range-la pour retrouver la polaire.
 
 Sur la carte, ton personnage reste animé en 3D. Les scènes de refuge reprennent le modèle du sentier dès qu’il est chargé. À l’arrivée, les chaussures, les bâtons et le sac se détachent pour rester dans l’entrée. La tenue suit les changements effectués au refuge. Un modèle simplifié prend le relais si le personnage 3D est indisponible.
 
@@ -449,29 +449,29 @@ Pendant un passage technique, les cases hachurées des mains indiquent ce qui le
 
 Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pour boire, manger, remplir tes gourdes ou cuisiner. Tu retrouves ensuite les mêmes prises.
 
-### Ranger son matériel en 3D
+### Ranger son matériel
 
 Depuis **Personnage**, ouvre **Équipement**. **Sur moi** réunit le personnage et les rangements de la tenue actuelle. Au refuge gardé, tu peux aussi ouvrir **Mes kits**, **Coffre** et **Boutique**. Le retour depuis une fiche conserve ta sélection. Sur un téléphone en portrait, le rangement prend tout l’écran pendant le choix d’une destination.
 
-Au centre de **Sur moi**, la vue 2D montre les vêtements et les objets visibles. La main gauche de ton personnage est à droite de l’image. Les bâtons se déplient en main et se replient sur les fixations du sac. Les crampons se superposent aux chaussures quand tu les portes. Les objets à l’intérieur des poches restent dans les rangements. Touche **Tenue 3D** pour utiliser **Face** et **Dos**, puis **Tenue 2D** pour retrouver l’illustration.
+Au centre de **Sur moi**, la vue 2D montre les vêtements et les objets visibles. La main gauche de ton personnage est à droite de l’image. Les bâtons se déplient en main et se replient sur les fixations du sac. Les crampons se superposent aux chaussures quand tu les portes. Les objets à l’intérieur des poches restent dans les rangements.
 
 Choisis une poche pleine puis une destination, ou commence par une case libre et choisis ensuite un objet. Vérifie le trajet et le délai avant de valider. Le vert indique la provenance, l’orange la destination. Pour déplacer une barre d’une pile, sélectionne la pile dans sa poche d’origine. Pour préparer une boisson, sélectionne une poudre et la flasque voulue dans l’ordre de ton choix, puis valide avec **Ajouter**. Tu peux aussi glisser l’une sur l’autre pour préparer directement la boisson. Si tu choisis ensuite une destination incompatible avant de valider, le jeu annule la destination précédente. Tu peux réserver la dose dans une flasque vide. L’indication **À remplir** reste visible jusqu’au plein. Au refuge, le plein concerne tous les contenants.
 
 Sur grand écran, la liste à côté d’un kit enregistré montre les objets actuellement portés. Tu peux la filtrer sans fermer le kit. Pour traiter l’eau, sélectionne une pastille puis un contenant vide ou rempli d’eau non traitée. Ce geste concerne le contenant que tu portes et conserve le kit enregistré.
 
-Pour examiner une seule pièce, touche **Ceinture**, **Sac à dos**, **Veste** ou **Short** sur le personnage ou dans le titre du rangement. Tourne le modèle avec le doigt, la souris, les flèches ou les boutons **Face** et **Dos**. **Fiche de la pièce** permet de consulter ses propriétés ou de la retirer. **Sur moi** ramène à la vue d’ensemble.
+Pour examiner une seule pièce, touche **Ceinture**, **Sac à dos**, **Veste** ou **Short** sur le personnage ou dans le titre du rangement. Les poches et les fixations sont réunies sous l’image de la pièce, y compris les rangements du dos. **Fiche de la pièce** permet de consulter ses propriétés ou de la retirer. **Sur moi** ramène à la vue d’ensemble.
 
 En changeant de sac, vérifie les poches et fixations. Par exemple, la poche latérale du 12 L disparaît sur le 5 L. Si une barre y est rangée, déplace-la avant d’équiper le nouveau sac, même s’il reste assez de volume. Le jeu conserve l’équipement précédent si un déplacement échoue.
 
-La ceinture, le gilet de trail et le sac de randonnée se présentent de trois quarts. Chaque flasque apparaît sur la bretelle où tu l’as rangée. Le tuyau apparaît lorsque tu branches la poche à eau. Les repères montrent aussi les emplacements vides. Dans **Tenue 3D**, les accessoires qui demandent une prise en main ou un équipement spécialisé utilisent la pose du sentier. Les vues rapprochées et la marche gardent les mêmes règles de poids, de capacité et de durée des gestes.
+Chaque case indique le contenu de l’emplacement ou précise qu’il est libre. Les flasques indiquent le volume restant sur chaque bretelle. Le poids, la capacité et la durée des gestes suivent les mêmes règles que sur le sentier.
 
 Pour retravailler les modèles, voir [le studio Blender](trail.md#blender-dressing-room).
 
-Glisse la vignette d’un objet vers une poche, son repère sur le modèle ou le plateau de destinations. Quand une poche contient un seul type d’objet, tu peux le saisir directement sur son repère. Sur téléphone, pars de l’image pour déplacer l’objet ou du texte et des bords des cases pour faire défiler la liste.
+Glisse la vignette d’un objet vers une poche ou vers le plateau de destinations. Quand une poche contient un seul type d’objet, tu peux le saisir directement dans sa case. Sur téléphone, pars de l’image pour déplacer l’objet ou du texte et des bords des cases pour faire défiler la liste.
 
-Les repères disponibles s’éclairent en vert avec un signe **+**. Quand tu en vises un, son trait, le point sur le vêtement et le raccourci passent à l’orange. La coche confirme la destination. Un repère barré d’une croix indique une incompatibilité. Passe dessus pour en lire la raison. Maintiens l’objet sur **Face** ou **Dos** un court instant pour retourner le modèle sans lâcher l’objet. Tu peux aussi choisir directement une autre pièce de ta tenue dans le plateau, par exemple une poche du short depuis le sac.
+Les destinations disponibles s’éclairent en vert. La cible visée passe à l’orange. En cas d’incompatibilité, le jeu t’indique la raison. Tu peux viser une autre pièce de ta tenue dans le plateau, par exemple une poche du short depuis le sac.
 
-Relâche sur la cible pour déplacer l’objet. Relâche ailleurs ou appuie sur **Échap** pour annuler. Sans glisser, choisis un objet, puis sa destination dans la liste ou sur le modèle. Un clic, un appui ou la touche **Entrée** sélectionne la poche en orange et te laisse vérifier le délai. Valide avec **Déplacer vers…**. Le vert indique l’emplacement actuel et le jeu attend ton prochain choix. **Fiche** ouvre les autres actions de l’objet.
+Relâche sur la cible pour déplacer l’objet. Relâche ailleurs ou appuie sur **Échap** pour annuler. Sans glisser, choisis un objet, puis sa destination dans la liste ou parmi les cases du rangement. Un clic, un appui ou la touche **Entrée** sélectionne la poche en orange et te laisse vérifier le délai. Valide avec **Déplacer vers…**. Le vert indique l’emplacement actuel et le jeu attend ton prochain choix. **Fiche** ouvre les autres actions de l’objet.
 
 Dans la liste, **En marche** en vert indique une poche accessible sans s’arrêter. **Arrêt** en orange indique le temps d’accès à la poche. Le bouton **Déplacer** tient aussi compte du rangement de départ. Par exemple, sortir une barre du compartiment principal du sac de 5 L pour la ranger dans la ceinture avant demande 12 secondes d’arrêt. Tu peux ensuite la manger en marchant.
 
@@ -559,17 +559,15 @@ Pour les bras, ranger les bâtons sur terrain facile permet de récupérer en ma
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 
-## Examiner le matériel en 3D
+## Examiner le matériel
 
-Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Coffre**, sélectionne un article pour le voir en 3D. Dans **Équipement**, sélectionne un objet rangé puis **Fiche**. **Agrandir la vue 3D**, en bas à gauche, donne plus de place au modèle.
+Dans **Boutique** ou **Coffre**, touche un article pour ouvrir sa fiche. Dans **Équipement**, sélectionne un objet rangé puis **Fiche**. Le bouton **Agrandir l’image**, en bas à gauche, permet d’examiner l’illustration de plus près.
 
-Fais glisser l’objet de côté pour le tourner et de haut en bas pour examiner le dessus ou la semelle. Au clavier, place le focus sur le visuel puis utilise les quatre flèches. La vue garde l’échelle de départ quand l’objet passe de profil. Elle recule si nécessaire pour le garder en entier. Après une rotation, **Vue initiale** rétablit l’angle de départ.
+**Essayer** montre la tenue en 2D sans modifier ton équipement. Si tu essaies un maillot sous une veste, l’aperçu masque la veste. Avec un sac compatible, touche **Au sac** pour voir les fixations, puis **En main** pour les bâtons ou le piolet, ou **Aux pieds** pour les crampons. **Voir l’objet** ramène à l’image de l’article. Le matériel de bivouac et les repas se consultent seuls.
 
-**Essayer** montre la tenue en 2D sans modifier ton équipement. Si tu essaies un maillot sous une veste, l’aperçu masque la veste. Avec un sac compatible, touche **Au sac** pour voir les fixations, puis **En main** pour les bâtons ou le piolet, ou **Aux pieds** pour les crampons. **Voir l’objet** ramène au modèle 3D de l’article. Le matériel de bivouac et les repas se consultent seuls.
+La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Sur les gilets, le marquage indique 5 ou 12 litres. Les chaussures, les vestes et les sacs gardent leur teinte de base entre la fiche, le sentier et le refuge. Leur aspect varie avec la lumière et le niveau de détail. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
 
-La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Sur les gilets, le marquage indique 5 ou 12 litres. La fiche des grands sacs montre d’abord la face extérieure. Dans **Sac**, utilise **Face** et **Dos** pour atteindre les différentes poches. Les chaussures, les vestes et les sacs gardent leur teinte de base entre la fiche, le sentier et le refuge. Leur aspect varie avec la lumière et le niveau de détail. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
-
-Les 144 références du [catalogue](../crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json) disposent d’un modèle [Blender](trail.md#blender-dressing-room) pour leurs fiches et leurs vignettes. Les variantes partagent certaines pièces. La coupe, les accessoires, les couleurs ou les motifs les distinguent. Les tracés imprimés sur les cartes sont décoratifs. Les capacités et le contenu réel se lisent sur la fiche. Le modèle détaillé se charge par famille à l’ouverture. Une vue légère reste disponible pendant le chargement ou si un fichier manque.
+Les 144 références du [catalogue](../crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json) utilisent des images fixes issues des modèles [Blender](trail.md#blender-dressing-room) pour leurs fiches et leurs vignettes. Les variantes partagent certaines pièces. La coupe, les accessoires, les couleurs ou les motifs les distinguent. Les tracés imprimés sur les cartes sont décoratifs. Les capacités et le contenu réel se lisent sur la fiche. Le modèle détaillé se charge par famille à l’ouverture. Une vue légère reste disponible pendant le chargement ou si un fichier manque.
 
 Sur le sentier et pour les prises en main, le [matériel animé](trail.md#blender-equipment) reste adapté aux gestes du personnage. Au bivouac, la popote se pose sur le réchaud. Les ravitaillements disposent de fontaines et de gobelets, avec une cagette aux postes qui proposent des fruits.
 
@@ -794,7 +792,7 @@ La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans 
 
 Ouvre **Équipement** au refuge ou **Mon sac** en chemin. Tu vois l’eau restante et la capacité des contenants, les glucides hors repas chauds et, si tu emportes de quoi cuisiner, le nombre de repas réalisables sur les rations emportées. Seuls les objets emportés comptent.
 
-Les alertes signalent notamment le manque d’eau pour les poudres, de gaz ou d’allumages. Le déficit hydrique de ton personnage est distinct des réserves du sac. Avec un abri, un réchaud Compact, 100 g de gaz, sept rations et assez d’allumages, tu peux préparer sept repas chauds.
+Les alertes signalent notamment le manque d’eau pour les poudres, de gaz ou d’allumages. Pour distinguer les réserves du sac de l’état du personnage, **Sur moi** affiche les provisions emportées. Consulte la jauge **Hydratation** pour ton bilan hydrique et **Provisions pour l’aller** pour le déficit au départ. Avec un abri, un réchaud Compact, 100 g de gaz, sept rations et assez d’allumages, tu peux préparer sept repas chauds.
 
 Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
 
@@ -1138,13 +1136,13 @@ Dans **Équipement**, le personnage montre les objets portés. Sélectionner un 
 
 Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvrir ses compartiments. Les chaussures donnent accès aux modèles du coffre. En boutique, choisis un rayon illustré ou utilise la recherche. Pour les consommables payants à emporter, choisis jusqu’à neuf unités dans la limite de ton solde. Chaque achat est validé séparément. Si le sac est plein, le reçu indique la quantité réellement achetée.
 
-Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche le contenu du sac et des poches à gauche, le personnage équipé à droite. Sur téléphone, le personnage apparaît au-dessus du sac. Touche **Tenue 3D** pour le faire pivoter en glissant ou avec les flèches du clavier. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
+Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche la tenue illustrée et le contenu du sac et des poches. Sur téléphone, le personnage apparaît au-dessus du sac. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
 Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut.
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
-Sur le sentier ou dans le refuge, ouvre **Personnage** pour retrouver ton équipement, tes quatre disciplines et ton prochain objectif. Dans **Tenue 3D**, fais tourner ton personnage avec les flèches ou en faisant glisser l’image. Touche un objet porté ou tenu pour ouvrir sa fiche. Les quatre onglets gardent leur place en haut de l’écran pour que tu puisses passer de **Personnage** à **Compétences**, **Équipement** ou **Exploits**. Le trait orange indique la page ouverte.
+Sur le sentier ou dans le refuge, ouvre **Personnage** pour retrouver ton équipement, tes quatre disciplines et ton prochain objectif. Touche un objet porté ou tenu pour ouvrir sa fiche. Les quatre onglets gardent leur place en haut de l’écran pour que tu puisses passer de **Personnage** à **Compétences**, **Équipement** ou **Exploits**. Le trait orange indique la page ouverte.
 
 La jauge dorée indique le nombre de succès nécessaires au prochain statut. Les barres bleues suivent l’expérience dans le niveau en cours de chaque discipline. Ces compteurs se mettent à jour pendant la marche. À l’Hospice de France, la carte du personnage peut ouvrir la fiche de la prochaine boucle.
 

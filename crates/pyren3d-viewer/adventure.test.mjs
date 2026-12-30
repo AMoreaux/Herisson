@@ -409,6 +409,19 @@ test("l’autonomie distingue les repas possibles du gaz et des provisions de ma
   assert.match(limited, /il manque 37 g de gaz et 6 allumages/);
 });
 
+test("Sur moi affiche les provisions du sac même quand le personnage a un déficit hydrique", () => {
+  const state = {
+    here: { guarded: true }, pack: { items: [], waterMl: 3800 },
+    autonomy: { shelters: [], cooking: {}, capacityMl: 3800,
+      supplies: { waterMl: 3800, carbsG: 45, deficitMl: 13 } },
+  };
+  const html = renderBook("pack", state);
+  assert.match(html, /Glucides <b>45 g<\/b>.*Vestiaire/s);
+  assert.doesNotMatch(html, /Déficit hydrique|13 ml|Réserve d’eau vide/);
+  state.autonomy.supplies.waterMl = 0;
+  assert.match(renderBook("pack", state), /Réserve d’eau vide/);
+});
+
 test("l’autonomie explique les manques sans équiper les articles du coffre", () => {
   const state = {
     pack: { items: [{ qty: 0, reserve: 1, kind: "camp", name: "<Compact>" }] },
@@ -422,7 +435,7 @@ test("l’autonomie explique les manques sans équiper les articles du coffre", 
   assert.match(html, /un abri, un réchaud, du gaz et 3 allumages/);
   assert.doesNotMatch(html, /coffre|Compact|data-av="autonomy"/i);
   assert.match(html, /300 ml pour les poudres/);
-  assert.match(html, /135 ml/);
+  assert.doesNotMatch(html, /Déficit hydrique|135 ml/);
   state.pack.items.push({ id: "tent", name: "Tente", qty: 1, kind: "camp", slot: "bag" });
   state.autonomy.shelters = ["tent"];
   assert.match(renderBook("pack", state), /sans duvet ni matelas/);
@@ -543,7 +556,9 @@ test("bivouac only offers carried shelters, then cancellation and folding", () =
   state.campSites = sites;
   assert.match(view(), /5 min/);
   assert.doesNotMatch(view(), /Transport uniquement/);
-  assert.match(renderBook("pack", state, { selected: tent.id }), /Tente Trek en 3D/);
+  const card = renderBook("pack", state, { selected: tent.id });
+  assert.match(card, /role="img" aria-label="Tente Trek"/);
+  assert.doesNotMatch(card, /Vue initiale|Tente Trek en 3D/);
   state.here = {guarded:false};
   assert.doesNotMatch(view(), /data-av="pitch"/);
   state.here = null;
@@ -1949,7 +1964,7 @@ test("le sac respecte les mains prises et propose la poche de veste", () => {
   assert.match(renderBook("pack", state), /data-id="snack"[^>]*data-zone="jacket"[^>]*Poitrine · Barre/);
 });
 
-test("le rangement 3D propose les mêmes zones sur le modèle et au clavier", async () => {
+test("le rangement propose les mêmes zones par glisser-déposer et au clavier", async () => {
   const { dropAction } = await import("./adventure-drag.js");
   const bar = { id:"bar", name:"Barre", kind:"food", volumeMl:100, slot:"bag", qty:1,
     moves:[{slot:"rear",seconds:18},{slot:"sideleft",error:"Poche pleine."}] };
@@ -2071,22 +2086,6 @@ test("la barre suit le sens de progression et les fermetures", () => {
   assert.deepEqual(passageInfo(rock, null, true, true, true), ascent);
 });
 
-test("le dépôt vise la poche visible la plus proche et ignore le fond du sac", async () => {
-  const { nearbyPocket } = await import("./adventure-drag.js");
-  const pin = left => ({ getBoundingClientRect: () => ({ left, top: 83, width: 34, height: 34 }) });
-  const first = pin(83), blocked = pin(143);
-  const view = {
-    clientWidth: 450, clientHeight: 400,
-    querySelectorAll(selector) {
-      assert.equal(selector, "[data-zone]:not([hidden])");
-      return [first, blocked];
-    },
-  };
-  assert.equal(nearbyPocket(view, 100, 134), first);
-  assert.equal(nearbyPocket(view, 135, 100), blocked);
-  assert.equal(nearbyPocket(view, 220, 220), undefined);
-});
-
 test("le rangement déplace une portion depuis la bonne poche et explique les porte-flasques", async () => {
   const { storageItems, dropAction } = await import("./adventure-drag.js");
   const { storagePanel } = await import("./adventure-storage.js");
@@ -2109,17 +2108,12 @@ test("le rangement déplace une portion depuis la bonne poche et explique les po
 
 test("le glisser peut traverser la poche de départ avant de viser une autre poche", async t => {
   const { inventoryDrag } = await import("./adventure-drag.js");
-  const pins = ["bag", "waist"].map((zone, i) => ({
-    dataset: { zone },
-    getBoundingClientRect: () => ({ left: i * 100, top: 0, width: 20, height: 20 }),
-  }));
   const element = () => ({
     dataset: {}, style: {}, classList: { add() {} }, append() {}, setAttribute() {}, removeAttribute() {}, remove() {},
     hasAttribute: () => false, querySelector: () => null, closest: () => null,
   });
-  const root = { ...element(), contains: () => true, querySelectorAll: s => s.startsWith("[data-zone]") ? pins : [],
-    clientWidth: 200, clientHeight: 200 };
-  const canvas = { ...element(), matches: () => true, parentElement: root };
+  const slots = ["bag", "waist"].map(zone => ({ ...element(), dataset: { zone } }));
+  const root = { ...element(), querySelectorAll: s => s === "[data-zone]" ? slots : [] };
   const source = { ...element(), dataset: { id: "fruit" },
     closest: s => s.startsWith("[data-inventory]") ? root : null,
     getBoundingClientRect: () => ({left:0, top:0, right:20, bottom:20}), setPointerCapture() {} };
@@ -2130,7 +2124,7 @@ test("le glisser peut traverser la poche de départ avant de viser une autre poc
   inventoryDrag(dialog, () => ({ items: [item], storage: [{ zones: [{slot:"bag"}, {slot:"waist", label:"Ceinture"}] }] }),
     (op,data) => commands.push({op,data}));
   const globals = {
-    document: { elementFromPoint: () => canvas, createElement: element },
+    document: { elementFromPoint: x => slots[x < 100 ? 0 : 1], createElement: element },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {}, innerWidth: 400, innerHeight: 400,
   };
   for (const [key, value] of Object.entries(globals)) {
@@ -2140,9 +2134,9 @@ test("le glisser peut traverser la poche de départ avant de viser une autre poc
   }
   events.pointerdown({ target: { closest: () => source }, pointerId: 1, isPrimary: true, button: 0, clientX: 0, clientY: 0 });
   events.pointermove({ pointerId: 1, clientX: 10, clientY: 10 });
-  assert.equal(pins[0].dataset.drop, undefined);
+  assert.equal(slots[0].dataset.drop, undefined);
   events.pointermove({ pointerId: 1, clientX: 110, clientY: 10 });
-  assert.equal(pins[1].dataset.drop, "over");
+  assert.equal(slots[1].dataset.drop, "over");
   assert.deepEqual(commands, []);
   events.pointerup({ pointerId: 1, clientX: 110, clientY: 10 });
   events.pointerup({ pointerId: 1, clientX: 110, clientY: 10 });

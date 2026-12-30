@@ -505,21 +505,8 @@ async function exerciseProgress(page) {
     }, slot === "worn");
     assert.equal((await chest()) === bare, slot === "bag");
   }
-  const canvas = await page.locator(".av-character canvas[data-model]").elementHandle();
-  assert.ok(await canvas.isHidden());
-  assert.equal(await canvas.getAttribute("data-studio"), null);
-  const outfit = page.locator(".av-portrait-switch");
-  await outfit.tap();
-  assert.ok(await portrait.isHidden());
-  await page.locator('.av-character canvas[data-studio="ready"]').waitFor();
-  const firstView = await canvas.evaluate(node => node.toDataURL());
-  await canvas.press("ArrowRight");
-  assert.notEqual(await canvas.evaluate(node => node.toDataURL()), firstView);
-  await outfit.tap();
-  assert.ok(await portrait.isVisible());
-  assert.ok(await canvas.isHidden());
-  await outfit.tap();
-  assert.ok(await canvas.isVisible());
+  const canvas = await portrait.elementHandle();
+  assert.equal(await page.locator(".av-portrait-switch, .av-character canvas[data-model], .av-turn").count(), 0);
   const trek = page.locator(".av-levels button");
   await trek.focus();
   await page.waitForFunction(() => {
@@ -560,7 +547,7 @@ async function exerciseProgress(page) {
 // timings above. The native touch sequence also exercises pointer capture.
 async function exerciseStorageDrag(page, engine) {
   const bar = "clif-bar-chocolate-chip";
-  const openPack = data => page.evaluate(async ({ pack, here, after }) => {
+  const openPack = data => page.evaluate(async ({ pack, here, after, autonomy }) => {
     const { adventureDesk } = await import("/adventure.js");
     window.storageMoves = [];
     window.pyren3dCourse = raw => {
@@ -580,7 +567,7 @@ async function exerciseStorageDrag(page, engine) {
       }
       return JSON.stringify({
         avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300 },
-        here, pack,
+        here, pack, autonomy,
       });
     };
     adventureDesk();
@@ -588,26 +575,24 @@ async function exerciseStorageDrag(page, engine) {
     controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Équipement</button>');
     controls.querySelector("[data-av=pack]").click();
   }, data);
-  const starter = { pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" } };
+  const starter = {
+    pack: snapshots.pack, here: { guarded: true, name: "Hospice de France" },
+    autonomy: { shelters: [], cooking: {}, capacityMl: 500, supplies: { waterMl: 500, carbsG: 45, deficitMl: 13 } },
+  };
   await openPack(starter);
   const equipment = page.locator(".av-equipment[data-inventory]");
   const doll = equipment.locator(".av-doll.av-outfit");
   const model = doll.locator('canvas[data-model="2d"][data-painted]');
   await model.waitFor();
-  const toggle = doll.locator('[data-av="outfit-view"]');
-  const volume = doll.locator('canvas[data-model="3d"]');
-  assert.ok(await volume.isHidden());
-  await toggle.tap();
-  await volume.waitFor();
-  assert.ok(await model.isHidden());
-  for (const angle of [1, 0]) {
-    const face = doll.locator(`[data-angle="${angle}"]`);
-    await face.tap();
-    assert.equal(await face.getAttribute("aria-pressed"), "true");
-  }
-  await toggle.tap();
-  await model.waitFor();
-  assert.ok(await volume.isHidden());
+  assert.equal(await doll.locator('[data-av="outfit-view"], [data-model="3d"], [data-angle]').count(), 0);
+  const provisions = equipment.locator(".av-provisions");
+  assert.match(await provisions.innerText(), /Glucides\s+45 g/);
+  assert.doesNotMatch(await provisions.innerText(), /Déficit|13 ml/);
+  const separators = await provisions.evaluate(block => {
+    const tools = block.nextElementSibling;
+    return [getComputedStyle(block).borderBottomWidth, getComputedStyle(tools).borderTopWidth];
+  });
+  assert.deepEqual(separators, ["0px", "1px"]);
   const chest = canvas => canvas.evaluate(node =>
     node.getContext("2d").getImageData(256,415,1,1).data.join(","));
   const jacketColour = await chest(model);
@@ -623,7 +608,7 @@ async function exerciseStorageDrag(page, engine) {
     return bounds.top >= area.top && bounds.bottom <= area.bottom;
   }), "The full outfit should remain visible after zoom");
   await page.locator('.av-stage [data-av=try]').tap();
-  await page.getByRole("button", { name: "Réduire la vue 3D" }).tap();
+  await page.getByRole("button", { name: "Réduire l’image" }).tap();
   await page.locator('.av-stage canvas[data-studio=ready]').waitFor();
   await page.locator('#av-dialog [data-av=back]').tap();
   await model.waitFor();
@@ -634,10 +619,10 @@ async function exerciseStorageDrag(page, engine) {
   const source = page.locator(`.av-storage [data-av=stow][data-id="${bar}"]`);
   const flaskTile = page.locator(`.av-storage [data-av=stow][data-id="${flaskId}"]`);
   const art = source.locator('.av-art[data-studio="ready"]');
-  const pocket = ".av-storage-turn button[data-zone=pocket]";
+  const pocket = ".av-storage-slots button[data-zone=pocket]";
   const jacket = ".av-drop-tray [data-target=jacket]";
   const tag = page.locator(".av-drag-tag");
-  await page.locator('.av-storage-turn > canvas[data-studio="ready"]').waitFor();
+  await page.locator('.av-storage-view > canvas[data-studio="ready"]').waitFor();
   await art.waitFor();
   const session = engine === chromium ? await page.context().newCDPSession(page) : null;
   const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
@@ -686,10 +671,18 @@ async function exerciseStorageDrag(page, engine) {
     await page.locator(`[data-av=stow][data-id="${bar}"][aria-pressed=true]`).waitFor();
     await checkEnd([]);
 
-    // Pick up the contents of a pin even when the previous selection was
+    // Pick up the contents of a pocket even when the previous selection was
     // incompatible with it. Both representations must agree after cancel.
     const pocketArt = page.locator(pocket + ' canvas[data-studio=ready]');
     await pocketArt.waitFor();
+    if (session) {
+      // A vertical swipe on the label scrolls the panel without lifting the flask.
+      const label = await start(page.locator(pocket + " span"));
+      await move({ ...label, y: label.y - 36 });
+      assert.equal(await tag.count(), 0);
+      await release();
+      await checkEnd([]);
+    }
     const flask = await start(pocketArt);
     await move({ ...flask, x: flask.x - 30 });
     await page.locator('.av-drop-tray [data-target=left]').waitFor();
@@ -704,7 +697,7 @@ async function exerciseStorageDrag(page, engine) {
     await drag();
     await move(await center(page.locator(pocket)));
     await page.locator(pocket + "[data-drop=denied]").waitFor();
-    assert.equal(await page.locator('[data-pin=pocket]').getAttribute("data-drop"), "denied");
+    assert.equal(await page.locator('.av-zones [data-zone=pocket]').getAttribute("data-drop"), "denied");
     assert.match(await tag.innerText(), /flasque/i);
     await release();
     await checkEnd([]);
@@ -753,23 +746,23 @@ async function exerciseStorageDrag(page, engine) {
     await page.reload();
     await openPack(starter);
     await equipment.locator('.av-outfit [data-av=focus-gear][data-kind=shorts]').tap();
-    await page.locator('.av-storage-turn > canvas[data-studio="ready"]').waitFor();
+    await page.locator('.av-storage-view > canvas[data-studio="ready"]').waitFor();
     const row = page.locator('.av-zones [data-zone=shortleft]');
-    const pin = page.locator('.av-storage-turn [data-zone=shortleft]');
+    const slot = page.locator('.av-storage-slots [data-zone=shortleft]');
     const confirmMove = page.locator('.av-storage [data-transfer]');
     await flaskTile.tap();
     assert.equal(await row.getAttribute("aria-disabled"), "true");
-    assert.equal(await pin.getAttribute("aria-disabled"), "true");
+    assert.equal(await slot.getAttribute("aria-disabled"), "true");
     assert.doesNotMatch(await row.innerText(), /En marche/);
     await source.tap();
     assert.equal(await source.getAttribute("aria-pressed"), "true");
     assert.ok(await confirmMove.isDisabled());
     await row.tap();
-    assert.equal(await pin.getAttribute("aria-pressed"), "true");
+    assert.equal(await slot.getAttribute("aria-pressed"), "true");
     await page.locator('.av-zones [data-zone=shortright]').tap();
-    assert.equal(await pin.getAttribute("aria-pressed"), "false");
-    if (session) await pin.tap();
-    else await pin.press("Enter");
+    assert.equal(await slot.getAttribute("aria-pressed"), "false");
+    if (session) await slot.tap();
+    else await slot.press("Enter");
     assert.equal(await row.getAttribute("aria-pressed"), "true");
     await checkEnd([]);
     await confirmMove.tap();
@@ -777,7 +770,7 @@ async function exerciseStorageDrag(page, engine) {
     assert.match(await source.getAttribute("aria-label"), /Short gauche/);
     assert.ok(await source.evaluate(node => document.activeElement === node));
     assert.equal(await row.getAttribute("data-current"), "");
-    assert.equal(await pin.getAttribute("aria-pressed"), "false");
+    assert.equal(await slot.getAttribute("aria-pressed"), "false");
     assert.ok(await confirmMove.isDisabled());
     await page.keyboard.press("Escape");
     await equipment.waitFor();
@@ -1122,14 +1115,16 @@ async function run(engine, device) {
     await page.locator('.av-grid button[data-id="pansement"]').tap();
     const closeUp = page.locator('.av-stage canvas[data-studio="ready"]');
     await closeUp.waitFor();
-    await page.getByRole("button", { name: "Agrandir la vue 3D" }).tap();
-    assert.equal(await closeUp.getAttribute("height"), "720");
-    await closeUp.press("ArrowUp");
-    const reset = page.getByRole("button", { name: "Vue initiale", exact: true });
-    await reset.tap();
-    await reset.waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: "Réduire la vue 3D" }).tap();
-    assert.equal(await closeUp.getAttribute("height"), "480");
+    const height = () => closeUp.evaluate(image => image.getBoundingClientRect().height);
+    const original = await height();
+    const zoom = page.getByRole("button", { name: "Agrandir l’image" });
+    await zoom.tap();
+    assert.ok(await height() > original);
+    assert.equal(await closeUp.getAttribute("tabindex"), null);
+    assert.equal(await page.locator(".av-reset-item").count(), 0);
+    await page.getByRole("button", { name: "Réduire l’image" }).tap();
+    assert.equal(await zoom.getAttribute("aria-expanded"), "false");
+    assert.equal(await height(), original);
     await page.locator('[data-av="pay"]:enabled').waitFor();
     const checkBalance = async () => {
       await page.evaluate(() => window.setShopBalance(0));

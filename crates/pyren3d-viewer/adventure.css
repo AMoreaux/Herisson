@@ -823,6 +823,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 }
 .av-stage canvas {
   background: none;
+  touch-action: pan-y;
   max-height: min(32dvh, 310px);
   filter: drop-shadow(0 6px 6px #050d1c75);
 }
@@ -832,41 +833,32 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   touch-action: auto;
   pointer-events: none;
 }
-.av-stage canvas { cursor: grab; }
-.av-stage canvas:active { cursor: grabbing; }
-.av-stage canvas:focus-visible { outline: 2px solid var(--av-blue); }
 .av-stage button {
   position: absolute;
   bottom: 6px;
   right: 6px;
   background: #0a1a29e8;
 }
-.av-stage :is(.av-zoom-item, .av-reset-item) {
+.av-stage .av-zoom-item {
   inset: auto auto 6px 6px;
   width: 44px;
   height: 44px;
   padding: 10px;
   line-height: 0;
 }
-.av-stage .av-reset-item { inset: 6px auto auto 6px; }
-.av-stage .av-reset-item[hidden] { display: none; }
 .av-stage button svg { width: 22px; height: 22px; }
 .av-zoom-item[aria-expanded=false] path:last-child,
 .av-zoom-item[aria-expanded=true] path:first-child { display: none; }
 .av-stage[data-expanded] {
   background: linear-gradient(#0a152348, #08132150), url("assets/adventure-gear.webp") center / cover;
 }
-.av-stage[data-expanded] canvas {
-  max-height: 56dvh;
-  cursor: grab;
-}
-.av-info:has(.av-stage[data-fitting]) {
+.av-info:has(.av-stage:is([data-fitting], [data-expanded])) {
   overflow-anchor: none;
   container-type: size;
 }
 .av-stage [data-av=try-slot] { display: none; }
-.av-stage[data-fitting] {
-  --fitting-height: max(110px, 100cqh - 60px);
+.av-stage:is([data-fitting], [data-expanded]) {
+  --preview-height: max(110px, 100cqh - 60px);
   padding: 6px 6px 54px;
 }
 .av-stage[data-fitting] [data-av=try-slot] {
@@ -875,14 +867,14 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   right: auto;
   padding-inline: 8px;
 }
-.av-stage[data-fitting] > :is(canvas:first-child, .av-reset-item) { display: none; }
+.av-stage[data-fitting] > canvas:first-child { display: none; }
 .av-dialog canvas[data-model="2d"] {
   cursor: default;
   touch-action: pan-y;
   filter: drop-shadow(0 5px 5px #050d1c66);
 }
-.av-stage[data-fitting] canvas[data-model] { max-height: min(38dvh, 390px, var(--fitting-height)); }
-.av-stage[data-fitting][data-expanded] canvas[data-model] { max-height: min(56dvh, var(--fitting-height)); }
+.av-stage[data-fitting] canvas { max-height: min(38dvh, 390px, var(--preview-height)); }
+.av-stage[data-expanded] canvas { max-height: min(56dvh, var(--preview-height)); }
 .av-info h3 {
   font-size: 21px;
   margin: 14px 0 6px;
@@ -1928,9 +1920,6 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   display: flex;
   flex-wrap: wrap;
   gap: 5px 16px;
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--av-line);
   color: var(--av-muted);
   font-size: 13px;
 }
@@ -1974,13 +1963,10 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 .av-wear > div { display: grid; gap: 6px; }
 .av-walker .av-wear canvas[data-model] {
   background: none;
-  cursor: grab;
   height: clamp(210px, 34dvh, 310px);
   max-height: none;
   touch-action: pan-y;
 }
-.av-wear canvas[data-model]:active { cursor: grabbing; }
-.av-walker .av-wear canvas[data-model="2d"] { cursor: default; }
 .av-walker button, .av-hands > span {
   display: flex;
   align-items: center;
@@ -2006,7 +1992,7 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   .av-walker button .av-art { width: 32px; height: 32px; }
   .av-wear button { font-size: 11px; padding: 3px; }
 }
-.av-field-tools { margin-top: 20px; border-top: 1px solid var(--av-line); padding-top: 12px; }
+.av-field-tools { margin-top: 15px; border-top: 1px solid var(--av-line); padding-top: 4px; }
 
 .av-dialog .av-guide {
   display: grid;
