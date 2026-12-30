@@ -113,6 +113,7 @@ pub fn forecast_profile(
                     wx.map(|w| w.grip()).unwrap_or_default(),
                 );
                 let ground = ground_at(a, b, &|x, y| Some(map.elevation(x, y)), flags, false);
+                let ground = super::super::seasonal_ground(ground, [a, b], run.scene_unix_s());
                 let impact = run.gear_eval(ground, height);
                 let exempt = map
                     .first_approach()

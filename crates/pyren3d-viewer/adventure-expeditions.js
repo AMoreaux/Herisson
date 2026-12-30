@@ -1,7 +1,7 @@
 import { esc } from "./course.js";
 import { accessText, iceDistance, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
-import { art as productArt, daylightMargin, departureOutfit, routeKit, supplies, slotNames } from "./adventure-inventory.js";
+import { art as productArt, daylightMargin, departureOutfit, optionalCrampons, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
 const specialties = {
   "refuge:way/220270171": [
@@ -688,7 +688,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   const fallback = advice && alternative && !stop ? `<section class="av-fallback">
     <strong>Autre trajet possible maintenant</strong>
     <p>${esc(alternative.site.name)} · ${stats(alternative.route)}</p>
-    ${alternative.route.access.gear?.optional ? note("Crampons facultatifs sur ce trajet.") : ""}
+    ${alternative.route.access.gear?.optional ? note(optionalCrampons(alternative.route.access.gear)) : ""}
     ${actions(button("quest", "Voir le trajet", alternative.site.id), gps(s, alternative))}
   </section>` : "";
   const prepare = s.status.room && canStart ? preparation(route.supplies, s.pack) : {};
@@ -767,7 +767,7 @@ function nextStep(s) {
   if (s.here.id === "refuge:way/63820853")
     return !has("1 km") ? "Fais la boucle de l’Hospice pour débloquer la polaire et le sac de trail."
       : !has("3 km") ? "Parcours la boucle des prairies pour progresser vers les crampons et la veste de pluie."
-      : !has("Premier sommet") ? "Retire tes crampons gratuitement et rejoins Vénasque pour préparer ton premier sommet." : "";
+      : !has("Premier sommet") ? "Rejoins Vénasque pour préparer ton premier sommet. En cas de neige ou de verglas, tu peux récupérer des crampons gratuitement au refuge." : "";
   if (!["refuge:way/1190012180", "refuge:way/220270171"].includes(s.here.id) || has("Premier 3 000")) return "";
   if (!has("Premier sommet"))
     return "Pour préparer l’Aneto, vise un premier sommet comme le pic de Sauvegarde depuis Vénasque. Tu débloqueras la corde, le baudrier et le piolet Ride.";
