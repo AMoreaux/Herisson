@@ -28,6 +28,7 @@ pub struct SnapSegment {
 #[derive(Clone, Debug, Default)]
 pub struct SnapIndex {
     segments: Vec<SnapSegment>,
+    grades: Vec<crate::Difficulty>,
     cells: HashMap<(i64, i64), Vec<u32>>,
 }
 
@@ -83,6 +84,41 @@ impl SnapIndex {
             }
         }
         index
+    }
+
+    /// One grade per original way. A GPX line or an unrated way cannot
+    /// create a level walking surface just by being in a spatial index.
+    pub fn with_grades(mut self, grades: impl IntoIterator<Item = crate::Difficulty>) -> Self {
+        self.grades = grades.into_iter().collect();
+        self
+    }
+
+    pub fn difficulty(&self, way: usize) -> Option<crate::Difficulty> {
+        self.grades.get(way).copied()
+    }
+
+    /// The small neighbourhood under a foot. Visit each segment only in
+    /// the first cell shared by its bounds and the query. No sorting,
+    /// heading calculation or hash-set allocation per height sample.
+    pub(super) fn segments_at(
+        &self,
+        [x, y]: [f64; 2],
+        radius: f64,
+        mut visit: impl FnMut(usize, SnapSegment),
+    ) {
+        let (x0, y0) = (cell(x - radius), cell(y - radius));
+        for cx in x0..=cell(x + radius) {
+            for cy in y0..=cell(y + radius) {
+                for &id in self.cells.get(&(cx, cy)).into_iter().flatten() {
+                    let s = self.segment(id as usize);
+                    if (cx == x0 || cell(s.a[0].min(s.b[0])) == cx)
+                        && (cy == y0 || cell(s.a[1].min(s.b[1])) == cy)
+                    {
+                        visit(id as usize, s);
+                    }
+                }
+            }
+        }
     }
 
     pub fn is_empty(&self) -> bool {

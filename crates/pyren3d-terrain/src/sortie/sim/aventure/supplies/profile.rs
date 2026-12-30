@@ -1,5 +1,5 @@
 //! The GPS profile is shared by the viewer and the native expedition replay.
-//! Keep the displayed surface for slope probes separate from the elevation model.
+//! The path supplies the walking height. Directional probes select their own axis.
 use super::super::{terrain, SPEED};
 use super::{Sortie, Supplies};
 use crate::{aventure_atlas::FirstApproach, weather, AreaFlags, Difficulty};
@@ -12,8 +12,13 @@ pub trait ForecastTerrain {
         frame / (frame / crate::physio::params::Params::v1().sortie.image_max_s).ceil()
     }
 
+    /// Height under the walker, including the cut across the hillside.
     fn elevation(&self, x: f64, y: f64) -> f64;
+    /// Natural ground for equipment and already projected slope probes.
     fn surface_height(&self, x: f64, y: f64) -> Option<f32>;
+    fn trail_bed(&self, _x: f64, _y: f64) -> Option<crate::trail_mode::tread::Bed> {
+        None
+    }
     fn flags(&self, x: f64, y: f64) -> AreaFlags;
     fn difficulty(&self, point: [f64; 2]) -> Option<Difficulty>;
     fn weather(&self, height: f64) -> Option<weather::Conditions>;
@@ -33,17 +38,12 @@ pub fn forecast_profile(
 ) -> (Vec<[f64; 4]>, Supplies) {
     let mut supplies = Supplies::new(run);
     let mut grade = crate::trail_mode::grade::GradeWindow::default();
-    let surface = |x, y| {
-        map.surface_height(x, y)
-            .map(f64::from)
-            .unwrap_or_else(|| map.elevation(x, y))
-    };
     // A known spring can already be within reach before the first step.
     if let Some(&[x, y]) = line.first() {
         run.rt.session.seed_elevation(map.elevation(x, y));
         let swimming = map.flags(x, y).water;
         if !swimming {
-            grade.sample(x, y, surface(x, y));
+            grade.sample(x, y, map.elevation(x, y));
         }
         sample([x, y], swimming, run, &supplies);
     }
@@ -60,7 +60,12 @@ pub fn forecast_profile(
         let [u, v] = pair[1];
         let len = (x - u).hypot(y - v);
         let heading = (u - x).atan2(v - y).to_degrees();
-        let steps = (len / 3.).ceil().max(1.) as usize;
+        // A three-metre step can straddle the entire path, even when both
+        // endpoints are on the hillside. Integrate every metre while keeping
+        // the existing spacing of water and food decisions.
+        let intervals = (len / 3.).ceil().max(1.) as usize;
+        let parts = (len / intervals as f64).ceil().max(1.) as usize;
+        let steps = intervals * parts;
         let mut last = map.elevation(x, y);
         let mut previous = [x, y];
         for k in 1..=steps {
@@ -77,16 +82,15 @@ pub fn forecast_profile(
                 grade = Default::default();
                 0.
             } else {
-                let z = surface(mx, my);
-                footing = crate::trail_mode::exposed::footing(mx, my, heading, z as f32, |x, y| {
+                let z = map.elevation(mx, my);
+                let bed = map.trail_bed(mx, my);
+                footing = crate::trail_mode::exposed::footing(mx, my, heading, bed, |x, y| {
                     map.surface_height(x, y)
                 });
-                let slope = grade
+                grade
                     .sample(mx, my, z)
                     .or(footing.grade)
-                    .unwrap_or(delta / ds.max(1e-6));
-                grade.sample(a, b, surface(a, b));
-                slope
+                    .unwrap_or(delta / ds.max(1e-6))
             };
             let wx = map.weather(height);
             let at = {
@@ -112,7 +116,13 @@ pub fn forecast_profile(
                     surface,
                     wx.map(|w| w.grip()).unwrap_or_default(),
                 );
-                let ground = ground_at(a, b, &|x, y| Some(map.elevation(x, y)), flags, false);
+                let ground = ground_at(
+                    a,
+                    b,
+                    &|x, y| map.surface_height(x, y).map(f64::from),
+                    flags,
+                    false,
+                );
                 let ground = super::super::seasonal_ground(ground, [a, b], run.scene_unix_s());
                 let impact = run.gear_eval(ground, height);
                 let exempt = map
@@ -126,24 +136,15 @@ pub fn forecast_profile(
                 };
                 let end = length + f * len;
                 supplies.gear.sample(impact, end, exempt);
-                // Probe short ledges without changing the physiology or steering cadence.
-                // Ground cover and trail grade use the existing equipment sample.
-                let probes = ds.ceil() as usize;
-                for i in 0..probes {
-                    let back = (probes - i - 1) as f64 / probes as f64;
-                    let p = [
-                        a - (u - x) * back / steps as f64,
-                        b - (v - y) * back / steps as f64,
-                    ];
-                    let local = if flags.water {
-                        None
-                    } else {
-                        terrain::angle(map, p, heading)
-                    };
-                    let at = end - back * ds;
+                let local = if flags.water {
+                    None
+                } else {
+                    terrain::angle(map, [a, b], heading)
+                };
+                if ds > 0. {
                     supplies.gear.technical.push(
-                        (at - ds / probes as f64).max(0.),
-                        at,
+                        (end - ds).max(0.),
+                        end,
                         terrain::TerrainReading::classify(flags, impact.class, difficulty, local),
                     );
                 }
@@ -190,7 +191,12 @@ pub fn forecast_profile(
                 bend,
                 (footing, grade.steepest()),
             );
-            sample([a, b], flags.water, run, &supplies);
+            if !flags.water {
+                grade.sample(a, b, height);
+            }
+            if k % parts == 0 {
+                sample([a, b], flags.water, run, &supplies);
+            }
             last = height;
             previous = [a, b];
         }

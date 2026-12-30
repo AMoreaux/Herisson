@@ -85,7 +85,10 @@ over the complete game area, on or off trails. All 4,096 tiles use the same
 4.88 m spacing and decimetre heights. The native worker and the offline
 viewer include [the same bytes](../crates/pyren3d-terrain/src/ridges.bin).
 Slope, GPS guidance, player movement and ascent use the same triangles,
-including the shaping at Mahomet. These are game surfaces. Neither the
+including the shaping at Mahomet. On [T1 to T4 paths](massif.md), the
+height probe moves to the centre line across the walking surface. The
+original grid still supplies the hillside slope for equipment checks.
+These are game surfaces. Neither the
 spacing nor the precision of the encoding measures real-world accuracy.
 
 The 49 southern rows use the repaired level 6 files unchanged. The

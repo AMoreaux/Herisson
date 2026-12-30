@@ -118,7 +118,8 @@ impl Environment {
         let snow = self.surface_at(c, sun)?;
         let glacier = c.glacier.is_some();
         let angle = f64::from(c.terrain & 127);
-        let across = angle >= 18. && p.slope.abs() < 0.6 * angle.to_radians().tan();
+        let across =
+            !run.on_trail_bed && angle >= 18. && p.slope.abs() < 0.6 * angle.to_radians().tan();
         let e = run.equip();
         let class = if glacier {
             Class::Glacier

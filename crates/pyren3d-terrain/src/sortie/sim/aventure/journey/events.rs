@@ -665,6 +665,7 @@ impl Events {
                     surface: self.surface,
                     cross: run
                         .manual_ground
+                        .filter(|_| !run.on_trail_bed)
                         .map_or(0., |g| g.theta_deg.to_radians().tan()),
                     gear: run.equip(),
                 },

@@ -88,7 +88,7 @@ En 3D, tu peux repérer les lacs depuis le sentier. Par temps calme, les sommets
 
 Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la brume se forme dans les vallées et la végétation change de couleur avec les saisons. Les conditions locales déterminent aussi quand la neige s’installe et quand les lucioles apparaissent dans les prairies. Ouvrir la carte conserve la neige accumulée pendant la marche. Ces effets visuels suivent l’heure et la météo d’Aventure sans modifier les conditions de passage.
 
-En **Réaliste** sur ordinateur, regarde le sol quand tu traverses un versant raide. Le sentier se creuse du côté de la montagne et son bord aval forme un léger rebord. La largeur varie, la roche affleure et quelques pierres offrent des appuis au personnage. En **Cinématique**, tu peux aussi voir des racines en forêt sous 2 240 m. Le jeu simule ces détails le long des sentiers cartographiés. Les pieds suivent ce relief à l’écran. La pente affichée, le dénivelé et la difficulté du passage restent indépendants des réglages graphiques.
+Sur les sentiers **T1 à T4**, le sol est horizontal dans la largeur du chemin. Même à flanc de montagne, tu gardes la pente de la montée ou de la descente dans le sens du sentier. À partir de T5, sur les chemins non cotés et hors sentier, tu retrouves le dévers du versant. La [forme du sentier](massif.md) reste la même quand tu masques le tracé ou que tu coupes le guidage. Les pierres peuvent encore modifier la position d’un pied. En **Cinématique** sur ordinateur, tu peux aussi voir des racines en forêt sous 2 240 m.
 
 ### Écouter le sentier
 

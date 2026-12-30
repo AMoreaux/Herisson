@@ -503,6 +503,37 @@ fn off_route_rock_replay_checks_gear_in_both_directions() {
 
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
+fn verified_traverses_keep_the_climb_and_only_level_the_easier_paths() {
+    use pyren3d_terrain::{trail_mode::speed::Terrain, Difficulty};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    // Straight sections with more than 30 cm of natural crossfall between boots.
+    for (grade, point, [s, c]) in [
+        (Difficulty::T2, [7021.138, -9397.330], [-0.993324, 0.115358]),
+        (Difficulty::T4, [-268.104, 4981.101], [0.987533, -0.157411]),
+        (Difficulty::T5, [-1768.915, 4986.100], [-0.965191, 0.261545]),
+    ] {
+        assert_eq!(world.difficulty(point), Some(grade));
+        let sample = |d: f64| [point[0] + c * d, point[1] - s * d];
+        let raw = |d| world.height(sample(d)).unwrap();
+        let walking = |d| world.z(sample(d)).unwrap();
+        assert!((raw(0.21) - raw(-0.21)).abs() > 0.30);
+        if grade == Difficulty::T5 {
+            assert_eq!(walking(-0.21), raw(-0.21));
+            assert_eq!(walking(0.21), raw(0.21));
+        } else {
+            assert!((walking(-0.21) - walking(0.21)).abs() < 0.001);
+        }
+        let [x, y] = point;
+        let slope = world.slope_along(x, y, s.atan2(c).to_degrees()).unwrap();
+        let rise = world.height([x + s, y + c]).unwrap() - world.height([x - s, y - c]).unwrap();
+        assert!(rise.abs() > 0.1);
+        assert!((slope - rise / 2.).abs() < 0.001);
+    }
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
 fn wall_anchors_follow_the_reference_relief() {
     use pyren3d_terrain::{adventure_tile, mesh_height, TileId, TileIndex};
 
@@ -522,7 +553,8 @@ fn wall_anchors_follow_the_reference_relief() {
         let id = wall["id"].as_str().unwrap();
         for (i, point) in wall["anchors"].as_array().unwrap().iter().enumerate() {
             let [x, y, z]: [f64; 3] = serde_json::from_value(point.clone()).unwrap();
-            let ground = world.z([x, y]).unwrap();
+            // Wall anchors belong to the original rock, even at a trailhead.
+            let ground = world.height([x, y]).unwrap();
             let span = layout.tile_size(6);
             let tile = TileId {
                 level: 6,
