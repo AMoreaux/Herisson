@@ -525,6 +525,38 @@ for (const engine of [chromium, webkit]) {
         await press(plan.getByText("Annuler"));
         assert.equal(await fills(), 2);
 
+        // A pair takes both hands. The same shortcut should stow it without a side picker.
+        const showPoles = held => page.evaluate(held => {
+          const pair = { id: "pair", kind: "poles", name: "Kiprun Trail carbone", qty: 1,
+            slot: held ? "hand" : "strap", quick: !held, slots: ["strap", "hand"],
+            moves: [{ slot: held ? "strap" : "hand" }] };
+          window.pack = { items: [pair] };
+          window.live.quick = { equipment: { items: [pair], hands: held ? [pair.id, pair.id] : [null, null] } };
+          document.body.dataset.trailLive = pair.slot;
+        }, held);
+        const poles = strip.locator('button:has([data-tool="pair"])');
+        const moves = () => page.evaluate(() => window.actions.filter(a => a.op === "move" && a.id === "pair"));
+        const take = { action: "adventure", op: "move", id: "pair", slot: "hand" };
+        await showPoles(false);
+        const key = await poles.getAttribute("aria-keyshortcuts");
+        assert.ok(key);
+        if (!mobile) {
+          await poles.click({ button: "right" });
+          assert.match(await plan.innerText(), /Sortir les bâtons/);
+          assert.doesNotMatch(await plan.innerText(), /Main gauche|Main droite/);
+          await press(plan.getByRole("button", { name: "Fermer" }));
+        }
+        await press(poles);
+        assert.ok(await plan.isHidden());
+        assert.deepEqual(await moves(), [take]);
+        await showPoles(true);
+        await poles.locator("span", { hasText: "Ranger" }).waitFor();
+        assert.equal(await poles.getAttribute("aria-keyshortcuts"), key);
+        if (mobile) await press(poles);
+        else await page.keyboard.press(key);
+        assert.ok(await plan.isHidden());
+        assert.deepEqual(await moves(), [take, { ...take, slot: "strap" }]);
+
         await page.evaluate(() => {
           Object.assign(window.live, { adventure: false, canSit: true, camp: {}, camera: "chase" });
           delete document.body.dataset.adventure;
