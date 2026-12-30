@@ -87,6 +87,10 @@ function variants(list) {
 
 const routeGear = { crampons: "Crampons", axe: "Piolets", lamp: "Frontales", harness: "Baudriers", rope: "Cordes communes" };
 
+export function optionalCrampons(gear) {
+  return "Crampons facultatifs sur ce trajet · " + gear.surface + ".";
+}
+
 // The guardian, GPS and purchase preview share one reading of the loadout.
 // Only the local inventory is known. A teammate can carry the common rope.
 export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel conseillé", checks, atHut = false) {
@@ -128,12 +132,14 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
   }
   if (!rows.length) return "";
   const context = [];
-  if (gate.partyIce) context.push("Pour valider en cordée, chacun doit chausser ses crampons, prendre son piolet en main et synchroniser son sac. Choisis des modèles pour glacier et pente raide.");
-  else if (gear?.optional) context.push("Crampons facultatifs sur ce trajet · " + gear.surface + ".");
-  else if (gear?.crampons) {
-    const terrain = [gear.glacier && "au glacier", gear.axe && "aux pentes raides"].filter(Boolean).join(" et ");
-    const tools = gear.axe ? "Crampons et piolet" : "Crampons";
-    context.push(tools + " conseillés" + (terrain ? " · modèles adaptés " + terrain : "") + ".");
+  if (gate.partyIce) context.push("Pour valider ce passage glaciaire en cordée, chacun doit chausser ses crampons, prendre son piolet en main et synchroniser son sac. Choisis des modèles pour glacier et pente raide.");
+  else if (gear?.optional) context.push(optionalCrampons(gear));
+  else if (gate.crampons || gear?.crampons) {
+    const surface = gear?.surface || gear?.risk?.surface || (gear?.glacier ? "glacier" : "pente enneigée");
+    const axe = gate.axe || gear?.axe;
+    const terrain = [gear?.glacier && "au glacier", axe && "aux pentes raides"].filter(Boolean).join(" et ");
+    const tools = axe ? "Crampons et piolet" : "Crampons";
+    context.push(tools + " conseillés sur " + surface + (terrain ? " · modèles adaptés " + terrain : "") + ".");
   }
   if (gear?.risk && (!gate.firstBlock || gear.risk.atM < gate.firstBlock.atM))
     context.push("Risque de glissade vers " + metres(gear.risk.atM) + " sur " + gear.risk.surface + ".");

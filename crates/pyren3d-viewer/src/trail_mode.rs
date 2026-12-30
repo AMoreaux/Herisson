@@ -46,13 +46,19 @@ pub enum TrailAction {
     RealisteDebug(String),
 }
 
+struct Pill {
+    text: String,
+    until: f64,
+    footing: bool,
+}
+
 thread_local! {
     static ACTIONS: RefCell<Vec<TrailAction>> = const { RefCell::new(Vec::new()) };
     static INFO: RefCell<String> = RefCell::new(String::from("{\"active\":false}"));
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
     static STRUCTURE: RefCell<String> = const { RefCell::new(String::new()) };
     static FIELDS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
-    static PILL: RefCell<Option<(String, f64)>> = const { RefCell::new(None) };
+    static PILL: RefCell<Option<Pill>> = const { RefCell::new(None) };
     static LAYOUT: Cell<Option<Layout>> = const { Cell::new(None) };
     static SCRUBBING: Cell<bool> = const { Cell::new(false) };
     static SUB: Cell<SubMode> = const { Cell::new(SubMode::Replay) };
@@ -233,13 +239,42 @@ pub fn search_open() -> bool {
 
 /// Pill at the top centre for `seconds`; `alert` draws the accent border.
 pub fn show_pill(text: &str, seconds: f64, alert: bool, now_s: f64) {
+    display_pill(
+        Pill {
+            text: text.to_owned(),
+            until: now_s + seconds,
+            footing: false,
+        },
+        alert,
+    );
+}
+
+pub fn show_footing_advice(text: String, now_s: f64) {
+    display_pill(
+        Pill {
+            text,
+            until: now_s + 5.,
+            footing: true,
+        },
+        true,
+    );
+}
+
+fn display_pill(message: Pill, alert: bool) {
     let Some(pill) = element("trail-pill") else {
         return;
     };
-    pill.set_text_content(Some(text));
+    pill.set_text_content(Some(&message.text));
     let _ = pill.set_attribute("class", if alert { "is-alert" } else { "" });
     let _ = pill.remove_attribute("hidden");
-    PILL.with(|p| *p.borrow_mut() = Some((text.to_string(), now_s + seconds)));
+    PILL.with(|p| *p.borrow_mut() = Some(message));
+}
+
+/// The angle can change within one snowfield. Only clear our own alert.
+pub fn hide_footing_advice() {
+    if PILL.with(|p| p.borrow().as_ref().is_some_and(|pill| pill.footing)) {
+        hide_pill();
+    }
 }
 
 pub fn hide_pill() {
@@ -251,16 +286,12 @@ pub fn hide_pill() {
 
 /// Text of the pill shown, for `pyren3dTrailInfo`.
 pub fn pill_text() -> Option<String> {
-    PILL.with(|p| p.borrow().as_ref().map(|(t, _)| t.clone()))
+    PILL.with(|p| p.borrow().as_ref().map(|pill| pill.text.clone()))
 }
 
 /// Hides the pill once its time is over.
 pub fn tick_pill(now_s: f64) {
-    let over = PILL.with(|p| {
-        p.borrow()
-            .as_ref()
-            .is_some_and(|(_, until)| now_s >= *until)
-    });
+    let over = PILL.with(|p| p.borrow().as_ref().is_some_and(|pill| now_s >= pill.until));
     if over {
         hide_pill();
     }

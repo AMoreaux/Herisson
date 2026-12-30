@@ -143,7 +143,14 @@ fn gear_advice_does_not_stop_a_large_enough_party() {
     let (a, b) = ([3250., -3214.], [3305., -3214.]);
     let gps = j.route_info(&run, &[a, b]);
     assert!(gps["crampons"].as_bool().unwrap());
-    assert!(gps["advice"].is_string());
+    assert!(gps["advice"]
+        .as_str()
+        .unwrap()
+        .contains("passage glaciaire"));
+    assert!(gps["partyAdvice"]
+        .as_str()
+        .unwrap()
+        .contains("passage glaciaire"));
     assert!(gps["firstBlock"].is_null());
     assert!(j.blocked(&run, a, b).is_none());
     assert!(j.strict_segment(&run, a, b).is_ok());
@@ -223,10 +230,16 @@ fn the_same_slope_can_carry_snow_a_neve_or_bare_rock() {
     env.month = 8;
     assert_eq!(sample(env).surface, "Rocher");
     assert!(!sample(env).crampons);
+    env.lamp = 2;
+    assert!(sample(env).advice(env, Equip::default()).is_none());
     env.snow_cm = 8.;
     env.freezing_m = Some(3000.);
     assert_eq!(sample(env).surface, "Neige fraîche");
     assert!(sample(env).crampons);
+    assert!(sample(env)
+        .advice(env, Equip::default())
+        .unwrap()
+        .contains("pente enneigée"));
     assert_eq!(sample(env).minimum, 1);
 }
 
