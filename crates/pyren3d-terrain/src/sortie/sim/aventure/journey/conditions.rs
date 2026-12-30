@@ -2,6 +2,7 @@ use super::super::pack::{Pack, RouteGear};
 use super::disciplines::practice::Ice;
 use super::*;
 use crate::{
+    aventure::climate::snow_line_m,
     physio::{
         materiel::{need_at, Class, Equip, Ground, Need, Winter},
         params::Params,
@@ -13,6 +14,20 @@ mod terrain;
 pub(super) use alpine::Snow;
 pub(super) use terrain::Crossing;
 use terrain::{distance, reference, samples, stride, Route, XY};
+
+/// Relief identifies hollows that can retain snow. Apply the passage grid's
+/// seasonal limit after the static ground cache, before gear and weather.
+/// Fresh snow and freezing wet ground still come from the live weather.
+pub fn seasonal_ground(mut ground: Ground, point: XY, scene_s: f64) -> Ground {
+    if ground.winter == Winter::Neve {
+        let (_, altitude, terrain) = terrain::relief(point);
+        let month = utc_to_madrid(scene_s * 1000.).month;
+        if f64::from(altitude) * 20. < snow_line_m(month, terrain & 128 != 0) {
+            ground.winter = Winter::None;
+        }
+    }
+    ground
+}
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -109,15 +124,8 @@ impl Environment {
     }
 
     pub(super) fn snow(self, z: f64, north: bool) -> bool {
-        let limit = match self.month {
-            12 | 1..=4 => 2050.,
-            5 | 11 => 2600.,
-            6 | 10 => 2950.,
-            7 => 3200.,
-            _ => 3650.,
-        };
-        let altitude = z + if north { 120. } else { 0. };
-        altitude >= limit || (self.snow_cm >= 1. && z >= self.freezing_m.unwrap_or(2000.) - 250.)
+        z >= snow_line_m(self.month, north)
+            || (self.snow_cm >= 1. && z >= self.freezing_m.unwrap_or(2000.) - 250.)
     }
 
     fn night_level(self) -> u8 {
@@ -265,9 +273,17 @@ impl Requirement {
                 "Allume ta frontale en mode éco pour distinguer le chemin."
             })
         } else if self.crampons && (!e.crampons || !e.usages.crampons.covers(class, need)) {
-            Some("Chausse des crampons adaptés pour limiter les glissades.")
+            Some(if self.ice {
+                "Sur ce passage glaciaire, chausse des crampons adaptés pour éviter de glisser."
+            } else {
+                "Sur la pente enneigée, chausse des crampons adaptés pour éviter de glisser."
+            })
         } else if self.axe && (!e.piolet || !e.usages.piolet.covers(class, need)) {
-            Some("Prends un piolet adapté pour stabiliser tes appuis.")
+            Some(if self.ice {
+                "Sur la pente glaciaire, prends un piolet adapté pour stabiliser tes appuis."
+            } else {
+                "Sur la pente raide enneigée, prends un piolet adapté pour stabiliser tes appuis."
+            })
         } else if self.snow_gear && !e.usages.crampons.neve {
             Some("Prévois des crampons pour accrocher sur le névé.")
         } else if self.snow_axe && !e.usages.piolet.neve {
@@ -288,7 +304,7 @@ impl Requirement {
             self.ice && !(e.piolet && e.usages.piolet.covers(Class::Glacier, Need::Piolet));
         let party_advice = match (missing_crampons, missing_axe) {
             (true, true) => {
-                Some("Pour valider en cordée, chausse tes crampons et prends ton piolet en main.")
+                Some("Pour valider ce passage glaciaire en cordée, chausse tes crampons et prends ton piolet en main.")
             }
             (true, false) => {
                 Some("Chausse des crampons pour glacier et pente raide pour valider en cordée.")

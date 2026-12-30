@@ -1,7 +1,7 @@
 //! Manual steps driven by the physiological model, for Aventure and Course.
 use super::{now_s, show_shore, ui, App, World};
 use crate::app::{app_materiel, app_weather, now_ms};
-use pyren3d_terrain::physio::materiel::step_allowed;
+use pyren3d_terrain::physio::materiel::{step_allowed, Class, Equip, Impact, Label, Missing};
 use pyren3d_terrain::physio::model::{m_tech, Conditions, Surface};
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::physio::thermique::ThermalWeather;
@@ -10,6 +10,30 @@ use pyren3d_terrain::trail_mode::movement::Following;
 use pyren3d_terrain::trail_mode::snap::SnapStatus;
 use pyren3d_terrain::trail_mode::spec::BACK_FACTOR;
 use pyren3d_terrain::trail_mode::speed::{free_step_with_climbing, Blocked, RunKeys, Terrain};
+
+fn footing_advice(impact: Impact, missing: Missing, equipped: Equip) -> String {
+    let surface = match impact.label {
+        Label::Glacier => "Glacier",
+        Label::Verglas => "Verglas",
+        Label::Neve if impact.class == Class::Frozen => "Névé gelé",
+        Label::Neve => "Névé",
+        _ if impact.class == Class::Frozen => "Neige gelée",
+        Label::NeigeFraiche => "Neige fraîche",
+        _ => "Neige",
+    };
+    let action = match missing {
+        Missing::Crampons if equipped.crampons => "Change de crampons.",
+        Missing::Crampons => "Chausse des crampons.",
+        Missing::Piolet if equipped.piolet => "Change de piolet.",
+        Missing::Piolet => "Prends ton piolet.",
+        Missing::Both => "Utilise des crampons et un piolet adaptés.",
+    };
+    // The equipment matrix uses the fall line, not the grade along the path.
+    format!(
+        "{surface} sur un versant à {:.0}°. {action}",
+        impact.theta_deg
+    )
+}
 
 impl App {
     pub(super) fn trail_drive_frame(&mut self, dt: f64) {
@@ -222,12 +246,16 @@ impl App {
         let areas = world.areas;
         let flags = |x: f64, y: f64| areas.map(|a| a.footing(x, y)).unwrap_or_default();
         let sampler = |x: f64, y: f64| app_materiel::sample(&height, &flags, x, y, false);
+        let scene = adventure.then(|| physio.run.scene_unix_s());
         // A two-metre cache cell can straddle a narrow walkway and the bank.
         let mut ground = |x, y| {
             if world.on_deck(x, y) {
                 Default::default()
             } else {
-                self.gear.cache.get(x, y, &sampler)
+                let cell = self.gear.cache.get(x, y, &sampler);
+                scene.map_or(cell, |time| {
+                    pyren3d_terrain::aventure::seasonal_ground(cell, [x, y], time)
+                })
             }
         };
         let ground_here = ground(free.x, free.y);
@@ -331,60 +359,6 @@ impl App {
             physio.run.rt.control = target;
             distance
         };
-        // Aventure keeps the terrain penalties but lets the player take the risk.
-        if let Some(hi) = here_imp.filter(|_| step > 0.0 && !free.swimming) {
-            let tg = ground(free.x, free.y);
-            let th = height(free.x, free.y).unwrap_or(altitude);
-            let ti = physio.run.gear_eval(tg, th);
-            match ti.missing.filter(|_| {
-                !step_allowed(&hi, &ti)
-                    && !approach.is_some_and(|path| path.allows([free.x, free.y], &ti))
-            }) {
-                Some(missing) if adventure => {
-                    if hi.missing != Some(missing) {
-                        use pyren3d_terrain::physio::materiel::Missing;
-                        let advice = match missing {
-                            Missing::Crampons => {
-                                "Chausse des crampons adaptés pour limiter les glissades."
-                            }
-                            Missing::Piolet => {
-                                "Prends un piolet adapté pour stabiliser tes appuis."
-                            }
-                            Missing::Both => {
-                                "Utilise crampons et piolet pour garder tes appuis sur la pente."
-                            }
-                        };
-                        ui::show_pill(advice, 5., true, now_s());
-                    }
-                }
-                Some(missing) => {
-                    free.x = before.x;
-                    free.y = before.y;
-                    free.speed = 0.0;
-                    step = 0.0;
-                    let in_sac = physio
-                        .run
-                        .rt
-                        .gear
-                        .as_ref()
-                        .is_some_and(|g| g.passage(missing, ti.class, ti.theta_deg).is_ok());
-                    let block = GearBlock {
-                        t_s: physio.run.clock_s,
-                        d_m: physio.run.samples.last().map_or(0.0, |q| q.d),
-                        x: before.x,
-                        y: before.y,
-                        h: altitude,
-                        missing,
-                        class: ti.class,
-                        label: ti.label,
-                        theta_deg: ti.theta_deg,
-                        in_sac,
-                    };
-                    physio.run.note_block(Some(block));
-                }
-                None => physio.run.note_block(None),
-            }
-        }
         if let Some((journey, notice, party, _)) = conditions.filter(|_| step > 0.) {
             let start = [before.x, before.y];
             let delta = [free.x - before.x, free.y - before.y];
@@ -420,6 +394,54 @@ impl App {
                     ui::show_pill(&reason, 5., true, now_s());
                     *notice = reason;
                 }
+            }
+        }
+        // Aventure keeps the terrain penalties but lets the player take the risk.
+        if let Some(hi) = here_imp.filter(|_| step > 0.0 && !free.swimming) {
+            let tg = ground(free.x, free.y);
+            let th = height(free.x, free.y).unwrap_or(altitude);
+            let ti = physio.run.gear_eval(tg, th);
+            if adventure && hi.missing.is_some() && ti.missing.is_none() {
+                ui::hide_footing_advice();
+            }
+            match ti.missing.filter(|_| {
+                !step_allowed(&hi, &ti)
+                    && !approach.is_some_and(|path| path.allows([free.x, free.y], &ti))
+            }) {
+                Some(missing) if adventure => {
+                    if hi.missing != Some(missing) {
+                        ui::show_footing_advice(
+                            footing_advice(ti, missing, physio.run.equip()),
+                            now_s(),
+                        );
+                    }
+                }
+                Some(missing) => {
+                    free.x = before.x;
+                    free.y = before.y;
+                    free.speed = 0.0;
+                    step = 0.0;
+                    let in_sac = physio
+                        .run
+                        .rt
+                        .gear
+                        .as_ref()
+                        .is_some_and(|g| g.passage(missing, ti.class, ti.theta_deg).is_ok());
+                    let block = GearBlock {
+                        t_s: physio.run.clock_s,
+                        d_m: physio.run.samples.last().map_or(0.0, |q| q.d),
+                        x: before.x,
+                        y: before.y,
+                        h: altitude,
+                        missing,
+                        class: ti.class,
+                        label: ti.label,
+                        theta_deg: ti.theta_deg,
+                        in_sac,
+                    };
+                    physio.run.note_block(Some(block));
+                }
+                None => physio.run.note_block(None),
             }
         }
         self.gear.frame_us = (now_ms() - t_gear) * 1_000.0;

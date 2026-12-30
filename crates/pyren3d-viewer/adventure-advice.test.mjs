@@ -248,7 +248,7 @@ test("le gardien propose la descente de repli si un autre trajet traverse du ver
     hut: route(120, { gear: { ...gear, optional: true } }),
   });
   assert.match(html, /Risque de glissade vers 44 m sur verglas/);
-  assert.match(html, /Crampons facultatifs/);
+  assert.match(html, /Crampons facultatifs sur ce trajet · verglas/);
   assert.match(html, /data-av="gps" data-id="hut"/);
   assert.match(html, /data-av="gps" data-id="lake"/);
 });
@@ -438,6 +438,8 @@ test("le gardien propose la boucle du premier kilomètre avant les longues sorti
   assert.doesNotMatch(consult(s, routes), /range ton coupe-vent/);
   assert.match(page, /data-av="gps" data-id="hospice-loop"/);
   assert.doesNotMatch(page, /data-av="(pin|identify)" data-id="hospice-loop"/);
+  s.journey.achievements = ["1 km", "3 km"];
+  assert.match(consult(s, routes), /En cas de neige ou de verglas, tu peux récupérer des crampons/);
   s.status.rest = { kind: "nap" };
   assert.doesNotMatch(consult(s, routes), /data-av="gps"/);
 });
@@ -476,14 +478,20 @@ test("le sommet personnel reste indépendant du défi et s’adapte à la cordé
   const s = fresh();
   s.journey.pin = lake.id;
   s.summits = [summit];
-  s.ambition = { ...summit, alt: 3404, access: { minimum: 2 } };
+  s.ambition = { ...summit, alt: 3404, access: { minimum: 2, crampons: true, partyIce: true } };
   s.journey.achievements = ["Premier refuge", "1 km", "3 km"];
   s.pack.items.push({ kind: "crampons", reserve: 1 });
   const html = summitGoal(s, true);
-  assert.match(html, /✓ Obtenir des crampons/);
+  assert.match(html, /✓ Obtenir des crampons au refuge pour le passage glaciaire/);
   assert.match(html, /Réunir une cordée de 2/);
   assert.doesNotMatch(html, /<nord>|data-av="pin"/);
   assert.match(summitGoal(s), /500 m de D/);
+  s.ambition.access.partyIce = false;
+  assert.match(summitGoal(s, true), /crampons au refuge pour la pente enneigée/);
+  s.ambition.access.crampons = false;
+  assert.doesNotMatch(summitGoal(s, true), /crampons/);
+  delete s.ambition.access.crampons;
+  assert.doesNotMatch(summitGoal(s, true), /crampons/);
   s.ambition.done = true;
   assert.match(summitGoal(s), /Sommet atteint/);
   assert.equal(s.journey.pin, "lake");

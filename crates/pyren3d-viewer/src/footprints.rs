@@ -23,20 +23,14 @@ pub fn bare_ice(glacier: bool, cover: f32) -> bool {
     glacier && cover < 0.48
 }
 
-/// Mirror the depth of the visible track. At high altitude use a
-/// conservative snowline because the shader alone sees individual patches.
-pub fn winter_footing(
-    cover: f32,
-    altitude: f32,
-    glacier: bool,
-    temp: Option<f64>,
-) -> Option<&'static str> {
+/// Mirror the visible seasonal cover, including on dry summer summits.
+pub fn winter_footing(cover: f32, glacier: bool, temp: Option<f64>) -> Option<&'static str> {
     let cold = temp.is_some_and(|t| t <= 0.);
     if loose(cover) > 0. && cold {
         Some("powder")
     } else if bare_ice(glacier, cover) {
         Some("ice")
-    } else if cover >= 0.3 || altitude >= 3000. {
+    } else if cover >= 0.3 {
         Some(if cold { "crust" } else { "snow" })
     } else {
         None
@@ -300,7 +294,7 @@ mod tests {
     use pyren3d_terrain::weather::{conditions_at, MeteoParams, ScenarioId, Source};
 
     fn weather(pack: &mut Snowpack, seconds: f32, wind: f64, snow: f64) {
-        pack.advance(seconds, |z| {
+        pack.advance(seconds, None, |z| {
             let id = ScenarioId::BeauFroid;
             let mut c = conditions_at(
                 MeteoParams::v1(),
@@ -320,12 +314,11 @@ mod tests {
     #[test]
     fn fresh_cover_muffles_ice_and_thaw_softens_the_crust() {
         let cold = Some(-6.);
-        assert_eq!(winter_footing(0., 1800., false, cold), None);
-        assert_eq!(winter_footing(0., 3100., false, cold), Some("crust"));
-        assert_eq!(winter_footing(0.35, 1800., false, cold), Some("crust"));
-        assert_eq!(winter_footing(0.35, 1800., false, Some(3.)), Some("snow"));
-        assert_eq!(winter_footing(0.1, 3100., true, cold), Some("ice"));
-        assert_eq!(winter_footing(0.9, 3100., true, cold), Some("powder"));
+        assert_eq!(winter_footing(0., false, cold), None);
+        assert_eq!(winter_footing(0.35, false, cold), Some("crust"));
+        assert_eq!(winter_footing(0.35, false, Some(3.)), Some("snow"));
+        assert_eq!(winter_footing(0.1, true, cold), Some("ice"));
+        assert_eq!(winter_footing(0.9, true, cold), Some("powder"));
     }
 
     #[test]
@@ -404,7 +397,7 @@ mod tests {
         let after = |wind, snow, ticks| {
             let mut steps = Footprints::default();
             let mut pack = Snowpack::default();
-            pack.bands = [[1.; 4]; 4];
+            weather(&mut pack, 40., 0., 4.);
             steps.stamp(Vec3::Y * 3000., 0., 0, &pack, false, None);
             for _ in 0..ticks {
                 weather(&mut pack, 12. / ticks as f32, wind, snow);
@@ -442,7 +435,7 @@ mod tests {
         let after = |wind, snow| {
             let mut tracks = Footprints::default();
             let mut pack = Snowpack::default();
-            pack.bands = [[1.; 4]; 4];
+            weather(&mut pack, 40., 0., 4.);
             tracks.observe_isards(here, &animals, &pack, &land);
             for _ in 0..10 {
                 weather(&mut pack, 6., wind, snow);

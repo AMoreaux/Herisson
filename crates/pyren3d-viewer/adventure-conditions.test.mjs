@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderBook, routePreview, searchPlaces } from "./adventure-carnet.js";
+import { routeKit } from "./adventure-inventory.js";
 
 const access = {
   minimum: 3,
@@ -89,10 +90,20 @@ test("une descente indique le risque local et distingue les objets emportés de 
   assert.match(view([{ ...crampons, qty: 0, reserve: 1 }]), /À reprendre dans le coffre/);
   assert.match(view([{ ...crampons, slot: "strap" }]), /À chausser/);
   assert.match(view([crampons], { risk: null }), /av-enough">Chaussés/);
+  assert.match(view([crampons], { risk: null, surface: "verglas" }), /Crampons conseillés sur verglas/);
+  assert.match(view([crampons], { risk: null, surface: "" }), /Crampons conseillés sur pente enneigée/);
+  assert.match(view([], { surface: "neige fraîche" }), /conseillés sur neige fraîche.*92 m sur verglas/);
   const trail = view([], { risk: null, optional: true, surface: "neige fraîche" });
   assert.match(trail, /Crampons facultatifs.*neige fraîche/);
   assert.doesNotMatch(trail, /Risque de glissade|Piolet/);
   assert.doesNotMatch(view([], { crampons: false, risk: null }), /Matériel conseillé/);
+});
+
+test("sans profil GPS, le conseil indique le terrain du passage connu", () => {
+  const kit = gate => routeKit(gate, 0, 0, { items: [] });
+  assert.match(kit({ crampons: true }), /Crampons conseillés sur pente enneigée/);
+  assert.match(kit({ crampons: true, partyIce: true }), /passage glaciaire en cordée/);
+  assert.doesNotMatch(kit({ minimum: 2 }), /crampons/i);
 });
 
 test("l’aperçu conserve les contrôles de cordée, du piolet et de la frontale", () => {
