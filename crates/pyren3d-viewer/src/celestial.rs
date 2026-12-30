@@ -39,6 +39,47 @@ pub struct Moon {
     pub light: [f32; 4],
 }
 
+/// Linear gains shared by both terrain styles. Matches NightLight in shader.wgsl.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(target_arch = "wasm32", derive(bytemuck::Pod, bytemuck::Zeroable))]
+pub struct NightLight {
+    pub surface: f32,
+    pub sky: f32,
+    pub lunar_power: f32,
+    pub beam: f32,
+}
+
+impl Moon {
+    pub fn night_light(self, sun_y: f32, cloud: f32, adventure: bool) -> NightLight {
+        use pyren3d_terrain::vegetation::smoothstep;
+
+        // Share the visible disc with stars, reflections and cast moon shadows.
+        // A thin crescent contributes very little, even high in the sky.
+        let up = self.disc[1];
+        let lunar_power = self.light[3].powi(3)
+            * smoothstep(0., 0.22, up)
+            * (1. - smoothstep(-0.15, -0.035, sun_y))
+            * (1. - smoothstep(0.1, 0.98, cloud));
+        // Fade from sunset to about ten degrees below the horizon. Keep
+        // a little more sky than ground light so the skyline stays visible.
+        let night = if adventure {
+            smoothstep(0., 0.18, -sun_y)
+        } else {
+            0.
+        };
+        let clear = 1. - cloud;
+        let moon = lunar_power * (0.4 + 0.6 * up.max(0.));
+        let gain = |dark: f32| 1. + night * (dark - 1.);
+        NightLight {
+            surface: gain(0.024 + 0.026 * clear + 0.14 * moon),
+            sky: gain(0.045 + 0.055 * clear + 0.18 * moon),
+            lunar_power,
+            beam: lunar_power * gain(0.28),
+        }
+    }
+}
+
 pub fn moon(utc_ms: f64, lat: f64, lon: f64, altitude_m: f64) -> Moon {
     let (local, t) = local_frame(utc_ms, lat, lon);
     // Orbital time (TT) runs about 69 s ahead of UTC for contemporary dates.
@@ -92,6 +133,47 @@ pub fn moon(utc_ms: f64, lat: f64, lon: f64, altitude_m: f64) -> Moon {
 mod tests {
     use super::*;
     use glam::Vec3;
+
+    #[test]
+    fn adventure_night_tracks_the_visible_moon_and_clouds() {
+        // Same instant and direction as the disc drawn in the summer sky.
+        let full = moon(1_785_283_200_000., 42.694, 0.622, 2344.);
+        let new = moon(1_783_987_200_000., 42.694, 0.622, 2344.);
+        let sample = |m: Moon, clouds| m.night_light(-0.4, clouds, true);
+        let dark = sample(new, 0.);
+        let bright = sample(full, 0.);
+        let broken = sample(full, 0.5);
+        let overcast = sample(full, 1.);
+        assert!(dark.surface < 0.06 && dark.beam == 0.);
+        assert!(bright.surface > 2. * dark.surface && bright.surface < 0.2);
+        assert!(bright.sky > broken.sky && broken.sky > overcast.sky);
+        assert!(bright.beam > broken.beam && broken.beam > overcast.beam);
+        assert!(overcast.surface < dark.surface && overcast.beam == 0.);
+        assert_eq!(overcast, sample(new, 1.));
+        let mut low = full;
+        low.disc[1] = 0.06;
+        assert!(sample(low, 0.).surface < bright.surface);
+        low.disc[1] = -0.1;
+        assert_eq!(sample(low, 0.), dark);
+        let mut crescent = full;
+        crescent.light[3] = 0.12;
+        assert!(sample(crescent, 0.).surface < dark.surface * 1.02);
+    }
+
+    #[test]
+    fn adventure_dusk_fades_continuously_and_leaves_day_and_other_modes_alone() {
+        let m = Moon::default();
+        for light in [m.night_light(0., 1., true), m.night_light(-0.5, 1., false)] {
+            assert_eq!((light.surface, light.sky), (1., 1.));
+        }
+        let mut previous = 1.;
+        for step in 0..=200 {
+            let light = m.night_light(-(step as f32) / 1000., 0.5, true);
+            assert!(light.surface <= previous && previous - light.surface < 0.02);
+            previous = light.surface;
+        }
+        assert!(previous < 0.05);
+    }
 
     #[test]
     fn catalog_matches_summer_and_winter_sky_in_the_pyrenees() {

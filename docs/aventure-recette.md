@@ -382,6 +382,12 @@ Entrer à l’Hospice avec chaussures, sac et bâtons, puis essayer **À table**
 
 ### Vérifier les frontales de nuit
 
+À caméra fixe, comparer le même sentier par nuit sans lune, par pleine lune dégagée puis sous un ciel couvert. En styles **Illustré**, **Diorama** et **Réaliste**, vérifier que les crêtes se détachent du ciel et que le sol reste sombre hors du faisceau. Allumer la frontale à cheval sur le sentier et le rocher. Le faisceau doit rester continu sur les deux surfaces, sans éclaircir le fond de la vallée. Vérifier aussi la transition à l’aube et la lisibilité de la carte.
+
+Le [calcul de la lumière nocturne](../crates/pyren3d-viewer/src/celestial.rs) utilise la phase et la hauteur de la lune affichée ainsi que la couverture nuageuse de la scène. L’éclairage diffus utilise la couverture moyenne du ciel. Une trouée devant la lune ne suffit donc pas à éclairer toute la vallée. Les [règles de passage](aventure-conditions.md#règles-des-passages) restent indépendantes du rendu.
+
+Sur le barrage du lac du Portillon, placer le marcheur à 42,70346° N, 0,50913° E, cap 90°. Le 19 août 2026 à 1 h 35 locale, la lune est couchée. En **Standard**, le centre du faisceau doit porter plusieurs mètres devant le personnage sur le tablier, y compris en vue **Immersive**.
+
 Sur ordinateur et téléphone, en vue **Poursuite**, équiper une frontale chargée et passer de **Éteindre** à **Éco**, **Standard** puis **Puissant**. En local, placer le marcheur en (4510, −4540), cap 175°, avec l’horloge de test à 1800806400000 ms. Le faisceau doit éclairer la neige et les rochers. Tourner la caméra autour du personnage, puis passer en vue **Immersive** pour vérifier le changement de direction.
 
 Placer un deuxième avatar en (4512, −4546), cap 356°, avec une frontale allumée. Masquer les commandes puis éteindre chaque lampe séparément. Vérifier la lentille sur le front du deuxième marcheur, le déplacement de sa tache de lumière quand il tourne et leur disparition quand il quitte la scène. Refaire le test sur la carte et en plein jour, sans faisceau.
