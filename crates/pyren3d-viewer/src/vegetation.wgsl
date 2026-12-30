@@ -415,7 +415,9 @@ fn vs_veg(in: VegIn) -> VegOut {
         let herb = kind == 6;
         let phase = frame.cover.w*select(1.48,3.2,herb)+6.28*in.inst_b.z;
         var ripple = sin(phase+dot(base.xz,vec2<f32>(0.23,0.37)));
-        if frame.photo_gain.w>0. {
+        // The near sun pass uses -1. Keep its wind in sync with the eye pass.
+        let cinematic_wind = frame.photo_gain.w != 0.;
+        if cinematic_wind {
             ripple+=0.42*sin(phase*1.53+dot(base.xz,vec2<f32>(1.21,-0.48)))+
                 0.21*sin(phase*3.12+base.x*6.3+base.z*4.2);
         }
@@ -425,6 +427,16 @@ fn vs_veg(in: VegIn) -> VegOut {
         let lean = force*(0.22+0.77*gust+0.12*ripple);
         let flutter = select(0.09,0.18,herb)*ripple;
         let offset = flex*(dir*lean+side*flutter*(0.35+force)+vec2<f32>(0.09*ripple,0.));
+        // Secondary bend along a bough. A continuous phase keeps the
+        // needles attached and leaves the trunk and roots stationary.
+        if cinematic_wind && kind == 0 {
+            let branch = world.xz - base.xz;
+            let reach = smoothstep(0.02, 0.23, length(branch) / max(size, 0.01));
+            let swing = sin(phase * 2.3 + 4.1 * h + dot(branch, side) * 1.7);
+            let bend = swing * reach * force * h * (1. - smoothstep(35., 95., distance(base, frame.camera_pos.xyz)));
+            world += vec3<f32>(dir.x, 0.48, dir.y) * (0.014 * size * bend);
+            n = normalize(n + vec3<f32>(side.x, 0.4, side.y) * (0.14 * bend));
+        }
         let shift = offset*size*h*h;
         world += vec3<f32>(shift.x,-0.42*dot(offset,offset)*size*h*h,shift.y);
         n = normalize(n+vec3<f32>(offset.x,0.,offset.y)*h*0.42);
@@ -518,6 +530,21 @@ fn vs_veg(in: VegIn) -> VegOut {
     return out;
 }
 
+// Blender atlas: two half-width branch sprays, then four quarter-width trees.
+// The renderer reuses the same cutouts in the near sun pass. A mip-dependent
+// guard keeps the neighbouring tree out of the bilinear filter at grazing angles.
+fn foliage_tile(uv: vec2<f32>, pixel: vec2<f32>, column: f32, tree: bool) -> vec3<f32> {
+    let size = vec2<f32>(select(512., 256., tree), 512.);
+    let origin = vec2<f32>(column * size.x, select(0., 512., tree));
+    let span = max(pixel.x * size.x, pixel.y * size.y);
+    let lod = clamp(log2(max(1., span)) - 0.45, 0., 4.);
+    let guard = vec2<f32>(exp2(lod));
+    let pos = origin + clamp(uv * size, guard, size - guard);
+    let rgb = textureSampleLevel(strata_maps, strata_sampler, pos / 1024., 10, lod).rgb;
+    // Unpremultiply light and wood only. Coverage stays filtered.
+    return vec3<f32>(rgb.r, clamp(rgb.gb / max(0.1, rgb.r), vec2<f32>(0.), vec2<f32>(1.)));
+}
+
 @fragment
 fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     // Take derivatives before any divergent discard. Subpixel detail fades
@@ -560,7 +587,21 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let far_pine = kind == 5 && !beech && photo_trees;
     var crown = kind == 0 && in.local.w > 0.5;
     let material = i32(veg.thresholds.w);
-    if sprays {
+    let atlas = frame.ambient.w > 0.5;
+    if atlas && (sprays || (material == 1 && crown)) {
+        let scale = select(1., 0.5, sprays);
+        var uv = select(in.local.xy, 0.5 + 0.5 * in.local.xy, sprays);
+        if fract(in.local.w * 19.7) > 0.5 { uv.x = 1. - uv.x; }
+        uv.y = 1. - uv.y;
+        let leaf = foliage_tile(uv, footprint * scale, select(1., 0., sprays), false);
+        let small = smoothstep(0.012, 0.16, max(footprint.x,footprint.y) * scale);
+        if leaf.r < mix(0.45, 0.19, small) { discard; }
+        let exposure = 0.37 + 1.22 * leaf.g;
+        let variation = select(1., 0.69 + fract(in.local.w) * 0.94, sprays);
+        color *= vec3<f32>(0.95, 0.95, 0.84) * exposure * variation;
+        color = mix(color, vec3<f32>(0.067,0.043,0.026), leaf.b);
+        n = normalize(n + vec3<f32>(0.26 * (uv.x - 0.5), 0.62 * leaf.g, 0.24 * (uv.y - 0.5)));
+    } else if sprays {
         // Overlapping groups rather than solid shells. Filter out the
         // smallest leaves as the spray recedes or turns edge-on.
         let uv = in.local.xy;
@@ -574,7 +615,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         color *= vec3<f32>(0.87,0.98,0.86)*light;
         n = normalize(n+vec3<f32>(uv.x*0.32,lobes+0.18,uv.y*0.32));
     }
-    if material == 1 && crown {
+    if !atlas && material == 1 && crown {
         // Stagger the shoots in branch coordinates. The broad lobes merge
         // into one envelope before a group becomes smaller than a pixel.
         let u = (in.local.x-0.5)*2.;
@@ -617,7 +658,22 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         var nx = 0.0;
         var trunk = false;
         let stem = select(0.035,in.stem,in.stem > 0.);
-        if far_pine {
+        if atlas {
+            // Fixed per-tree variation, including when the camera orbits.
+            // Sample the silhouette in the same height space as the near mesh.
+            let variant = select(0., 1., sin(phase * 3.) > 0.);
+            let column = select(0., 2., far_pine) + variant;
+            let u = 0.5 + select(x, -x, cos(phase) < 0.);
+            let tile = foliage_tile(vec2<f32>(u, 1. - y), footprint, column, true);
+            let cutoff = mix(0.42, 0.23, smoothstep(0.012, 0.09, footprint.y));
+            inside = abs(x) <= 0.5 && tile.x > cutoff;
+            trunk = inside && tile.z > 0.55;
+            let radius = select(0.48, 0.48 * pow(max(0.,1. - y), 0.63), far_pine);
+            nx = x / max(0.045, radius);
+            let sunward = 0.31 + 1.26 * tile.y;
+            color *= vec3<f32>(0.98, 0.94, 0.86) * sunward;
+            if trunk { color = vec3<f32>(0.067,0.043,0.026); }
+        } else if far_pine {
             // Same insertion, taper and leaning leader as build_pine.
             // Stagger the boughs on the two sides of the trunk.
             let h = clamp((y-0.115)/0.885,0.,1.);
@@ -663,10 +719,10 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let shrinking = length(vec2<f32>(x*2.,(y-0.66)/0.32));
             inside = inside && shrinking < 1.-bare;
             let fork = abs(y-0.42-abs(x)*0.91);
-            trunk = (y < 0.93 && abs(x)<stem*(0.023/0.035)) || (abs(x)<0.42 && fork < 0.025);
+            trunk = trunk || (y < 0.93 && abs(x)<stem*(0.023/0.035)) || (abs(x)<0.42 && fork < 0.025);
         }
         if (!inside) {
-            trunk = trunk || (y < 0.74 && abs(x) < stem);
+            trunk = trunk || (!atlas && y < 0.74 && abs(x) < stem);
             if (!trunk) {
                 discard;
             }
@@ -866,7 +922,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         let surface = in.world.xz+in.world.y*vec2<f32>(0.74,0.53);
         color *= 0.94+0.23*ridge_noise(surface*16.)+0.18*ridge_noise(surface*82.);
     }
-    if ((material == 1 && !crown) || material == 5) && dist < 38. {
+    if ((material == 1 && !crown) || (atlas && kind == 0 && !crown) || material == 5) && dist < 38. {
         let along = in.world.xz+in.world.y*vec2<f32>(0.027,0.05);
         let bark = ridge_noise(along*19.)+0.42*ridge_noise(along*57.+in.world.y*4.);
         color *= 0.68+0.43*bark;
@@ -908,7 +964,11 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     }
     if frame.photo_gain.w>=4. && (kind==2 || kind==3) && dist<53. {
         let rock = mineral_layer(lit, in.world, n, visibility, ground_uv(dx), ground_uv(dy), 6);
-        lit = mix(lit, rock, 1. - smoothstep(25., 53., dist));
+        // Preserve the granite hue instead of transferring brown sandstone.
+        let mineral = mix(rock, dot(rock, vec3<f32>(0.30,0.59,0.11)) * vec3<f32>(1.,1.02,1.05), 0.56);
+        let toe = 1. - smoothstep(-0.02, 0.21, in.local.y);
+        let cavity = toe * (1. - max(n.y, 0.));
+        lit = mix(lit, mineral * (1. - 0.34 * cavity), 1. - smoothstep(25., 53., dist));
     }
     if frame.photo_gain.w>0. && dist<190. {
         let flecks=ridge_noise(in.world.xz*4.3+in.world.y*2.);

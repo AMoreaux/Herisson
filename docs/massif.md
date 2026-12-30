@@ -98,10 +98,20 @@ peut ralentir les déplacements et le chargement du premier plan.
 
 Les [matériaux de sol](../crates/pyren3d-viewer/assets/CREDITS.md)
 sont chargés par couches en Cinématique. Le relief reste visible en attendant.
-Le jeu résout les neuf textures depuis le manifeste CloudFront en production
-et utilise les chemins locaux dans une compilation autonome. Si le chargement
-d’une texture échoue, il réessaie une fois. En cas de second échec, il
-conserve les jeux de textures complets et interrompt la suite du chargement.
+Le [feuillage](vegetation.md) passe en premier, suivi des neuf textures de
+sol et du granite du chemin d’approche. Le feuillage et le granite ajoutent
+ensemble environ 10,7 Mio en mémoire graphique avec leurs niveaux de détail.
+Le jeu utilise le manifeste des ressources publiques en production et les
+chemins locaux dans une compilation autonome. Si une texture du sol échoue
+deux fois, il conserve les jeux complets et arrête le chargement du sol.
+
+Sur les versants photographiés, le mode Cinématique compare l’altitude
+avec celle de quatre points distants de 60 m. Les éperons ressortent,
+les creux prennent une teinte plus froide. L’effet est maximal de 300 m
+à 2,6 km et disparaît au-delà de 5,6 km. Il laisse les zones enneigées
+et la glace intactes. Dans les ombres les plus sombres des pentes boisées,
+le jeu mêle à la photo un peu de litière et de mousse jusqu’à 450 m.
+Ce détail est une estimation visuelle. Les altitudes restent inchangées.
 
 En Cinématique, sur les parois et les éboulis, le moteur projette la texture
 de roche sur trois plans selon l’orientation de la pente. Deux échelles de
@@ -131,11 +141,36 @@ modifient ni les relevés ni la simulation.
 
 Dans les 95 premiers mètres, le moteur mélange le sous-bois, le gravier
 et la roche selon la pente, l’altitude, le passage et la couverture du sol.
+En Cinématique, le granite du chemin d’approche en escalade recouvre
+les éboulis cartographiés et, plus discrètement, les sentiers. Deux échelles
+de texture alternent pour limiter les répétitions. La lumière du terrain
+éclaire l’ensemble, les ombres entre les pierres sont intégrées à la texture.
+Cet effet s’efface entre 18 et 48 m, ou plus tôt selon la taille des pixels.
+Il ne change ni le maillage ni les appuis. Si la texture manque, le sol
+conserve les matériaux précédents.
+
+Les gros blocs et les pierres des cairns utilisent trois maillages de
+granite. [Le générateur Blender](../tools/granite-blocks.py) coupe le volume
+par des plans de fracture puis émousse les arêtes. Depuis la racine,
+`blender -b --factory-startup --python-exit-code 1 -P tools/granite-blocks.py`
+régénère les trois fichiers de `crates/pyren3d-viewer/src/granite`.
+Le navigateur les réutilise sans exécuter Blender. Leur géométrie est
+décorative et ne décrit pas les prises d’escalade.
+
+En Cinématique, les branches proches fléchissent davantage aux extrémités.
+Le mouvement secondaire disparaît entre 35 et 95 m. La carte de contact
+sert aussi à atténuer la lumière au pied des objets et à décaler leur ombre
+à l’opposé du soleil. Cette approximation locale ignore les surplombs.
+
 Aux limites du manteau neigeux, des plaques laissent apparaître le terrain.
 Sur les névés, la lumière dessine de larges ondulations et de petits creux
 de fonte. Leur emplacement dépend de la pente, de son exposition au nord
 et des zones claires de la photo quand elle est disponible. La neige fraîche
 les recouvre. Ce relief est décoratif et ne change ni l’altitude ni les appuis.
+
+En lumière rasante, la neige prend la teinte du ciel et la glace reflète
+davantage la lumière ambiante. Les vaguelettes modulent la couleur du fond
+près des rives. Ce calcul ne déplace pas les objets sous l’eau.
 
 En Cinématique, les lacs reflètent les crêtes et le ciel. Le vent ride la
 surface et les reflets du relief s’atténuent entre 850 m et 2,1 km. La
@@ -146,6 +181,11 @@ Les rides courtes s’effacent avec la distance. La couleur
 de l’eau ne donne aucune indication fiable sur la profondeur. Dans les torrents,
 le lit apparaît par endroits sous les eaux calmes. L’écume suit les rapides
 et les cascades projettent des embruns.
+
+En Cinématique, deux mesures de densité vers le soleil estiment la lumière
+qui traverse le volume nuageux. Les bords fins s’éclairent à contre-jour.
+La diffusion bleutée des versants varie avec l’angle du soleil et s’atténue
+au couchant.
 
 La brume des vallées s’éclaire selon la position du soleil, le relief et le
 passage des nuages. Le vent déplace les nappes basses. Par temps couvert,

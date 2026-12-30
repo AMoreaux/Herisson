@@ -74,6 +74,7 @@ struct FrameUniforms {
     /// Sun disc colour, w its visibility.
     disc: [f32; 4],
     sun_light: [f32; 4],
+    /// RGB sky light, w indicates the cinematic foliage atlas is available.
     ambient: [f32; 4],
     bounce: [f32; 4],
     photo_gain: [f32; 4],
@@ -1660,7 +1661,10 @@ impl Gpu {
             fog: rgb(light.palette.fog, 0.0),
             disc: rgb(light.palette.disc, light.disc_strength),
             sun_light: rgb(light.sun_light, 0.0),
-            ambient: rgb(light.ambient, 0.0),
+            ambient: rgb(
+                light.ambient,
+                f32::from(cinema && self.materials.canopy_ready),
+            ),
             bounce: rgb(light.bounce, 0.0),
             photo_gain: rgb(light.photo_gain, material_level),
             shadow,
