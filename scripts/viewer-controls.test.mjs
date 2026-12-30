@@ -26,7 +26,7 @@ for (const engine of [chromium, webkit]) {
       if (/^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(url.pathname)) {
         return route.fulfill({ path: fileURLToPath(new URL(".." + url.pathname, import.meta.url)) });
       }
-      if (!/^\/(?:(?:(?:climbing|sports)\/)?[\w-]+\.js|donnees\/[\w.-]+\.json|assets\/(?:app\/)?[\w-]+\.(?:png|svg))$/.test(url.pathname)) return route.abort();
+      if (!/^\/(?:(?:(?:climbing|sports|locales)\/)?[\w-]+\.js|donnees\/[\w.-]+\.json|assets\/(?:app\/)?[\w-]+\.(?:png|svg))$/.test(url.pathname)) return route.abort();
       return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), viewer)) });
     };
     await page.route("**/*", localModules);
@@ -60,6 +60,83 @@ for (const engine of [chromium, webkit]) {
       assert.ok(await button("Créer mon compte").isVisible());
       await button("Retour").click();
       assert.ok(await email.isVisible());
+    });
+
+    await t.test("runner language switches in place and survives a reload", async () => {
+      await page.goto(origin);
+      const mount = () => page.evaluate(async () => {
+        const { startLanguage, mountLanguageChoice } = await import("./language.js");
+        const { navigation } = await import("./home.js");
+        const { identityMarkup } = await import("./athlete.js");
+        const home = document.getElementById("home");
+        home.innerHTML = navigation("athlete") + '<div id="profil-dialog" lang="fr"><div id="runner-identity"></div></div>';
+        const identity = home.querySelector("#runner-identity");
+        identity.innerHTML = identityMarkup();
+        await startLanguage();
+        mountLanguageChoice(identity);
+      });
+      await mount();
+      const choice = page.locator("#runner-language");
+      const name = page.locator("#runner-name");
+      assert.equal(await choice.inputValue(), "fr");
+      await name.fill("Accueil");
+      await choice.selectOption("es");
+      await page.getByLabel("Idioma del juego").waitFor();
+      assert.equal(await page.locator("html").getAttribute("lang"), "es");
+      assert.equal(await page.locator("nav").getAttribute("aria-label"), "Navegación principal");
+      assert.equal(await name.inputValue(), "Accueil");
+      await page.evaluate(() => {
+        document.querySelector("#home").insertAdjacentHTML("beforeend",
+          '<p id="live">Météo</p><bdi translate="no">Accueil</bdi><select id="stable"><option>Accueil</option></select>');
+      });
+      assert.equal(await page.locator("#live").textContent(), "Tiempo");
+      assert.equal(await page.evaluate(async () => {
+        const { setText } = await import("./live-panel.js");
+        const live = document.querySelector("#live");
+        const before = live.firstChild;
+        setText(live, "Météo");
+        return before === live.firstChild;
+      }), true);
+      assert.equal(await page.locator("bdi").textContent(), "Accueil");
+      assert.equal(await page.locator("#stable").inputValue(), "Accueil");
+      await page.evaluate(() => { document.querySelector("#live").firstChild.data = "Rosa prend la tête"; });
+      assert.equal(await page.locator("#live").textContent(), "Rosa se pone en cabeza");
+      await choice.selectOption("en");
+      await page.getByLabel("Game language").waitFor();
+      assert.equal(await page.locator("#live").textContent(), "Rosa takes the lead");
+      assert.equal(await name.inputValue(), "Accueil");
+      assert.equal(await name.getAttribute("placeholder"), "Choose my nickname");
+      await page.reload();
+      await mount();
+      assert.equal(await choice.inputValue(), "en");
+      assert.equal(await page.locator("nav").getAttribute("aria-label"), "Main navigation");
+      await page.evaluate(() => {
+        document.getElementById("profil-dialog").innerHTML = '<header class="pf-head"><div>Fiche athlète</div></header>';
+      });
+      await page.getByLabel("Game language").waitFor();
+      await choice.selectOption("fr");
+      await page.getByLabel("Langue du jeu").waitFor();
+      assert.equal(await page.locator("nav").getAttribute("aria-label"), "Navigation principale");
+      assert.equal(await page.locator("html").getAttribute("lang"), "fr");
+      await page.evaluate(async () => {
+        const { followLanguage } = await import("./language.js");
+        const frame = document.createElement("iframe");
+        document.body.append(frame);
+        frame.contentDocument.title = "Hérisson · Course";
+        frame.contentDocument.body.textContent = "Reprendre";
+        followLanguage(frame.contentWindow);
+        Object.defineProperty(window, "localStorage", {
+          configurable: true, get() { throw new Error("blocked"); },
+        });
+      });
+      await choice.selectOption("es");
+      assert.equal(await page.locator(".runner-language [role=status]").textContent(),
+        "Esta opción no se guardará en este dispositivo.");
+      assert.equal(await page.frameLocator("iframe").locator("body").textContent(), "Reanudar");
+      assert.equal(await page.frameLocator("iframe").locator("title").textContent(), "Hérisson · Carrera");
+      await choice.selectOption("fr");
+      assert.equal(await page.frameLocator("iframe").locator("body").textContent(), "Reprendre");
+      await page.goto(origin);
     });
 
     await t.test("activity imports pair each accessible name with the right provider and local logo", async () => {

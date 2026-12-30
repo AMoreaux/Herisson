@@ -506,3 +506,30 @@
 }
 .runner-analytics input { width: 18px; height: 18px; margin: 0; accent-color: var(--orange); }
 .runner-analytics small { display: block; max-width: 90ch; margin-top: 6px; line-height: 1.5; }
+
+.runner-language {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  max-width: 390px;
+  margin: 8px 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.runner-language select {
+  height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #cfe7ff40;
+  border-radius: 8px;
+  background: #10243a;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.runner-language small:not(:empty) {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  color: #ffb585;
+}
+.pf-head .runner-language { margin-bottom: 0; }

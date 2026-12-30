@@ -156,7 +156,8 @@ test("offline mode stores only public assets and leaves auth, APIs and online na
   await ready;
   assert.deepEqual([...stored.keys()].sort(), [
     "/assets/app/mark.png", "/assets/cretes-panorama.webp", "/assets/itineraries.json",
-    "/itineraries.js", "/offline.css", "/offline.html", "/offline.js",
+    "/itineraries.js", "/language.js", "/locales/common.js", "/locales/translate.js",
+    "/offline.css", "/offline.html", "/offline.js",
   ]);
   function load(path, options = {}) {
     let reply;

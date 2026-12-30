@@ -51,6 +51,10 @@ Sur ces 12 boucles, le jeu remplit les contenants et remplace les portions conso
 
 **Athlète** réunit les mesures, les neuf aptitudes sur 100 et la frise des zones cardiaques. Modifie les valeurs sur place ou utilise les boutons Strava et COROS pour comparer les estimations de tes activités. Choisis **Saisie manuelle** pour revenir aux champs du profil. Sélectionner à nouveau le même service conserve la comparaison. Les modifications partagent un seul brouillon. « Enregistrer » et « Annuler » apparaissent dès qu’une valeur change et disparaissent si tu rétablis les valeurs de départ.
 
+Dans **Athlète → Langue du jeu**, choisis **Français** (par défaut), **English** ou **Español**. Tu retrouves ce réglage dans la fiche athlète en jeu. Le changement est immédiat, même si tu as des modifications en cours. Tu peux ensuite les enregistrer ou les annuler sans modifier la langue. Chaque navigateur garde son propre choix pour que tu puisses jouer dans une langue différente selon l’appareil. Si le navigateur bloque le stockage, le choix vaut jusqu’au prochain chargement.
+
+Les [traductions](../crates/pyren3d-viewer/locales/) utilisent les libellés français du jeu. Un texte sans traduction reste en français. Le [réglage](../crates/pyren3d-viewer/language.js) ne change ni les données du profil ni les sauvegardes.
+
 Sous la frise, **Sudation et estimations** affiche ta VO₂max en altitude et tes allures en zone 2. Laisse le taux de transpiration sur **Auto** si tu ne l’as jamais mesuré. Si tu saisis ton taux en litres par heure, précise la température ressentie et l’intensité de l’effort lors de cette mesure. Le jeu adapte ensuite les pertes en eau aux conditions de chaque sortie. Efface le taux pour revenir au calcul automatique.
 
 Dans **Mon sac**, ouvre **Alimentation**. Sur téléphone, passe du catalogue à **Mon sac** pour afficher le contenu et les réglages. Choisis ta réserve de glucides au départ. Le choix s’applique à la prévision et à la simulation de cette course. À la prochaine préparation, tu retrouves la valeur initiale de ton profil. Les vivres dans le sac se règlent séparément.

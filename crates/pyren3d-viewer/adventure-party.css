@@ -76,7 +76,7 @@
   cursor: pointer;
   font: inherit;
 }
-#party-actions button[aria-label="Fermer"] {
+#party-actions .party-heading button:not(.party-back) {
   width: 44px;
   background: transparent;
   font-size: 22px;

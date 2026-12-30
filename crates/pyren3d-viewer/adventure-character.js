@@ -27,7 +27,7 @@ function identity({ avatar, journey: j }) {
   const rank = j.level ? `<span title="Parcours · Niv. ${j.level.number} · ${esc(j.level.title)}">
     ${icon("mountain")}${esc(j.level.title)}</span>` : "";
   return `<div class="av-identity">
-    <div><h3>${esc(avatar.name)}</h3>${rank}</div>
+    <div><h3 translate="no">${esc(avatar.name)}</h3>${rank}</div>
     ${favorite ? `<button class="av-profile-feat" data-av="feats" data-feat="${esc(favorite)}" aria-label="Exploit à l’honneur · ${esc(favorite)}">
       ${icon("trophy")}${esc(favorite)}${icon("chevron-right")}</button>` : ""}
     ${next ? `<button data-av="feats" aria-label="Prochain statut · ${esc(next[1])} · ${count} / ${next[0]} succès">

@@ -1,3 +1,4 @@
+import { gameText } from "./language.js";
 import { icons, icon, esc, fmt, km, duration, fold, button, option, toggle, choice, credit, count, note } from "./course-ui.js";
 import { equipment, steepMismatch, totals, packRows, applyKit, openPack } from "./course-pack.js";
 export { icons, esc } from "./course-ui.js";
@@ -1108,7 +1109,7 @@ function planner(root, inventory, exit, featured, worker) {
         const previous = !demo && await savedSolo().catch(() => null);
         if (!launch.isConnected || root.hidden) return;
         launch.disabled = false;
-        if (previous && !confirm("Remplacer la reprise de cette sortie par le nouveau départ ?\n" + saveSummary(previous))) return;
+        if (previous && !confirm(gameText("Remplacer la reprise de cette sortie par le nouveau départ ?") + "\n" + gameText(saveSummary(previous)))) return;
         if ((weather().scenario || "live") !== mode)
           return error("Attendez la mise à jour des conditions météo.");
         const reply = ask("launch", {

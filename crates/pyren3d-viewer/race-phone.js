@@ -1,3 +1,4 @@
+import { gameText } from "./language.js";
 import { competitionFetch } from "./competition-api.js";
 import { assetUrl } from "./public-assets.js";
 import { accountToken } from "./access.js";
@@ -200,7 +201,7 @@ export async function openBib({ id, code }, competition) {
         authorization,
         stop,
         async exit() {
-          if (!confirm("Déconnecter ce téléphone de ton dossard ?")) return;
+          if (!confirm(gameText("Déconnecter ce téléphone de ton dossard ?"))) return;
           try {
             await exchange(id, "unpair", authorization, abort.signal);
             stop("Téléphone déconnecté. Ta course continue.");

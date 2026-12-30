@@ -23,7 +23,7 @@ const terrain = ["terrain-v2.bin", "tiles/index.json"];
 // The finer tiles are optional detail and never part of offline readiness.
 function available(file) {
   return /^(?!race-worker\.js$)[\w.-]+\.(?:js|css)$/.test(file)
-    || /^(?:climbing|sports)\/[\w-]+\.js$/.test(file)
+    || /^(?:climbing|sports|locales)\/[\w-]+\.js$/.test(file)
     || file === "climbing/three.core.js" || file === "three-license.txt"
     || file === "wing-school_bg.wasm"
     || file === "assets/adventure-studio.bin"

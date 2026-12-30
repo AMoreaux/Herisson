@@ -13,7 +13,7 @@ try {
       const file = new URL(route.request().url()).pathname.slice(1);
       if (!file) return route.fulfill({ contentType: "text/html",
         body: '<link rel="stylesheet" href="adventure.css"><link rel="stylesheet" href="controls.css"><body data-adventure><input hidden id="master-volume" type="range" value="60">' });
-      if (!["adventure.css", "controls.css", "adventure-ui.js", "live-panel.js", "course-ui.js", "adventure-paraglider.js", "master-audio.js", "sports/wing-audio.js", "sports/wing-nav.js", "sports/wing-map.js", "sports/wing-departure.js", "public-assets.js"].includes(file)) return route.abort();
+      if (!["adventure.css", "controls.css", "adventure-ui.js", "live-panel.js", "language.js", "course-ui.js", "adventure-paraglider.js", "master-audio.js", "sports/wing-audio.js", "sports/wing-nav.js", "sports/wing-map.js", "sports/wing-departure.js", "public-assets.js"].includes(file)) return route.abort();
       await route.fulfill({
         contentType: file.endsWith(".css") ? "text/css" : "text/javascript",
         body: await readFile(new URL("../crates/pyren3d-viewer/" + file, import.meta.url)),

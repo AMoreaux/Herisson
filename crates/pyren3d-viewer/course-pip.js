@@ -1,3 +1,4 @@
+import { followLanguage, gameText } from "./language.js";
 import { mountSupplies } from "./pip-supplies.js";
 
 // One frame loop, even when both windows are visible. A pending callback in
@@ -193,7 +194,6 @@ export function coursePip(button, pause, controls) {
         changed();
       }, { once: true });
       const doc = win.document;
-      doc.documentElement.lang = "fr";
       doc.title = "Hérisson · Course";
       doc.body.innerHTML = `<style>
         body { margin:0; background:#101923; color:white; font:14px system-ui; }
@@ -310,6 +310,7 @@ export function coursePip(button, pause, controls) {
       choices = doc.querySelector("nav");
       detail = doc.querySelector("p");
       doc.querySelector("aside header button").onclick = () => window.focus();
+      followLanguage(win);
       doc.body.prepend(canvas);
       doc.addEventListener("visibilitychange", changed);
       button.setAttribute("aria-pressed", "true");
@@ -318,7 +319,7 @@ export function coursePip(button, pause, controls) {
       changed();
     } catch (error) {
       pip?.close();
-      if (error.name !== "AbortError") window.alert("Impossible d’ouvrir la fenêtre flottante dans ce navigateur.");
+      if (error.name !== "AbortError") window.alert(gameText("Impossible d’ouvrir la fenêtre flottante dans ce navigateur."));
     } finally {
       button.disabled = false;
     }

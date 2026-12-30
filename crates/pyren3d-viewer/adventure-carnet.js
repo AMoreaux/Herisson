@@ -479,7 +479,7 @@ function outings(s, selection) {
       ${unmatched.length ? "<h3>Traces GPS</h3>" + cards.slice(legacyStart).join("") : ""}
     </div><article class="av-log-detail" tabindex="-1">
       ${recording ? `<small>Profil · ${date(recording.at)}</small>
-        <svg viewBox="0 0 200 34" aria-label="Profil"><polyline fill="none" stroke="currentColor" points="${activityProfile(recording.profile)}"/></svg>`
+        <svg class="av-route-profile" viewBox="0 0 200 34" aria-label="Profil"><polyline fill="none" stroke="currentColor" points="${activityProfile(recording.profile)}"/></svg>`
         : `<small>${r ? "Bilan" : "Trace GPS"} · ${date(r?.at ?? t?.end_s ?? 0)}</small>`}
       ${t ? actions(mapLink(s, String(i)), replay(s, t, String(i))) : ""}
       ${recording ? xpGains(recording.xp) : ""}

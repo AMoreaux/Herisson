@@ -1,3 +1,4 @@
+import { gameText } from "./language.js";
 import { cloudEnabled, cloudSession, startCloud, endCloud } from "./adventure-cloud.js";
 import { handoffChannel } from "./adventure-handoff.js";
 // The engine owns the checkpoint. Never parse and re-serialize it for storage:
@@ -631,7 +632,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
         command("leave-adventure");
       } catch (error) {
         if (requireSave) throw error;
-        if (!window.confirm(error.message + "\nQuitter sans enregistrer les derniers pas ?")) return false;
+        if (!window.confirm(gameText(error.message) + "\n" + gameText("Quitter sans enregistrer les derniers pas ?"))) return false;
         command("leave-adventure", { discard: true });
       }
     }
