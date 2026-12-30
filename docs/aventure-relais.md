@@ -66,6 +66,8 @@ npx --no-install wrangler deploy --dry-run
 
 Le [banc](../multiplayer/worker.test.mjs) utilise workerd via Miniflare et le serveur PostgreSQL temporaire du [test de cordée](../scripts/test-adventure-party.sh). Il vérifie les refus, le renouvellement des droits, dix connexions réparties en trois groupes, puis un duo Chromium et WebKit mobile. Les personnages et le pont HTTP vers les fonctions SQL sont simulés. Les fonctions PostgreSQL, les tickets et les WebSockets sont réels. Le banc ne contacte aucun compte de jeu. Le [banc Supabase](aventure-reseau.md) reste disponible pour la configuration historique.
 
+Le serveur HTTP du banc ne sert que les fichiers prévus par le test. Si le navigateur ne peut pas importer [la gestion de cordée](../crates/pyren3d-viewer/adventure-party.js), vérifier que ses dépendances figurent dans la liste des modules servis, y compris les alertes et leurs utilitaires d’affichage.
+
 ## Activation et retour arrière du relais historique
 
 L'installation de la migration seule laisse Supabase Realtime actif. Aucun déploiement Cloudflare n'est lancé en CI. Réserver les opérations suivantes à un environnement dont la publication est autorisée.
