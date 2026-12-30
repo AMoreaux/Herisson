@@ -183,23 +183,23 @@ OSM trails (US-19) follow the triangles on screen, including the active mesh str
 
 ## Orthophotos PNOA (US-17)
 
-In Réaliste the terrain is draped with the IGN Spain PNOA orthophotos, fetched **at run time by the browser** from the official WMTS; nothing is baked into the repository or the deploy. Details in [`docs/pnoa.md`](docs/pnoa.md).
+In Réaliste the browser streams the original Spanish and French JPEGs at zooms 13 to 18 from [private S3 storage through CloudFront](docs/massif.md#photos-aériennes-de-la-maladeta). It reads one JPEG per byte range using a versioned row index. The official WMTS endpoints serve overviews, areas outside the archive and failed CDN requests. See [the rendering guide](docs/pnoa.md).
 
 - Endpoint `https://www.ign.es/wmts/pnoa-ma` (KVP only), layer `OI.OrthoimageCoverage`, style `default`, JPEG, tile matrix set `GoogleMapsCompatible` (EPSG:3857, 256 px). URL: `…/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`. CORS `*`, cached a year by the browser.
-- Licence CC BY 4.0 scne.es. While a photo is on screen the credits add `PNOA cedido por © Instituto Geográfico Nacional de España` (`lang="es"`); hidden when no photo shows.
+- Licence CC BY 4.0 scne.es. While a photo is on screen the credits add `PNOA 2024 CC-BY 4.0 scne.es · © Instituto Geográfico Nacional de España / CNIG` (`lang="es"`); hidden when no photo shows.
 - Zoom per terrain tile: texels no larger than the tile's mesh spacing nor a screen pixel at its distance, capped at z18 (≈ 0.44 m/px) and at a 6 × 6 grid of WMTS tiles, with hysteresis; zooms drop globally if the visible set would not fit the cache. A loaded coarser parent is drawn while the wanted zoom loads.
 - French side: the olive/khaki placeholder (large flat olive blocks, black border line) is detected per tile and becomes zero coverage, feathered over 16 px; the IGN France photo fills it (below), and the stylised relief shows only where neither service has a photo. Failures retry with back-off (2 s, 8 s, 30 s, then 15 min) and a breaker pauses fetching after 8 failures in a row.
-- Cache: one texture array, 64 MiB (32 MiB on weak GPUs or narrow screens), at most 256 tiles, LRU, never evicting a tile drawn this frame; 6 requests in flight, stale ones aborted.
+- The texture cache uses 64 MiB (32 MiB on weak GPUs or narrow screens). It reserves slots for visible requests first, then protects nearby transition images. Hidden terrain releases its slots. Six requests can run at once, and camera movement cancels obsolete requests.
 
 ## Orthophotos IGN France (US-17b)
 
-North of the border PNOA has only a placeholder; there the terrain takes the IGN France orthophotos (BD ORTHO, « Photographies aériennes »), also fetched **at run time by the browser**. Details in [`docs/ign-france.md`](docs/ign-france.md).
+North of the border, IGN France orthophotos (BD ORTHO) fill gaps in PNOA coverage. A provisional layer can reload both images when the player returns after an interrupted request. Details in [`docs/ign-france.md`](docs/ign-france.md).
 
 - Endpoint `https://data.geopf.fr/wmts` (KVP), layer `ORTHOIMAGERY.ORTHOPHOTOS`, style `normal`, JPEG, tile matrix set `PM_0_19`: the same Web Mercator grid as PNOA's `GoogleMapsCompatible`, so one (z, col, row) is the same ground in both. CORS `*`. Requested only for tiles reaching north of 42.66° N, at the zoom PNOA uses (≤ z18).
 - Outside its coverage the service answers 404 (« no French photo », not a failure); outside France but inside its coverage it draws pure white, detected per tile (whole-white tiles, or large edge-connected pure-white areas cut by a straight line; snowfields keep their photo).
 - Border rule: **PNOA wins wherever it has photo**, IGN France fills only what PNOA lacks (`w_fr = cov_fr × (1 − cov_pnoa)`), composited on the CPU into the tile's one texture layer; the PNOA 16 px feather softens the seam.
 - Separate retries and breaker: IGN France failures or 404s never pause PNOA. If IGN France is down, the French side shows the relief as before.
-- Licence Ouverte / Open Licence Etalab 2.0. While a French photo is on screen the credits add `© IGN – Photographies aériennes` (`#credit-ign-fr`, `lang="fr"`). `window.pyren3dOrthoInfo()` adds `frenchLoaded`, `frenchNoData`, `frenchFailed`, `frenchOnScreen`, ….
+- Licence Ouverte / Open Licence Etalab 2.0. While a French photo is on screen the credits add `BD ORTHO® © IGN France · Révision du 21/12/2026 · Licence Ouverte 2.0` (`#credit-ign-fr`, `lang="fr"`). `window.pyren3dOrthoInfo()` adds `frenchLoaded`, `frenchNoData`, `frenchFailed`, `frenchOnScreen`, ….
 
 ## Végétation et rochers (US-21)
 

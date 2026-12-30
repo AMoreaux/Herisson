@@ -3,7 +3,8 @@
 //! fetches behind them. On the French side (US-17b) the IGN France tile of
 //! the same key is fetched too and composited into the same layer.
 //!
-//! Tiles come from the IGN Spain WMTS at run time (`fetch` with an
+//! Tiles come from immutable JPEG ranges on CloudFront, with the original
+//! WMTS endpoints as fallback (`fetch` with an
 //! `AbortController`, at most `MAX_IN_FLIGHT` at once), are decoded with
 //! `createImageBitmap`, read back through a 2D canvas, checked for the French
 //! "no data" placeholder (coverage in alpha), mipmapped on the CPU, and
@@ -12,29 +13,31 @@
 //! zoom, and what to evict are decided in `pyren3d_terrain::ortho`.
 //!
 //! IGN France (`pyren3d_terrain::ortho_fr`): only gaps in decoded PNOA tiles
-//! reaching the French strip trigger a request to `data.geopf.fr`, with its
+//! reaching the French strip trigger a request for French imagery, with its
 //! own pending map and `FetchHealth`, so its 404s and failures never pause
 //! PNOA. A PNOA tile with no-data waits in `staged` for the French answer
 //! (up to `FRENCH_WAIT_MS`, then it is shown alone and recomposited when the
 //! French tile comes), and the composite (PNOA wins where it has photo)
 //! fills the layer. A PNOA tile without no-data is uploaded at once.
 
+use futures_util::future::{FutureExt, LocalBoxFuture, Shared};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 use pyren3d_terrain::vegetation::photo::{PhotoGridBuilder, PhotoGrids};
 use pyren3d_terrain::vegetation::spec::{PLACEMENT_MAX_ZOOM, PLACEMENT_MIN_ZOOM};
 use pyren3d_terrain::{
     composite_sources, detect_coverage, detect_french_coverage, downsample_rgba,
     french_credit_visible, french_url, mip_count, needs_french, ortho_label_halo, plan_frame,
-    pnoa_credit_visible, resolve_cell, tile_uniform, FetchHealth, FrenchResponse, GpuClass,
-    LocalProjection, OrthoTileUniform, PlanParams, SlotCache, TerrainTileView, TileId, WmtsKey,
-    WmtsRange, TILE_PX,
+    pnoa_credit_visible, tile_uniform, FetchHealth, FrenchResponse, GpuClass, LocalProjection,
+    OrthoTileUniform, PlanParams, SlotCache, TerrainTileView, TileId, WmtsKey, WmtsRange, TILE_PX,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 
 use crate::ortho;
+use crate::ortho_archive::{mirrored_zoom, Archive, Entry, Photo, PhotoHealth, Source};
 
 /// Requests in flight at once.
 const MAX_IN_FLIGHT: usize = 6;
@@ -66,11 +69,15 @@ struct ToClassify {
 /// Rows of classification cells done between two budget checks.
 const CLASSIFY_ROWS: usize = 8;
 
-/// Which WMTS a request went to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Source {
-    Pnoa,
-    French,
+/// CDN failures only temporarily bypass the mirror. They never count against
+/// the WMTS providers and stale requests never trigger a second download.
+#[derive(Default)]
+struct Mirror {
+    index: Option<Shared<LocalBoxFuture<'static, Rc<Archive>>>>,
+    retry_index_at: f64,
+    health: [FetchHealth; 2],
+    loaded: u32,
+    failed: u32,
 }
 
 enum Outcome {
@@ -103,6 +110,7 @@ struct Staged {
 }
 
 thread_local! {
+    static MIRROR: RefCell<Mirror> = RefCell::new(Mirror::default());
     static INBOX: RefCell<Vec<(Source, WmtsKey, u64, Outcome)>> = const { RefCell::new(Vec::new()) };
     static CANVAS: RefCell<Option<web_sys::CanvasRenderingContext2d>> = const { RefCell::new(None) };
 }
@@ -169,7 +177,7 @@ pub struct OrthoGpu {
     fallback: wgpu::BindGroup,
     bindings: HashMap<TileId, TileBinding>,
     cache: SlotCache,
-    health: FetchHealth,
+    health: PhotoHealth,
     /// In flight, with the generation of the request.
     pending: HashMap<WmtsKey, (u64, web_sys::AbortController)>,
     generation: u64,
@@ -191,7 +199,7 @@ pub struct OrthoGpu {
     class: GpuClass,
     /// IGN France requests in flight, and their own failure bookkeeping.
     fr_pending: HashMap<WmtsKey, (u64, web_sys::AbortController)>,
-    fr_health: FetchHealth,
+    fr_health: PhotoHealth,
     staged: HashMap<WmtsKey, Staged>,
     /// Layers whose composite takes some photo from IGN France.
     french_slots: HashSet<WmtsKey>,
@@ -279,7 +287,7 @@ impl OrthoGpu {
             fallback,
             bindings: HashMap::new(),
             cache: SlotCache::new(layers, bytes_per_slot, budget, MAX_ENTRIES),
-            health: FetchHealth::new(),
+            health: PhotoHealth::default(),
             pending: HashMap::new(),
             generation: 0,
             zooms: HashMap::new(),
@@ -296,7 +304,7 @@ impl OrthoGpu {
             photo_on_screen: false,
             class,
             fr_pending: HashMap::new(),
-            fr_health: FetchHealth::new(),
+            fr_health: PhotoHealth::default(),
             staged: HashMap::new(),
             french_slots: HashSet::new(),
             french_on_screen: false,
@@ -362,8 +370,10 @@ impl OrthoGpu {
 
     /// Group 1 of a terrain tile; the disabled one when it has no grid yet.
     pub fn bind_group(&self, id: TileId) -> &wgpu::BindGroup {
+        // An older binding can reference a layer recycled while off screen.
         self.bindings
             .get(&id)
+            .filter(|b| b.last_frame == self.frame_no)
             .map_or(&self.fallback, |b| &b.bind_group)
     }
 
@@ -389,11 +399,12 @@ impl OrthoGpu {
         self.wanted = plan.wanted.len();
         let wanted: HashSet<WmtsKey> = plan.wanted.iter().copied().collect();
 
-        // Grids drawn: a zoom-out keeps the finer grid until the coarser one
-        // is complete, so the relief never flashes through.
-        let mut shown_now = Vec::with_capacity(plan.tiles.len());
+        // A zoom-out keeps its finer grid while the coarser one loads.
+        // Hidden terrain keeps its zoom history but owns no texture layers.
         for tile in &plan.tiles {
             self.zooms.insert(tile.id, tile.zoom);
+        }
+        for tile in plan.visible_tiles() {
             let range = match self.shown.get(&tile.id) {
                 Some(prev) if prev.z > tile.range.z && !self.complete(tile.range, input.now_ms) => {
                     *prev
@@ -401,43 +412,9 @@ impl OrthoGpu {
                 _ => tile.range,
             };
             self.shown.insert(tile.id, range);
-            shown_now.push((tile.id, range, tile.visible));
         }
 
-        // Pinned: everything wanted or drawn this frame, ancestors included.
-        let mut pinned: HashSet<WmtsKey> = wanted.clone();
-        let mut bound: Vec<(TileId, WmtsRange, Vec<pyren3d_terrain::CellBinding>, bool)> =
-            Vec::with_capacity(shown_now.len());
-        let mut photo_on_screen = false;
-        let mut french_on_screen = false;
-        for (id, range, visible) in shown_now {
-            pinned.extend(range.keys());
-            let cells: Vec<_> = range
-                .keys()
-                .map(|key| {
-                    resolve_cell(
-                        key,
-                        &|k| self.cache.get(k).map(|e| (e.layer, e.arrived_s)),
-                        input.now_s,
-                    )
-                })
-                .collect();
-            for cell in &cells {
-                for source in [cell.primary, cell.fallback].into_iter().flatten() {
-                    pinned.insert(source.key);
-                    if visible && self.cache.get(source.key).is_some_and(|e| e.has_photo) {
-                        photo_on_screen = true;
-                    }
-                    if visible && self.french_slots.contains(&source.key) {
-                        french_on_screen = true;
-                    }
-                }
-            }
-            bound.push((id, range, cells, visible));
-        }
-        self.photo_on_screen = photo_on_screen;
-        self.french_on_screen = french_on_screen;
-
+        let pinned = self.cache.upload_pins(&plan, &self.shown, input.now_s);
         let uploads = self.receive(queue, input.now_s, input.now_ms, &pinned);
         self.settle(
             queue,
@@ -448,11 +425,27 @@ impl OrthoGpu {
         );
         self.prune_staged(&wanted, &pinned);
 
-        for (id, range, cells, _) in bound {
-            for cell in &cells {
+        // Uploads can reuse an old transition layer under pressure. Resolve
+        // every visible cell against the final contents of the texture array.
+        let publish = self.frame_no.is_multiple_of(15);
+        let mut fallback = HashSet::new();
+        self.photo_on_screen = false;
+        self.french_on_screen = false;
+        for tile in plan.visible_tiles() {
+            let id = tile.id;
+            let range = self.shown[&id];
+            let mut cells = Vec::with_capacity(range.len());
+            for key in range.keys() {
+                let cell = self.cache.cell(key, input.now_s);
+                if publish && cell.primary.is_some_and(|source| source.dz > 0) {
+                    fallback.insert(key);
+                }
                 for source in [cell.primary, cell.fallback].into_iter().flatten() {
                     self.cache.touch(source.key, self.frame_no);
+                    self.photo_on_screen |= self.cache.get(source.key).is_some_and(|e| e.has_photo);
+                    self.french_on_screen |= self.french_slots.contains(&source.key);
                 }
+                cells.push(cell);
             }
             let Some(view) = input.tiles.iter().find(|t| t.id == id) else {
                 continue;
@@ -507,8 +500,13 @@ impl OrthoGpu {
                     }
                     Source::French
                 } else {
-                    if self.cache.contains(*key)
-                        || self.pending.contains_key(key)
+                    // On returning to a provisional layer whose CPU copy was
+                    // dropped, restart the pair once the French service is ready.
+                    if self.cache.get(*key).is_some_and(|entry| {
+                        !entry.awaiting_french
+                            || self.staged.len() >= MAX_STAGED
+                            || !self.fr_health.can_fetch(*key, input.now_ms)
+                    }) || self.pending.contains_key(key)
                         || !self.health.can_fetch(*key, input.now_ms)
                     {
                         continue;
@@ -537,8 +535,16 @@ impl OrthoGpu {
             self.factor,
             self.photo_on_screen || self.french_on_screen,
         ));
-        if self.frame_no.is_multiple_of(15) {
-            self.publish(input.now_ms);
+        if publish {
+            let missing = wanted
+                .iter()
+                .filter(|&&key| !self.cache.contains(key))
+                .count();
+            let resident_pins = pinned
+                .iter()
+                .filter(|&&key| self.cache.contains(key))
+                .count();
+            self.publish(input.now_ms, missing, resident_pins, fallback.len());
         }
     }
 
@@ -617,7 +623,7 @@ impl OrthoGpu {
                 has_photo,
                 nodata_blocks,
             } => {
-                self.health.record_success(key);
+                self.health.for_key(key).record_success(key);
                 if nodata_blocks > 0 && needs_french(key) {
                     self.staged.insert(
                         key,
@@ -643,7 +649,7 @@ impl OrthoGpu {
             Outcome::Failed(err) => {
                 web_sys::console::warn_1(&format!("orthophoto {key}: {err}").into());
                 self.last_error = Some(err);
-                self.health.record_failure(key, now_ms);
+                self.health.for_key(key).record_failure(key, now_ms);
                 false
             }
             Outcome::NoPhoto | Outcome::Aborted => false,
@@ -663,7 +669,7 @@ impl OrthoGpu {
             Outcome::Loaded {
                 rgba, has_photo, ..
             } => {
-                self.fr_health.record_success(key);
+                self.fr_health.for_key(key).record_success(key);
                 self.fr_loaded += 1;
                 if has_photo {
                     Some(rgba)
@@ -673,14 +679,14 @@ impl OrthoGpu {
                 }
             }
             Outcome::NoPhoto => {
-                self.fr_health.record_success(key);
+                self.fr_health.for_key(key).record_success(key);
                 self.fr_nodata += 1;
                 None
             }
             Outcome::Failed(err) => {
                 web_sys::console::warn_1(&format!("orthophoto IGN France {key}: {err}").into());
                 self.fr_last_error = Some(err);
-                self.fr_health.record_failure(key, now_ms);
+                self.fr_health.for_key(key).record_failure(key, now_ms);
                 return;
             }
             Outcome::Aborted => return,
@@ -759,6 +765,7 @@ impl OrthoGpu {
                 now_s,
                 pinned,
             ) {
+                self.cache.mark_awaiting_french(key);
                 if let Some(staged) = self.staged.get_mut(&key) {
                     staged.uploaded = true;
                 }
@@ -885,14 +892,15 @@ impl OrthoGpu {
         let signal = controller.signal();
         self.generation += 1;
         let generation = self.generation;
-        let (url, pending) = match source {
-            Source::Pnoa => (key.url(), &mut self.pending),
-            Source::French => (french_url(key), &mut self.fr_pending),
+        let pending = match source {
+            Source::Pnoa => &mut self.pending,
+            Source::French => &mut self.fr_pending,
         };
         pending.insert(key, (generation, controller));
         wasm_bindgen_futures::spawn_local(async move {
-            let outcome = match fetch_tile(&url, &signal).await {
-                Ok(mut rgba) => {
+            let outcome = match fetch_tile(source, key, &signal).await {
+                Ok(None) => Outcome::NoPhoto,
+                Ok(Some(mut rgba)) => {
                     let size = TILE_PX as usize;
                     let report = match source {
                         Source::Pnoa => detect_coverage(&mut rgba, size, size),
@@ -918,7 +926,7 @@ impl OrthoGpu {
         });
     }
 
-    fn publish(&self, now_ms: f64) {
+    fn publish(&self, now_ms: f64, missing: usize, pinned: usize, fallback: usize) {
         let mut zooms: Vec<(u8, usize)> = Vec::new();
         for range in self.shown.values() {
             match zooms.iter_mut().find(|(z, _)| *z == range.z) {
@@ -928,7 +936,10 @@ impl OrthoGpu {
         }
         zooms.sort();
         let zooms: Vec<String> = zooms.iter().map(|(z, n)| format!("\"{z}\":{n}")).collect();
+        let (cdn_loaded, cdn_failed) = MIRROR.with_borrow(|m| (m.loaded, m.failed));
         let json = serde_json::json!({
+            "cdnLoaded": cdn_loaded,
+            "cdnFailed": cdn_failed,
             "habillage": ortho::current().stored_value(),
             "factor": self.factor,
             "loaded": self.cache.len(),
@@ -943,6 +954,9 @@ impl OrthoGpu {
             "atlasBytes": self.cache.bytes(),
             "capacity": self.cache.capacity(),
             "wanted": self.wanted,
+            "missing": missing,
+            "pinned": pinned,
+            "fallback": fallback,
             "bias": self.bias,
             "bindings": self.bindings.len(),
             "photoOnScreen": self.photo_on_screen,
@@ -1034,17 +1048,129 @@ impl From<&str> for FetchError {
     }
 }
 
-/// GET, decode, and read back one tile as 256×256 RGBA.
-async fn fetch_tile(url: &str, signal: &web_sys::AbortSignal) -> Result<Vec<u8>, FetchError> {
-    fetch_square(url, signal, TILE_PX).await
+async fn load_archive() -> Rc<Archive> {
+    async fn read() -> Option<Archive> {
+        let url = crate::asset_url("assets/ortho-index.json");
+        let init = web_sys::RequestInit::new();
+        init.set_credentials(web_sys::RequestCredentials::Omit);
+        init.set_signal(Some(&web_sys::AbortSignal::timeout_with_u32(2500)));
+        let response: web_sys::Response =
+            JsFuture::from(web_sys::window()?.fetch_with_str_and_init(&url, &init))
+                .await
+                .ok()?
+                .dyn_into()
+                .ok()?;
+        if !response.ok() {
+            return None;
+        }
+        let json = JsFuture::from(response.text().ok()?)
+            .await
+            .ok()?
+            .as_string()?;
+        serde_json::from_str(&json).ok()
+    }
+    if let Some(archive) = read().await {
+        return Rc::new(archive);
+    }
+    MIRROR.with_borrow_mut(|m| {
+        m.failed += 1;
+        m.retry_index_at = js_sys::Date::now() + 30_000.;
+    });
+    Rc::new(Archive::default())
 }
+
+// All visible requests share one index, independent of camera cancellation.
+// After an outage use WMTS for 30 seconds before trying the index again.
+fn shared_archive() -> Shared<LocalBoxFuture<'static, Rc<Archive>>> {
+    MIRROR.with_borrow_mut(|m| {
+        if m.retry_index_at > 0. && js_sys::Date::now() >= m.retry_index_at {
+            m.index = None;
+            m.retry_index_at = 0.;
+        }
+        m.index
+            .get_or_insert_with(|| load_archive().boxed_local().shared())
+            .clone()
+    })
+}
+
+// Combine the camera cancellation with an independent deadline for each
+// attempt. A timeout must leave the original signal usable for WMTS.
+fn deadline(signal: &web_sys::AbortSignal, ms: u32) -> web_sys::AbortSignal {
+    let timeout = web_sys::AbortSignal::timeout_with_u32(ms);
+    web_sys::AbortSignal::any(&js_sys::Array::of2(signal, &timeout))
+}
+
+async fn fetch_tile(
+    source: Source,
+    key: WmtsKey,
+    signal: &web_sys::AbortSignal,
+) -> Result<Option<Vec<u8>>, FetchError> {
+    let entry = if mirrored_zoom(key) {
+        let archive = shared_archive().await;
+        if signal.aborted() {
+            return Err("annulé".into());
+        }
+        archive.lookup(source, key)
+    } else {
+        Entry::Outside
+    };
+    match entry {
+        Entry::NoPhoto => return Ok(None),
+        Entry::Photo(photo)
+            if MIRROR
+                .with_borrow(|m| m.health[source as usize].can_fetch(key, js_sys::Date::now())) =>
+        {
+            let result =
+                read_square(&photo.url, &deadline(signal, 2500), TILE_PX, Some(&photo)).await;
+            if signal.aborted() {
+                return Err("annulé".into());
+            }
+            if let Ok(pixels) = result {
+                MIRROR.with_borrow_mut(|m| {
+                    m.health[source as usize].record_success(key);
+                    m.loaded += 1;
+                });
+                return Ok(Some(pixels));
+            }
+            MIRROR.with_borrow_mut(|m| {
+                m.health[source as usize].record_failure(key, js_sys::Date::now());
+                m.failed += 1;
+            });
+        }
+        _ => {}
+    }
+    let url = match source {
+        Source::Pnoa => key.url(),
+        Source::French => french_url(key),
+    };
+    fetch_square(&url, &deadline(signal, 10000), TILE_PX)
+        .await
+        .map(Some)
+}
+
 pub(crate) async fn fetch_square(
     url: &str,
     signal: &web_sys::AbortSignal,
     side: u32,
 ) -> Result<Vec<u8>, FetchError> {
+    read_square(url, signal, side, None).await
+}
+
+async fn read_square(
+    url: &str,
+    signal: &web_sys::AbortSignal,
+    side: u32,
+    photo: Option<&Photo>,
+) -> Result<Vec<u8>, FetchError> {
     let window = web_sys::window().ok_or("no window")?;
     let init = web_sys::RequestInit::new();
+    if let Some(photo) = photo {
+        let headers = web_sys::Headers::new().map_err(|e| js_text(&e))?;
+        headers
+            .set("Range", &photo.range())
+            .map_err(|e| js_text(&e))?;
+        init.set_headers_headers(&headers);
+    }
     init.set_signal(Some(signal));
     init.set_mode(web_sys::RequestMode::Cors);
     init.set_credentials(web_sys::RequestCredentials::Omit);
@@ -1054,6 +1180,14 @@ pub(crate) async fn fetch_square(
     let response: web_sys::Response = response
         .dyn_into()
         .map_err(|_| "réponse inattendue".to_string())?;
+    // Reject whole rows before reading the body. An ignored Range could
+    // otherwise decode the first JPEG in the row at unrelated coordinates.
+    if photo.is_some() && response.status() != 206 {
+        if let Some(body) = response.body() {
+            let _ = JsFuture::from(body.cancel()).await;
+        }
+        return Err("plage indisponible".into());
+    }
     if !response.ok() {
         return Err(FetchError {
             status: Some(response.status()),
@@ -1064,6 +1198,9 @@ pub(crate) async fn fetch_square(
         .await
         .map_err(|err| format!("lecture : {}", js_text(&err)))?;
     let blob: web_sys::Blob = blob.dyn_into().map_err(|_| "pas un blob".to_string())?;
+    if photo.is_some_and(|p| blob.size() != f64::from(p.size)) {
+        return Err("plage incomplète".into());
+    }
     let bitmap = JsFuture::from(
         window
             .create_image_bitmap_with_blob(&blob)
@@ -1073,6 +1210,10 @@ pub(crate) async fn fetch_square(
     .map_err(|err| format!("décodage : {}", js_text(&err)))?;
     let bitmap: web_sys::ImageBitmap =
         bitmap.dyn_into().map_err(|_| "pas une image".to_string())?;
+    if photo.is_some() && (bitmap.width() != side || bitmap.height() != side) {
+        bitmap.close();
+        return Err("dimensions inattendues".into());
+    }
     let size = f64::from(side);
     let pixels = CANVAS.with(|slot| -> Result<Vec<u8>, String> {
         let mut slot = slot.borrow_mut();

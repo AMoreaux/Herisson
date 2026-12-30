@@ -1,8 +1,12 @@
 # PNOA orthophotos on the terrain (US-17)
 
-In Réaliste the relief is draped with the IGN Spain PNOA orthophotos. The tiles are fetched
-**at run time by the browser** from the official WMTS: nothing is pre-baked,
-nothing is stored in the repository or in the Vercel deploy. Where there is no
+In Réaliste the relief is draped with IGN Spain imagery. The browser requests
+the Maladeta orthophotos at zooms 13 to 18 from CloudFront. Each image is an
+unmodified JPEG from the official WMTS. The original WMTS serves satellite
+overviews, areas outside the archive and requests that fail on CloudFront.
+See the [publication guide](massif.md#photos-aériennes-de-la-maladeta) for the
+index, the storage budget and the procedure for updating the archive.
+Where there is no
 photo (the service fails or a tile is not loaded yet), the stylised relief
 shading stays, with no holes and soft seams. On the French side, outside PNOA,
 the IGN France orthophotos fill the gap (US-17b, [`ign-france.md`](ign-france.md));
@@ -44,17 +48,17 @@ While a photo contributes to the image (habillage above 0 and at least one
 loaded photo tile on a visible terrain tile), the credits show, in Spanish
 (`lang="es"`):
 
-> PNOA cedido por © Instituto Geográfico Nacional de España
+> PNOA 2024 CC-BY 4.0 scne.es · © Instituto Geográfico Nacional de España / CNIG
 
-It is the official PNOA visualisation wording. It is hidden in « Relief » or
-when no photo is on screen, like the MDT05 credit. The MDT05 formula
-« Obra derivada de » is not used: no derived raster is produced, the tiles are
-shown as served.
+The [official mosaic table](https://pnoa.ign.es/pnoa-imagen/estado-del-proyecto)
+dates Aragón Norte and Cataluña Interior to 2024. The catalogue year applies
+to the archived aerial photographs. No satellite overview is republished.
+The image credit is hidden when no Spanish imagery contributes to the scene.
 
 ## Mapping onto the terrain
 
 The terrain frame is East-Up-North (X east, Y up, Z north) on the
-equirectangular `LocalProjection` centred 0.615° E 42.64° N. Every drawn
+equirectangular `LocalProjection` centred 0.615° E 42.66° N. Every drawn
 terrain tile gets its own group-1 bind group: a uniform and the shared texture
 array. The uniform maps the world position to a pixel of the tile's WMTS grid:
 
@@ -92,8 +96,9 @@ For each drawn terrain tile:
    Nearby tiles can exchange places within a band without exchanging detail
    levels. Shared WMTS images count once. The original zoom targets still
    control hysteresis on the next frame.
-7. Fetch order: nearest visible terrain tile first. Tiles outside the frustum
-   keep what they have but fetch nothing. Nothing is fetched in « Relief ».
+7. Fetch order: nearest visible terrain tile first. The renderer and the cache
+   use the same mesh bounds, including skirts. Hidden tiles retain their zoom
+   history while their texture slots can be reused. Nothing is fetched in « Relief ».
 
 While a cell's own tile is not loaded, the nearest loaded ancestor (up to 5
 zooms coarser) is drawn instead, so a zoom-in shows a coarser photo rather than
@@ -138,17 +143,26 @@ PYREN3D_ORTHO_SAMPLES=/path/to/dir cargo test -p pyren3d-terrain probe_samples_r
 - One `Rgba8Unorm` texture array of 256 px layers with full mip chains (about
   341 KiB per layer). Each layer is a whole texture: with clamp-to-edge and
   linear filtering nothing bleeds between tiles, so no gutter is needed.
-- Byte budget 64 MiB (191 layers) on desktop GPUs, 32 MiB (95 layers) on
+- Byte budget 64 MiB (192 layers) on desktop GPUs, 32 MiB (96 layers) on
   integrated or software renderers and narrow screens; at most 256 entries and
   never more than the device's array-layer limit.
-- Least-recently-used eviction; a layer drawn this frame (or wanted, or a
-  fallback ancestor of a drawn cell) is pinned and never evicted.
-- At most 6 requests in flight (`fetch` with `AbortController`, CORS, no
-  credentials); requests no longer wanted are aborted. At most 4 uploads per
-  frame.
-- Failures retry after 2 s, 8 s and 30 s, then the tile is left to the relief
-  for 15 min. Eight failures in a row pause every fetch for 60 s, so a dead
-  WMTS costs a bounded number of requests and the site stays usable.
+- The cache reserves slots for all requested images, even those still in
+  flight. Visible transitions and coarser ancestors use the remaining slots,
+  nearest first. The least recently used unprotected layer is recycled.
+  The renderer resolves bindings after uploads and ignores bindings from
+  earlier frames. A full cache can therefore replace a blurry ancestor even
+  after a long flight across the map.
+- At most six photo requests run concurrently. At most four uploads occur
+  per frame. Leaving the view aborts the request and its fallback.
+- The first photographic request starts one shared index download. The
+  viewer requests a single HTTP byte range per JPEG. It requires status 206,
+  the indexed length and a decodable 256 × 256 image. On a network error,
+  a rejected response or a 2.5 s timeout it retries via the source WMTS
+  with a separate 10 s deadline. A failed index is retried after 30 s
+  on the next photo request.
+- Failed tiles back off for 2 s, 8 s, 30 s, then 15 min. Eight consecutive
+  failures pause that service for 60 s. The two countries have independent
+  retry state, and WMTS-only overviews cannot pause the hosted photographs.
 
 ## « Style visuel »
 
@@ -176,4 +190,10 @@ Dev hooks:
 - `window.pyren3dOrthoInfo()`: JSON counters (`loaded`, `pending`, `failed`,
   `givenUp`, `paused`, `aborted`, `evictions`, `atlasBytes`, `capacity`,
   `wanted`, `bias`, `noDataTiles`, `photoOnScreen`, `factor`, `zooms` histogram
-  of the drawn grids, `lastError`…), refreshed every 15 frames.
+  of recent grids, `lastError`…), refreshed every 15 frames.
+- In a stationary view with all images available, `missing` (requested keys
+  absent from the GPU) and `fallback` (visible keys using an ancestor) should
+  both return to zero. `pinned` counts resident protected slots. `cdnLoaded`
+  and `cdnFailed` count successful JPEG reads and failed CDN attempts,
+  including index failures. Confirm `cdnLoaded` rises and no French requests
+  remain pending after crossing the border.

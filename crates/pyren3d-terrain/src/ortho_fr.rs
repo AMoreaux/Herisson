@@ -1,7 +1,7 @@
 //! IGN France orthophotos on the French side (US-17b): the pure part.
 //!
 //! PNOA (`ortho.rs`) has an olive placeholder north of the border. There the
-//! viewer also fetches the IGN France WMTS (`ORTHOIMAGERY.ORTHOPHOTOS`,
+//! viewer also uses JPEGs from the IGN France WMTS (`ORTHOIMAGERY.ORTHOPHOTOS`,
 //! « Photographies aériennes », tile matrix set `PM_0_19`). `PM_0_19` is the
 //! same Web Mercator grid as PNOA's `GoogleMapsCompatible`: one `WmtsKey`
 //! names the same ground in both services, so the two images of a key are
@@ -22,7 +22,8 @@ pub const FR_WMTS_LAYER: &str = "ORTHOIMAGERY.ORTHOPHOTOS";
 pub const FR_WMTS_STYLE: &str = "normal";
 pub const FR_WMTS_MATRIX_SET: &str = "PM_0_19";
 /// Credit line shown while a French photo is visible (Licence Ouverte 2.0).
-pub const ATTRIBUTION_IGN_FR: &str = "© IGN – Photographies aériennes";
+pub const ATTRIBUTION_IGN_FR: &str =
+    "BD ORTHO® © IGN France · Révision du 21/12/2026 · Licence Ouverte 2.0";
 
 /// Only tiles reaching north of this latitude are asked of IGN France. PNOA
 /// has photo up to about 42.707° N in the terrain root and IGN France only
