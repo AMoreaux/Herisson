@@ -684,10 +684,36 @@ test("la ceinture et les fixations rapides montrent tous les objets sans doubler
   const s = { adventure: true, free: true, quick: { equipment: { items, hands: [null, null] } } };
   const actions = () => Object.values(quickActions(s, []));
   assert.deepEqual(actions().map(a => [a.itemId, a.kind]), [
-    ["bar", "eat"], ["mix", "inspect"], ["watch", "inspect"], ["poles", "inspect"], ["axe", "inspect"],
+    ["bar", "eat"], ["mix", "inspect"], ["watch", "inspect"], ["poles", "poles"], ["axe", "inspect"],
   ]);
   for (const item of items) item.quick = false;
   assert.deepEqual(actions(), []);
+});
+
+test("les bâtons gardent leur raccourci en main et exigent deux mains libres pour sortir", () => {
+  const pair = { id: "kiprun", name: "Kiprun Trail", kind: "poles", slot: "strap", quick: true, qty: 1 };
+  const equipment = { items: [{ id: "gel", kind: "food", slot: "waist", quick: true, qty: 1 }, pair], hands: [null, null] };
+  const state = { adventure: true, free: true, quick: { equipment } };
+  const actions = () => Object.values(quickActions(state, []));
+  const shortcut = () => actions()[1];
+  assert.equal(shortcut().badge, "Sortir");
+  assert.match(shortcut().label, /Sortir les bâtons · Kiprun Trail/);
+  equipment.hands[0] = "flask";
+  assert.equal(shortcut().enabled, false);
+  assert.match(shortcut().handBlocked, /deux mains/);
+
+  Object.assign(pair, { slot: "hand", quick: false });
+  equipment.hands = [pair.id, pair.id];
+  assert.equal(shortcut().badge, "Ranger");
+  assert.equal(shortcut().enabled, true);
+  state.quick.busy = true;
+  assert.equal(shortcut().enabled, false);
+  state.quick.busy = false;
+  equipment.handActivity = "En appui";
+  pair.moveError = "Attends la fin du passage.";
+  assert.equal(shortcut().handBlocked, pair.moveError);
+  pair.slot = "bag";
+  assert.deepEqual(actions().map(a => a.itemId), ["gel"]);
 });
 
 test("une purée en main et deux en poche restent visibles sans compter le fond du sac", () => {

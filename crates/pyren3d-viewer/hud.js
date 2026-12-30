@@ -286,6 +286,15 @@ export function quickActions(s, buttons) {
     const { fill, cup, equipment } = s.quick;
     let flask = 0, index = 0;
     for (const { item, slot, qty } of pocketItems(equipment?.items || [])) {
+      const base = slot === "pocket" ? "flask-" + (++flask) : slot === "flaskright" ? "flask-2" : slot;
+      const id = actions[base] ? base + "-" + index : base;
+      const key = "34567890"[index++];
+      if (item.kind === "poles") {
+        const badge = item.slot === "hand" ? "Ranger" : "Sortir";
+        add(id, item, { kind: "poles", key, badge, label: badge + " les bâtons · " + item.name });
+        Object.assign(actions[id], { itemId: item.id, item });
+        continue;
+      }
       const bottle = item.kind === "bottle";
       const kind = bottle ? "drink" : item.kind === "food" && !item.powder ? "eat" : item.kind === "battery" ? "battery"
         : item.id === "couverture" ? "blanket" : "inspect";
@@ -294,11 +303,9 @@ export function quickActions(s, buttons) {
       const risk = bottle && item.waterMl && item.untreated ? " · Risque de nausée" : "";
       const battery = kind === "battery" && batteryImpact(item, equipment.items);
       const amount = bottle ? item.waterMl ? num(item.waterMl) + " ml" : "Vide" : "×" + qty;
-      const base = slot === "pocket" ? "flask-" + (++flask) : slot === "flaskright" ? "flask-2" : slot;
-      const id = actions[base] ? base + "-" + index : base;
       const empty = bottle && !item.waterMl;
       add(id, item, {
-        kind, key: "34567890"[index++], art: bottle ? "water" : "food",
+        kind, key, art: bottle ? "water" : "food",
         badge: amount + risk + (battery?.badge ? " · " + battery.badge : ""),
         label: (empty ? "" : verb + " · ") + item.name + " · " + amount + risk + (battery ? " · " + battery.text : ""),
         reason: empty && item.name + " vide",
@@ -314,7 +321,10 @@ export function quickActions(s, buttons) {
       reason: !fill.allowed && "Emporte une flasque filtrante pour utiliser cette source",
     });
     for (const slot of Object.values(actions)) {
-      const reason = slot.item?.handError || equipment?.handErrors?.[slot.kind];
+      const reason = slot.kind === "poles"
+        ? slot.item.moveError || (equipment.handActivity && "Attends la fin du passage.") ||
+          (slot.item.slot !== "hand" && equipment.hands?.some(Boolean) && "Libère tes deux mains.")
+        : slot.item?.handError || equipment?.handErrors?.[slot.kind];
       if (!slot.enabled || !reason || slot.kind === "inspect") continue;
       slot.enabled = false;
       slot.handBlocked = reason;
@@ -1220,7 +1230,8 @@ function init() {
          (slot.kind === "drink" && current?.water <= -1000 && !s.vitals.dilution)));
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
       // Even an empty flask can be picked up. runQuick still guards drinking.
-      const portable = slot.item?.slots?.includes("hand") && !s.quick.busy && !s.paused && !s.quick.equipment.handActivity;
+      const portable = slot.item?.slots?.includes("hand") && !(slot.kind === "poles" && slot.item.slot === "hand")
+        && !s.quick.busy && !s.paused && !s.quick.equipment.handActivity;
       button.toggleAttribute("data-portable", !!portable);
       button.toggleAttribute("disabled", !slot.enabled && !slot.handBlocked && !portable);
       button.toggleAttribute("data-hand-lock", !!slot.handBlocked);
@@ -1252,6 +1263,7 @@ function init() {
     if (live.adventure) {
       if (hands.menu.open) return;
       try {
+        if (slot.kind === "poles") return hands.togglePoles(slot.item);
         if (slot.kind === "inspect") return hands.inspect(by("rh-quick-" + action.slice(6)), slot.itemId);
         const refill = slot.kind === "fill" && refillPlan(adventureCommand);
         if (refill?.impact) {
