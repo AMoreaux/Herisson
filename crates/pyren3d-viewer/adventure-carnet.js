@@ -7,7 +7,7 @@ import { refuge } from "./adventure-services.js";
 import { awakening } from "./adventure-night.js";
 import { wardrobe } from "./adventure-wardrobe.js";
 import { esc } from "./course.js";
-import { challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
+import { ascentAtRisk, ascentLeft, ascentRule, challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
 import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
 import { art, daylightMargin, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
@@ -549,7 +549,10 @@ function training(t, skills = []) {
 function returnWarning(s) {
   const target = trackedExpedition(s);
   const bonus = s.journey.pendingReturn;
-  return (bonus ? note("Secours ou décès · prime de retour annulée (" + drops(bonus) + ").") : "") +
+  const ascent = ascentAtRisk(s.status);
+  return (s.journey.pin === "dplus1500" ? `<p class="av-note" ${ascent ? "" : "hidden"}>
+    <b data-ascent-risk>${ascent}</b> · En cas de secours ou de décès, le défi repartira à zéro. Ton D+ total restera acquis.</p>` : "") +
+    (bonus ? note("Secours ou décès · prime de retour annulée (" + drops(bonus) + ").") : "") +
     (target ? note("Secours ou décès · fin de l’expédition vers " + target + ".") : "") +
     (s.status?.traverse ? note("La traversée pourra continuer hors classement.") : "");
 }
@@ -921,7 +924,7 @@ export function suggestChallenge(s, status = s?.status) {
   const quests = challenges(s);
   const climb = quests.find(q => q.id === "dplus1500");
   if (climb && status.climbed >= 1000 && status.climbed < 1500 && status.light >= 0.55) return {
-    ...climb, hint: "Avant la nuit · Vérifie tes réserves et le temps de retour.",
+    ...climb, hint: "Vérifie tes réserves et le temps de retour.",
     action: status.room ? ["pin", "Démarrer", climb.id] : ["pack", "Vérifier mon sac"],
   };
   if (!s.ambition && earned("3 km") && earned("500 m D+") && !earned("Premier sommet")) return {
@@ -949,8 +952,8 @@ function objectives(s) {
   const site = status.objective;
   const target = quests.find(q => q.id === j.pin) || (!site?.id || site.id === j.pin ? site : null);
   const climbed = status.climbed ?? s.ascent ?? 0;
-  const ascent = `<progress data-ascent aria-label="Dénivelé avant la nuit" max="1500" value="${climbed}"></progress>
-    <small data-ascent-left>Encore ${num(Math.max(0, 1500 - climbed))} m D+</small>`;
+  const ascent = `<progress data-ascent aria-label="Dénivelé de l’étape" max="1500" value="${climbed}"></progress>
+    <small data-ascent-left>${ascentLeft(climbed)}</small>${note(ascentRule)}`;
   const mainGoal = !!(j.pin && target);
   const primarySummit = !mainGoal && s.ambition && !s.ambition.done;
   const choice = suggestChallenge(s);

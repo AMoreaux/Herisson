@@ -649,7 +649,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
 
-Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédition active, ton sommet personnel prend cette place s’il reste à atteindre. Au début de l’aventure, le carnet te guide vers le premier refuge. Le défi des 1 500 m de D+ indique ce qu’il reste à monter.
+Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédition active, ton sommet personnel prend cette place s’il reste à atteindre. Au début de l’aventure, le carnet te guide vers le premier refuge. Pour le défi des **1 500 m de D+**, le bouton **Objectif · avant de dormir** affiche ta progression. Le carnet indique ce qu’il reste à monter et ce qui remet le compteur à zéro.
 
 Après le tutoriel ou en exploration libre, touche **Objectif** sur le terrain pour retrouver cette page. Le bouton rappelle l’expédition, le retour au refuge après un sommet, le trajet suivi ou la prochaine étape de ta progression. Il laisse la place au guide, aux passages techniques et à la carte en grand.
 
@@ -1035,7 +1035,27 @@ La mention **Expéditions au refuge** accompagne la suggestion de rejoindre le p
 
 Depuis **Carnet > Journal**, **Terminer et voir le bilan** clôt aussi une sortie en pause. Le bilan s’ouvre sur la dernière sortie. Tu peux rester au refuge et conserver ton expédition.
 
-Changer de trajet, entrer au refuge ou faire une sieste conserve la sortie et l’expédition. Une nuit complète clôt la sortie et garde la quête. Les secours interrompent la sortie et annulent une expédition vers un lieu. Les défis conservent leurs propres conditions. Les 1 500 m de montée doivent être cumulés avant la nuit ou les secours, indépendamment de l’enregistrement. Terminer et recommencer une sortie ne donne ni récupération ni nouvelle prime. La sauvegarde conserve aussi une pause d’enregistrement. Les anciennes parties reprennent en exploration avec leur éventuel objectif.
+Changer de trajet, entrer au refuge ou faire une sieste conserve la sortie et l’expédition. Une nuit complète clôt la sortie et garde la quête. Les secours interrompent la sortie et annulent une expédition vers un lieu. Terminer et recommencer une sortie ne donne ni récupération ni nouvelle prime. La sauvegarde conserve aussi une pause d’enregistrement. Les anciennes parties reprennent en exploration avec leur éventuel objectif.
+
+Le défi des **1 500 m de D+** se fait en une seule étape, indépendamment de l’enregistrement. Une nuit au refuge, même de 4 h, une nuit au bivouac ou une intervention des secours ouvre une nouvelle étape. Le défi reste actif et son compteur repart à zéro. Ton D+ total reste acquis. La tombée de la nuit et la sieste conservent ta progression.
+
+Si tu as déjà commencé à monter pour ce défi, le jeu te rappelle ton D+ avant de lancer une nuit, demi-pension comprise. Choisis **Annuler** pour garder ta progression ou **Dormir quand même** pour terminer l’étape. L’écran **SOS** signale aussi la remise à zéro avant l’appel, sans ajouter de confirmation pendant le décompte de détresse.
+
+### Avant de confirmer une décision
+
+Quand plusieurs conséquences s’appliquent à la même action, le jeu les regroupe. **Annuler** laisse la partie en l’état. Le décompte des secours passe toujours en priorité.
+
+- **Dormir au refuge ou au bivouac** termine l’étape. Le rappel du défi D+ apparaît dès que tu as commencé à monter. Pour éviter une confirmation après quelques pas, les exploits automatiques encore accessibles apparaissent à partir de la moitié de chaque seuil. Par exemple, à 27 km et 1 800 m de D+, tu vois les deux compteurs de l’exploit de 30 km et 2 000 m. Les exploits déjà obtenus restent acquis.
+- **Abandonner ou remplacer l’objectif** d’un lieu remet à zéro l’effort pris en compte pour sa prime. Le jeu indique la distance et le D+ depuis le choix du lieu. Abandonner le défi D+ conserve le dénivelé de l’étape, mais il faudra activer le défi avant de franchir 1 500 m. Pour l’isard, le défi doit être actif dès la première observation.
+- **Se désencorder ou quitter le groupe** pendant une traversée vérifiée en cordée fait perdre le classement collectif, même si vous vous réencordez. L’avertissement dépend du dernier état confirmé par le serveur. **Abandonner la traversée** rappelle le nombre d’étapes et, si la tentative peut encore être classée, le chrono en cours.
+- **Remplir sans traiter** peut rendre non potable l’eau déjà présente dans les flasques entamées. Vérifie la quantité indiquée avant de mélanger. Une flasque pleine conserve son eau.
+
+Certaines informations apparaissent directement près de la commande, sans interrompre ton geste.
+
+- **Effort**. Si les 10 ou 21 km sans dépasser la Z2 sont encore accessibles, le réglage de l’intensité rappelle la limite. En marchant, un message signale l’approche de la Z3 à deux points de pourcentage de la réserve cardiaque du seuil. Une montée rapide peut franchir la limite entre deux relevés.
+- **Sieste**. Quand une série continue en Z2 est en cours, tu vois sa durée avant de te reposer. La première seconde à l’arrêt peut déjà interrompre la série. La distance et le D+ de l’étape restent acquis.
+- **Batterie et boisson**. Remplacer la batterie consomme un rechange entier et sacrifie la charge restante. Ajouter de la poudre consomme une dose immédiatement, même dans une flasque vide.
+- **Parapente**. Avant de décoller, le jeu rappelle qu’à l’atterrissage, le chrono à pied s’arrête et la sortie mixte ne compte plus pour les records d’endurance.
 
 ## Partir en groupe
 

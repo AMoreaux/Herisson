@@ -952,6 +952,100 @@ fn expedition_prices_use_effort_and_require_an_iconic_peak_for_the_top_tier() {
 }
 
 #[test]
+fn stage_goal_progress_follows_awards_but_never_changes_a_save() {
+    let mut run = new();
+    let mut j = Journey::default();
+    j.outing.peak_zone = 2;
+    j.outing.z2_s = 899;
+    run.rt.session.distance_m = 9999.9;
+    run.rt.session.ascent_m = 999.9;
+    j.effort_awards(&run);
+    let saved = json!(j);
+    let mut book = json!({});
+    j.add_goal_progress(&mut book);
+    let hud = |j: &Journey| {
+        let mut status = json!({});
+        j.add_z2_progress(&mut status);
+        status
+    };
+    assert_eq!(
+        hud(&j),
+        json!({"z2S":899,"z2TargetS":900,"z2DistanceM":10000})
+    );
+    assert_eq!(book["stageGoals"].as_array().unwrap().len(), 7);
+    assert_eq!(saved, json!(j));
+    run.rt.session.distance_m = 10000.;
+    run.rt.session.ascent_m = 1000.;
+    j.outing.z2_s = 900;
+    j.effort_awards(&run);
+    j.add_goal_progress(&mut book);
+    assert_eq!(
+        hud(&j),
+        json!({"z2S":900,"z2TargetS":3600,"z2DistanceM":21000})
+    );
+    assert_eq!(
+        book["stageGoals"],
+        json!([
+            {"title":"1 h en Z2 en une sortie","z2S":3600},
+            {"title":"21 km sans dépasser Z2","distanceM":21000,"maxZone":2},
+            {"title":"2 500 m D+ en une sortie","ascentM":2500},
+            {"title":"30 km et 2 000 m D+ en une sortie","distanceM":30000,"ascentM":2000}
+        ])
+    );
+    j.outing.peak_zone = 3;
+    j.outing.z2_s = 3600;
+    run.rt.session.distance_m = 30000.;
+    run.rt.session.ascent_m = 2500.;
+    j.effort_awards(&run);
+    j.add_goal_progress(&mut book);
+    assert_eq!(book["stageGoals"], json!([]));
+    assert!(!j.earned("21 km sans dépasser Z2"));
+    assert_eq!(hud(&j), json!({"z2S":3600}));
+    j.begin_rest("nap", true).unwrap();
+    assert_eq!(hud(&j), json!({"z2S":0}));
+    assert!(j.rest_frame(&mut run, 30.));
+    assert_eq!(hud(&j), json!({"z2S":0}));
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    assert_eq!(hud(&j), json!({"z2S":0,"z2DistanceM":21000}));
+}
+
+#[test]
+fn expedition_progress_follows_the_selected_site_across_nights() {
+    let mut run = new();
+    let mut j = Journey {
+        distance_m: 12000.,
+        ascent_m: 800.,
+        ..Journey::default()
+    };
+    assert!(j.pin("peak"));
+    j.distance_m += 1000.;
+    j.ascent_m += 120.;
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    let (mut j, _) = reload(&j, &run);
+    assert!(j.pin("peak"));
+    let mut book = json!({});
+    j.add_goal_progress(&mut book);
+    assert_eq!(
+        book["expeditionProgress"],
+        json!({"distanceM":1000., "ascentM":120.})
+    );
+    assert_eq!(j.expedition_bonus("peak", 0., 0., false).1, 40);
+    assert!(j.pin("lake"));
+    j.add_goal_progress(&mut book);
+    assert_eq!(
+        book["expeditionProgress"],
+        json!({"distanceM":0., "ascentM":0.})
+    );
+    for id in ["isard", "dplus1500", ""] {
+        assert!(j.pin(id));
+        j.add_goal_progress(&mut book);
+        assert_eq!(book["expeditionProgress"], Value::Null);
+    }
+}
+
+#[test]
 fn expedition_tracks_only_the_selected_destination_across_saves_and_rescue() {
     let run = new();
     let mut j = Journey {

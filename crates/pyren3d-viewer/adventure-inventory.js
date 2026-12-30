@@ -1,7 +1,8 @@
 import { equipment, contentsLabel, replacementIssues, selectedCargo } from "./adventure-equipment.js";
 import { illustratedRunner, outfit } from "./adventure-outfit.js";
 import { bagLabel, storagePanel, zoneLabel } from "./adventure-storage.js";
-import { acceptsDose, acceptsTablet, dilution, sequenceEditor } from "./adventure-sequence.js";
+import { acceptsDose, acceptsTablet, batteryImpact, dilution, powderImpact, sequenceEditor } from "./adventure-sequence.js";
+import { impactNote, napImpact } from "./adventure-alerts.js";
 import { bothHands, dropChoices, storageLabels } from "./adventure-drag.js";
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
@@ -521,7 +522,11 @@ function savedItinerary(s) {
   const { saved, places, result, confirm } = s.stages;
   const { ids, completed } = saved.plan;
   if (confirm && saved.plan.traverse && completed < ids.length)
-    return note("Abandonner la traversée ? Tes visites, tes records et ta sortie restent enregistrés.") +
+    return "<h3>Abandonner la traversée ?</h3>" +
+      row("Étapes validées", completed + " / " + ids.length) +
+      row("Marche en jeu", saved.elapsed == null ? "Hors classement · Secours" : clock(saved.elapsed)) +
+      impactNote("Tu devras repartir de la première étape." + (saved.elapsed == null ? "" : " Ce chrono ne sera pas classé.")) +
+      note("Tes visites, tes records et ta sortie restent enregistrés.") +
       actions(button("plan-cancel", "Annuler"), button("plan-clear", "Abandonner"));
   if (confirm) return note("Effacer ce plan, ses prévisions et ses bilans ? Tes visites et ton guidage restent inchangés.") +
     actions(button("plan-cancel", "Annuler"), button("plan-clear", "Effacer le plan"));
@@ -703,12 +708,13 @@ function campRest(s, camp) {
   const night = sleepWalkS > 0
     ? wait(sleepWalkS, "la prochaine nuit")
     : (s.night ? sleepDetails(s.night, true) : "") +
-      note("Dormir termine l’étape. Le froid peut persister au réveil.") +
+      note("Dormir termine l’étape et remet ses défis à zéro. Le froid peut persister au réveil.") +
       note("Pour le petit déjeuner au réveil, prévois une ration Café et tartines, un réchaud, du gaz et un allumage.");
   const nap = napWalkS === null ? note("Sieste déjà prise pendant cette étape.")
     : napWalkS > 0 ? wait(napWalkS, "la sieste")
     : napWalkS === 0 ? note("La sieste repose le mental selon le confort du bivouac, sans terminer l’étape.") : "";
   return row(camp.name, stage ? "Étape " + stage : "Abri installé") + night + nap +
+    (napWalkS === 0 ? impactNote(napImpact(s.status)) : "") +
     actions(sleepWalkS > 0 ? "" : main("camp-sleep", "Dormir · 2 min", camp.id),
       napWalkS === 0 ? button("camp-nap", "Sieste · 30 s", camp.id) : "",
       button("fold", "Replier l’abri", camp.id));
@@ -856,19 +862,21 @@ function addToWater(id, bottle, label) {
 function additions(item, pack, origin) {
   const carried = pack.items.filter(i => i.qty);
   const ops = [];
+  const mixes = [];
   if (item.kind === "food") {
     const ml = dilution(item);
     if (!ml) return [main("eat", (item.slot === "bag" ? "Sortir et manger" : "Manger") + origin, item.id)];
     for (const b of carried.filter(b => acceptsDose(b, ml)))
-      ops.push(addToWater(item.id, b, "Ajouter à " + b.name + " · " + (b.waterMl ? num(b.waterMl) + " ml" : "vide")));
-    if (!ops.length) ops.push(note("Il faut un contenant de " + num(ml) + " ml minimum sans boisson préparée."));
+      mixes.push(addToWater(item.id, b, "Ajouter à " + b.name + " · " + (b.waterMl ? num(b.waterMl) + " ml" : "vide")));
+    if (!mixes.length) ops.push(note("Il faut un contenant de " + num(ml) + " ml minimum sans boisson préparée."));
   }
   if (item.kind === "bottle") {
     if (acceptsTablet(item, pack))
       ops.push(addToWater("pastille-eau", item, "Ajouter une pastille de purification"));
     for (const powder of carried.filter(i => i.kind === "food" && dilution(i) > 0 && acceptsDose(item, dilution(i))))
-      ops.push(addToWater(powder.id, item, "Ajouter " + powder.name));
+      mixes.push(addToWater(powder.id, item, "Ajouter " + powder.name));
   }
+  if (mixes.length) ops.push(impactNote(powderImpact), ...mixes);
   // Drinking through a hose or from a held flask may still be possible.
   // Only mixing and treating water share the refill gesture's hand check.
   if (ops.length && pack.handErrors?.fill) return [note("Préparation indisponible. " + pack.handErrors.fill)];
@@ -876,6 +884,37 @@ function additions(item, pack, origin) {
 }
 
 const canRefill = i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl;
+
+// Pack::fill_at_source changes the water quality of each topped-up container.
+// Full bottles and ones with a tablet waiting for water keep their protection.
+export function refillImpact(s) {
+  if (s.here?.guarded || !s.filteredSource || s.hasFilter || s.pack.tablets) return;
+  const clean = s.pack.items.filter(i => canRefill(i) && i.waterMl && !i.untreated && !i.pendingTablet);
+  if (!clean.length) return;
+  const ml = clean.reduce((sum, i) => sum + i.waterMl, 0);
+  return {
+    key: JSON.stringify([s.trip, s.water, clean.map(i => [i.id, i.waterMl])]),
+    title: "Remplir sans traiter ?",
+    lines: [
+      "Tu mélangeras " + num(ml) + " ml d’eau potable à de l’eau non traitée.",
+      "Tout le mélange sera non traité. Tu risques des nausées en le buvant.",
+    ],
+    confirm: "Remplir quand même",
+  };
+}
+
+// Walking and freeing a hand can both outlast the initial inventory snapshot.
+export function refillPlan(command) {
+  const read = () => refillImpact(command("info", { view: "pack" }));
+  const impact = read();
+  return {
+    impact,
+    verify() {
+      if (read()?.key !== impact?.key)
+        throw Error("Le point d’eau ou le contenu du sac a changé. Vérifie le remplissage.");
+    },
+  };
+}
 
 // An item can span several pockets. Only the portion previews know which
 // hand to free and how long retrieving the selected portion takes.
@@ -904,6 +943,7 @@ function useItem(i, s, reserve, stow) {
     if (i.accessible !== false && i.id === "couverture" && !s.status?.cold?.blanket)
       ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
     if (i.retrieveS) ops.push(note("Retirer et remettre le sac · " + i.retrieveS + " s de jeu"));
+    if (i.kind === "battery") ops.push(impactNote(batteryImpact(i, s.pack.items)?.text));
     if (i.accessible === false && (["food", "bottle", "battery", "lamp"].includes(i.kind) || i.id === "couverture")) {
       const usable = i.kind === "food" && !dilution(i) ||
         i.kind === "bottle" && i.waterMl || i.kind === "battery" || i.id === "couverture";

@@ -127,10 +127,11 @@ test("Les passages en paroi restent distincts des sorties et des traces GPS", ()
 });
 
 test("une seule quête principale, même avec un sommet personnel et un défi", () => {
-  const state = { status: { climbed: 620 }, ambition: { name: "Aneto" }, journey: { pin: "dplus1500" } };
+  const state = { status: { climbed: 620.9 }, ambition: { name: "Aneto" }, journey: { pin: "dplus1500" } };
   const page = renderBook("book", state);
   assert.equal(page.match(/Quête principale/g).length, 1);
   assert.match(page, /Quête principale.*Cumuler.*Encore 880 m D\+.*Mon sommet.*Aneto/s);
+  assert.match(page, /nuit au refuge ou au bivouac.*à zéro.*secours.*sieste/);
   state.journey.pin = "";
   assert.match(renderBook("book", state), /Quête principale.*Aneto.*Défis secondaires.*880 m D\+/s);
 });

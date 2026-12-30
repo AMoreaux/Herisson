@@ -1080,6 +1080,17 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 .av-kits h3 { overflow-wrap: anywhere; }
 .av-kits .av-line { font-size: 13px; }
 .av-kit-confirm[open] { --pad: 18px; height: fit-content; }
+.av-impact {
+  display: block;
+  margin-block: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ffbf8a;
+  overflow-wrap: anywhere;
+}
+#av-impact-detail p { margin: 0; }
+#av-impact-detail p + p { margin-top: 6px; }
+#av-impact-detail .av-kit-transfer p:first-child { color: #ffbf8a; font-weight: 700; }
 .av-kit-transfer {
   margin-block: 10px;
   padding: 10px 12px;

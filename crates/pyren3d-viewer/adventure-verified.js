@@ -273,6 +273,13 @@ export function tracking({
 }
 
 let live, interval, render;
+
+// The party size alone cannot tell a personal crossing from a verified one.
+export function verifiedTraverseTeam(avatar) {
+  if (!live || live.avatar !== avatar || live.owner !== accountId()) return 0;
+  return live.status().row?.display?.traverseTeam ?? 0;
+}
+
 function redraw() {
   const box = document.querySelector("#av-quick");
   if (box) {

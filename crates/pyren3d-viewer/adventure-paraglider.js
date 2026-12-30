@@ -181,8 +181,8 @@ export function mountParaglider(command, school = null) {
           <p>Le secours (R) s’ouvre en trois secondes et te laisse dériver. Un posé brutal peut te blesser ou nécessiter une évacuation.</p>
           <p>Pour voler ensemble, rends-toi visible dans Rencontres et décolle hors groupe. En vol, le compteur indique les autres pilotes dans un rayon de 1 km.</p>
         </details>
-        <small>Simulation uniquement · Le vol interrompt le chrono à pied. Si tu quittes en vol, tu repars du décollage.</small>
-        <button data-do="launch">Gonfler et courir</button>
+        <small id="wing-launch-effects">Simulation uniquement · À l’atterrissage, le chrono à pied s’arrête et cette sortie ne compte plus pour les records d’endurance. Si tu quittes en vol, tu repars du décollage.</small>
+        <button data-do="launch" aria-describedby="wing-launch-effects">Gonfler et courir</button>
       </div>
     </section>
     `) + `<section class="wing-flight" hidden>

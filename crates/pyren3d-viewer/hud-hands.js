@@ -1,6 +1,7 @@
 import { esc } from "./course.js";
 import { bothHands, handDropPreview, handQuantity, storageItems, storageLabels } from "./adventure-drag.js";
 import { trackPanelDrag } from "./hud-layout.js";
+import { refillPlan } from "./adventure-inventory.js";
 
 const sides = ["left", "right"];
 const keys = [...sides, "lamp", "crampons"];
@@ -160,6 +161,7 @@ export function mountHands(row, command, refresh, openPack) {
     const { moves, gesture } = pending;
     const step = moves.shift();
     try {
+      pending.refill?.verify();
       if (step) {
         if (!gear.hands.includes(step.id)) throw new Error("Équipement modifié.");
         const before = storedQuantity(gear, step);
@@ -179,9 +181,10 @@ export function mountHands(row, command, refresh, openPack) {
 
   function offer(anchor, gesture, title, verb, reason, onConfirm) {
     if (!gear || locked || pending || menu.open || gear.handActivity) return false;
-    let moves;
+    let moves, refill;
     try {
       moves = command("hand-plan", { gesture }).moves;
+      if (gesture.op === "fill") refill = refillPlan(command);
     } catch { return false; }
     if (!moves?.length) {
       const tool = slots.find(s => sides.includes(s.key) && s.item && !s.fixed)?.item;
@@ -198,16 +201,18 @@ export function mountHands(row, command, refresh, openPack) {
     const signature = gear.hands.join("|");
     if (gesture.op === "drink" && gear.items.find(i => i.id === gesture.id)?.untreated)
       title += " · Risque de nausée";
+    if (refill?.impact) reason += " " + refill.impact.lines.join(" ");
     menu.innerHTML = '<header><strong id="rh-choice-title">' + esc(title) + '</strong></header>' +
       '<p>' + esc(reason + (seconds ? " Rangement · " + seconds + " s" : "")) + '</p>' +
       '<button class="rh-confirm">' + tools.map(art).join("") + esc(label) + '</button><button>Annuler</button>';
     if (!what) menu.querySelector("p").textContent += " · " + tools.map(i => i.name).join(" + ");
+    if (refill?.impact) menu.lastElementChild.autofocus = true;
     menu.lastElementChild.onclick = () => menu.close();
     menu.querySelector(".rh-confirm").onclick = () => {
       menu.close();
       if (!gear || locked || gear.handActivity || gear.hands.join("|") !== signature) return refresh("Action indisponible.");
       onConfirm?.();
-      pending = { moves, gesture };
+      pending = { moves, gesture, refill };
       advance();
     };
     present(anchor);
@@ -515,7 +520,7 @@ export function mountHands(row, command, refresh, openPack) {
       strip.toggleAttribute("data-stow", !!gear && !gear.handActivity && gear.hands.some(Boolean));
       if (press && (locked || pending || state.finished || state.journal?.incident ||
           !press.button.isConnected || (press.preview && gear.handActivity))) cancel();
-      if (!gear) { pending = null; if (menu.open) menu.close(); return; }
+      if (!gear || state.journal?.distress) { pending = null; if (menu.open) menu.close(); return; }
       if (!locked) sides.forEach((side, i) => {
         if (origins[side]?.id !== gear.hands[i]) delete origins[side];
       });

@@ -135,6 +135,7 @@ for (const file of [
   "adventure-exploration.js",
   "adventure-measures.js",
   "adventure-ui.js",
+  "adventure-alerts.js",
   "adventure-inventory.js",
   "adventure-icons.js",
   "adventure-character.js",

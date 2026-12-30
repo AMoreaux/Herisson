@@ -1,5 +1,6 @@
 import { esc } from "./course.js";
 import { art, slotNames } from "./adventure-inventory.js";
+import { impactNote } from "./adventure-alerts.js";
 import { button, clock, drops, metres, note, num, setText } from "./adventure-ui.js";
 
 const worn = i => i.qty && i.slot === "worn";
@@ -105,6 +106,7 @@ function rechargeControl(s, lamp, lock) {
   const name = lamp.spareName || spare?.name || "Rechange compatible";
   if (spare?.qty)
     return note("Coût · 1 × " + name + " · " + num(spare.qty) + " en stock.") +
+      impactNote((spare.qty === 1 ? "Dernier rechange emporté. " : "") + "Toute charge restante sera perdue.") +
       button("battery", "Recharger la frontale", spare.id, lock || (spare.handError ? "disabled" : 'class="av-primary"')) +
       (spare.handError ? note(spare.handError) : "");
   if (spare?.reserve) return takeSpare(spare, "Prendre au coffre · " + name, lock);

@@ -103,12 +103,14 @@ function questReward(s, site, route) {
   return `<span class="av-prize-if">Avec objectif${prize}</span>`;
 }
 
+export const ascentRule = "Une nuit au refuge ou au bivouac remet le défi à zéro, tout comme les secours. Une sieste conserve ton D+.";
+
 export function challenges(s) {
   const list = [];
   if (!s.journey.animals?.some(a => a.id === "isard"))
     list.push({ id: "isard", name: "Observer un isard", prize: s.journey.rewards?.isard, goal: "Première observation" });
   if (!s.journey.ascentPaid)
-    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards?.ascent, goal: "Avant la nuit" });
+    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards?.ascent, goal: "En une seule étape" });
   return list;
 }
 
@@ -147,7 +149,7 @@ function requirements(s, item) {
 // exchanged. The contents of the pack stay local.
 export function groupBriefing(s, id, command) {
   const challenge = challenges(s).find(site => site.id === id);
-  if (challenge) return { name: challenge.name, summary: challenge.goal };
+  if (challenge) return { name: challenge.name, summary: id === "dplus1500" ? ascentRule : challenge.goal };
   const site = s.offers?.find(site => site.id === id && site.kind !== "loop");
   if (!site) return null;
   const item = assessTrip(s, site, command);
@@ -263,10 +265,66 @@ export function trackedExpedition({ journey, status }) {
   return journey.pin && target?.id === journey.pin ? target.name : "";
 }
 
+function ascentProgress(climbed) {
+  return "D+ " + num(Math.floor(climbed)) + " / 1 500 m";
+}
+
+export function ascentLeft(climbed) {
+  return "Encore " + num(Math.max(0, 1500 - Math.floor(climbed))) + " m D+";
+}
+
+export function ascentAtRisk({ quest, climbed } = {}) {
+  return quest === "dplus1500" && climbed > 0 && climbed < 1500 ? ascentProgress(climbed) : "";
+}
+
+// Automatic badges have no explicit selection. Give them a confirmation once
+// halfway on each requirement, while a pinned goal counts from the first metre.
+export function sleepImpact({ status, journey, distance = 0, ascent = 0 }) {
+  const lines = [ascentAtRisk(status)].filter(Boolean);
+  for (const goal of journey.stageGoals || []) {
+    const { distanceM = 0, ascentM = 0, z2S = 0 } = goal;
+    const streak = status.z2S || 0;
+    if (distance < distanceM / 2 || ascent < ascentM / 2 || streak < z2S / 2) continue;
+    const progress = [];
+    if (distanceM) progress.push(num(Math.floor(distance / 10) / 100, 2) + " / " + num(distanceM / 1000) + " km");
+    if (ascentM) progress.push("D+ " + num(Math.floor(ascent)) + " / " + num(ascentM) + " m");
+    if (z2S) progress.push(num(Math.floor(streak / 60)) + " / " + num(z2S / 60) + " min en Z2 continue");
+    if (progress.length) lines.push(progress.join(" et ") + (goal.maxZone ? " sans dépasser Z" + goal.maxZone : ""));
+  }
+  if (!lines.length) return null;
+  return {
+    title: "Dormir et repartir à zéro ?",
+    lines,
+    hint: "La nuit termine l’étape et remet ces compteurs à zéro. Tes totaux restent acquis. " +
+      "Une sieste conserve la distance et le D+ de l’étape." +
+      (status.z2S && status.z2TargetS ? " Elle interrompt la série en Z2." : ""),
+    confirm: "Dormir quand même",
+  };
+}
+
+export function objectiveImpact(s, id, group) {
+  const { pin, expeditionProgress: progress } = s.journey;
+  if (!pin || pin === id) return null;
+  const lines = [];
+  if (pin === "dplus1500") {
+    lines.push("Tu gardes ton D+ de l’étape. Pour gagner la prime, le défi doit être actif au passage des 1 500 m.");
+  } else if (pin === "isard") {
+    lines.push("Pour gagner la prime, le défi doit être actif à ta première observation d’un isard.");
+  } else {
+    const name = trackedExpedition(s);
+    if (progress && (progress.distanceM > 0 || progress.ascentM > 0)) {
+      lines.push("Depuis le départ de l’expédition · " + metres(progress.distanceM) + " · D+ " + num(Math.floor(progress.ascentM)) + " m");
+    }
+    lines.push("Le calcul de la prime" + (name ? " pour « " + name + " »" : "") + " repartira de zéro. Tes totaux restent acquis.");
+  }
+  if (group) lines.push(group);
+  return { title: id ? "Remplacer l’objectif ?" : "Abandonner l’objectif ?", lines, confirm: id ? "Remplacer" : "Abandonner" };
+}
+
 export function expeditionProgress(j) {
   if (!j.quest && j.traverse) return "Étape " + (j.planStep + 1) + "/" + j.traverse.total + " · " + j.traverse.next;
   if (j.quest === "isard") return "Observer un isard";
-  if (j.quest === "dplus1500") return "D+ " + num(Math.floor(j.climbed)) + " / 1 500 m";
+  if (j.quest === "dplus1500") return ascentProgress(j.climbed);
   if (!j.quest || j.objective?.id !== j.quest) return "";
   return j.guidedQuest || j.suspendedQuest ? siteSummary(j.objective)
     : j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau";
@@ -280,7 +338,7 @@ export function expeditionCard(s, command) {
   if (!challenge && (!id || target?.id !== id)) return "";
   const { site, route } = challenge ? { site: challenge } : assessTrip(s, target, command);
   const ascent = id === "dplus1500";
-  const hint = id === "isard" ? isardHint : ascent ? "Cumule 1 500 m de D+ avant la nuit."
+  const hint = id === "isard" ? isardHint : ascent ? ascentRule
     : siteSummary(site);
   const prize = reward(s, site, route);
   const label = challenge ? "Récompense" : route?.forecast?.expedition ? "Gain estimé" : "Hors prime";
@@ -311,7 +369,7 @@ function challengeDetail(s, site) {
   const message = isard
     ? isardHint
     : up >= 1500 ? "Seuil déjà franchi. Relève ce défi après une nuit complète."
-    : "Atteins 1 500 m de montée avant de dormir.";
+    : ascentRule;
   return `<div class="av-quest-detail" tabindex="-1">
     ${questTitle(s, site, active ? "Défi suivi" : "Défi")}
     <p>${message}</p>

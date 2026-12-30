@@ -5,6 +5,9 @@ import { actionEffect, pocketItems, pocketKeys, mountHands, mobileActions, drawP
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus, rockLabel } from "./adventure.js";
+import { confirmImpact } from "./adventure-alerts.js";
+import { refillPlan } from "./adventure-inventory.js";
+import { batteryImpact } from "./adventure-sequence.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, massifHour, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { soloRecorder } from "./solo-recovery.js";
@@ -296,13 +299,15 @@ export function quickActions(s, buttons) {
       const verb = { drink: "Boire", eat: item.slot === "hand" ? "Manger d’abord la portion en main" : "Manger",
         battery: "Changer la batterie", blanket: "Déplier", inspect: "Examiner" }[kind];
       const risk = bottle && item.waterMl && item.untreated ? " · Risque de nausée" : "";
+      const battery = kind === "battery" && batteryImpact(item, equipment.items);
       const amount = bottle ? item.waterMl ? num(item.waterMl) + " ml" : "Vide" : "×" + qty;
       const base = slot === "pocket" ? "flask-" + (++flask) : slot === "flaskright" ? "flask-2" : slot;
       const id = actions[base] ? base + "-" + index : base;
       const empty = bottle && !item.waterMl;
       add(id, item, {
         kind, key: "34567890"[index++], art: bottle ? "water" : "food",
-        badge: amount + risk, label: (empty ? "" : verb + " · ") + item.name + " · " + amount + risk,
+        badge: amount + risk + (battery?.badge ? " · " + battery.badge : ""),
+        label: (empty ? "" : verb + " · ") + item.name + " · " + amount + risk + (battery ? " · " + battery.text : ""),
         reason: empty && item.name + " vide",
       });
       Object.assign(actions[id], { itemId: item.id, item });
@@ -1237,7 +1242,7 @@ function init() {
       const button = by("rh-quick-" + id);
       if (button.getAttribute("aria-label") !== slot.label) button.setAttribute("aria-label", slot.label);
       if (s.adventure && button.title !== slot.label) button.title = slot.label;
-      button.toggleAttribute("data-risk", !!(slot.item?.untreated && slot.item.waterMl));
+      button.toggleAttribute("data-risk", slot.kind === "battery" || !!(slot.item?.untreated && slot.item.waterMl));
       const current = s.vitals?.current;
       button.toggleAttribute("data-need", !!s.adventure && slot.enabled &&
         ((slot.kind === "eat" && current?.carbs <= 250) ||
@@ -1256,7 +1261,7 @@ function init() {
     }
   }
 
-  function runQuick(action) {
+  async function runQuick(action) {
     if (dialog.open || by("rh-quick").hidden || raceMenuBlocked(live.free)) return;
     if (action === "follow") {
       const follow = followAction(live);
@@ -1277,6 +1282,13 @@ function init() {
       if (hands.menu.open) return;
       try {
         if (slot.kind === "inspect") return hands.inspect(by("rh-quick-" + action.slice(6)), slot.itemId);
+        const refill = slot.kind === "fill" && refillPlan(adventureCommand);
+        if (refill?.impact) {
+          const trip = live.journal?.trip;
+          if (!await confirmImpact(refill.impact) || !live?.adventure || live.journal?.trip !== trip ||
+              !quickActions(live, []).fill?.enabled) return;
+          refill.verify();
+        }
         const result = adventureCommand(slot.kind, { id: slot.itemId });
         supplyNotice = result.access ? "Accès au sac en cours" : actionEffect(live.quick, slot.kind, slot.itemId) || {
           battery: "Batterie remplacée",

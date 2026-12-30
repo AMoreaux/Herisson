@@ -117,6 +117,32 @@ test("milestones fill long gaps without replacing permanent achievements", () =>
   assert.match(events[1].name, /D\+/);
 });
 
+test("Une seule alerte avant la Z3 par distance encore accessible, sans attendre le délai météo", () => {
+  const events = [];
+  const step = trailEvents(event => events.push(event.name));
+  let m = 8400;
+  const move = (effort, z2DistanceM, extra = {}) => step({ adventure: true, actual: 2, effort,
+    thresholds: [0.5, 0.6, 0.7], journal: { lifetime: [m++, 0], z2DistanceM, ...extra } });
+  move(0.61, 10000);
+  move(0.67, 10000);
+  move(0.69, 10000);
+  move(0.69, 10000);
+  move(0.69, 10000, { z2S: 850, z2TargetS: 900 });
+  move(0.69, 21000);
+  move(0.69, undefined);
+  move(0.61, undefined, { z2S: 2900, z2TargetS: 3600 });
+  move(0.61, undefined, { z2S: 2901, z2TargetS: 3600 });
+  move(0.65, undefined, { z2S: 0, z2TargetS: 3600 });
+  move(0.69, undefined, { z2S: 3100, z2TargetS: 3600 });
+  assert.equal(events.length, 5);
+  assert.match(events[0], /Z3 proche.*10 km/);
+  assert.match(events[1], /Z3 proche.*14 min/);
+  assert.doesNotMatch(events[1], /10 km/);
+  assert.match(events[2], /21 km/);
+  assert.match(events[3], /Z1 proche.*48 min/);
+  assert.match(events[4], /Z3 proche.*51 min/);
+});
+
 test("context reacts to the GPS and supplies only while walking, with a cooldown", () => {
   const events = [];
   const step = trailEvents(e => events.push(e.name));

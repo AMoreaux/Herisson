@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dropChoices, storageItems } from "./adventure-drag.js";
 import { arrange } from "./adventure-equipment.js";
-import { inventory, kitPlacement } from "./adventure-inventory.js";
+import { inventory, kitPlacement, refillImpact } from "./adventure-inventory.js";
 
 test("ranger une des deux purées identiques libère la main choisie", () => {
   const pack = {
@@ -61,6 +61,7 @@ test("boire au tuyau reste possible avec les bâtons, préparer une boisson dema
   for (const id of [hose.id, powder.id]) {
     assert.match(sheet(id), /Libère une main/);
     assert.doesNotMatch(sheet(id), /data-bottle="hydrapak-contour-2l"/);
+    assert.doesNotMatch(sheet(id), /dose est consommée/);
   }
   assert.equal(dropChoices(powder, pack).get("mix:" + hose.id).error, pack.handErrors.fill);
   pack.items.pop();
@@ -69,6 +70,37 @@ test("boire au tuyau reste possible avec les bâtons, préparer une boisson dema
   assert.match(sheet(hose.id), /Ajouter ISO\+ orange/);
   assert.match(sheet(hose.id), /Ajouter une pastille/);
   assert.match(sheet(powder.id), /Ajouter à Poche à eau/);
+  for (const id of [hose.id, powder.id]) assert.match(sheet(id), /dose est consommée.*coffre.*Ajouter/s);
+  pack.items.pop();
+  assert.doesNotMatch(sheet(hose.id), /dose est consommée/);
+  assert.match(sheet(hose.id), /Ajouter une pastille/);
+});
+
+test("le remplissage non traité ne compromet que l’eau potable des contenants entamés", () => {
+  const flask = { kind: "bottle", qty: 1, capacityMl: 500, waterMl: 200 };
+  const safe = [{ ...flask, waterMl: 0 }, { ...flask, waterMl: 500 }, { ...flask, untreated: true },
+    { ...flask, qty: 0, reserve: 1 }, { ...flask, waterMl: 0, pendingTablet: true }];
+  const pack = { items: safe };
+  const s = { filteredSource: true, pack };
+  assert.equal(refillImpact(s), undefined);
+  pack.items = [...safe, flask, { ...flask, waterMl: 150, slot: "bag" }];
+  const impact = refillImpact(s);
+  assert.match(impact.lines.join(" "), /350 ml d’eau potable.*non traité.*nausées/);
+  for (const context of [{ here: { guarded: true } }, { filteredSource: false }, { hasFilter: true },
+    { pack: { ...pack, tablets: 1 } }]) assert.equal(refillImpact({ ...s, ...context }), undefined);
+});
+
+test("la pile indique la charge perdue et le dernier rechange compatible avant l’action", () => {
+  const lamp = { id: "lamp", kind: "lamp", name: "Frontale", slot: "worn", qty: 1, spare: "pile", chargePct: 65 };
+  const spare = { id: "pile", kind: "battery", name: "Piles", slot: "bag", qty: 1 };
+  const sheet = () => inventory({ pack: { items: [lamp, spare] } }, "pack", { selected: spare.id });
+  assert.match(sheet(), /dernier rechange.*65 %.*Changer la batterie/s);
+  spare.qty = 2;
+  assert.match(sheet(), /un rechange entier.*65 %/);
+  lamp.chargePct = 0;
+  assert.doesNotMatch(sheet(), /dernier rechange|charge restante|0 %/);
+  lamp.spare = "autre";
+  assert.doesNotMatch(sheet(), /un rechange entier/);
 });
 
 test("la fiche d’une flasque au refuge annonce le remplissage de tous les contenants", () => {
@@ -115,6 +147,7 @@ test("une dose va dans la bonne flasque, quel que soit l’ordre des clics", () 
     assert.deepEqual(calls, []);
     const html = inventory(s, "pack", ui);
     assert.match(html, /ISO\+ orange → Bretelle droite · Flasque/);
+    assert.match(html, /dose est consommée.*même à vide.*coffre.*data-transfer/s);
     assert.match(html, /data-transfer>Ajouter/);
     select("transfer");
     assert.deepEqual(calls, [{op:"eat",id:powder.id,bottle:other.id}]);

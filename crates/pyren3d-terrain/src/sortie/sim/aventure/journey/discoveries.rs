@@ -71,6 +71,44 @@ badges! {
     },
 }
 
+// Keep stage warnings and awards on the same thresholds. Cumulative badges
+// and the immediate Z5 badge have no progress to lose at the end of a stage.
+#[derive(Clone, Copy)]
+enum StageGoal {
+    Z2Time(u32),
+    Z2Distance(u32),
+    Ascent(u32),
+    Traverse(u32, u32),
+}
+
+const STAGE_GOALS: &[(&str, StageGoal)] = &[
+    (QUARTER, StageGoal::Z2Time(900)),
+    (EASY_10, StageGoal::Z2Distance(10000)),
+    (CLIMB, StageGoal::Ascent(1000)),
+    (HOUR, StageGoal::Z2Time(3600)),
+    (HALF, StageGoal::Z2Distance(21000)),
+    (VERTICAL, StageGoal::Ascent(2500)),
+    (TRAVERSE, StageGoal::Traverse(30000, 2000)),
+];
+
+impl StageGoal {
+    fn eligible(self, outing: &Outing) -> bool {
+        !matches!(self, Self::Z2Distance(_)) || outing.peak_zone <= 2
+    }
+
+    fn reached(self, outing: &Outing, run: &Sortie) -> bool {
+        let session = &run.rt.session;
+        match self {
+            Self::Z2Time(s) => outing.z2_s >= s,
+            Self::Z2Distance(m) => session.distance_m >= f64::from(m),
+            Self::Ascent(h) => session.ascent_m >= f64::from(h),
+            Self::Traverse(m, h) => {
+                session.distance_m >= f64::from(m) && session.ascent_m >= f64::from(h)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Stamp {
     pub(super) id: String,
@@ -129,6 +167,11 @@ impl Journey {
             .is_some_and(|s| game_day(at) <= s.last_paid_day.unwrap_or_else(|| game_day(s.at)))
     }
 
+    fn expedition_progress(&self) -> Option<(f64, f64)> {
+        self.expedition_start
+            .map(|(m, h)| ((self.distance_m - m).max(0.), (self.ascent_m - h).max(0.)))
+    }
+
     /// Same scale for the outbound estimate and the validated arrival.
     pub fn expedition_bonus(
         &self,
@@ -138,9 +181,7 @@ impl Journey {
         legendary: bool,
     ) -> (&'static str, u64) {
         let covered = if self.pin == id {
-            self.expedition_start.map_or(0., |(m, h)| {
-                (self.distance_m - m).max(0.) + 10. * (self.ascent_m - h).max(0.)
-            })
+            self.expedition_progress().map_or(0., |(m, h)| m + 10. * h)
         } else {
             0.
         };
@@ -442,24 +483,49 @@ impl Journey {
         self.distance_awards();
         self.ascent_awards();
         self.award(self.outing.peak_zone == 5, ZONE_5);
-        self.award(self.outing.z2_s >= 900, QUARTER);
-        self.award(
-            run.rt.session.distance_m >= 10000. && self.outing.peak_zone <= 2,
-            EASY_10,
-        );
-        self.award(run.rt.session.ascent_m >= 1000., CLIMB);
-        self.award(self.outing.z2_s >= 3600, HOUR);
-        self.award(
-            run.rt.session.distance_m >= 21000. && self.outing.peak_zone <= 2,
-            HALF,
-        );
-        self.award(run.rt.session.ascent_m >= 2500., VERTICAL);
-        self.award(
-            run.rt.session.distance_m >= 30000. && run.rt.session.ascent_m >= 2000.,
-            TRAVERSE,
-        );
+        for &(title, goal) in STAGE_GOALS {
+            self.award(
+                goal.eligible(&self.outing) && goal.reached(&self.outing, run),
+                title,
+            );
+        }
         self.award(self.experience.rank(0) == 5, UPHILL);
         self.award(self.experience.rank(7) == 5, ENDURANCE);
+    }
+
+    /// Full details for the private notebook only, never for a replay or a save.
+    pub fn add_goal_progress(&self, journey: &mut Value) {
+        journey["expeditionProgress"] = self
+            .expedition_progress()
+            .map_or(Value::Null, |(m, h)| json!({"distanceM":m, "ascentM":h}));
+        journey["stageGoals"] = Value::Array(
+            STAGE_GOALS
+                .iter()
+                .copied()
+                .filter(|(title, goal)| goal.eligible(&self.outing) && !self.earned(title))
+                .map(|(title, goal)| match goal {
+                    StageGoal::Z2Time(s) => json!({"title":title,"z2S":s}),
+                    StageGoal::Z2Distance(m) => json!({"title":title,"distanceM":m,"maxZone":2}),
+                    StageGoal::Ascent(h) => json!({"title":title,"ascentM":h}),
+                    StageGoal::Traverse(m, h) => json!({"title":title,"distanceM":m,"ascentM":h}),
+                })
+                .collect(),
+        );
+    }
+
+    /// Only the next eligible targets are needed on the live HUD.
+    pub fn add_z2_progress(&self, status: &mut Value) {
+        status["z2S"] = json!(self.outing.z2_s);
+        for &(title, goal) in STAGE_GOALS {
+            let (field, target) = match goal {
+                StageGoal::Z2Time(s) => ("z2TargetS", s),
+                StageGoal::Z2Distance(m) => ("z2DistanceM", m),
+                _ => continue,
+            };
+            if status.get(field).is_none() && goal.eligible(&self.outing) && !self.earned(title) {
+                status[field] = json!(target);
+            }
+        }
     }
 
     /// Only a confirmed multiplayer event can award one of these.

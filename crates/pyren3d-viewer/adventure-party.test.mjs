@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DepartureMeeting, helpRequests, confirmedPass, waterChoices, belayNeighbors, exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { DepartureMeeting, helpRequests, confirmedPass, waterChoices, belayNeighbors, exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, departureWarnings, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -344,6 +344,20 @@ test("la fiche compte uniquement les participants de mon objectif commun en cour
   party.expedition.phase = "preparing";
   assert.equal(sharedObjective("pic", party), "");
   assert.equal(sharedObjective("pic", { ...party, expedition: null }), "");
+});
+
+test("Quitter ou se désencorder prévient de la perte du classement uniquement en traversée de cordée", () => {
+  const party = { members: ["a", "b"].map(id => ({ id, tied: true })), self: "a" };
+  for (const op of ["leave", "untie"]) {
+    assert.deepEqual(departureWarnings(party, op, 0), []);
+    assert.deepEqual(departureWarnings(party, op, 1), []);
+    assert.match(departureWarnings(party, op, 2)[0], /perdra le classement.*réencordez.*titre personnel/);
+  }
+  party.expedition = { phase: "live", states: { a: "walking", b: "walking" } };
+  assert.equal(departureWarnings(party, "untie", 2).length, 1);
+  assert.match(departureWarnings(party, "leave", 2)[1], /tentative à deux prendra fin/);
+  party.members[0].tied = false;
+  assert.deepEqual(departureWarnings(party, "leave", 2), [departureImpact(party)]);
 });
 
 test("abandonner à trois conserve la tentative des deux partenaires", () => {

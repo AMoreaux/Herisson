@@ -4,6 +4,8 @@ import { adventureIcon as icon } from "./adventure-icons.js";
 import { bagLabel, zoneLabel } from "./adventure-storage.js";
 import { syncOutfit } from "./adventure-outfit.js";
 import { bothHands, dropChoices, storageItems } from "./adventure-drag.js";
+import { powderImpact } from "./adventure-sequence.js";
+import { impactNote } from "./adventure-alerts.js";
 
 const ports = ["pocket", "flaskright", "hose"];
 const handLabels = { left: "Main gauche", right: "Main droite" };
@@ -185,6 +187,7 @@ function arrangement(pack, ui, hut) {
     : dest.startsWith("powder:") ? active.label + " → " + origin + " · " + item.name
     : origin + " → " + active.label;
   return `<div class="av-arrange">
+    ${valid && active.op === "eat" && active.data.id !== "pastille-eau" ? impactNote(powderImpact) : ""}
     <div>${close}<strong aria-live="polite">${esc(summary)}</strong>
       <button data-av="pick" data-id="${esc(item.id)}" ${item.fromSlot ? `data-from="${esc(item.fromSlot)}"` : ""}
         ${item.side ? `data-side="${esc(item.side)}"` : ""} ${item.kind === "bottle" ? "data-tutorial-bottle" : ""}>Fiche</button>

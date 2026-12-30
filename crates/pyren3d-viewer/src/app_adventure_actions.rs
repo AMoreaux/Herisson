@@ -255,6 +255,7 @@ impl Adventure {
         status["guidedQuest"] = json!(guidance.is_some_and(matches_quest));
         status["suspendedQuest"] = json!(suspended.is_some_and(matches_quest));
         status["climbed"] = json!(self.physio.run.rt.session.ascent_m);
+        self.journey.add_z2_progress(&mut status);
         status["following"] = json!(self.follow.as_ref().map(|f| &f.id));
         status
     }
@@ -362,6 +363,7 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        self.journey.add_goal_progress(&mut state["journey"]);
         if view == "dorm" && here.is_some() && self.pack.busy_s() == 0 && !self.pack.camped() {
             state["nights"] = self.journey.hut_nights(
                 run,

@@ -69,6 +69,9 @@ try {
     await page.getByText("Thermique +2,9 m/s · Turbulences faibles").waitFor();
     await button("right").click();
     assert.ok(await button("launch").isEnabled());
+    const effects = page.locator("#wing-launch-effects");
+    assert.ok(await effects.isVisible());
+    assert.match(await effects.innerText(), /À l’atterrissage.*chrono à pied.*records d’endurance.*repars du décollage/);
     assert.ok(await button("launch").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
     await page.locator("summary").click();
     await page.getByText(/dans un rayon de 1 km/).waitFor();

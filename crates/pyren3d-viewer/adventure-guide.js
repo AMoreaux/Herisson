@@ -49,9 +49,31 @@ export function returnAdvice(report) {
 
 export function effortPreview(s, value) {
   if (!s?.adventure || value === s.intensity) return "";
+  const j = s.journal;
+  if (s.actual === 2) {
+    if (value > s.intensity && j?.z2DistanceM) return j.z2DistanceM / 1000 + " km · Z2 max";
+    if (j?.z2TargetS && j.z2S > 0) return "Série · reste en Z2";
+  }
   // ZoneControl.demand keeps a walking effort at the bottom of the slider.
   if (value < 30 && !s.swimming) return "Marche douce";
   return value > s.intensity ? "Risque de fatigue" : "Ménage tes réserves";
+}
+
+// The slider is a request, not a cardiac zone. Only use the live heart-rate
+// reserve and the athlete's own boundaries to warn of an imminent transition.
+export function zoneImpact(s, seen) {
+  const j = s.journal;
+  if (s.actual !== 2 || !s.thresholds || !j) return null;
+  const high = s.effort >= s.thresholds[2] - 0.02;
+  const distance = high && j.z2DistanceM && !seen.has("distance");
+  const streak = j.z2TargetS && j.z2S >= j.z2TargetS / 2 && !seen.has("streak") &&
+    (high || s.effort <= s.thresholds[1] + 0.02);
+  if (!distance && !streak) return null;
+  const goals = [];
+  if (distance) goals.push("valider " + j.z2DistanceM / 1000 + " km sans dépasser la Z2");
+  if (streak) goals.push("garder ta série de " + Math.floor(j.z2S / 60) + " min");
+  return { distance, streak, name: (high ? "Z3 proche · Ralentis" : "Z1 proche · Reste en Z2") +
+    " pour " + goals.join(" et ") + "." };
 }
 
 export function hungerAdvice(s) {

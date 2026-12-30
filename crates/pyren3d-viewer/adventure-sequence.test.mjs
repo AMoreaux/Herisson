@@ -62,6 +62,7 @@ test("une dose dans le sac vise le bon contenant, même si les deux objets sont 
   assert.equal(mixes.length, 1);
   assert.equal(mixes[0].slot, dose.slot);
   assert.equal(mixes[0].bottle, flask.id);
+  assert.match(inventory(info, "pack", { steps: mixes }), /dose est consommée.*coffre.*Commencer/s);
   assert.ok(!canAdd(mixes, mixes[0]));
   const drink = actions.find(a => a.id === flask.id);
   sequence.start([...mixes, drink], live);
@@ -80,7 +81,9 @@ test("trois gestes distincts sont envoyés un par un après consommation effecti
   let refreshes = 0;
   const { info, live, sequence, calls, bar, flask, finish } = fixture(() => ++refreshes);
   info.pack.items.push({ id: "pile", kind: "battery", name: "Pile", qty: 2, slot: "bag", retrieveS: 12 });
+  info.pack.items.push({ id: "lampe", kind: "lamp", name: "Frontale", qty: 1, slot: "worn", spare: "pile", chargePct: 60 });
   const plan = packActions(info);
+  assert.match(inventory(info, "pack", { steps: plan }), /rechange entier.*60 %.*Commencer/s);
   sequence.start(plan, live);
   assert.equal(sequence.progress, "1/3");
   assert.equal(sequence.remaining, 2);

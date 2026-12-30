@@ -4,6 +4,7 @@ import { art } from "./adventure-inventory.js";
 import { formReading } from "./race-vitals.js";
 import { localHuts } from "./adventure-maia.js";
 import { nightForecast } from "./adventure-night.js";
+import { impactNote, napImpact } from "./adventure-alerts.js";
 
 export function serviceView(view) {
   return view === "kitchen" || view === "dorm" || view === "bench" || view === "wardrobe";
@@ -186,13 +187,14 @@ function rest(s, view, wait, ui) {
   const recording = s.status?.recording;
   const current = recording?.paused ? "Ta sortie reste en pause." : recording ? "Ta sortie continue." : "Même étape.";
   const nap = !s.here.guarded ? "" : `<section class="av-rest-option">
-    <p id="nap-effects"><span data-hut-value="nap">${napEffect(s.fatigue?.mental)}</span> ${current}</p>
+    <p id="nap-effects"><span data-hut-value="nap">${napEffect(s.fatigue?.mental)}</span> ${current}
+      ${impactNote(napImpact(s.status))}</p>
     ${bench ? button("nap", "Faire une sieste · 30 s · Gratuit", "", 'class="av-primary" aria-describedby="rest-lock nap-effects"')
       : button("bench", "Voir la sieste gratuite · 30 s", "", night.unavailable ? 'class="av-primary"' : "")}
   </section>`;
   const sleep = `<section class="av-rest-option">
     <p id="night-effects">${bench ? "<b>Nuit de 4 à 8 h · 1 à 2 min réelles.</b> " : ""}
-      ${recording ? "Ta sortie se termine." : "L’étape se termine."}
+      ${recording ? "Ta sortie se termine." : "L’étape se termine."} Les défis d’étape repartent de zéro.
       Plus tu dors, mieux tes jambes récupèrent. Au réveil, ta tenue est sèche, tu es réhydraté et tes progrès s’appliquent.</p>
     ${night.buttons}
   </section>`;
