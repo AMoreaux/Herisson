@@ -2,6 +2,7 @@
 //! been combined. All points here are in metres in the runner's frame.
 use super::{
     footholds::{lower_step, sole_tilt, Boot, TOE},
+    slope::Motion,
     Footholds, Pose, Rig,
 };
 use crate::vegetation::smoothstep;
@@ -13,6 +14,29 @@ pub struct ClimbStep {
     pub phase: f32,
     pub weight: f32,
     pub focus: Option<(Vec3, f32)>,
+}
+
+/// On descent the leg on the same side as the reaching hand is free.
+#[derive(Clone, Copy)]
+pub enum RockStep {
+    Up(ClimbStep),
+    Down { phase: f32, weight: f32 },
+}
+
+impl RockStep {
+    pub(super) fn weight(self) -> f32 {
+        match self {
+            Self::Up(s) => s.weight,
+            Self::Down { weight, .. } => weight,
+        }
+    }
+
+    pub(super) fn stance(self) -> f32 {
+        match self {
+            Self::Up(s) => s.phase,
+            Self::Down { phase, .. } => (phase + 0.5).fract(),
+        }
+    }
 }
 
 impl ClimbStep {
@@ -116,7 +140,14 @@ impl Rig {
         step: Option<ClimbStep>,
         contacts: Option<(&mut Footholds, Mat4)>,
     ) -> Vec3 {
-        self.clear_slope_with_grips(pose, ground, support, step, contacts, None)
+        self.clear_slope_with_grips(
+            pose,
+            ground,
+            support,
+            step.map(RockStep::Up),
+            contacts,
+            None,
+        )
     }
 
     /// Keep the requested palm contacts through the hip and shoulder turn.
@@ -126,7 +157,7 @@ impl Rig {
         pose: &mut Pose,
         ground: impl Fn(f32, f32) -> f32,
         support: f32,
-        step: Option<ClimbStep>,
+        stride: Option<RockStep>,
         contacts: Option<(&mut Footholds, Mat4)>,
         wrists: Option<[Vec3; 2]>,
     ) -> Vec3 {
@@ -146,8 +177,12 @@ impl Rig {
         } else {
             0.
         };
+        let step = match stride {
+            Some(RockStep::Up(step)) => Some(step),
+            _ => None,
+        };
         let mut contacts = contacts.and_then(|(feet, model)| {
-            if let Some(step) = step.filter(|_| steep > 0.) {
+            if let Some(step) = stride.filter(|_| steep > 0.) {
                 Some((feet, model, step))
             } else {
                 *feet = Footholds::default();
@@ -174,28 +209,44 @@ impl Rig {
         // Leave room between the knees and the slope. The walking clip can
         // lower the hips a second time when the climbing posture blends in.
         let pelvis = at(self.pelvis);
-        let shift = -uphill * (0.18 * steep) + Vec3::Y * ((0.73 - pelvis.y).max(0.) * steep);
-        // Load the boot before extending the knee. Both envelopes reach
-        // zero at the handover, even when the feet are on different shelves.
+        let wall = stride.map_or(0., RockStep::weight) * smoothstep(0.92, 1.75, hill.z);
+        let height = 0.73 + 0.06 * wall;
+        let shift = -uphill * (0.18 * steep) + Vec3::Y * ((height - pelvis.y).max(0.) * steep);
         let mut turned = None;
         let mut transfer = Vec3::ZERO;
-        if let Some(step) = step {
-            let i = usize::from(step.phase >= 0.5);
-            let foot = boots.map_or_else(|| at(self.legs[i].foot), |b| b[i].ankle);
-            let t = (step.phase * 2.).fract();
-            let load = smoothstep(0., 0.32, t) - smoothstep(0.62, 1., t);
-            let push = smoothstep(0.23, 0.64, t) - smoothstep(0.7, 1., t);
-            let across = (foot.x - pelvis.x - shift.x).clamp(-0.115, 0.115);
-            transfer = Vec3::new(across * load, 0.055 * push, 0.) * (step.weight * steep);
-            self.turn_to_hold(pose, &before, shift + transfer, step, steep, boots);
-            if let Some((hold, focus)) = step.focus {
-                let to = hold - (at(self.head) + shift + transfer);
-                let turn = focus * step.weight * steep;
-                self.glance(
-                    pose,
-                    to.x.atan2(to.z).clamp(-0.48, 0.48) * turn,
-                    to.y.atan2(to.x.hypot(to.z)).clamp(-0.18, 0.24) * turn,
-                );
+        if let Some(stride) = stride {
+            let motion = match stride {
+                RockStep::Up(step) => {
+                    let i = usize::from(step.phase >= 0.5);
+                    let foot = boots.map_or_else(|| at(self.legs[i].foot), |b| b[i].ankle);
+                    Motion::climb(step.phase, step.weight * steep, foot.x - pelvis.x - shift.x)
+                }
+                RockStep::Down { phase, weight } => Motion::downclimb(phase, weight * steep),
+            };
+            transfer = motion.shift;
+            motion.lean(self, pose, &before);
+            // The scramble crouch reaches low shelves. On a wall the holds
+            // are higher and folding at the waist buries the face in the arms.
+            let trunk = at(self.neck) - at(self.spine);
+            let straighten = (trunk.z.atan2(trunk.y) - 0.59).max(0.) * wall;
+            self.rotate_global(
+                pose,
+                &before,
+                self.spine,
+                Quat::from_rotation_x(-straighten),
+            );
+            if let RockStep::Up(step) = stride {
+                self.turn_to_hold(pose, &before, shift + transfer, step, steep, boots);
+                self.glance(pose, 0., 0.32 * step.weight * steep);
+                if let Some((hold, focus)) = step.focus {
+                    let to = hold - (at(self.head) + shift + transfer);
+                    let turn = focus * step.weight * steep;
+                    self.glance(
+                        pose,
+                        to.x.atan2(to.z).clamp(-0.48, 0.48) * turn,
+                        to.y.atan2(to.x.hypot(to.z)).clamp(-0.18, 0.24) * turn,
+                    );
+                }
             }
             turned = Some(self.globals(pose));
         }
@@ -208,14 +259,14 @@ impl Rig {
         if let (Some(boots), Some((feet, _, step))) = (&mut boots, contacts) {
             // Soften the knees at each handover. Both toes can be planted
             // together, so apply the stricter height limit to the whole rig.
-            let t = (step.phase * 2.).fract();
+            let t = (step.stance() * 2.).fract();
             let settle = 1. - smoothstep(0., 0.32, t) + smoothstep(0.65, 1., t);
-            let mut drop = 0.03 * settle * step.weight;
+            let mut drop = 0.03 * settle * step.weight();
             for (i, boot) in boots.iter_mut().enumerate() {
                 let hip = body[self.legs[i].thigh].w_axis.truncate() + shift + transfer;
                 drop = drop.max(boot.hip_drop(hip, reach[i]));
             }
-            transfer.y -= feet.settle(drop, step.weight) * steep;
+            transfer.y -= feet.settle(drop, step.weight()) * steep;
         }
         let shift = shift + transfer;
         pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
@@ -263,7 +314,11 @@ impl Rig {
             let mut target = sole(boot.map_or(ankle, |b| b.ankle), tilt);
             let hip = body[leg.thigh].w_axis.truncate() + shift;
             // Open the knee as the climbing pose takes over from walking.
-            let weight = brace.max(step.filter(|_| boot.is_some()).map_or(0., |s| s.weight));
+            let weight = brace.max(
+                stride
+                    .filter(|_| boot.is_some())
+                    .map_or(0., RockStep::weight),
+            );
             let spread = side * (0.26 + 0.86 * weight + boot.map_or(0., |b| b.knee_spread));
             if weight > 0. {
                 let mut toe = target + tilt * TOE;

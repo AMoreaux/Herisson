@@ -1,5 +1,5 @@
-//! Contact at the toe of the boot during an ascending scramble.
-use super::ClimbStep;
+//! Contact at the toe of the boot when scrambling up or down.
+use super::RockStep;
 use crate::vegetation::smoothstep;
 use glam::{Mat4, Quat, Vec3};
 
@@ -92,20 +92,27 @@ impl Footholds {
 
     pub(super) fn place(
         &mut self,
-        step: ClimbStep,
+        step: RockStep,
         model: Mat4,
         ankles: [Vec3; 2],
         ground: &impl Fn(f32, f32) -> f32,
         gradient: impl Fn(Vec3, f32) -> Vec3,
     ) -> [Boot; 2] {
         let inverse = model.inverse();
-        let previous = self.last_phase.replace(step.phase);
-        let advance = previous.map_or(0., |p| (step.phase - p).rem_euclid(1.));
+        let phase = step.stance();
+        let weight = step.weight();
+        let direction = if matches!(step, RockStep::Down { .. }) {
+            -1.
+        } else {
+            1.
+        };
+        let previous = self.last_phase.replace(phase);
+        let advance = previous.map_or(0., |p| (phase - p).rem_euclid(1.));
         self.drop = (self.drop - 0.9 * advance).max(0.);
         [0, 1].map(|i| {
             let side = if i == 0 { 1. } else { -1. };
             let cycle = |phase: f32| (phase + i as f32 * 0.5).fract();
-            let t = cycle(step.phase);
+            let t = cycle(phase);
             let ankle = ankles[i];
             let flat = sole_tilt(gradient(ankle, 0.09));
             let toe = lower_step(ankle + flat * TOE, ground);
@@ -119,7 +126,7 @@ impl Footholds {
             let feel = smoothstep(0.78, 0.94, t) + 1. - smoothstep(0., 0.06, t);
             let press = smoothstep(0.06, 0.09, t) - smoothstep(0.09, 0.14, t);
             let roll = smoothstep(0.30, 0.45, t) - smoothstep(0.50, 0.64, t);
-            let pitch = (0.19 * feel + 0.11 * press + 0.54 * roll) * step.weight;
+            let pitch = (0.19 * feel + 0.11 * press + 0.59 * roll) * weight;
             let turn = Quat::from_rotation_x(pitch);
             // After the toe test, bring this knee towards the wall. The
             // opposite knee opens to clear the rock during its own swing.
@@ -133,13 +140,16 @@ impl Footholds {
                 *anchor = None;
             }
             if anchor.is_none() && !(0.07..0.90).contains(&t) {
-                // The last part of the climbing swing is still moving
-                // forward. Aim at touchdown, not at the first sweep.
-                let lead = if t >= 0.90 { 1.1 * (1. - t) } else { 0. };
+                // Aim at touchdown. Backing down the wall reverses the lead.
+                let lead = if t >= 0.90 {
+                    direction * 1.1 * (1. - t)
+                } else {
+                    0.
+                };
                 let p = ledge(toe + Vec3::Z * lead, ground);
                 *anchor = Some(model.transform_point3(p));
             }
-            let mut pivot = toe + Vec3::X * (side * 0.04 * search * step.weight);
+            let mut pivot = toe + Vec3::X * (side * 0.04 * search * weight);
             let mut tilt = flat;
             let mut lock = 0.;
             if let Some(world) = *anchor {
@@ -151,7 +161,7 @@ impl Footholds {
                     *anchor = None;
                 } else {
                     let contact = smoothstep(0.90, 0.97, t) + 1. - smoothstep(0.50, 0.58, t);
-                    lock = step.weight * contact * (1. - smoothstep(0.22, 0.32, drift));
+                    lock = weight * contact * (1. - smoothstep(0.22, 0.32, drift));
                     // Follow a tile that refines under the boot without
                     // shifting the planted toe along the rock.
                     pivot = pivot.lerp(p.with_y(surface), lock);
@@ -181,8 +191,8 @@ impl Footholds {
                 tilt,
                 lock,
                 pitch,
-                lift: 0.07 * lift * step.weight,
-                knee_spread: 0.38 * open * step.weight - 0.46 * drive * lock,
+                lift: 0.07 * lift * weight,
+                knee_spread: 0.38 * open * weight - 0.46 * drive * lock,
             }
         })
     }
@@ -190,6 +200,7 @@ impl Footholds {
 
 #[cfg(test)]
 mod tests {
+    use super::super::ClimbStep;
     use super::*;
 
     #[test]
@@ -224,8 +235,13 @@ mod tests {
                     weight: 1.,
                     focus: None,
                 };
-                let boot =
-                    feet.place(step, Mat4::IDENTITY, [Vec3::ZERO; 2], &ground, |_, _| slope)[0];
+                let boot = feet.place(
+                    RockStep::Up(step),
+                    Mat4::IDENTITY,
+                    [Vec3::ZERO; 2],
+                    &ground,
+                    |_, _| slope,
+                )[0];
                 let toe = boot.ankle + boot.tilt * TOE;
                 assert!(toe.distance(*planted.get_or_insert(toe)) < 0.001);
                 if phase == 0. {
@@ -253,7 +269,7 @@ mod tests {
                 weight: 1.,
                 focus: None,
             };
-            holds.place(step, model, ankles, &|_, z| z, |_, _| Vec3::Z)[0]
+            holds.place(RockStep::Up(step), model, ankles, &|_, z| z, |_, _| Vec3::Z)[0]
         };
         let sweep = sample(0.87, Mat4::IDENTITY);
         assert!(sweep.ankle.x > ankles[0].x + 0.03);

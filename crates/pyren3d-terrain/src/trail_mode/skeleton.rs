@@ -8,13 +8,14 @@
 use glam::{Mat4, Quat, Vec3};
 
 mod clearance;
-pub use clearance::ClimbStep;
+pub use clearance::{ClimbStep, RockStep};
 mod exposed;
 pub use exposed::LedgeContacts;
 mod footholds;
 pub use footholds::Footholds;
 pub mod gesture;
 pub mod habit;
+mod slope;
 mod walking;
 pub use walking::{WalkContacts, WalkFrame, WalkMomentum};
 
@@ -894,7 +895,7 @@ impl Rig {
         let side = if i == 0 { 1. } else { -1. };
         let t = (phase * 2.).fract();
         let probe = (std::f32::consts::PI * t).sin() * weight;
-        self.glance(pose, side * 0.25 * probe, -0.66 * weight - 0.28 * probe);
+        self.glance(pose, side * 0.34 * probe, -0.18 * weight - 0.28 * probe);
         if probe <= 0. {
             return;
         }
@@ -1663,7 +1664,14 @@ mod tests {
                     weight: 1.,
                     focus: None,
                 };
-                rig.clear_slope_with_grips(&mut pose, ground, 1., Some(step), None, Some(holds));
+                rig.clear_slope_with_grips(
+                    &mut pose,
+                    ground,
+                    1.,
+                    Some(RockStep::Up(step)),
+                    None,
+                    Some(holds),
+                );
                 let wrist = rig.globals(&pose)[hand];
                 let fingers = (wrist * rig.inverse_bind[hand]).transform_vector3(Vec3::X * side);
                 (wrist.w_axis.truncate(), fingers)
@@ -2685,6 +2693,7 @@ mod tests {
                     let mut pose = rig.blend(weights, phases);
                     rig.advance_phases(&mut phases, weights, speed, dt.into(), pace);
                     rig.apply_posture(&mut pose, drop as f32, lean as f32);
+                    rig.slope_stride(&mut pose, phase, slope as f32, weights, 1., true);
                     walk.fit(
                         &rig,
                         &mut pose,

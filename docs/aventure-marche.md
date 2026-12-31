@@ -186,7 +186,9 @@ Près d’un bloc ou d’une paroi rocheuse à portée de bras, le traileur peut
 
 Dans le style **Réaliste**, lorsque le [relief LiDAR](massif.md) est disponible, chaque chaussure et chaque pointe de bâton suit la surface affichée. Sans LiDAR, y compris sur téléphone, les mains et les chaussures tiennent aussi compte des petits reliefs ajoutés au sol près du personnage. Les genoux et le bassin compensent la différence de hauteur entre les appuis.
 
-En marche avant, le pas se raccourcit en montée et en descente. Le talon se pose, le poids passe sur l’avant du pied puis le talon se soulève autour de la pointe. En dévers, la chaussure prend appui sur son bord amont. Elle se redresse pendant le balancement. Les deux jambes déterminent ensemble la hauteur du bassin pour garder les genoux souples et limiter la flexion des chevilles.
+En marche avant, le pas se raccourcit en montée et en descente. Au-delà de 25°, le personnage enchaîne des pas plus courts pour limiter la hauteur à franchir. En montée, il avance le buste au-dessus du genou avant de pousser sur la jambe. En descente, il regarde la réception, recule le bassin et fléchit le genou au contact du sol. Le bras opposé s’écarte davantage si les mains sont libres. La course reprend ces mouvements du buste et du bassin avec moins d’amplitude.
+
+Le talon se pose, le poids passe sur l’avant du pied puis le talon se soulève autour de la pointe. En dévers, la chaussure prend appui sur son bord amont. Elle se redresse pendant le balancement. Les deux jambes déterminent ensemble la hauteur du bassin pour garder les genoux souples et limiter la flexion des chevilles.
 
 À chaque pas, l’épaule opposée au pied qui avance entraîne le bras. L’avant-bras suit avec un léger retard. En montée, les coudes se plient davantage. En descente, les bras s’écartent pour garder l’équilibre. Avec les mains occupées, le personnage garde sa prise. Les bâtons continuent à suivre le sol.
 
@@ -225,6 +227,8 @@ Quand la montagne blanchit, la terre et les graviers du sentier disparaissent so
 Quand le personnage monte sur de la roche nue classée comme passage rocheux raide (30° à 50° dans le sens de marche), il replie ses bâtons derrière les épaules, fléchit les jambes et prend appui alternativement sur les deux mains. Chaque main cherche une prise sur le relief affiché et la conserve pendant la poussée. Les bâtons reviennent en main à la sortie du passage ou à l’arrêt. Sans bâtons, les mains libres prennent directement appui.
 
 Au moment de lâcher une prise, le personnage choisit le prochain rebord en tenant compte de son avancée. La main décrit un arc vers ce rebord sans changer de cible en chemin. En montée, elle tâtonne sur quelques centimètres, teste la prise en basculant sur le bout des doigts, puis se cale un bref instant avant la traction. Le poignet et la paume portent le geste, car les doigts du modèle ne sont pas articulés séparément. La paume s’oriente selon la pente locale et l’épaule accompagne le geste. Si la prise est trop loin, le bras raccourcit le geste pour garder le coude légèrement fléchi.
+
+En désescalade face à la paroi, le personnage transfère son poids sur la jambe opposée au pied qui cherche une prise plus basse. Il garde la pointe de la chaussure d’appui sur son rebord pendant que le bassin descend et suit du regard le pied libre. Le rappel garde sa posture en suspension. Les [cycles animés dans Blender](trail.md#mountain-steps-in-blender) guident le corps. La position des prises et la longueur des membres limitent chaque geste.
 
 En montée, le bassin se décale au-dessus de la chaussure en appui avant que la jambe ne pousse. Le regard cherche le prochain rebord avant que la main ne quitte le précédent. Si la prise est loin devant, la hanche du même côté pivote vers la paroi, puis l’épaule avance pour gagner les derniers centimètres. Le buste revient à mesure que le bras prend appui. Le sac suit la rotation avec un léger retard au niveau des bretelles. Sur une prise proche, la rotation s’atténue. Le relief et la portée des membres limitent le mouvement. Cette animation respecte la réduction des mouvements et ne change ni la vitesse ni la fatigue.
 
@@ -427,7 +431,7 @@ Le [calcul de l’effort](../crates/pyren3d-terrain/src/trail_mode/grade.rs) gar
 
 Au départ ou après la nage, le jeu utilise la pente locale sur le premier mètre, puis la distance déjà parcourue jusqu’à 10 m. Un arrêt ne remplit pas la fenêtre. La sauvegarde conserve les mesures et leur niveau de détail. Si le relief change de résolution, les nouvelles mesures remplacent cet historique pour éviter de compter un décalage entre les deux grilles comme une montée ou une descente. Les anciennes sauvegardes reconstituent cet historique en marchant. Les obstacles restent évalués sur le terrain local et le D+ cumulé garde son propre filtre.
 
-Même à très faible vitesse, le personnage continue de marcher. Dans les fortes montées, il lève davantage les pieds. L’animation passe progressivement de la marche à la course entre 7,9 et 9,4 km/h. Ce changement visuel ne modifie ni l’effort ni la vitesse simulée.
+Même à très faible vitesse, le personnage continue de marcher. Dans les fortes montées, il lève davantage les pieds.
 
 Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, place le focus sur un bouton du panneau et utilise Alt + les flèches. **Options** puis **Réinitialiser la disposition** rétablit les positions d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, la barre de navigation reste ancrée en bas.
 

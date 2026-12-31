@@ -356,6 +356,40 @@ so even at 64× the runner stays at the chosen distance.
   the ground by up to 42 % and fades as the sun drops from 8° to 2°. Illustrated
   and Diorama keep their soft contact shadow on marked and unmarked paths.
 
+### Mountain steps in Blender
+
+The [Blender controls](../tools/trail-motion.py) describe one left step for
+each of four actions. The [skeleton](../crates/pyren3d-terrain/src/trail_mode/skeleton/slope.rs)
+mirrors the lateral shift and shoulder roll for the right step. Uphill the
+trunk moves over the bent knee before the push. Downhill the hips move back
+and the supporting knee absorbs the landing. These two actions fade in from
+12° to 32° and have less amplitude at a jog. In Adventure the fitted walk
+shortens a two-step cycle from 94 cm at 25° to 58 cm at 45°. At the cadence
+limit the foot can still slide during accelerated travel.
+
+On rock in Adventure the reach phase drives the upper body. The climb scales
+the lateral transfer to the actual boot position. In a downclimb the opposite
+boot supports the weight while the free foot probes below. Both use the same
+world-space toe anchors. Terrain contact and limb reach take priority. The
+[separate climbing discipline](escalade.md#paroi-et-blender) has its own rig.
+The actions leave simulated speed, energy and recorded positions unchanged.
+
+From the repository root, create the editable controls in Blender 5.3, then
+sample the file after any edits in the Graph Editor.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/trail-motion.py -- --save /tmp/Herisson-Pentes.blend
+blender -b /tmp/Herisson-Pentes.blend --python-exit-code 1 -P tools/trail-motion.py -- --bake
+cargo test -p pyren3d-terrain --lib trail_mode::skeleton
+```
+
+Each arrow encodes pelvis translation and chest rotation relative to the
+clip, with Blender Z up and forward along negative Y. Frames 0 and 24 must
+agree, with zero sideways displacement and roll. The game interpolates the
+[25 samples per step](../crates/pyren3d-terrain/src/trail_mode/skeleton/slope/curves.rs)
+in millimetres and milliradians. Keep the keys in the script in sync with
+the baked curves. Blender is only needed to author them.
+
 ### Illustrated inventory
 
 The player chooses **Coureur** or **Coureuse** when starting an adventure. Both **Personnage** and **Équipement > Sur moi** open with a [full-length illustration](../crates/pyren3d-viewer/runner-portrait.js). Each pose uses a 512 × 1536 frame. The [clothing sheets](../crates/pyren3d-viewer/runner-textiles.js) group one family per body so the browser only needs the visible pieces. It draws the shorts, the outermost top and the shoes in that order. The base portrait supplies the head, hands, uncovered arms and legs. The shoes overlap the ankles at row 1390. Crampon bindings go over the shoes.

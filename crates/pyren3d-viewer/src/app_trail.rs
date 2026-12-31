@@ -3298,15 +3298,13 @@ impl App {
             && exit.is_none()
             && fall.is_none()
             && self.dawn.is_none();
-        let ordinary = gestures_enabled
+        let on_trail = gestures_enabled
             && !st.free.reversing
             && st.swim.blend == 0.
             && st.adventure.as_ref().is_none_or(|a| {
-                standing
-                    && !a.journey.on_climb()
-                    && !a.gestures.balance.recovering()
-                    && rock_gait == 0.
+                standing && !a.journey.on_climb() && !a.gestures.balance.recovering()
             });
+        let ordinary = on_trail && rock_gait == 0.;
         let effort = if ordinary {
             let run = if let Some(a) = &st.adventure {
                 Some(&a.physio.run)
@@ -3690,7 +3688,7 @@ impl App {
         };
         // The feet, wall and equipment interactions take priority. A quick
         // drink still needs the supporting hand and its pole on the ground.
-        let ease = if ordinary
+        let slope_ease = if on_trail
             && !surface.water
             && !crossing.inside
             && storage.is_none_or(|m| m.quick())
@@ -3699,6 +3697,7 @@ impl App {
         } else {
             0.
         };
+        let ease = if ordinary { slope_ease } else { 0. };
         let rest = if adventure_look.is_some_and(|look| look.pole_length().is_some()) {
             pyren3d_terrain::vegetation::smoothstep(0., 1., weights.idle as f32) * ease
         } else {
@@ -3743,6 +3742,14 @@ impl App {
                     + 1.8 * compression
                     + (hunger * 9. + 4. * falter) as f32
                     - effort.lean(ease, rest),
+            );
+            rig.slope_stride(
+                &mut pose,
+                st.phases[1],
+                walk.slope,
+                weights,
+                slope_ease * (1. - ford),
+                walk.weight >= 1.,
             );
             if let Some(motion) = gesture {
                 motion.apply_weighted(rig, &mut pose, free_hands);
@@ -4021,7 +4028,9 @@ impl App {
             if chest > 0. {
                 rig.apply_posture(&mut pose, 0., 4.5 * chest);
             }
+            use pyren3d_terrain::trail_mode::skeleton::RockStep;
             let mut grips = None;
+            let mut lowering = None;
             if folded > 0. || support > 0. {
                 let targets = if support > 0. {
                     a.scramble
@@ -4060,6 +4069,12 @@ impl App {
                         Some(ClimbOrder::Rock(RockAction::Rappel))
                     ) {
                         rig.rappel(&mut pose, reach_phase, support * descent);
+                    } else {
+                        grips = Some(targets);
+                        lowering = Some(RockStep::Down {
+                            phase: reach_phase,
+                            weight: support * descent,
+                        });
                     }
                 }
             }
@@ -4096,7 +4111,7 @@ impl App {
                     &mut pose,
                     relative,
                     support,
-                    step,
+                    lowering.or_else(|| step.map(RockStep::Up)),
                     Some((&mut a.scramble.feet, model)),
                     grips,
                 );

@@ -14,6 +14,7 @@ const sides = [["l", -1], ["r", 1]];
 // Joint centres of the adult Blender rig in metres, independent of the
 // apparent length on screen. The same segments are used for both sides.
 export const lengths = { spine: .54, arm: .32, forearm: .27, palm: .09, thigh: .44, shin: .43 };
+const legReach = lengths.thigh + lengths.shin - .004;
 
 export function spatialGoals(goals, loose, reach, rope) {
   const result = { hip: goals.hip };
@@ -144,10 +145,10 @@ function hinge(start, end, a, b, pole, min, s, clearance, previous, dt) {
   return joint;
 }
 
-function foot(plant, step, s, lift, dangling) {
+function foot(plant, step, s, lift, dangling, lowering) {
   const roll = (1 - dangling) * (clamp(-Math.atan(step.slope), -.32, .32) + s * .18 * lift) + dangling * s * .13;
   const toe = v(), ankle = v();
-  let shoePitch = (1 - dangling) * (-.26 + lift * .24) - dangling * .78;
+  let shoePitch = (1 - dangling) * (-.26 + lift * (.24 - .54 * lowering)) - dangling * .78;
   let shoeYaw = s * ((1 - dangling) * (.18 - .14 * lift) - dangling * .28);
   for (let i = 0; i < 6; i++) {
     const orientation = new Euler(shoePitch, roll, shoeYaw, "ZYX");
@@ -227,7 +228,9 @@ function fit(hip, spine, side, hipLine, limbs, free, suspended = false) {
       if (!free(prefix + "f")) {
         const leg = sub(ankle, root);
         const d = leg.length();
-        if (d > .866 || d < .31) hip.addScaledVector(leg, (d - clamp(d, .31, .866)) / Math.max(d, .001));
+        // Let the shoe approach its hold before the new reach constrains the hips.
+        const reach = legReach + limb.slack;
+        if (d > reach || d < .31) hip.addScaledVector(leg, (d - clamp(d, .31, reach)) / Math.max(d, .001));
       }
       if (!free(prefix + "h")) {
         const { wrist } = fingers(hand, shoulder, s, handLift);
@@ -314,12 +317,20 @@ export function createAnatomy() {
     const twist = posture("twist", clamp((rh.y - lh.y) * .87 + slide * .24 + (lifts.rh - lifts.lh) * .23, -.42, .42));
     const side = v(1, twist, roll).normalize();
     const contact = key => seat ? unsupported(key) ? { kind: "plat", slope: 0 } : goals[key] : state.contacts[key];
-    const limbs = sides.map(([prefix, s]) => ({
-      s, prefix, hand: pose[prefix + "h"], hold: contact(prefix + "h"),
-      handLift: lifts[prefix + "h"], footLift: lifts[prefix + "f"],
-      ...foot(pose[prefix + "f"], contact(prefix + "f"), s, lifts[prefix + "f"],
-        released[prefix + "f"] * (1 - .85 * (seat?.brace ?? 0))),
-    }));
+    const stepping = !seat && !loose && !input.reducedMotion && state.status === "playing" && !state.hanging;
+    const limbs = sides.map(([prefix, s]) => {
+      const key = prefix + "f", plant = pose[key], footLift = lifts[key];
+      // Point the toe down in a descending reach. The lag in metres
+      // rejects pointer jitter and returns to zero on a stationary hold.
+      const height = follow(key + "height", plant.z, 13, !stepping);
+      const lowering = unit((height - plant.z) / .16);
+      return {
+        s, prefix, hand: pose[prefix + "h"], hold: contact(prefix + "h"),
+        handLift: lifts[prefix + "h"], footLift,
+        slack: stepping && footLift > .001 ? .10 * footLift : 0,
+        ...foot(plant, contact(key), s, footLift, released[key] * (1 - .85 * (seat?.brace ?? 0)), lowering),
+      };
+    });
     if (!seat) fit(hip, spine, side, hipLine, limbs, free);
     // Let the pelvis leave a reach limit progressively when lifting the
     // constraining foot. Then enforce the remaining contacts once more.
@@ -398,6 +409,14 @@ export function createAnatomy() {
         grip.copy(wrist).add(palm);
         const shoe = sub(toe, ankle);
         const tuck = unsupported(prefix + "f") && seat ? seat.brace : 0;
+        // At full extension a millimetre of ankle travel can snap the
+        // knee sideways. Ease into that limit only while the foot is up.
+        const { slack } = limb;
+        if (slack > 0) {
+          const leg = sub(ankle, root), span = leg.length();
+          const excess = span - legReach + slack;
+          if (excess > 0) ankle.copy(root).addScaledVector(leg, (legReach - slack * Math.exp(-excess / slack)) / span);
+        }
         const knee = hinge(root, ankle, lengths.thigh, lengths.shin,
           v(s * (1.14 + .26 * footLift - .86 * tuck) + tremor * .45, .14 + 1.12 * tuck, .24 + .22 * footLift + .37 * tuck),
           .305, s, .078, last?.knee, dt);
@@ -408,7 +427,7 @@ export function createAnatomy() {
           limb.hand.y += .012;
           result.pose[prefix + "h"] = limb.hand;
         }
-        if (unsupported(prefix + "f")) {
+        if (unsupported(prefix + "f") || slack > 0) {
           result.pose[prefix + "f"] = v(0, .134, -.017)
             .applyEuler(new Euler(limb.shoePitch, limb.roll, limb.shoeYaw, "ZYX")).add(toe);
         }

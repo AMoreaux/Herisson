@@ -225,8 +225,11 @@ impl Scramble {
         }
         // Unload over a quarter second when stopping mid-push. A turn
         // or a mantle takes ownership of the legs immediately.
-        self.drive = if turned || self.facing.is_some() || self.mantle.is_some() {
+        self.drive = if turned || self.mantle.is_some() {
             self.feet = Footholds::default();
+            0.
+        } else if self.facing.is_some() {
+            // The reversed foot cycle now owns its own world-space contacts.
             0.
         } else {
             (self.drive + if up { dt } else { -dt }).clamp(0., 0.25)
@@ -745,7 +748,8 @@ mod tests {
                         &mut pose,
                         ground,
                         1.,
-                        s.step(phase, 1.),
+                        s.step(phase, 1.)
+                            .map(pyren3d_terrain::trail_mode::skeleton::RockStep::Up),
                         Some((&mut s.feet, model)),
                         Some(wrists),
                     );
