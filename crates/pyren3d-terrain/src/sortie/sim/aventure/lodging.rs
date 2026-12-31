@@ -40,7 +40,7 @@ impl HutNight {
     }
 
     pub(super) fn duration(hours: u8) -> f64 {
-        f64::from(hours) * 15.
+        f64::from(hours) * 3600. / super::SPEED
     }
 
     pub(crate) fn estimate(self, balance: &mut u64, hot: bool) -> HutEstimate {

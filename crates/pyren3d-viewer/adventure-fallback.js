@@ -2,6 +2,7 @@
 // terrain and locations it has disclosed to this character's notebook.
 import { drawRoute, drawTerrain, mapScale } from "./adventure-navigation.js";
 import { gestures } from "./mobile.js";
+import { canWake } from "./adventure-ui.js";
 
 export function projection([east, north], [cx, cy], metres) {
   return {
@@ -20,6 +21,7 @@ export function walkBlock(s) {
   if (j.waiting) return "Attends que la cordée soit de nouveau réunie.";
   if (j.sight) return "Range les jumelles pour marcher.";
   if (j.campPreview) return "Ferme l’aperçu du bivouac pour marcher.";
+  if (canWake(j.rest)) return "Choisis Se réveiller pour terminer le repos.";
   if (j.rest) return "Attends la fin du repos pour marcher.";
   if (j.busy) return "Attends la fin du geste en cours.";
   if (j.camp) return "Replie ton abri pour repartir.";

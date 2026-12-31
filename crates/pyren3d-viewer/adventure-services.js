@@ -1,5 +1,5 @@
 import { esc } from "./course.js";
-import { actions, button, gearTime, clock, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { actions, button, canWake, gearTime, clock, drop, drops, main, metres, note, num, restHint, restTime } from "./adventure-ui.js";
 import { art } from "./adventure-inventory.js";
 import { formReading } from "./race-vitals.js";
 import { localHuts } from "./adventure-maia.js";
@@ -15,7 +15,8 @@ const scene = view => `<svg class="av-hut-scene" viewBox="0 0 360 150" preserveA
 
 function blocked(s) {
   if (s.status?.incident) return note("Règle l’imprévu pour continuer.");
-  if (s.status?.rest) return `<p>Repos en cours · <b class="av-remain">${clock(Math.ceil(s.status.rest.remaining))}</b></p>`;
+  if (s.status?.rest) return `<p>Repos en cours · <b class="av-remain">${clock(Math.ceil(s.status.rest.remaining))}</b></p>` +
+    (canWake(s.status.rest) ? main("wake", "Se réveiller") : "");
   const busy = s.pack.busyS || s.status?.busy;
   return busy ? `<p data-gear-time>${esc(gearTime(s.pack.busyLabel, busy))}</p>` : "";
 }
@@ -135,13 +136,12 @@ function kitchen(s, ui, wait) {
   </div>`;
 }
 
-export function sleepLabel(hours) {
-  const seconds = hours * 15;
-  return hours + " h · " + Math.floor(seconds / 60) + " min" + (seconds % 60 ? " " + seconds % 60 + " s" : "") + " en temps réel";
+export function sleepLabel(hours, nights) {
+  return restTime(hours * 60, nights?.find(n => n.hours === hours)?.seconds);
 }
 
-function sleepPicker(hours, locked) {
-  const label = sleepLabel(hours);
+function sleepPicker(hours, locked, nights) {
+  const label = sleepLabel(hours, nights);
   return `<div class="av-sleep">
     <label for="sleep-hours">Durée du sommeil</label>
     <output id="sleep-estimate" for="sleep-hours">${label}</output>
@@ -168,7 +168,7 @@ function nightOptions(s, bench, hours = 8) {
   const recording = s.status?.recording;
   const bed = paid ? drops(50) : "Gratuit";
   const pension = paid ? drops(100) : "Offerte";
-  const meals = '<small id="board-meals">Dîner et petit-déjeuner inclus.</small>';
+  const meals = '<small id="board-meals">Dîner inclus. Petit-déjeuner servi si tu dors jusqu’au réveil prévu.</small>';
   if (bench) return {
     buttons: `<div class="av-night-rates">
       <span>Dortoir · ${bed}</span>${night ? `<small class="av-short">${night}</small>` : ""}
@@ -178,7 +178,7 @@ function nightOptions(s, bench, hours = 8) {
   };
   const sleep = nightButton("sleep", (recording ? "Terminer la sortie et dormir" : "Dormir") + " · " + bed, night);
   const dinner = nightButton("half-board", (recording ? "Terminer la sortie en demi-pension" : "Demi-pension") + " · " + pension, board);
-  return { picker: sleepPicker(hours, night), unavailable: !!night, buttons: sleep + (s.here.guarded ? dinner + meals : "") };
+  return { picker: sleepPicker(hours, night, s.nights), unavailable: !!night, buttons: sleep + (s.here.guarded ? dinner + meals : "") };
 }
 
 function rest(s, view, wait, ui) {
@@ -187,15 +187,16 @@ function rest(s, view, wait, ui) {
   const recording = s.status?.recording;
   const current = recording?.paused ? "Ta sortie reste en pause." : recording ? "Ta sortie continue." : "Même étape.";
   const nap = !s.here.guarded ? "" : `<section class="av-rest-option">
-    <p id="nap-effects"><span data-hut-value="nap">${napEffect(s.fatigue?.mental)}</span> ${current}
+    <p id="nap-effects"><b>Sieste de ${restTime(20)}</b><br><span data-hut-value="nap">${napEffect(s.fatigue?.mental)}</span> ${current}
       ${impactNote(napImpact(s.status))}</p>
-    ${bench ? button("nap", "Faire une sieste · 30 s · Gratuit", "", 'class="av-primary" aria-describedby="rest-lock nap-effects"')
-      : button("bench", "Voir la sieste gratuite · 30 s", "", night.unavailable ? 'class="av-primary"' : "")}
+    ${bench ? button("nap", "Faire une sieste · Gratuit", "", 'class="av-primary" aria-describedby="rest-lock nap-effects"')
+      : button("bench", "Voir la sieste gratuite", "", night.unavailable ? 'class="av-primary"' : "")}
   </section>`;
   const sleep = `<section class="av-rest-option">
-    <p id="night-effects">${bench ? "<b>Nuit de 4 à 8 h · 1 à 2 min réelles.</b> " : ""}
-      ${recording ? "Ta sortie se termine." : "L’étape se termine."} Les défis d’étape repartent de zéro.
-      Plus tu dors, mieux tes jambes récupèrent. Au réveil, ta tenue est sèche, tu es réhydraté et tes progrès s’appliquent.</p>
+    <p id="night-effects">${bench ? "<b>Nuit de 4 à 8 h.</b> " : ""}
+      Si tu dors jusqu’au réveil prévu, ${recording ? "ta sortie se termine" : "l’étape se termine"} et les défis d’étape repartent de zéro.
+      Ta tenue sèche, tu es réhydraté et tes progrès s’appliquent.
+      ${s.here.guarded && !s.journey?.guide ? "En cas de réveil anticipé, la nuit reste payée." : ""}</p>
     ${night.buttons}
   </section>`;
   return `<div class="av-service">
@@ -204,7 +205,7 @@ function rest(s, view, wait, ui) {
     </div>
     <div class="av-hut-main av-rest-options">
       <div class="av-hut-trip">Étape · ${metres(s.distance)} · D+ ${num(s.ascent)} m</div>
-      <p id="rest-lock">Repos non annulable. Départ possible au réveil.</p>
+      <p id="rest-lock">${restHint}</p>
       ${wait || (bench || night.unavailable ? nap + sleep : sleep + nap)}
     </div>
   </div>`;

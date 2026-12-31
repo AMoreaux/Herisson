@@ -14,7 +14,7 @@ const MOUNTAIN: [&str; 2] = ["duvet-montagne", "matelas-isolant"];
 type Forecast = (f64, f64, f64);
 const MILD: Forecast = (16., 3., 0.);
 const WET: Forecast = (1., 35., 4.);
-const STORM: Forecast = (-3., 55., 6.);
+const STORM: Forecast = (1., 45., 5.);
 
 struct Morning {
     walking_s: u32,
@@ -116,6 +116,14 @@ fn trek(shelter: &str, bedding: [&str; 2], nights: [Forecast; 5]) -> Vec<Morning
         for _ in 0..p.pack.setup_seconds(shelter).unwrap() {
             p.second();
         }
+        // Refill at the evening source too. A full night costs more water
+        // than the former six and a half simulated minutes of exposure.
+        p.pack.fill_at_source(&mut p.run, false).unwrap();
+        p.wait();
+        for _ in 0..3 {
+            p.at(None, json!({"op":"drink","id":FLASK})).unwrap();
+            p.wait();
+        }
         // The east-facing pitch gets a crosswind on every night.
         let mut weather = night_weather(temp, wind, rain);
         if let SimWeather::Fixed { values, .. } = &mut weather {
@@ -124,7 +132,7 @@ fn trek(shelter: &str, bedding: [&str; 2], nights: [Forecast; 5]) -> Vec<Morning
         refresh(&mut p.run, morning + 43200., weather);
         let preview = p.pack.sleep_preview(&p.run);
         journey.begin_camp_sleep(&p.pack, shelter).unwrap();
-        assert!(journey.rest_frame(&mut p.run, 120.));
+        assert!(journey.rest_frame(&mut p.run, NIGHT));
         let report = journey.history();
         assert_eq!(report.as_array().unwrap().len(), day + 1);
         assert_eq!(report[day]["camp"], preview);
@@ -152,7 +160,7 @@ fn trek(shelter: &str, bedding: [&str; 2], nights: [Forecast; 5]) -> Vec<Morning
 #[test]
 fn mild_nights_keep_the_light_kit_competitive() {
     let light = trek("tarp-leger", SUMMER, [MILD; 5]);
-    // One bar and three sips per stage leave real cumulative deficits.
+    // One bar and six sips per stage leave real cumulative deficits.
     assert!(light[4].glycogen_g < light[0].glycogen_g);
     assert!(light[4].balance_l < light[0].balance_l && light[4].balance_l < 0.);
     eprintln!(
@@ -183,7 +191,7 @@ fn cold_wet_nights_reward_each_layer_of_protection() {
             assert!(pair[0].legs > pair[1].legs);
         }
     }
-    assert!(light[4].legs > enclosed[4].legs + 0.15);
+    assert!(light[4].legs > 2. * enclosed[4].legs);
 }
 
 #[test]
@@ -256,7 +264,7 @@ fn camp_rests_follow_walked_time_across_saves_and_repeated_pitches() {
     let mut j = Journey::default();
     assert!(j.begin_camp_nap(&p.pack, id).is_err());
     j.begin_camp_sleep(&p.pack, id).unwrap();
-    assert!(j.rest_frame(&mut p.run, 120.));
+    assert!(j.rest_frame(&mut p.run, NIGHT));
     // A previous save has the completed outing but no camp nap flag.
     let mut old = json!(j);
     old["outing"]
@@ -282,14 +290,14 @@ fn camp_rests_follow_walked_time_across_saves_and_repeated_pitches() {
     let elapsed = p.run.clock_s;
     let distance = p.run.rt.session.distance_m;
     let history = j.history();
-    assert!(!j.rest_frame(&mut p.run, 15.));
+    assert!(!j.rest_frame(&mut p.run, NAP / 2.));
     j = serde_json::from_value(json!(j)).unwrap();
     p.resume();
     assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
-    assert_eq!(j.rest_info(), json!({"kind":"nap","remaining":15.}));
+    assert_eq!(j.rest_info(), json!({"kind":"nap","remaining":NAP / 2.}));
     assert!(!j.rest_frame(&mut p.run, 0.));
-    assert!(j.rest_frame(&mut p.run, 15.));
-    assert_eq!(p.run.clock_s, elapsed + 97);
+    assert!(j.rest_frame(&mut p.run, NAP / 2.));
+    assert_eq!(p.run.clock_s, elapsed + 1200);
     assert_eq!(p.run.rt.session.distance_m, distance);
     assert_eq!(j.history(), history);
     j = serde_json::from_value(json!(j)).unwrap();
@@ -303,8 +311,8 @@ fn camp_rests_follow_walked_time_across_saves_and_repeated_pitches() {
     walk(&mut p, &mut j, 2);
     assert!(j.begin_camp_nap(&p.pack, id).is_err());
     j.begin_camp_sleep(&p.pack, id).unwrap();
-    assert!(j.rest_frame(&mut p.run, 120.));
-    assert_eq!(j.rest_ticks(), 390);
+    assert!(j.rest_frame(&mut p.run, NIGHT));
+    assert_eq!(j.rest_ticks(), 28800);
     assert_eq!(j.history().as_array().unwrap().len(), 2);
     assert_eq!(
         j.camp_rest_options(),
@@ -325,17 +333,16 @@ fn camp_nap_only_adds_a_comfort_weighted_mental_bonus() {
         p.run.drink_at_station(0.15);
         let quality = p.pack.sleep_preview(&p.run)["qualityPct"].as_f64().unwrap();
         j.begin_camp_nap(&p.pack, "tarp-leger").unwrap();
-        // All 97 simulated ticks precede the last 0.1 real second.
-        assert!(!j.rest_frame(&mut p.run, 29.9));
+        assert!(!j.rest_frame(&mut p.run, NAP / 2.));
         let before = p.run.rt.fatigue;
-        assert!(j.rest_frame(&mut p.run, 0.1));
+        j.wake(&mut p.run).unwrap();
         assert_eq!(j.rest_ticks(), 0);
         let after = p.run.rt.fatigue;
         assert!(before.mental > 0.);
-        assert!((after.mental - before.mental * (1. - quality / 200.)).abs() < 1e-8);
+        assert!((after.mental - before.mental * (1. - quality / 400.)).abs() < 1e-8);
         assert_eq!(after.legs, before.legs);
         assert_eq!(after.arms, before.arms);
         assert!(p.run.rt.state.glycogen_g <= 180.);
-        assert!(p.run.rt.hydration.as_ref().unwrap().gastric_l > 0.1);
+        assert!(p.run.rt.hydration.as_ref().unwrap().absorbed_l > 0.);
     }
 }

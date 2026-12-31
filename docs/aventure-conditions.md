@@ -4,9 +4,11 @@ Ces règles décrivent un jeu. Elles ne permettent pas de choisir un itinéraire
 
 ## Calendrier et climat du jeu
 
-Une journée dure quatre heures réelles. Un an de 365 jours dure 60 jours et 20 heures. Le 21 décembre 2026 à 0 h UTC correspond au 21 juin 2026 à 0 h UTC dans le jeu. Le calendrier avance en continu, avec les saisons météorologiques et l’heure locale du massif pour les repas et l’affichage. La pause arrête l’effort du personnage. Une nuitée individuelle ne décale pas le ciel des autres joueurs.
+La marche, le sommeil, le soleil et la météo avancent au même rythme de **×3,25**. Dix minutes réelles valent 32 min 30 s de jeu. Une journée de 24 h dure environ 7 h 23 réelles et une année de 365 jours environ 112 jours et 7 h. Le calendrier est commun à tous les joueurs. Il avance même quand tu fermes le jeu. Les repas et l’affichage suivent l’heure locale du massif, changements d’heure compris.
 
-Le [générateur commun](../crates/pyren3d-terrain/src/sortie/sim/aventure/climate.rs) donne le même temps au navigateur hors ligne et au rejeu pour une même seconde. Un décalage d’horloge sur l’appareil peut donc décaler les conditions. La date détermine le tirage journalier, puis l’heure module le vent, les nuages, les précipitations et la température. L’altitude intervient dans les conditions locales. Le jeu ne télécharge aucune prévision pour ce mode.
+Le 30 décembre 2026 à 21 h UTC réel correspond au 19 août 2026 à 6 h UTC dans le massif. Le [moteur](../crates/pyren3d-terrain/src/sortie/sim/aventure/climate.rs), le [relais](../crates/pyren3d-viewer/adventure-time.js) et la [migration de l’horloge des cordées](../supabase/migrations/20261230210000_adventure_shared_clock.sql) conservent l’ancien rythme de ×6 avant cet instant pour préserver les dates des rejeux. Une partie jouée sur une ancienne version après cette date retrouve l’heure commune à la mise à jour. Le soleil, la saison et les services peuvent alors changer. Les heures de sauvegarde et les délais de connexion restent en temps réel.
+
+Le générateur commun donne le même temps au navigateur hors ligne et au rejeu pour une même seconde. Un décalage d’horloge sur l’appareil peut donc décaler les conditions. La date détermine le tirage journalier, puis l’heure module le vent, les nuages, les précipitations et la température. L’altitude intervient dans les conditions locales. Le jeu ne télécharge aucune prévision pour ce mode.
 
 | Phénomène | Calage |
 | --- | --- |

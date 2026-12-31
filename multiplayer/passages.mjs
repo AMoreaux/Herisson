@@ -1,4 +1,5 @@
 import { daylight } from "./daylight.mjs";
+import { adventureTimeMs } from "../crates/pyren3d-viewer/adventure-time.js";
 import { peaks, glaciers, relief } from "./terrain.mjs";
 
 const month = new Intl.DateTimeFormat("en", { timeZone: "Europe/Madrid", month: "numeric" });
@@ -54,7 +55,7 @@ export function gear(pack) {
 
 // A verified result still needs the independent Rust replay of the route.
 export function passage(a, b, equipment, now) {
-  const scene = new Date(Date.UTC(2026, 5, 21) + 6 * (now - Date.UTC(2026, 11, 21)));
+  const scene = new Date(adventureTimeMs(now));
   const length = Math.hypot(b.x - a.x, b.y - a.y);
   const steps = Math.max(1, Math.min(64, Math.ceil(length)));
   const stride = length / steps;

@@ -67,7 +67,7 @@ begin
 end $$;
 
 -- Shared before/after samples on dawn and dusk, including DST and leap day.
-create temporary table daylight_cases(scene_s bigint, real_s bigint, light_required boolean);
+create temporary table daylight_cases(scene_s double precision, real_s bigint, light_required boolean);
 \copy daylight_cases from 'scripts/adventure-daylight.csv' csv header
 do $$
 declare
@@ -77,9 +77,12 @@ declare
 begin
     assert not has_function_privilege('authenticated', 'adventure_private.daylight(timestamptz)', 'execute');
     assert not has_function_privilege('anon', 'adventure_private.daylight(timestamptz)', 'execute');
+    assert not has_function_privilege('authenticated', 'adventure_private.game_time(timestamptz)', 'execute');
+    assert not has_function_privilege('anon', 'adventure_private.game_time(timestamptz)', 'execute');
     assert (select count(*)=32 from daylight_cases);
     for sample in select * from daylight_cases loop
         t := to_timestamp(sample.real_s);
+        assert adventure_private.game_time(t) = to_timestamp(sample.scene_s), row_to_json(sample)::text;
         foreach p in array array[point(3200,-2400), point(3090,-2879), point(3390,-3205)] loop
             assert (select allowed <> sample.light_required from public.adventure_gate(p,p,t,true,false)), row_to_json(sample)::text;
             assert (select allowed from public.adventure_gate(p,p,t,true,true));

@@ -10,6 +10,8 @@ use crate::{
     sortie::sim::SimWeather,
 };
 
+const NIGHT: f64 = 8. * 3600. / SPEED;
+const NAP: f64 = 20. * 60. / SPEED;
 const START: [f64; 3] = [0., 0., 1900.];
 fn new() -> Sortie {
     start(START, 1780000000., SimWeather::None)
@@ -233,7 +235,7 @@ fn another_night_at_the_hut_only_records_recovery() {
         },
     );
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     let (mut j, mut run) = reload(&j, &run);
     assert_eq!(j.completed, 1);
     assert_eq!(j.history()[0]["activeS"], 1);
@@ -242,7 +244,7 @@ fn another_night_at_the_hut_only_records_recovery() {
     assert!(j.record("start", run.scene_unix_s()));
     j.activity.tick(0., 1900., 1900., false);
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     let (j, run) = reload(&j, &run);
     assert_eq!(j.ui(&run)["completed"], 1);
     assert_eq!(j.camp_rest_options()["stage"], 3);
@@ -277,13 +279,11 @@ fn hut_forecast_matches_both_services_without_spending_or_advancing_time() {
     );
     for (i, row) in rows.iter().enumerate() {
         let hours = (4 + i) as u8;
-        let seconds = f64::from(hours) * 15.;
+        let seconds = f64::from(hours) * 3600. / SPEED;
         assert_eq!(row["hours"], hours);
         assert_eq!(row["seconds"], seconds);
-        assert_eq!(
-            row["scene"],
-            climate::game_time(now) + seconds * climate::RATE
-        );
+        let wake = climate::game_time(now) + 3600. * f64::from(hours);
+        assert!((row["scene"].as_f64().unwrap() - wake).abs() < 1e-6);
         assert_eq!(row["daylightS"], row["scene"]);
         assert!(row["weather"]["label"].is_string());
         for (op, key) in [("sleep", "sleep"), ("half-board", "halfBoard")] {
@@ -359,12 +359,12 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     run.rt.state.glycogen_g = 122.;
     j.credit(DROP / 2);
     j.begin_rest("sleep", true).unwrap();
-    assert!(!j.rest_frame(&mut run, 60.));
+    assert!(!j.rest_frame(&mut run, NIGHT / 2.));
     let (mut j, mut run) = reload(&j, &run);
     assert_eq!(run.rt.engine.athlete.vo2max, 40.);
     assert_eq!(run.rt.profile.as_ref().unwrap().aptitudes.climb, 0);
-    assert!(j.rest_frame(&mut run, 60.));
-    assert!(!j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT / 2.));
+    assert!(!j.rest_frame(&mut run, NIGHT));
     let (mut j, run) = reload(&j, &run);
     assert_eq!(j.discipline_progress(Discipline::Trek).xp, 1234);
     assert_eq!(j.completed, 1);
@@ -379,7 +379,8 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert_eq!(run.rt.fatigue.sum(), 0.);
     assert_eq!(run.rt.fuel.stock[0].left, 1);
     assert!(run.rt.fuel.absorbed_g > 19. && run.rt.fuel.pending_g() < 1.);
-    assert!((140. ..=142.).contains(&run.rt.state.glycogen_g));
+    // The bar provides 20 g, the full eight hours cost about 36 g at rest.
+    assert!((105. ..=107.).contains(&run.rt.state.glycogen_g));
     assert_eq!(run.rt.hydration.as_ref().unwrap().water_left_l(), water);
     assert!(run.rt.thermal.as_ref().unwrap().layers[0].worn);
     assert!(run.equip().crampons);
@@ -434,8 +435,8 @@ fn sleep_charges_the_lamp_for_the_last_second_of_the_old_outing() {
     let mut run = new();
     let mut j = Journey::default();
     j.begin_rest("sleep", true).unwrap();
-    assert!(!j.rest_frame(&mut run, 119.9));
-    assert_eq!(j.rest_ticks(), 389);
+    assert!(!j.rest_frame(&mut run, NIGHT - 0.1));
+    assert_eq!(j.rest_ticks(), 28799);
     assert!(j.rest_frame(&mut run, 0.2));
     assert_eq!(j.rest_ticks(), 1);
     assert_eq!(run.clock_s, 0);
@@ -451,7 +452,7 @@ fn two_nights_only_store_unspent_absorbed_food_and_water_once() {
     let mut unfed = run.clone();
     let mut no_meal = j.clone();
     no_meal.begin_rest("sleep", true).unwrap();
-    no_meal.rest_frame(&mut unfed, 120.);
+    no_meal.rest_frame(&mut unfed, NIGHT);
     assert!(unfed.rt.state.glycogen_g <= 180.);
 
     let mut pack = crate::aventure::pack::Pack::default();
@@ -473,18 +474,19 @@ fn two_nights_only_store_unspent_absorbed_food_and_water_once() {
     assert_eq!(run.rt.fuel.pending_g(), 60.);
     j.begin_rest("sleep", true).unwrap();
     assert!(!j.rest_frame(&mut run, 30.));
-    assert!((180. ..240.).contains(&run.rt.state.glycogen_g));
+    assert!(run.rt.fuel.pending_g() > 59.);
+    assert!((179. ..180.).contains(&run.rt.state.glycogen_g));
     let (mut j, mut run) = reload(&j, &run);
-    assert!(j.rest_frame(&mut run, 90.));
+    assert!(j.rest_frame(&mut run, NIGHT - 30.));
     let first = run.rt.state.glycogen_g;
-    assert!((235. ..=240.).contains(&first));
+    assert!((first - unfed.rt.state.glycogen_g - 60.).abs() < 1e-6);
     assert_eq!(j.drops, 0);
     let h = run.rt.hydration.as_ref().unwrap();
     // The cup is counted once. Night water only covers the remaining deficit.
     assert!((h.absorbed_l - 0.15_f64.max(h.lost_l + h.urine_l)).abs() < 1e-8);
     assert_eq!(h.gastric_l, 0.);
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     assert!(run.rt.state.glycogen_g <= first + 0.001);
     assert!((run.rt.fuel.absorbed_g - 60.).abs() < 1e-8);
     let h = run.rt.hydration.as_ref().unwrap();
@@ -507,16 +509,16 @@ fn a_saved_nap_recovers_drift_once_per_simulated_second() {
     let mut journey = Journey::default();
     let mut run = new();
     run.rt.state.drift_load_s = 7200.;
-    // Keep the deficit at zero despite sweat during these 97 idle seconds.
+    // Keep the deficit at zero despite sweat during these twenty minutes.
     run.rt.hydration.as_mut().unwrap().absorbed_l = 0.1;
     journey.begin_rest("nap", true).unwrap();
     journey.rest_frame(&mut run, 10.);
     let (mut resumed, mut other) = reload(&journey, &run);
-    assert!(journey.rest_frame(&mut run, 20.));
+    assert!(journey.rest_frame(&mut run, NAP - 10.));
     resumed.rest_frame(&mut other, 5.);
-    assert!(resumed.rest_frame(&mut other, 15.));
+    assert!(resumed.rest_frame(&mut other, NAP - 15.));
     assert_eq!(run.rt.hydration.as_ref().unwrap().deficit(), 0.);
-    let expected = 7200. * (-97.0_f64 / 600.).exp2();
+    let expected = 7200. * (-1200.0_f64 / 600.).exp2();
     assert!((run.rt.state.drift_load_s - expected).abs() < 1e-7);
     assert!((run.rt.state.drift_load_s - other.rt.state.drift_load_s).abs() < 1e-7);
     assert_eq!(run.rt.drift_rest, Default::default());
@@ -534,13 +536,13 @@ fn sleep_and_reload_preserve_residual_leg_fatigue_without_reapplying_the_bonus()
     run.rt.state.ecc_m = 2600.;
     let prior = run.rt.visible_fatigue().legs;
     journey.begin_rest("sleep", true).unwrap();
-    assert!(!journey.rest_frame(&mut run, 60.));
+    assert!(!journey.rest_frame(&mut run, NIGHT / 2.));
     let (mut saved, mut other) = reload(&journey, &run);
-    assert!(journey.rest_frame(&mut run, 60.));
-    assert!(saved.rest_frame(&mut other, 60.));
+    assert!(journey.rest_frame(&mut run, NIGHT / 2.));
+    assert!(saved.rest_frame(&mut other, NIGHT / 2.));
     let [acute, deep, damage] = run.rt.leg_loads();
     assert_eq!(acute, 0.);
-    assert!(deep > 0. && deep < 0.07);
+    assert!((deep - 0.07).abs() < 1e-9);
     assert!(damage > 0.3 && damage < 0.4);
     assert!(run.rt.visible_fatigue().legs < prior);
     assert_eq!(run.rt.state.descent_m, 0.);
@@ -548,7 +550,7 @@ fn sleep_and_reload_preserve_residual_leg_fatigue_without_reapplying_the_bonus()
     for (a, b) in run.rt.leg_loads().into_iter().zip(other.rt.leg_loads()) {
         assert!((a - b).abs() < 1e-10);
     }
-    let hours = 2. * (8. + 390. / 3600.);
+    let hours = 2. * 8.;
     assert!((run.rt.arms.deep - 0.6 * (-hours / 4.0_f64).exp2()).abs() < 1e-9);
     assert!((run.rt.arms.damage - 0.4 * (-hours / 18.0_f64).exp2()).abs() < 1e-9);
     let (_, resumed) = reload(&saved, &other);
@@ -776,7 +778,7 @@ fn absence_ignores_short_or_invalid_gaps_and_never_finishes_sleep_or_rescue() {
     let mut sleeping = j.clone();
     sleeping.begin_rest("sleep", true).unwrap();
     assert!(!sleeping.recover_absence(&mut run, 86400., true));
-    assert_eq!(sleeping.rest_remaining(), Some(120.));
+    assert_eq!(sleeping.rest_remaining(), Some(NIGHT));
     run.rt.resilience.retired = Some(crate::physio::resilience::Cause::Gut);
     j.advance_distress(&run, 12.);
     assert!(!j.recover_absence(&mut run, 86400., true));
@@ -805,13 +807,15 @@ fn full_hut_dinner_and_sleep_restore_reserves_without_filling_bottles() {
     assert_eq!(j.drops, 0);
     assert_eq!(run.rt.fuel.pending_g(), 180.);
     j.begin_rest("sleep", true).unwrap();
-    assert!(!j.rest_frame(&mut run, 60.));
+    assert!(!j.rest_frame(&mut run, NIGHT / 2.));
     assert!(run.rt.hydration.as_ref().unwrap().balance_l() < -2.);
-    assert!(j.rest_frame(&mut run, 60.));
+    assert!(j.rest_frame(&mut run, NIGHT / 2.));
     let h = run.rt.hydration.as_ref().unwrap();
     assert!(h.balance_l().abs() < 1e-8);
     assert_eq!(h.water_left_l(), water);
-    assert!((210. ..=220.).contains(&run.rt.state.glycogen_g));
+    // This dehydrated hiker cannot absorb the entire menu at once.
+    assert!(run.rt.fuel.expelled_g > 0.);
+    assert!((93. ..=96.).contains(&run.rt.state.glycogen_g));
 }
 
 #[test]
@@ -828,9 +832,12 @@ fn hut_sleep_duration_controls_wake_and_survives_reload() {
         .is_err());
     j.hut_service(&mut run, "sleep", Some(false), false, &json!(4))
         .unwrap();
-    assert_eq!(j.rest_duration(), Some(60.));
-    assert_eq!(j.rest_info(), json!({"kind":"sleep","remaining":60.}));
-    j.rest_frame(&mut run, 59.);
+    assert_eq!(j.rest_duration(), Some(NIGHT / 2.));
+    assert_eq!(
+        j.rest_info(),
+        json!({"kind":"sleep","remaining":NIGHT / 2.})
+    );
+    j.rest_frame(&mut run, NIGHT / 2. - 1.);
     let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
     assert_eq!(j.rest_remaining(), Some(1.));
     j.rest_frame(&mut run, 1.);
@@ -852,7 +859,7 @@ fn shelter_prices_and_meals_survive_reload() {
         .unwrap();
     assert_eq!(run.rt.fuel.pending_g(), 180.);
     let (mut j, mut run) = reload(&j, &run);
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     assert_eq!(run.rt.fuel.pending_g(), 45.);
     assert_eq!(j.drops, 0);
     assert!(j
@@ -1100,10 +1107,10 @@ fn stage_goal_progress_follows_awards_but_never_changes_a_save() {
     assert_eq!(hud(&j), json!({"z2S":3600}));
     j.begin_rest("nap", true).unwrap();
     assert_eq!(hud(&j), json!({"z2S":0}));
-    assert!(j.rest_frame(&mut run, 30.));
+    assert!(j.rest_frame(&mut run, NAP));
     assert_eq!(hud(&j), json!({"z2S":0}));
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     assert_eq!(hud(&j), json!({"z2S":0,"z2DistanceM":21000}));
 }
 
@@ -1119,7 +1126,7 @@ fn expedition_progress_follows_the_selected_site_across_nights() {
     j.distance_m += 1000.;
     j.ascent_m += 120.;
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     let (mut j, _) = reload(&j, &run);
     assert!(j.pin("peak"));
     let mut book = json!({});
@@ -1270,7 +1277,7 @@ fn summit_bonus_requires_a_door_once_and_survives_rest_but_not_rescue() {
     assert_eq!(dead.history()[0]["returnLost"], 40);
     assert_eq!(dead.drops, 0);
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     let (mut j, mut run) = reload(&j, &run);
     assert_eq!(j.pending_return(), 40);
     j.outing.last_move = Some(run.clock_s);
@@ -1283,7 +1290,7 @@ fn summit_bonus_requires_a_door_once_and_survives_rest_but_not_rescue() {
     assert_eq!(j.autonomous_returns, 1);
     assert_eq!(j.pending_return(), 0);
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, NIGHT));
     assert_eq!(j.history()[1]["returnPaid"], 40);
 }
 
@@ -1324,12 +1331,12 @@ fn continuous_expedition_across_manual_recordings_and_rests() {
     assert!(j.record("start", 2.));
     assert!(j.record("pause", 3.));
     j.begin_rest("nap", true).unwrap();
-    assert!(j.rest_frame(&mut run, 60.));
+    assert!(j.rest_frame(&mut run, NAP));
     let (mut j, mut run) = reload(&j, &run);
     assert_eq!(j.recording()["paused"], true);
     j.begin_rest("sleep", true).unwrap();
-    j.rest_frame(&mut run, 60.);
-    j.rest_frame(&mut run, 60.);
+    j.rest_frame(&mut run, NIGHT / 2.);
+    j.rest_frame(&mut run, NIGHT / 2.);
     assert_eq!(j.recordings()[1]["end"], "Nuit");
     assert!(j.recording().is_null());
     assert_eq!(j.objective(), "peak");
@@ -1642,4 +1649,68 @@ fn paragliding_resumes_walking_at_touchdown_without_credit_for_the_descent() {
     assert_eq!(j.lifetime_metres(), [before[0] + 1., before[1]]);
     assert_eq!(run.rt.session.descent_m, descent);
     assert_eq!(j.recording()["down"], 0.);
+}
+
+#[test]
+fn one_night_advances_exactly_eight_hours_in_minute_batches() {
+    let mut run = new();
+    let mut j = Journey::default();
+    j.begin_rest("sleep", true).unwrap();
+    let mut ticks = 0;
+    for minute in 1..=480 {
+        assert!(j.sleeping());
+        assert_eq!(j.rest_frame(&mut run, 60. / SPEED), minute == 480);
+        ticks += j.rest_ticks();
+        assert_eq!(ticks, minute * 60);
+    }
+    assert_eq!(j.completed, 1);
+    assert!(!j.sleeping());
+    assert_eq!(j.history()[0]["elapsedS"], 8 * 3600);
+    assert!(j.wake(&mut run).is_err());
+}
+
+#[test]
+fn early_wake_preserves_the_outing_and_only_credits_elapsed_sleep() {
+    let mut run = new();
+    let mut j = Journey::new_adventure();
+    assert!(j.record("start", run.scene_unix_s()));
+    run.rt.arms.damage = 0.6;
+    run.rt.resilience.damage = 0.4;
+    run.rt.hydration.as_mut().unwrap().lost_l = 0.5;
+    j.hut_service(&mut run, "half-board", Some(true), true, &json!(8))
+        .unwrap();
+    assert_eq!(j.drops, 200);
+    assert!(!j.rest_frame(&mut run, 3600. / SPEED));
+    let (mut j, mut run) = reload(&j, &run);
+    j.wake(&mut run).unwrap();
+    assert!(!j.resting());
+    assert!(!j.recording().is_null());
+    assert_eq!(j.completed, 0);
+    assert_eq!(run.clock_s, 3600);
+    assert_eq!(run.rt.fuel.eaten_g, 180.);
+    assert!(run.rt.hydration.as_ref().unwrap().balance_l() < 0.);
+    assert!((run.rt.arms.damage - 0.6 * (-2.0_f64 / 18.).exp2()).abs() < 1e-9);
+    assert!((run.rt.resilience.damage - 0.4 * (-1.0_f64 / 12.).exp2()).abs() < 1e-9);
+    assert!((run.rt.sleep.slept_s - 3600.).abs() < 1e-6);
+    assert!(j.wake(&mut run).is_err());
+    let (j, run) = reload(&j, &run);
+    assert!(!j.resting());
+    assert_eq!(j.drops, 200);
+    assert_eq!(run.clock_s, 3600);
+}
+
+#[test]
+fn instant_wake_does_not_grant_recovery() {
+    let mut run = new();
+    run.rt.fatigue.mental = 0.6;
+    let mut j = Journey::default();
+    for kind in ["sleep", "nap"] {
+        j.begin_rest(kind, true).unwrap();
+        j.wake(&mut run).unwrap();
+        assert_eq!(run.rt.fatigue.mental, 0.6);
+        assert_eq!(run.rt.sleep.slept_s, 0.);
+        assert_eq!(run.rt.sleep.naps, 0);
+        assert_eq!(j.completed, 0);
+        assert_eq!(run.clock_s, 0);
+    }
 }

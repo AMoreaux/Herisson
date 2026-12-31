@@ -343,7 +343,7 @@ fn recorded_and_overnight_gains_share_one_award_and_respect_pauses() {
     assert!(j.record("finish", 2.));
     assert_eq!(j.recordings()[0]["xp"]["trail"], 5);
     j.begin_rest("sleep", true).unwrap();
-    assert!(j.rest_frame(&mut run, 120.));
+    assert!(j.rest_frame(&mut run, 8. * 3600. / crate::aventure::SPEED));
     assert_eq!(j.history()[0]["xp"]["trail"], 9);
     assert_eq!(j.discipline_rows()[0]["xp"], 9);
     assert!(j.outing.xp.empty());

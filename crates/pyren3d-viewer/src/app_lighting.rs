@@ -60,25 +60,12 @@ impl App {
         };
         let minute = (now / 60_000.0).floor() as i64;
         let adventure = self.trail.adventure.as_ref();
-        let wake = adventure.and_then(|a| a.wake.or(a.departure.and(a.morning)));
-        let camp_ms = adventure
-            .and_then(|a| a.evening)
-            .map(|s| s.scene_ms())
-            .or_else(|| wake.map(|w| w.scene_ms()))
-            .or_else(|| {
-                let (_, seconds) = self.tent_view()?;
-                let [x, _, z] = self.trail.feet;
-                let (lon, lat) = self.layout.projection.to_wgs84(x, z);
-                let rise = crate::personal_camp::sunrise(now, lat, lon)?;
-                Some(crate::adventure_clock::CampWake::tent_ms(rise, seconds))
-            });
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;
         let trail_sun = self
             .race
             .as_ref()
             .map(|race| (race.at / 60000.).floor() * 60000.)
-            .or_else(|| camp_ms.map(|ms| (ms / 10000.).floor() * 10000.))
             .or_else(|| {
                 self.dawn
                     .as_ref()
@@ -132,8 +119,6 @@ impl App {
         // the quantized updates of the terrain shadow map.
         let sky_ms = if let Some(race) = &self.race {
             race.at
-        } else if let Some(ms) = camp_ms {
-            ms
         } else if let Some(d) = &self.dawn {
             d.scene_ms()
         } else if massif_time.is_some() {
@@ -192,20 +177,10 @@ impl App {
             }
         }
         if changed {
-            let mut base = match trail_sun {
+            let base = match trail_sun {
                 Some(at) => lighting(SunMode::RealTime, at, lat, lon),
                 None => lighting(mode, now, lat, lon),
             };
-            // Keep the first light warm until it clears the local ridge.
-            // Only the palette is relative to the skyline, never the sun vector.
-            if let Some(wake) = wake {
-                let el = base.elevation_deg;
-                let palette = pyren3d_terrain::realtime_palette(
-                    (el - wake.elevation).max(el.min(0.)),
-                    base.azimuth_deg,
-                );
-                base = pyren3d_terrain::light_for(base.azimuth_deg, el, palette);
-            }
             self.weather.base_light = Some(base);
             if let Some(gpu) = &mut self.gpu {
                 gpu.lighting =

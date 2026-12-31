@@ -356,7 +356,7 @@ for (const engine of [chromium, webkit]) {
           window.live = {
             discovery: true, adventure: true, free: true, studioReady: true,
             camera: "drone", intensity: 65, velocity: 0, journal: { heading: 0, drops: 300 },
-            scene: Date.parse("2026-07-15T15:13:00Z") / 1000, season: "Été", daylightS: 2420,
+            scene: Date.parse("2026-07-15T15:13:00Z") / 1000, season: "Été", daylightS: 4468,
             metrics: {}, thresholds: [35, 55, 75, 90, 100], zoneNames: ["Repos"], fatigue: {}, quick: {}, actual: 0,
             weather: { temp: 4, wind: 7, label: "Clair" },
           };

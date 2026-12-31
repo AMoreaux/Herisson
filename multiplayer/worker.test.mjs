@@ -22,7 +22,7 @@ function ticket(seat, group = null, until = Date.now() + (group ? 3000 : 30000))
 
 async function start(t, site = origin) {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules, compatibilityDate: config.compatibility_date,
+    modulesRoot: "..", modules, compatibilityDate: config.compatibility_date,
     durableObjects: { MASSIF: { className: "Massif", useSQLite: true } },
     bindings: { ORIGIN: site, RELAY_SECRET: secret.toString("hex") },
   }));

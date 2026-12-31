@@ -188,7 +188,7 @@ fn check_wake(t: &Trek, day: usize, camps: u32, report: &Value, label: &str) {
     let stock = &t.reply["inventory"]["stock"];
     assert_eq!(stock["gaz-100"]["spent"], 8 * camps);
     assert_eq!(stock["briquet"]["spent"], camps);
-    assert_eq!(stock[LAMP]["spent"], 630 * camps);
+    assert_eq!(stock[LAMP]["spent"], if camps > 0 { 8 * 3600 } else { 0 });
     if hut {
         assert!(report["campBudget"].is_null());
     } else {
@@ -223,6 +223,7 @@ fn mixed_week_against_server() {
         "kiprun-run-100-vent-h",
     ];
     let mut t = Trek::start(&w, supplies(&kit, 7));
+    t.weather = (12, 4, 0);
     let plan = mixed_plan(&t);
     assert!(t.state().pack.gps());
     assert_eq!(plan.len(), 7);
@@ -311,8 +312,8 @@ fn mixed_week_against_server() {
     );
     // A shortened route or an omitted refill must fail even if both estimates agree.
     assert!(previous.metres.abs_diff(24_465) <= 5);
-    // At the second hut the two days add up to six full 150 ml sips.
-    assert_eq!(t.refilled_ml, 1500 + 900);
+    // The full night in camp brings the second refill to eight 150 ml sips.
+    assert_eq!(t.refilled_ml, 1500 + 1200);
     assert_eq!(previous.interruptions, 0);
     assert_eq!(camps, 4);
     assert_eq!(t.state().journey.history().as_array().unwrap().len(), 6);

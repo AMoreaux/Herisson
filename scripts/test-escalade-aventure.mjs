@@ -11,7 +11,7 @@ const [foot, top] = catalogue.walls.find(w => w.id === "prairie").anchors;
 const html = await readFile(join(dist, "index.html"), "utf8");
 const [, js, wasm] = html.match(/await start\("([^"]+)", "([^"]+)"\)/);
 
-async function boot(page, mobile, rain, map, start = "climb") {
+async function boot(page, mobile, rain, map, start = "climb", date) {
   // Bypass account startup. No request leaves this ephemeral browser context.
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -22,7 +22,7 @@ async function boot(page, mobile, rain, map, start = "climb") {
     });
     return route.fulfill({ path: join(dist, file) }).catch(() => route.abort());
   });
-  await page.clock.setFixedTime(new Date(rain ? "2026-12-25T06:40:00Z" : "2026-12-21T01:20:00Z"));
+  await page.clock.setFixedTime(new Date(date ?? (rain ? "2026-12-25T06:40:00Z" : "2026-12-21T01:20:00Z")));
   await page.goto(`http://localhost/?qualite=${start.quality ?? "eco"}${map ? "&rendu=2d" : ""}#aventure`);
   await page.evaluate(async ({ js, wasm, mobile, start }) => {
     // Headless Chromium can lack a presentable WebGPU surface. Skip only
@@ -319,10 +319,13 @@ async function firstWalk(page) {
   assert.equal(await page.locator("body[data-adventure]").count(), 1);
 }
 
-// Walk in with the real starter inventory. The map and the simulation use
-// the same clock as firstWalk, so no wall-clock wait is needed for sleep.
+// Keep both meals within service hours on the shared Adventure clock.
 async function refuge(page) {
-  await boot(page, true, false, true, "first");
+  await boot(page, true, false, true, "first", "2026-12-30T21:15:00Z");
+  const advanceClock = async seconds => {
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.setFixedTime(new Date(now + Math.ceil(seconds * 1000)));
+  };
   const room = page.locator("#av-room");
   const desk = page.locator("#av-dialog");
   const action = key => desk.locator('[data-av="' + key + '"]:visible').tap();
@@ -418,10 +421,28 @@ async function refuge(page) {
   await service("kitchen");
   await desk.locator(".av-meal-tip").waitFor();
   assert.match(await desk.innerText(), /Soupe de l’Hospice/);
+  const report = () => page.evaluate(() => command("adventure", { op: "info", view: "report" }).journey);
+  await service("bench");
+  await action("nap");
+  await step(page, 4);
+  const restPanel = page.locator("#hut-rest");
+  await restPanel.waitFor();
+  const beforeNap = await report();
+  assert.ok(Math.abs(beforeNap.rest.remaining - 1200 / 3.25) < 1);
+  await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+  await advanceClock(60);
+  await page.evaluate(() => dispatchEvent(new Event("pageshow")));
+  await step(page, 4);
+  assert.ok(Math.abs((await report()).rest.remaining - beforeNap.rest.remaining + 60) < 1);
+  await restPanel.locator('[data-av="wake"]').tap();
+  await step(page, 4);
+  await restPanel.waitFor({ state: "hidden" });
+  assert.equal((await report()).rest, null);
+  assert.equal((await report()).completed, beforeNap.completed);
+  assert.ok(!await desk.isVisible());
   await service("advice");
   await desk.locator("[data-keeper-destination]").selectOption({ label: "Initiation · Boucle de l’Hospice" });
   await press("Préparer le lendemain");
-  const report = () => page.evaluate(() => command("adventure", { op: "info", view: "report" }).journey);
   for (const night of ["sleep", "half-board"]) {
     if (night === "half-board") await service("dorm");
     const forecast = desk.locator(".av-night-forecast");
@@ -434,17 +455,29 @@ async function refuge(page) {
     assert.equal(await desk.locator("#sleep-hours").inputValue(), "4");
     assert.equal(await forecast.locator("tbody tr[aria-current] th").innerText(), "4 h");
     if (night === "sleep") assert.notEqual(await forecast.locator("[data-night-outcome]").innerText(), full);
+    const bedtime = await page.evaluate(() => command("hud-now").scene);
     await action(night);
     await step(page, 8);
     const { rest } = await report();
     assert.equal(rest?.kind, "sleep", night);
-    assert.ok(rest.remaining > 58 && rest.remaining <= 60, JSON.stringify(rest));
-    // Let the browser render between simulation batches so even a fast runner
-    // observes the transition from sleep to the wake-up report.
-    for (let i = 0; i < 14 && !await desk.isVisible(); i++) {
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
-      await step(page, 50);
+    assert.ok(Math.abs(rest.remaining - 4 * 3600 / 3.25) < 1, JSON.stringify(rest));
+    await restPanel.waitFor();
+    // Return partway through the first night and after the second one.
+    await page.evaluate(async () => (await import("./adventure-sync.js")).saveAndLeaveAdventure());
+    await room.waitFor({ state: "hidden" });
+    await advanceClock(night === "sleep" ? 2400 : rest.remaining + 30);
+    await page.evaluate(async () => {
+      location.hash = "aventure";
+      await (await import("./adventure-sync.js")).startAdventure();
+    });
+    if (night === "sleep") {
+      await step(page, 4);
+      await restPanel.waitFor();
+      const left = (await report()).rest.remaining;
+      assert.ok(Math.abs(left - rest.remaining + 2400) < 1);
+      await advanceClock(left);
     }
+    await step(page, 8);
     assert.equal((await report()).rest, null, night);
     await desk.waitFor();
     const journey = await report();
@@ -454,6 +487,7 @@ async function refuge(page) {
     const wake = desk.locator(".av-wake");
     assert.match(await wake.innerText(), /4 h de repos[\s\S]*Forme[\s\S]*Boucle de l’Hospice/);
     assert.equal(journey.last.hutWake.breakfast, night === "half-board");
+    assert.ok(Math.abs(journey.last.at - bedtime - 4 * 3600) < 1, "quatre heures se sont écoulées au réveil");
     await wake.locator('[data-av="wardrobe"]').tap();
     await action("back");
     await wake.locator('[data-av="morning-trip"]').tap();

@@ -415,7 +415,7 @@ Au refuge gardé, tu peux déposer un objet dans le **Coffre** et reprendre un e
 
 À côté de **Pause**, tu vois l’heure du jeu et, si la place le permet, la saison. En journée, la ligne en dessous indique l’heure du coucher du soleil, par exemple **Coucher à 21:15**. La nuit, elle indique le prochain lever, par exemple **Lever à 06:36**. Ces horaires suivent l’horloge du massif pour que tu puisses les comparer à l’heure d’arrivée prévue. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt le soir ou masquer les premiers rayons le matin.
 
-Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avance six fois plus vite que le temps réel, même en pause. L’effort conserve son rythme de ×3,25. En dix minutes réelles de marche, l’horloge avance d’une heure et la durée simulée dans **Mesures** de 32 min 30 s.
+Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu), la marche et le sommeil suivent la même horloge à ×3,25. En dix minutes réelles de marche, le massif et le personnage avancent tous les deux de 32 min 30 s. La pause arrête la marche. Le soleil, la météo et le repos lancé continuent.
 
 En Aventure, le personnage passe au pas de course dès 5 km/h pour rendre le changement d’allure visible. Si le personnage démarre directement en courant, ses pieds quittent progressivement leur position de repos sur la pente. Ils la retrouvent de la même façon au freinage. Seule l’animation change à ce seuil. La vitesse et le coût de l’effort restent calculés par le moteur physiologique.
 
@@ -557,13 +557,13 @@ Sur téléphone, touche **État** pour les jauges et la consigne, **Actions** po
 - **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
 - **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque. À l’arrêt, « Au repos » remplace la dérive. Elle réapparaît dès que tu repars, après récupération.
 
-La charge qui produit la dérive décroît pendant les haltes. Dans le jeu, sans chaleur ni déficit hydrique, elle diminue de moitié en 60 minutes simulées à l’arrêt, en 15 minutes au refuge gardé ou en 10 minutes pendant une sieste ou le sommeil. La chaleur et le manque d’eau ralentissent cette récupération. Le pourcentage affiché dépend aussi du seuil de déclenchement de la dérive et des conditions à la reprise. Un sommeil complet clôt la sortie éventuelle. Au réveil, tu choisis quand enregistrer la suivante. Mettre le jeu en pause fige la simulation.
+La charge qui produit la dérive décroît pendant les haltes. Dans le jeu, sans chaleur ni déficit hydrique, elle diminue de moitié en 60 minutes simulées à l’arrêt, en 15 minutes au refuge gardé ou en 10 minutes pendant une sieste ou le sommeil. La chaleur et le manque d’eau ralentissent cette récupération. Le pourcentage affiché dépend aussi du seuil de déclenchement de la dérive et des conditions à la reprise. Un sommeil complet clôt la sortie éventuelle. Au réveil, tu choisis quand enregistrer la suivante. En dehors du sommeil, la pause fige la simulation.
 
-Pour les jambes, la fatigue aiguë suit le travail récent et baisse en quelques minutes. Une partie de la fatigue profonde se dissipe rapidement à l’arrêt après un effort très intense, mais le reste demande plusieurs heures. Les dommages viennent surtout des freinages en descente, du poids porté et des efforts intenses. Ils commencent à diminuer après 30 minutes simulées d’arrêt continu ou dès le début du sommeil. Mettre le jeu en pause fige ces trois composantes.
+Pour les jambes, la fatigue aiguë suit le travail récent et baisse en quelques minutes. Une partie de la fatigue profonde se dissipe rapidement à l’arrêt après un effort très intense, mais le reste demande plusieurs heures. Les dommages viennent surtout des freinages en descente, du poids porté et des efforts intenses. Ils commencent à diminuer après 30 minutes simulées d’arrêt continu ou dès le début du sommeil. En dehors du sommeil, la pause fige ces trois composantes.
 
 Pour les bras, ranger les bâtons sur terrain facile permet de récupérer en marchant. Dans le jeu, sans sollicitation, la fatigue aiguë baisse de moitié en environ 6 minutes simulées en conditions favorables, la fatigue profonde en 4 heures et les dommages en 18 heures. Les longs appuis en descente, les tractions et la nage intense favorisent les dommages. Le sommeil double la vitesse de récupération des deux charges durables. Le bonus de nuit dépend de la qualité du bivouac. Les charges restantes passent à la prochaine sortie.
 
-Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
+Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. Hors sommeil, la pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 
 ## Examiner le matériel
 
@@ -601,7 +601,7 @@ Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, san
 
 En marche, les glucides digérés économisent le glycogène. Au repos dans un refuge et pendant une nuit au bivouac, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité.
 
-Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et quatre heures au refuge. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 70 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Si tu interromps la partie, le carnet garde les quantités en attente et tient compte du [temps passé au repos](#récupérer-pendant-une-absence) à ton retour.
+La digestion suit le temps effectivement dormi, au refuge comme au bivouac. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 70 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Si tu interromps la partie, le carnet garde les quantités en attente et tient compte du [temps passé au repos](#récupérer-pendant-une-absence) à ton retour.
 
 ## Quand le personnage a froid
 
@@ -653,7 +653,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
-8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Avant de repartir, ouvre **Carnet > Journal**. Les trois dernières découvertes précèdent les sorties. Chacune des sept espèces a sa propre vignette. Retrouve-la dans **Collections > Faune** avec la date de ta première observation. L’eau et la nourriture restent à compléter.
+8. Au refuge, tu peux choisir une sieste de 20 min ou dormir de 4 à 8 h dans le jeu. Une nuit menée à son terme clôt la sortie, sèche les vêtements et applique la progression. Avant de repartir, ouvre **Carnet > Journal**. Les trois dernières découvertes précèdent les sorties. Chacune des sept espèces a sa propre vignette. Retrouve-la dans **Collections > Faune** avec la date de ta première observation. L’eau et la nourriture restent à compléter.
 
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
 
@@ -745,14 +745,18 @@ Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans
 - Sur le personnage, touche une pièce portée pour consulter sa fiche. **Voir les compartiments** donne accès aux poches d’un vêtement ou d’un sac. Sélectionne un objet, puis une poche. Le bouton **Déplacer vers…** indique la destination avant le transfert.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Le conseil tient compte de tes réserves, de la digestion en cours, du trajet préparé et de ton budget. Tu peux choisir un autre plat. Seul **Manger sur place** valide la commande. Si aucun plat n’est à ta portée, le bouton reste grisé et chaque plat indique les gouttes manquantes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. Si tu portes des flasques, **Remplir les flasques** devient **Flasques pleines** quand elles sont toutes remplies.
-- **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
-- Compare les deux repos au banc et au dortoir. Le choix de 4 à 8 h de sommeil, soit 1 à 2 minutes réelles, est conservé quand tu passes de l’un à l’autre. Si tu manques de gouttes, **Voir la sieste gratuite** reste accessible. Le repos lancé se poursuit jusqu’au réveil.
-- Les 4 à 8 h représentent la récupération du personnage. Pendant ce temps, l’horloge commune du massif avance de 6 à 12 minutes. Au réveil, le bilan montre la forme avant et après le sommeil, la météo, la tenue et le petit-déjeuner servi. Tu peux passer au vestiaire, aller en cuisine ou revoir le trajet. Après une nuit supplémentaire au refuge, le gardien rappelle le dénivelé de la dernière sortie effectuée.
+- **Se reposer** mène au coin du feu. La sieste de 20 min (environ 6 min 09 s réelles) réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
+- Compare les deux repos au banc et au dortoir. Le choix de 4 à 8 h de sommeil, soit environ 1 h 14 à 2 h 28 réelles, est conservé quand tu passes de l’un à l’autre. Si tu manques de gouttes, **Voir la sieste gratuite** reste accessible. Le compteur affiche le temps réel restant.
+- Si tu te couches à 22 h pour 8 h, le réveil est prévu à 6 h le lendemain, hors changement d’heure. Le bilan montre la forme au réveil, la météo, la tenue et le petit-déjeuner servi. Tu peux passer au vestiaire, aller en cuisine ou revoir le trajet. Après une nuit supplémentaire au refuge, le gardien rappelle le dénivelé de la dernière sortie effectuée.
 - Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. En refuge gardé, la nuit coûte 50 gouttes quelle que soit sa durée. Pendant le service chaud, la demi-pension à 100 gouttes inclut le menu montagnard, la nuit et le petit-déjeuner au réveil. Chaque formule indisponible reste visible avec le motif sous son bouton. Le curseur reste grisé tant que tu ne peux pas payer la nuit. En abri non gardé, passe par le carnet pour dormir gratuitement. Le bilan s’ouvre au réveil.
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
 - Pour **Convenir d’une heure**, préparez une expédition privée et restez tous visibles au refuge de départ. Le chef propose un créneau à 2, 5, 10 ou 15 minutes en heure réelle de Paris. Les autres acceptent ou refusent. Une nouvelle proposition efface les réponses. L’accord expire à l’heure dite ou si le groupe se sépare. Chacun doit encore indiquer **Je suis prêt** et le chef lancer l’expédition. Aucun départ automatique.
 - **Sortir** ramène sur les marches. Échap ferme d’abord la liste ou interrompt la marche en cours, puis permet de sortir. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 - Si tu n’as pas de chaussures, de short ou de couche sur le torse, le jeu t’avertit avant de sortir ou de suivre un trajet. **Remettre ma tenue** complète uniquement les pièces manquantes disponibles et te laisse vérifier le résultat. Tu peux aussi **Partir quand même**.
+
+**Fermer le jeu pendant le sommeil.** Dès que la sieste ou la nuit a commencé, tu peux fermer le jeu. Au retour, le jeu reprend le décompte ou termine le repos si l’heure prévue est passée. Si tu reviens plus tard, le massif a continué à évoluer. Ton personnage est resté sur place, sans bonus de sommeil après l’heure prévue. En [suivi vérifié](aventure-records.md), le serveur doit avoir reçu la commande de départ du repos.
+
+**Se réveiller** interrompt le repos à tout moment, même en pause ou au bivouac. Tu gardes la récupération déjà acquise et la sortie en cours. Les progrès de fin d’étape et le petit-déjeuner de la demi-pension demandent de terminer la nuit prévue. Les gouttes déjà dépensées restent débitées.
 
 Au réveil, **Effort actif** indique le temps d’activité de l’étape. **Temps écoulé** inclut les pauses et le repos simulé. Une nuit au refuge sans déplacement ni activité donne un bilan de récupération sans augmenter le nombre de sorties **Sans secours**. La nuit reste prise en compte pour le délai avant un bivouac.
 
@@ -918,15 +922,15 @@ Cette vérification utilise le même décor de référence pour tous, même avec
 | Tarp Rando | 6 | 1 min 51 s |
 | Tente Altitude | 7 | 2 min 09 s |
 
-Le montage interrompt le GPS. Le personnage pose son sac, déroule la toile et dresse la tente ou le tarp. La lumière passe de la fin d’après-midi au crépuscule selon la date du jeu et la position du camp. Quand le compteur arrive à zéro, si le terrain et la météo le permettent, le marcheur allume le feu. La caméra reste encore quatre secondes au camp.
+Le montage interrompt le GPS. Le personnage pose son sac, déroule la toile et dresse la tente ou le tarp. La lumière suit l’heure du massif pendant toute la scène. Quand le compteur arrive à zéro, si le terrain et la météo le permettent, le marcheur allume le feu. La caméra reste encore quatre secondes au camp.
 
 Les gestes suivent le décompte du montage. **Pause** ou **Espace** suspend aussi le jeu. **Vue libre** ou **Échap** quitte la scène et permet de tourner autour du camp. Le montage continue tant que le jeu est actif. Pour l’annuler, touche le compteur puis choisis **Annuler le montage**.
 
-Seule la scène prend les couleurs du soir. Le calendrier et la météo partagés continuent normalement, même en pause. Les gestes ne comptent aucune distance et l’abri garde sa place dans le sac. En cas de reprise, le compteur reprend sans rejouer la scène. Si les animations sont réduites, le jeu en pause ou le décor indisponible, le montage suit aussi son cours habituel sans la scène.
+Le calendrier et la météo partagés continuent normalement, même en pause. Les gestes ne comptent aucune distance et l’abri garde sa place dans le sac. En cas de reprise, le compteur reprend sans rejouer la scène. Si les animations sont réduites, le jeu en pause ou le décor indisponible, le montage suit aussi son cours habituel sans la scène.
 
 ## Reprendre le chemin
 
-Pour repartir, touche **Bivouac** puis **Replier l’abri**. Le repli est enregistré immédiatement, y compris lors d’un secours. Quand tu replies un abri entièrement monté, le personnage s’accroupit, rassemble la toile, remet son sac et marche de l’entrée de l’abri jusqu’au point où tu t’étais arrêté. Le départ dure environ douze secondes. Après une nuit au même camp, tu retrouves la lumière du réveil et les chants d’oiseaux. Si tu n’y as pas dormi ou si tu as rechargé la partie depuis le réveil, la scène garde la lumière du moment.
+Pour repartir, touche **Bivouac** puis **Replier l’abri**. Le repli est enregistré immédiatement, y compris lors d’un secours. Quand tu replies un abri entièrement monté, le personnage s’accroupit, rassemble la toile, remet son sac et marche de l’entrée de l’abri jusqu’au point où tu t’étais arrêté. Le départ dure environ douze secondes. La scène garde la lumière du moment, même si tu as attendu plusieurs heures après le réveil.
 
 **Pause** ou **Espace** suspend le geste. **Passer** ou **Échap** rend la main immédiatement. Les premiers pas restent dans le camp. Ils n’ajoutent ni distance, ni temps d’effort, ni consommation. Tu choisis ensuite ta direction ou ton prochain itinéraire. L’heure de l’aventure reste celle du massif.
 
@@ -972,11 +976,11 @@ Chaque cuisson utilise un allumage et 8 g de gaz avec le Compact ou 12 g avec le
 
 Pendant la cuisson, le réchaud apparaît devant l’abri en 3D. Le marcheur reste sur place et attend la fin pour dormir ou replier. Une pause suspend le décompte. La reprise conserve le temps restant. Le marcheur mange automatiquement à la fin, les provisions sont alors décomptées et les glucides passent par la digestion. Un secours interrompt la cuisson sans consommer le repas, le gaz ou l’allumage.
 
-### Dîner sous les étoiles
+### Dîner au bivouac
 
-Choisis la **Soupe de lentilles** ou le **Risotto aux champignons** pour voir le marcheur remuer le plat sur le réchaud. Dans cette scène, le soleil vient de se coucher, quelle que soit l’heure à laquelle tu cuisines. La nuit tombe peu à peu. Le vent emporte la vapeur et les nuages peuvent cacher les étoiles.
+Choisis la **Soupe de lentilles** ou le **Risotto aux champignons** pour voir le marcheur remuer le plat sur le réchaud. La lumière dépend de l’heure de ton repas. Le vent emporte la vapeur. De nuit, les nuages peuvent cacher les étoiles.
 
-À la fin de la cuisson, le marcheur emporte sa casserole près du feu pour manger. Si le feu est éteint ou que le temps empêche de l’allumer, il reste devant l’abri. La caméra remonte vers le ciel, puis l’éclairage du massif revient. Ces 18 secondes après la cuisson ne coûtent ni temps de jeu ni provisions supplémentaires.
+À la fin de la cuisson, le marcheur emporte sa casserole près du feu pour manger. Si le feu est éteint ou que le temps empêche de l’allumer, il reste devant l’abri. La caméra remonte vers le ciel. Pendant ces 18 secondes après la cuisson, le calendrier avance et le personnage ne consomme plus de provisions.
 
 **Pause** ou **Espace** suspend la scène. **Vue libre** ou **Échap** rend la caméra sans interrompre une cuisson en cours. Si tu recharges la partie en cours de cuisson, le décompte reprend sans rejouer la scène. La scène est aussi désactivée si le jeu est en pause au lancement de la cuisson ou si tu as réduit les animations sur ton appareil.
 
@@ -984,16 +988,16 @@ Choisis la **Soupe de lentilles** ou le **Risotto aux champignons** pour voir le
 
 Une fois l’abri monté, toucher **Bivouac**. Le carnet indique le numéro de l’étape et les repos disponibles.
 
-- **Dormir · 2 min** termine l’étape. La première nuit est accessible dès le montage. Après un sommeil complet au refuge ou en bivouac, il faut marcher 30 minutes simulées pendant la nouvelle sortie avant de pouvoir passer une autre nuit sous la tente ou le tarp. Cela représente environ 9 min 14 s de marche réelle à vitesse de simulation normale.
-- **Sieste · 30 s** est disponible une fois par étape après 5 minutes de marche simulée. Elle réduit la fatigue mentale selon le confort du bivouac et conserve la sortie en cours. Elle ne donne pas le bonus de récupération d’une nuit.
+- **Dormir 8 h** termine l’étape au bout de 2 h 27 min 42 s réelles environ. La première nuit est accessible dès le montage. Après un sommeil complet au refuge ou en bivouac, il faut marcher 30 minutes simulées pendant la nouvelle sortie avant de pouvoir passer une autre nuit sous la tente ou le tarp. Cela représente environ 9 min 14 s de marche réelle à vitesse de simulation normale.
+- **Sieste de 20 min** est disponible une fois par étape après 5 minutes de marche simulée. Elle réduit la fatigue mentale selon le confort du bivouac et conserve la sortie en cours. Elle ne donne pas le bonus de récupération d’une nuit.
 
-Seule la marche compte. Attendre, cuisiner, replier puis remonter l’abri ou se reconnecter le lendemain ne raccourcit pas la marche restante. Pour reprendre la marche, touche **Replier l’abri**. Le compteur d’étapes suit les sommeils complets. L’heure locale, le soleil et la météo restent synchronisés avec le massif. Le réveil ne déplace pas l’horloge de huit heures.
+Seule la marche compte. Attendre, cuisiner, replier puis remonter l’abri ou se reconnecter le lendemain ne raccourcit pas la marche restante. Pour reprendre la marche, touche **Replier l’abri**. Le compteur d’étapes suit les sommeils complets. L’heure locale, le soleil et la météo restent synchronisés avec le massif. À tout moment, **Se réveiller** permet de repartir sans terminer l’étape.
 
 ### Sous les étoiles
 
-Quand tu choisis **Dormir · 2 min**, le marcheur verse un peu d’eau sur les braises. Le crépitement s’éteint, un dernier nuage de vapeur s’élève. Le marcheur se baisse à l’entrée de la tente ou du tarp, se glisse sous la toile et s’allonge. La caméra se lève vers le ciel. Selon la météo, les nuages peuvent masquer les étoiles.
+Quand tu choisis **Dormir 8 h**, le marcheur verse un peu d’eau sur les braises. Le crépitement s’éteint, un dernier nuage de vapeur s’élève. Le marcheur se baisse à l’entrée de la tente ou du tarp, se glisse sous la toile et s’allonge. La caméra se lève vers le ciel. Selon la météo, les nuages peuvent masquer les étoiles.
 
-Le coucher occupe les 17 premières secondes du sommeil, ou 12 secondes si le feu est déjà éteint. L’eau versée est un effet visuel. Le niveau de la gourde ne change pas. L’éclairage nocturne est propre à cette scène et la récupération suit les conditions du massif. **Retour au bivouac** ou **Échap** quitte la scène et laisse le sommeil se poursuivre. Après un rechargement ou avec les animations réduites, le coucher est passé.
+Le coucher occupe les 17 premières secondes du sommeil, ou 12 secondes si le feu est déjà éteint. L’eau versée est un effet visuel. Le niveau de la gourde ne change pas. La lumière et la météo suivent celles du massif, y compris si tu te couches de jour. **Retour au bivouac** ou **Échap** quitte la scène et laisse le sommeil se poursuivre. Après un rechargement ou avec les animations réduites, le coucher est passé.
 
 Quand le marcheur se glisse sous la toile, les torrents s’éloignent. Tu entends les gouttes frapper au-dessus de toi et les rafales faire vibrer l’abri. Le vent dépend de l’orientation de l’entrée et de la forêt. Il s’entend davantage sous un tarp. Plus bas dans la vallée, une chouette peut répondre dans le calme.
 
@@ -1001,7 +1005,7 @@ Le son suit la météo du camp, même quand le rêve t’emmène ailleurs. Il re
 
 Un rêve des [Parenthèses](decouverte.md#parenthèses) accompagne le sommeil. À la première étape, une traînée dorée survole l’Aneto dans **Le voleur d’aurore**. À la deuxième, la pluie remonte vers les étoiles dans **Le lac à l’envers**. À la troisième, une cloche répond au **Fil des lanternes**. Le cycle recommence ensuite. Chaque extrait garde le rythme du récit original. La sieste et le dortoir restent sans rêve.
 
-Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** rétablit la vue du camp pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
+Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend l’animation. Le sommeil continue. Le rêve répète son extrait de deux minutes jusqu’au réveil. **Retour au bivouac** ou **Échap** rétablit la vue du camp pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
 
 Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde.
 
@@ -1013,21 +1017,21 @@ La caméra se place à hauteur du duvet, face à l’entrée. La toile et le duv
 
 Le rêve laisse place à cette vue huit secondes avant la fin de la nuit. Si tu as quitté le rêve, tu gardes la vue du camp jusqu’au réveil. Ces plans ne rallongent pas le repos.
 
-### Le jour se lève au bivouac
+### Le réveil au bivouac
 
 Le réveil dure 18 secondes. Pendant les sept premières, la toile s’éclaire selon la position du soleil et la couverture nuageuse. Le duvet glisse sur les genoux du marcheur. Depuis l’entrée, on le voit saisir la tirette de la moustiquaire, ouvrir la fermeture et sortir à quatre pattes. Sous un tarp, il passe à côté du mât, sans fermeture éclair.
 
-Le marcheur se redresse et lève la tête. La caméra passe derrière lui pour laisser découvrir les crêtes dans la lumière du matin. Le sac reste près de l’abri pendant la scène. Ces gestes ne font avancer ni la distance ni le temps de marche.
+Le marcheur se redresse et lève la tête. La caméra passe derrière lui pour laisser découvrir les crêtes. Le sac reste près de l’abri pendant la scène. Ces gestes ne font avancer ni la distance ni le temps de marche.
 
-La fermeture s’entend brièvement pendant le geste. Un oiseau lance un premier appel, un autre lui répond. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
+La fermeture s’entend brièvement pendant le geste. Dès les premières lueurs du jour, un oiseau peut lancer un appel et un autre lui répondre. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
 
-La scène montre le prochain lever du soleil en accéléré. Le jeu estime le moment où le soleil franchit la crête à partir du relief chargé. Une pente très encaissée, les arbres ou les nuages peuvent encore le masquer. Avec les animations réduites, la vue extérieure montre directement le marcheur debout, sans bruit de fermeture ni mouvement de caméra.
+Le ciel reste à l’heure du massif depuis la vue sous la toile jusqu’au retour au jeu. Si tu te réveilles avant l’aube, il fait encore nuit. Avec les animations réduites, la vue extérieure montre directement le marcheur debout, sans bruit de fermeture ni mouvement de caméra.
 
-**Pause** ou **Espace** suspend la scène. **Voir le bilan** ou **Échap** passe directement au bilan, qui s’ouvre aussi en fin de scène. La nuit est déjà comptabilisée. Ce réveil ne consomme ni eau, ni énergie, ni batterie. L’aventure conserve l’heure réelle du massif et la position du bivouac. Une sieste ou une nuit au refuge ne déclenche pas ce lever de soleil.
+**Pause** ou **Espace** suspend la scène. **Voir le bilan** ou **Échap** passe directement au bilan, qui s’ouvre aussi en fin de scène. La nuit est déjà comptabilisée. Ce réveil ne consomme ni eau, ni énergie, ni batterie. Le marcheur reste au bivouac. Une sieste ou une nuit au refuge ne déclenche pas cette scène.
 
-Avec une ration **Café et tartines**, un réchaud, assez de gaz et un allumage dans le sac, **Préparer le petit déjeuner** apparaît pendant le lever du soleil. Bouge la souris ou touche l’écran pour retrouver la commande. Rien n’est dépensé si tu laisses passer le matin. Tu peux toujours préparer cette ration plus tard dans **Bivouac**.
+Avec une ration **Café et tartines**, un réchaud, assez de gaz et un allumage dans le sac, **Préparer le petit déjeuner** apparaît pendant le réveil. Bouge la souris ou touche l’écran pour retrouver la commande. Rien n’est dépensé si tu passes cette scène. Tu peux toujours préparer cette ration plus tard dans **Bivouac**.
 
-Si tu lances la cuisson, la caméra se rapproche du réchaud. La vapeur monte à mesure que le café chauffe. Elle se voit davantage par temps froid et dérive avec le vent. Le temps de jeu reprend pendant la cuisson. **Voir le bilan** quitte le gros plan et laisse le café chauffer. Le petit déjeuner suit les mêmes règles que les autres repas, sans bonus de caféine.
+Si tu lances la cuisson, la caméra se rapproche du réchaud. La vapeur monte à mesure que le café chauffe. Elle se voit davantage par temps froid et dérive avec le vent. Le personnage recommence à consommer de l’énergie pendant la cuisson. **Voir le bilan** quitte le gros plan et laisse le café chauffer. Le petit déjeuner suit les mêmes règles que les autres repas, sans bonus de caféine.
 
 Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 
@@ -1035,13 +1039,13 @@ Par nuit douce, le matelas mousse permet d’alléger le sac de 110 g par rappor
 
 Le choix de l’emplacement modifie le sommeil. À partir de 5 km/h de vent moyen, une entrée sous le vent réduit de 25 % le vent qui pénètre sous l’abri. Une entrée face au vent l’augmente de 25 %. En forêt, le jeu réduit encore ce vent de 20 %. Une pente supérieure à 5 % rend le couchage moins confortable, jusqu’à 8 points de récupération en moins à 15 % de pente. Le sol reste pris en compte même si la météo manque.
 
-Le carnet donne une estimation avec les conditions présentes. Pendant les deux minutes de jeu actif en temps réel, la température à l’altitude du marcheur, les rafales et les précipitations modifient la récupération. Le vent et la pluie pénètrent davantage sous un tarp. La pause suspend le décompte et la reprise conserve le sommeil déjà effectué. Le froid peut encore imposer un secours si l’abri et le couchage protègent trop peu le marcheur.
+Le carnet donne une estimation avec les conditions présentes. Pendant toute la nuit, la température à l’altitude du marcheur, les rafales et les précipitations modifient la récupération. Le vent et la pluie pénètrent davantage sous un tarp. À la reprise, le jeu reconstitue les conditions pendant ton absence par intervalles d’une minute de jeu au maximum. Le froid peut encore imposer un secours si l’abri et le couchage protègent trop peu le marcheur.
 
-Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. **Effet du site** compare la récupération à celle du même équipement sur un sol plat et dégagé, avec le même vent de côté. Le pourcentage affiché inclut déjà cet écart. La mention **Vent variable** indique que l’exposition de l’entrée a changé pendant le sommeil.
+Au réveil, le bilan reprend le matériel utilisé, la météo observée et la qualité moyenne du sommeil. **Effet du site** compare la récupération à celle du même équipement sur un sol plat et dégagé, avec le même vent de côté. Le pourcentage affiché inclut déjà cet écart. La mention **Vent variable** indique que l’exposition de l’entrée a changé pendant le sommeil.
 
 La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue aiguë des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue aiguë. Une nuit au refuge accorde huit heures de récupération supplémentaire aux jambes. En bivouac, ce bonus dépend de la qualité du sommeil. La fatigue profonde et les dommages restants passent à la prochaine sortie. Les glucides encore en digestion et le déficit hydrique éventuel passent aussi à l’étape suivante. Les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
-Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
+Une nuit menée à son terme clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
 ## Explorer, enregistrer une sortie et suivre une expédition
 
@@ -1222,7 +1226,7 @@ La **Boutique** affiche les consommables en vente au refuge, même à zéro gout
 
 Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le retrait gratuit et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
-Au **Dortoir**, règle la nuit de 4 à 8 h, soit 1 à 2 minutes réelles. Les prévisions d’étape supposent une nuit complète. La sieste au coin du feu dure 30 secondes. **Voir le refuge** ferme la scène sans interrompre le repos.
+Au **Dortoir**, règle la nuit de 4 à 8 h, soit environ 1 h 14 à 2 h 28 réelles. Les prévisions d’étape supposent une nuit complète. La sieste au coin du feu dure 20 min de jeu. **Voir le refuge** ferme la scène sans interrompre le repos.
 
 Depuis la berge d’un cours d’eau accessible ou près d’une source non balisée, utilise **Remplir** dans le sac ou les raccourcis. Le jeu utilise en priorité la flasque filtrante emportée, puis une pastille par plein. Achète les pastilles en boutique au refuge gardé pour une goutte chacune. Dans le jeu, le risque de nausée par gorgée d’eau non traitée dépend de l’altitude au moment de boire. Il décroît linéairement de 5 % (1 sur 20) à 1 000 m à 2 % (1 sur 50) à 3 000 m, avec 3,5 % à 2 000 m. Il reste à 5 % en dessous et à 2 % au-dessus. Le remplissage et le transport ne déclenchent rien. Après le remplissage, tu peux aussi appliquer une pastille à une flasque d’eau non traitée depuis le sac. Seule cette flasque est traitée. Une poudre ne purifie pas l’eau. La qualité est sauvegardée par flasque. Ajouter de l’eau potable à un reste non traité ne le purifie pas. Les ruisseaux restent hors du calcul automatique des réserves pour ne pas dépendre d’un accès incertain à la berge.
 
@@ -1246,7 +1250,7 @@ Si tu quittes Aventure après un gros repas, ton personnage continue à digérer
 
 Un retour rapide peut donc laisser une nausée. Une fois que le personnage peut remanger, la question locale **Troubles digestifs** se ferme. Les autres décisions et les questions du [suivi vérifié](aventure-records.md) restent en attente. Seuls les aliments et l’eau déjà avalés sont absorbés. Au refuge, les glucides disponibles reconstituent le glycogène. Dehors, ils restent disponibles pour le prochain effort.
 
-Ce repos laisse la position, les chronos et le sac intacts. Il ne rapporte ni gouttes ni expérience et n’ajoute ni froid ni transpiration. Une sieste, une nuit, une récupération lancée au refuge ou des secours en cours gardent leur propre décompte. Le jeu ne simule pas de repos en paroi, en nage ou en vol.
+Ce repos laisse la position, les chronos et le sac intacts. Il ne rapporte ni gouttes ni expérience et n’ajoute ni froid ni transpiration. Si tu as lancé une sieste ou une nuit, le jeu décompte le sommeil dès la première seconde et ne cumule pas les deux récupérations. Les secours conservent leur décompte. Le jeu ne simule pas de repos en paroi, en nage ou en vol.
 
 Sur téléphone comme sur ordinateur, la marche au GPS peut continuer dans un onglet masqué. Le temps passé à marcher compte une seule fois. Pour te reposer dès maintenant, mets le jeu en **Pause** avant de changer d’application.
 
@@ -1359,7 +1363,7 @@ Deux à quatre partenaires peuvent se rejoindre dans une [cordée](aventure-cond
 
 ## Sauvegarde et partage
 
-La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe position, virages GPS, pas incomplet, digestion, état thermique, imprévus, matériel et progression. Elle intervient au départ, à la mise en pause, aux étapes importantes et en quittant le jeu. Le délai habituel de quinze secondes actives passe à cinq secondes pendant une sieste ou une nuit pour limiter la perte de repos simulé si le navigateur s’arrête. Une panne d’écriture suspend la marche. Garde l’onglet ouvert et réessaie. Un achat n’est confirmé qu’après l’enregistrement simultané de l’objet et du débit.
+La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe position, virages GPS, pas incomplet, digestion, état thermique, imprévus, matériel et progression. Elle intervient au départ, à la mise en pause, aux étapes importantes et en quittant le jeu. Le délai habituel de quinze secondes actives passe à cinq secondes pendant une sieste ou une nuit pour enregistrer régulièrement l’état du dormeur. Le temps écoulé depuis cette sauvegarde est pris en compte à la reprise. Une panne d’écriture suspend la marche. Garde l’onglet ouvert et réessaie. Un achat n’est confirmé qu’après l’enregistrement simultané de l’objet et du débit.
 
 ### Passer du téléphone à l’ordinateur
 

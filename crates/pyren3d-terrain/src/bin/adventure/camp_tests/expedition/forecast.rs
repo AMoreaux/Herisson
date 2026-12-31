@@ -50,13 +50,14 @@ impl ForecastTerrain for Map<'_> {
 // server still chooses the actual sip size and checks every fill and meal.
 struct Stop {
     pos: Point,
-    drink: bool,
+    sips: u32,
     eat: bool,
     fill: bool,
 }
 struct Forecast {
     expected: Value,
     morning: Value,
+    missing_ml: u64,
     left_ml: u64,
     left_g: f64,
     stops: Vec<Stop>,
@@ -136,19 +137,20 @@ fn project_walk(
     let mut corners = line.iter().skip(1).peekable();
     let (profile, supplies) = forecast_profile(map, line, run, |p, _, runner, stock| {
         let eaten = runner.rt.fuel.eaten_g;
-        let drunk = runner.rt.hydration.as_ref().unwrap().drunk_l;
+        let before = runner.rt.hydration.as_ref().unwrap().gorgees;
         let source = map
             .world
             .water(p)
             .filter(|s| known.contains(&s.id.as_str()));
         budget.sample(runner, stock, source);
         let eat = runner.rt.fuel.eaten_g > eaten;
-        let drink = runner.rt.hydration.as_ref().unwrap().drunk_l > drunk;
+        // A whole night can leave several sips due at the same stop.
+        let sips = runner.rt.hydration.as_ref().unwrap().gorgees - before;
         let corner = corners.next_if(|q| distance(**q, p) < 1e-6).is_some();
-        if eat || drink || corner {
+        if eat || sips > 0 || corner {
             stops.push(Stop {
                 pos: p,
-                drink,
+                sips,
                 eat,
                 fill: corner && source.is_some(),
             });
@@ -179,8 +181,8 @@ impl Trek<'_> {
             if shore && distance(self.pos(), goal) > 0.01 {
                 self.steps(goal, 1).unwrap();
             }
-            if stop.drink {
-                self.drink(1);
+            if stop.sips > 0 {
+                self.drink(stop.sips);
             }
             if stop.eat {
                 self.consume(json!({"op":"eat","id":BAR}));
@@ -209,9 +211,9 @@ fn forecast(t: &Trek, routes: &[Route<'_>]) -> Vec<Forecast> {
             budget.finish_stage_with_arrival(&mut run, &supplies, seconds, None, night);
         assert_eq!(night.is_some(), report["morning"].is_object());
         assert_eq!(night.is_some(), report["meal"].is_string());
-        assert_eq!(report["missingMl"], 0);
         plan.push(Forecast {
             morning: report["morning"].take(),
+            missing_ml: report["missingMl"].as_u64().unwrap(),
             left_ml: report["leftMl"].as_u64().unwrap(),
             left_g: report["leftG"].as_f64().unwrap(),
             expected: json!(StageMeasure::new(metres, up, seconds, arrival)),
@@ -309,6 +311,9 @@ fn replay<'a>(
     morning: Limits,
 ) -> Trek<'a> {
     let mut t = Trek::start(w, supplies(kit, routes.len() as u32));
+    // Keep the 2.6 L load viable between sources after eight hours of sleep.
+    let clear = (9, 4, 0);
+    t.weather = clear;
     let plan = forecast(&t, routes);
     assert_eq!(plan.len(), routes.len());
     let mut elapsed = 0.;
@@ -321,10 +326,12 @@ fn replay<'a>(
         };
         let label = format!("{name} day {}", day + 1);
         t.now = START + DAY * day as i64;
-        t.weather = (16, 4, 0);
+        t.weather = clear;
         // Only the original plan supplies waypoints and intake instructions.
         // Reforecast before moving, from this morning's verified save.
         let fresh = forecast(&t, std::slice::from_ref(route)).pop().unwrap();
+        assert_eq!(stage.missing_ml, 0, "{label}: initial water budget");
+        assert_eq!(fresh.missing_ml, 0, "{label}: revised water budget");
         if day == 0 {
             assert_eq!(fresh.expected, stage.expected);
         }
@@ -403,7 +410,7 @@ fn replay<'a>(
                 t.pitch(day, kit[0]);
             }
             t.cook((routes.len() - day) as u32);
-            t.weather = if day == 2 { (3, 30, 3) } else { (14, 3, 0) };
+            t.weather = if day == 2 { (3, 30, 3) } else { clear };
             t.sleep(kit[0]);
             let state = t.state();
             let run =
@@ -448,7 +455,7 @@ fn gps_against_server() {
     replay(
         &w,
         &[DAYS[0], DAYS[1], &back].map(Route::Fixed),
-        &ALPINE,
+        &[ALPINE[0], ALPINE[1], ALPINE[2], "gps-randonnee"],
         SHORT,
         MORNING,
     );
@@ -548,12 +555,19 @@ fn interrupted_stage() {
     let w = reference_world();
     let mut t = Trek::start(&w, supplies(&LIGHT, 7));
     let plan = forecast(&t, &DAYS.map(Route::Fixed));
+    // At 16 °C the frozen plan runs short before the spring on day three.
+    assert_eq!(
+        plan.iter()
+            .map(|stage| stage.missing_ml)
+            .collect::<Vec<_>>(),
+        [0, 0, 626, 0, 0, 0, 0]
+    );
     for (day, route) in DAYS.iter().take(2).enumerate() {
         t.now = START + DAY * day as i64;
         t.hike(day, route, Drinks::FourStops);
-        // The second night's clock seeds day three. This offset reproduces
-        // the live fall on descending scree at 7,980 simulated seconds.
-        t.now += 12 * 3600 * 1000 + 272_173 * day as i64;
+        // The second night's clock seeds day three. After eight hours asleep,
+        // this offset reproduces the live fall on descending scree.
+        t.now += 12 * 3600 * 1000 + 3_411 * day as i64;
         t.pitch(day, LIGHT[0]);
         t.cook(7 - day as u32);
         t.sleep(LIGHT[0]);
