@@ -89,7 +89,7 @@ export function nightForecast(s, ui) {
     <div data-night-outcome aria-live="polite">${outcome(night, next)}</div>
     <table><caption>Comparer les réveils</caption><thead><tr><th>Repos</th><th>Réveil</th><th>Forme</th><th>${next ? "Arrivée" : "Lumière"}</th></tr></thead><tbody>
       ${comparison(rows, next, night.hours)}</tbody></table>
-    <small>Le repos accélère la récupération. Une minute réelle fait passer six minutes dans le massif.${next ? " Arrivée estimée à ton allure actuelle, sans pause. Vérifie le passage au réveil." : ""}</small>
+    ${next ? "<small>Arrivée estimée à ton allure actuelle, sans pause. Vérifie le passage au réveil.</small>" : ""}
     ${s.here?.guarded ? button("morning-trip", next ? "Changer de destination" : "Choisir une destination", next?.id) : ""}
   </section>`;
 }
@@ -113,11 +113,16 @@ export function awakening(s, ui) {
   if (!s.status?.room || !wake || !ui.morning) return "";
   const { before, after, scene, weather, daylightS } = ui.morning;
   const next = ui.nextTrip;
+  // The player can reopen well after the alarm. The report is timestamped
+  // at the end of sleep, but the weather and daylight are current readings.
+  const at = s.journey.last.at;
   const time = Number.isFinite(scene) ? adventureClock(scene, daylightS) : null;
+  const alarm = Number.isFinite(at) ? massifHour(at) : time?.hour;
+  const now = time && scene - at >= 60 ? "Maintenant à " + time.hour : "";
   const clothes = dryingSummary(s.pack?.items || []) || (wake.dry ? "Tenue sèche" : "Vérifie ta tenue");
   return `<section class="av-wake">
-    <strong>Réveil${time ? " à " + time.hour : ""} · ${wake.hours} h de repos</strong>
-    <span>${esc([sky(weather), time?.light].filter(Boolean).join(" · "))}</span>
+    <strong>Réveil${alarm ? " à " + alarm : ""} · ${wake.hours} h de repos</strong>
+    <span>${esc([now, sky(weather), time?.light].filter(Boolean).join(" · "))}</span>
     ${after == null ? "" : `<b>Forme · ${before == null ? "" : before + " % → "}${after} %</b>`}
     <span>${esc(clothes)} · ${wake.breakfast ? "Petit-déjeuner pris" : "Sans petit-déjeuner inclus"}</span>
     ${actions(button("wardrobe", "Vestiaire"), button("kitchen", wake.breakfast ? "Eau et cuisine" : "Petit-déjeuner"))}

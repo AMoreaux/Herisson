@@ -30,6 +30,7 @@ pub mod climate;
 pub mod climbing;
 mod journey;
 mod lodging;
+mod rest_time;
 pub use lodging::{HutEstimate, HutNight, HutService};
 pub mod pack;
 pub(crate) mod rewards;
@@ -48,6 +49,7 @@ pub use terrain::{reference_height, terrain_at, TerrainReading, REFERENCE_LEVEL}
 // fingerprint stays with a verified trip even after its last step is migrated.
 pub const ALTITUDE_REVISION: u8 = 3;
 
+/// Seconds in the massif per real second for movement, effort and sleep.
 pub const SPEED: f64 = 3.25;
 /// Ignore quick reloads, brief frame stalls and delays between server batches.
 pub const MIN_ABSENCE_S: f64 = 60.;

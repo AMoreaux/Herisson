@@ -9,7 +9,7 @@ import { awakening } from "./adventure-night.js";
 import { wardrobe } from "./adventure-wardrobe.js";
 import { esc } from "./course.js";
 import { ascentAtRisk, ascentLeft, ascentRule, challenges, expeditions, trackedExpedition } from "./adventure-expeditions.js";
-import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, reader, row } from "./adventure-ui.js";
+import { accessText, canWake, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, reader, row } from "./adventure-ui.js";
 import { daylightMargin, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
@@ -983,7 +983,8 @@ function objectives(s) {
 
 export function journalMission(status, live = {}, pin = "") {
   if (status.incident) return main("incident", "Décision en attente");
-  if (status.rest) return note("Repos · " + clock(Math.ceil(status.rest.remaining)));
+  if (status.rest) return note("Repos · " + clock(Math.ceil(status.rest.remaining))) +
+    (canWake(status.rest) ? main("wake", "Se réveiller") : "");
   if (status.room) return "";
   if (status.door?.ready && !status.busy) return main("journal-door", "Entrer au refuge");
   if (live.walkRemaining != null)

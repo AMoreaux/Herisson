@@ -176,6 +176,7 @@ pub struct Journey {
     cap: bool,
     ascent_paid: bool,
     last_hut: Option<String>,
+    #[serde(default, deserialize_with = "rest::restore_rest")]
     rest: Option<Rest>,
     rest_fraction: f64,
     #[serde(skip)]

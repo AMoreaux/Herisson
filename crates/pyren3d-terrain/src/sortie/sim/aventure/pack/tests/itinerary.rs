@@ -234,7 +234,7 @@ fn guarded_night_matches_sleep_without_camp_gear_or_meals() {
     assert_eq!(report["morning"]["massG"], p.pack.mass_g());
     Journey::balance_in_hut(&mut actual);
     journey.begin_rest("sleep", true).unwrap();
-    assert!(journey.rest_frame(&mut actual, 120.));
+    assert!(journey.rest_frame(&mut actual, NIGHT));
     let expected = json!(crate::aventure_atlas::StageForm::read(&actual));
     for key in ["glycogenG", "balanceMl", "legsPct"] {
         assert_eq!(report["morning"][key], expected[key]);
@@ -261,7 +261,7 @@ fn forecast_charges_only_available_nights_and_never_touches_the_wallet() {
         assert_eq!(report["fills"], json!(["Refuge"]));
     }
     assert_eq!(trial.rt.fatigue.legs, 0.6);
-    assert_eq!(plan.elapsed_s(), 140.);
+    assert_eq!(plan.elapsed_s(), NIGHT + 20.);
     assert_eq!(journey.drops, 99);
 }
 
@@ -295,7 +295,10 @@ fn half_board_uses_both_meals_and_the_chosen_duration_only_during_service() {
         journey
             .hut_service(&mut actual, "half-board", Some(true), true, &json!(hours))
             .unwrap();
-        assert_eq!(plan.elapsed_s(), f64::from(hours) * 15.);
+        assert_eq!(
+            plan.elapsed_s(),
+            f64::from(hours) * 3600. / crate::aventure::SPEED
+        );
         assert!(journey.rest_frame(&mut actual, plan.elapsed_s()));
         assert_eq!(journey.drops, stay.remaining);
         assert_eq!(
@@ -511,7 +514,7 @@ fn breakfast_requires_a_wake_and_its_own_fuel_and_ignition() {
         assert_eq!(usage["gasLeftG"], gas - 8);
         assert_eq!(usage["ignitionsLeft"], sparks - 1);
         assert_eq!(usage["lantern"]["usedS"], 0);
-        assert_eq!(usage["lantern"]["needS"], 630);
+        assert_eq!(usage["lantern"]["needS"], 28800 + 240);
     }
     let mut p = loaded(0);
     p.buy("ration-cafe");

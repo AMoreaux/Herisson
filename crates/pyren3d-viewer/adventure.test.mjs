@@ -812,6 +812,7 @@ test("camp rest follows movement, shows the current stage and keeps folding avai
   assert.match(view(), /data-av="camp-nap" data-id="tarp-leger"/);
   state.status.rest = {kind:"nap",remaining:18};
   assert.match(view(), /Sieste en cours/);
+  assert.match(view(), /data-av="wake"[^>]*>Se réveiller/);
   assert.doesNotMatch(view(), /data-av="camp-(dream|inside)"/);
   assert.match(nextStep(state.status), /Sieste.*00:18/);
   assert.doesNotMatch(view(), /data-av="(camp-sleep|camp-nap|fold)"/);
@@ -832,6 +833,7 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   camp.remaining = 0;
   assert.match(view(),/data-av="camp-sleep" data-id="tente-trek"/);
   assert.match(view(),/Duvet Été/);
+  assert.match(view(), /fermer le jeu.*Dormir 8 h · ≈ 2 h 28 min en temps réel/s);
   assert.match(view(),/Sans matelas/);
   assert.match(view(),/62 %/);
   assert.match(view(),/Météo indisponible/);
@@ -843,6 +845,7 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   night.site.deltaPoints = -1;
   state.status.rest = {kind:"sleep",remaining:85};
   assert.match(nextStep(state.status),/Sommeil.*01:25/);
+  assert.match(view(), /data-av="wake"[^>]*>Se réveiller/);
   assert.match(view(), /data-av="camp-dream"[^>]*>Rêver/);
   assert.match(view(), /data-av="camp-inside"[^>]*>Sous la toile/);
   assert.doesNotMatch(view(),/data-av="(camp-sleep|fold)"/);
@@ -1064,7 +1067,7 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.match(renderBook("bench", { ...s, status: { recording: { paused: false } } }), /Ta sortie continue/);
   assert.doesNotMatch(renderBook("bench", s), /Ta sortie continue/);
   assert.match(dorm, /type="range" min="4" max="8" step="1" value="8"/);
-  assert.match(dorm, /8 h · 2 min en temps réel/);
+  assert.match(dorm, /8 h · ≈ 2 h 28 min en temps réel/);
   assert.doesNotMatch(dorm, /cuisine|kitchen/i);
   assert.match(dorm, /data-av="half-board"[^>]*disabled[^>]*>.*Service chaud fermé/s);
   s.here.meal = true;
@@ -1075,13 +1078,17 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.match(renderBook("dorm", s), />Dormir · Gratuit</);
   assert.doesNotMatch(renderBook("dorm", s), /disabled|data-av="half-board"/);
   s.here.guarded = true;
-  assert.match(renderBook("bench", s), /Faire une sieste · 30 s/);
+  assert.match(renderBook("bench", s), /Sieste de 20 min · ≈ 6 min en temps réel.*Faire une sieste/s);
   s.status = { rest: { kind: "nap", remaining: 12.5 } };
   assert.doesNotMatch(renderBook("dorm", s), /data-av="sleep"|sleep-hours/);
-  assert.match(renderBook("bench", s), /00:13/);
+  assert.match(renderBook("bench", s), /00:13.*data-av="wake"/s);
+  s.status.rest = { kind: "recovery", remaining: 12.5 };
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="wake"/);
+  s.status.rest = { kind: "sleep", remaining: 8862 };
   s.here.guarded = false;
   for (const view of ["dorm", "kitchen", "bench"])
-    assert.doesNotMatch(renderBook(view, s), /data-av=/);
+    assert.doesNotMatch(renderBook(view, s), /data-av="(?!wake")/);
+  assert.match(renderBook("dorm", s), /02:27:42.*data-av="wake"/s);
 });
 
 test("à court de gouttes et à 0 % de fatigue mentale, le dortoir propose encore le banc gratuit", () => {
@@ -1090,12 +1097,12 @@ test("à court de gouttes et à 0 % de fatigue mentale, le dortoir propose encor
     fatigue: { mental: 0 }, status: { recording: { paused: false } },
   };
   const dorm = renderBook("dorm", s);
-  assert.match(dorm, /data-av="bench"[^>]*class="av-primary"[^>]*>Voir la sieste gratuite · 30 s/);
-  assert.match(dorm, /aucun gain mental attendu.*Ta sortie continue.*Ta sortie se termine.*data-av="sleep"[^>]*disabled/s);
+  assert.match(dorm, /data-av="bench"[^>]*class="av-primary"[^>]*>Voir la sieste gratuite/);
+  assert.match(dorm, /aucun gain mental attendu.*Ta sortie continue.*ta sortie se termine.*data-av="sleep"[^>]*disabled/s);
   const bench = renderBook("bench", s);
-  assert.match(bench, /Repos non annulable.*data-av="nap"[^>]*>Faire une sieste · 30 s · Gratuit/s);
+  assert.match(bench, /fermer le jeu.*récupération acquise.*data-av="nap"[^>]*>Faire une sieste · Gratuit/s);
   assert.doesNotMatch(bench, /data-av="nap"[^>]*disabled|data-av="sleep"/);
-  assert.match(bench, /4 à 8 h · 1 à 2 min réelles.*Dortoir · 50 gouttes.*Demi-pension · 100 gouttes.*Dîner et petit-déjeuner inclus.*data-av="dorm"/s);
+  assert.match(bench, /4 à 8 h.*Dortoir · 50 gouttes.*Demi-pension · 100 gouttes.*Petit-déjeuner servi si tu dors jusqu’au réveil prévu.*data-av="dorm"/s);
   s.here.meal = false;
   assert.match(renderBook("bench", s), /Service chaud fermé/);
   s.journey.guide = true;

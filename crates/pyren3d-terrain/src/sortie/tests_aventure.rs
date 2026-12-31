@@ -403,11 +403,13 @@ fn nap_resumes_without_closing_the_outing_or_minting_drops() {
     run.rt.fatigue.mental = 0.8;
     assert!(j.begin_rest("nap", false).is_err());
     j.begin_rest("nap", true).unwrap();
-    assert!(!j.rest_frame(&mut run, 15.));
+    let half = 10. * 60. / SPEED;
+    assert!(!j.rest_frame(&mut run, half));
     let mut j: Journey = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
     let mut run = roundtrip(&run);
     advance(&mut j, &mut run, 1.);
-    assert!(j.rest_frame(&mut run, 15.));
+    assert!(j.rest_frame(&mut run, half));
+    assert_eq!(run.clock_s, 1 + 20 * 60);
     assert!(!j.rest_frame(&mut run, 0.1));
     assert_eq!(run.rt.session.distance_m, 1.);
     assert!(run.rt.fatigue.mental < 0.8);

@@ -1,4 +1,7 @@
 import { esc } from "./course-ui.js";
+import { ADVENTURE_SPEED } from "./adventure-time.js";
+
+export { ADVENTURE_SPEED };
 
 const numbers = new Map();
 export function num(n, d = 0) {
@@ -28,7 +31,15 @@ export const clock = (s) =>
     .slice(s >= 3600 ? 0 : 1)
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
-export const gearTime = (label, seconds) => (label || "Équipement") + " · " + clock(Math.ceil(seconds / 3.25));
+export function restTime(minutes, seconds = minutes * 60 / ADVENTURE_SPEED) {
+  const planned = minutes < 60 ? minutes + " min" : minutes / 60 + " h";
+  const real = Math.round(seconds / 60);
+  const duration = [real >= 60 && Math.floor(real / 60) + " h", real % 60 && real % 60 + " min"];
+  return planned + " · ≈ " + duration.filter(Boolean).join(" ") + " en temps réel";
+}
+export const canWake = rest => rest?.kind === "sleep" || rest?.kind === "nap";
+export const restHint = "Tu peux fermer le jeu pendant le repos. Si tu te réveilles plus tôt, tu gardes la récupération acquise et l’étape continue.";
+export const gearTime = (label, seconds) => (label || "Équipement") + " · " + clock(Math.ceil(seconds / ADVENTURE_SPEED));
 export function lanternTime(seconds) {
   if (!seconds) return "Déchargée";
   if (seconds < 60) return seconds + " s de jeu";

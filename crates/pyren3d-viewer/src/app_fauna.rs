@@ -569,8 +569,10 @@ impl App {
                         seconds: if super::app_map::reduced_motion() {
                             0.
                         } else {
-                            a.wake
-                                .map_or(f.last_clock as f32 / 3.25, |w| w.elapsed as f32)
+                            a.wake.map_or(
+                                f.last_clock as f32 / pyren3d_terrain::aventure::SPEED as f32,
+                                |w| w.elapsed as f32,
+                            )
                         },
                     });
                 use crate::bivouac::Evening;
@@ -779,7 +781,7 @@ impl App {
             let wake_seconds = active.and_then(|a| {
                 a.wake
                     .map(|w| w.elapsed)
-                    .or_else(|| a.morning.and(a.departure).map(|d| d.elapsed))
+                    .or_else(|| a.departure.filter(|_| a.slept_here).map(|d| d.elapsed))
             });
             let on_path = (adventure || practice)
                 && self.dawn.is_none()

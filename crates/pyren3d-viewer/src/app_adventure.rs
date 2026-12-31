@@ -143,7 +143,7 @@ pub(in crate::app) struct Adventure {
     under_canvas: bool,
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
-    pub(in crate::app) morning: Option<crate::adventure_clock::CampWake>,
+    pub(in crate::app) slept_here: bool,
     pub(in crate::app) evening: Option<Evening>,
     pub(in crate::app) departure: Option<crate::bivouac::Departure>,
     pub(in crate::app) fire: crate::bivouac::CampFire,
@@ -154,6 +154,10 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) studio: super::cinema::Studio,
     pub(in crate::app) background_walk: BackgroundWalk,
     absence: Absence,
+    // Last wall timestamp already included in the running rest. Saving a
+    // hidden tab must not discard the interval since its last frame.
+    rest_at_s: f64,
+    just_woke: bool,
     pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) ground_follow: crate::adventure_camera::GroundFollow,
     pub(in crate::app) slope_framing: crate::adventure_camera::SlopeFraming,
@@ -215,6 +219,56 @@ pub(in crate::app) struct Adventure {
 }
 
 impl Adventure {
+    fn settle_rest(&mut self, now: f64, stats: &mut FreeStats) -> Result<bool, &'static str> {
+        if !self.journey.resting() || now <= self.rest_at_s {
+            return Ok(false);
+        }
+        let start = self.rest_at_s;
+        let sleep = self.journey.sleeping();
+        let camp = self.journey.camp_sleep().is_some();
+        let finished = self.journey.advance_rest(
+            &mut self.physio.run,
+            &mut self.pack,
+            &mut self.book,
+            start..now,
+            |time| {
+                let scene = climate::game_time(time);
+                (scene, climate::simulation(scene))
+            },
+            |s| self.physio.readings.record(s),
+        )?;
+        self.rest_at_s = now;
+        self.absence = Absence::new(now);
+        self.until_save -= now - start;
+        if finished {
+            self.under_canvas = false;
+            self.evening = None;
+            self.dream = None;
+            if sleep {
+                self.slept_here = camp;
+                self.just_woke = true;
+                // The report keeps the instant of the alarm. On a late return
+                // the new outing already uses the current sky.
+                let scene = climate::game_time(now);
+                aventure::refresh(&mut self.physio.run, scene, climate::simulation(scene));
+                self.trip_id = crate::tracks::new_uuid();
+                self.physio.pending_m = 0.;
+                self.physio.boost = false;
+                self.acc.reset();
+                self.physio.frame = None;
+                self.physio.readings = Default::default();
+                *stats = FreeStats::default();
+                self.notice = "Réveil · Bilan disponible dans le carnet".to_string();
+            } else {
+                self.notice = "Sieste terminée".to_string();
+            }
+            if let Some(orders) = self.orders.as_mut() {
+                orders.inputs.push(json!({"action":{"op":"rest-finished"}}));
+            }
+        }
+        Ok(finished)
+    }
+
     fn recover_until(&mut self, now_s: f64, suspended: bool) -> bool {
         if self.background_walk.pending() {
             return false;
@@ -306,7 +360,7 @@ impl Adventure {
     }
 
     // Signed seconds around the cut from the sleep clock to the wake clock.
-    // Leaving the film explicitly keeps the ordinary camp camera until dawn.
+    // Leaving the film keeps the ordinary camp camera until wake-up.
     pub(in crate::app) fn tent_seconds(&self) -> Option<f64> {
         if let Some(wake) = self.wake {
             return (wake.elapsed < crate::adventure_clock::CampWake::INSIDE
@@ -492,6 +546,7 @@ impl App {
         let wall_s = js_sys::Date::now() / 1000.;
         let now = climate::game_time(wall_s);
         let weather = climate::simulation(now);
+        let mut rest_at_s = wall_s;
         let mut acc = Accumulator::default();
         let mut stats = FreeStats::default();
         let mut gps = None;
@@ -532,6 +587,9 @@ impl App {
             pack = s.pack;
             pack.resume_inventory(&mut run)?;
             book = s.book;
+            if journey.resting() && s.saved_s > 0. {
+                rest_at_s = s.saved_s;
+            }
             journey.recover_absence(
                 &mut run,
                 Absence::new(s.saved_s).take(wall_s, false),
@@ -572,12 +630,14 @@ impl App {
             studio: Default::default(),
             background_walk: Default::default(),
             absence: Absence::new(wall_s),
+            rest_at_s,
+            just_woke: false,
             fire: Default::default(),
             suspended,
             under_canvas: false,
             dream: None,
             wake: None,
-            morning: None,
+            slept_here: false,
             evening: None,
             departure: None,
             preview: None,
@@ -643,6 +703,12 @@ impl App {
         self.switch_mode(CameraMode::Trail);
         self.trail.free = runner;
         self.trail.stats = stats;
+        let a = self.trail.adventure.as_mut().expect("active adventure");
+        if let Err(message) = a.settle_rest(wall_s, &mut self.trail.stats) {
+            self.detach_adventure();
+            self.switch_mode(self.trail.previous);
+            return Err(message);
+        }
         self.trail_place_free();
         if let Some((line, name)) = gps {
             self.nav_start(self.refuge_state.walls.route(line), name);
@@ -820,7 +886,11 @@ impl App {
         let snapshot = LocalSave {
             format: 2,
             rules: 1,
-            saved_s: js_sys::Date::now() / 1000.,
+            saved_s: if a.journey.resting() {
+                a.rest_at_s
+            } else {
+                js_sys::Date::now() / 1000.
+            },
             trip_id: a.trip_id.clone(),
             journey: Some(a.journey.clone()),
             pack: a.pack.clone(),
@@ -1291,7 +1361,7 @@ impl App {
             self.trail_place_free();
             return;
         }
-        // The sunrise alone costs no simulation time. Starting breakfast
+        // The wake animation costs no simulation time. Starting breakfast
         // resumes the ordinary cooking ticks, including saves and replay.
         if let Some(wake) = &mut a.wake {
             let coffee = a.pack.coffee_progress().is_some();
@@ -1320,6 +1390,33 @@ impl App {
                 || a.journey.resting()
                 || a.pack.busy_s() > 0,
         );
+        // Rest follows the same wall clock as the massif even while the
+        // controls are paused. No movement is replayed after the alarm.
+        if a.journey.resting() && a.save_error.is_none() {
+            let camp = a.journey.camp_sleep().is_some();
+            match a.settle_rest(now, &mut self.trail.stats) {
+                Err(message) => {
+                    a.playback = Playback::Paused;
+                    a.save_error = Some(message);
+                    ui::show_pill(message, 8., true, now_s());
+                }
+                Ok(_) if a.physio.run.phase == pyren3d_terrain::sortie::sim::Phase::Ended => {
+                    self.begin_distress();
+                }
+                Ok(true) => {
+                    ui::show_pill(&a.notice, 5., false, now_s());
+                    self.adventure_checkpoint();
+                    if camp {
+                        self.start_camp_wake(climate::game_time(now) * 1000.);
+                    }
+                }
+                Ok(false) if a.until_save <= 0. => self.save_adventure(),
+                Ok(false) => {}
+            }
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
+            return;
+        }
         if a.playback.paused() || suspended {
             if idle {
                 self.keys.clear();
@@ -1331,68 +1428,6 @@ impl App {
         }
         let run = &mut a.physio.run;
         a.until_save -= dt;
-        if a.journey.resting() {
-            let night = a.journey.camp_sleep().is_some();
-            let rest = a.journey.rest_info();
-            let before = run.clock_s;
-            let totals = (run.rt.session.distance_m, run.rt.session.ascent_m);
-            if let Some(Verification { inputs: orders, .. }) = a.orders.as_mut() {
-                let elapsed = dt.min(rest["remaining"].as_f64().unwrap_or_default());
-                if let Some(prev) = orders.last_mut().filter(|v| v["rest"].is_number()) {
-                    prev["rest"] = json!(prev["rest"].as_f64().unwrap_or_default() + elapsed);
-                } else {
-                    orders.push(json!({"rest":elapsed}));
-                }
-            }
-            let finished = a
-                .journey
-                .rest_frame_observed(run, dt, |s| a.physio.readings.record(s));
-            a.book.records.rest(a.journey.rest_ticks());
-            for _ in 0..a.journey.rest_ticks() {
-                a.pack.tick(run);
-            }
-            if run.phase == pyren3d_terrain::sortie::sim::Phase::Ended {
-                self.begin_distress();
-                return;
-            }
-            if finished {
-                a.under_canvas = false;
-                a.dream = None;
-                if run.clock_s < before || run.clock_s == 0 {
-                    let shelter = a.book.shelter.clone();
-                    if rest["kind"] == "sleep" {
-                        if !night {
-                            a.pack.dry_after_hut_night();
-                        }
-                        a.book.close(false, now as u64, shelter, totals.0, totals.1);
-                    }
-                    a.trip_id = crate::tracks::new_uuid();
-                    a.physio.pending_m = 0.;
-                    a.physio.boost = false;
-                    a.acc.reset();
-                    a.physio.frame = None;
-                    a.physio.readings = Default::default();
-                    self.trail.stats = FreeStats::default();
-                    a.notice = "Réveil · Bilan disponible dans le carnet".to_string();
-                } else {
-                    a.notice = "Sieste terminée".to_string();
-                }
-                if let Err(message) = a.pack.attach(run) {
-                    a.playback = Playback::Paused;
-                    a.notice = message.to_string();
-                }
-                ui::show_pill(&a.notice, 5., false, now_s());
-                self.adventure_checkpoint();
-                if night {
-                    self.start_camp_wake(climate::game_time(now) * 1000.);
-                }
-            } else if a.until_save <= 0. {
-                self.save_adventure();
-            }
-            self.trail.free.speed = 0.;
-            self.trail_place_free();
-            return;
-        }
         run.real_played_s += dt;
         if a.book.indoors
             || a.party.paused()
@@ -1708,7 +1743,7 @@ impl App {
     }
 
     fn start_camp_wake(&mut self, now_ms: f64) {
-        let [x, y, z] = self.trail.feet;
+        let [x, _, z] = self.trail.feet;
         let (lon, lat) = self.layout.projection.to_wgs84(x, z);
         let Some(a) = self
             .trail
@@ -1718,18 +1753,8 @@ impl App {
         else {
             return;
         };
-        a.wake = crate::adventure_clock::CampWake::new(now_ms, lat, lon, |dx, dz| {
-            self.layout
-                .sample_elevation(&self.heights, x + dx, z + dz)
-                .map(|h| f64::from(h) - y - 1.8)
-        });
-        a.morning = a.wake.map(|mut wake| {
-            wake.elapsed = crate::adventure_clock::CampWake::DURATION;
-            wake
-        });
-        if a.wake.is_some() {
-            self.nav_select(self.camp_camera());
-        }
+        a.wake = Some(crate::adventure_clock::CampWake::new(now_ms, lat, lon));
+        self.nav_select(self.camp_camera());
     }
 
     fn begin_distress(&mut self) {

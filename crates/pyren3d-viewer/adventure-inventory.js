@@ -6,7 +6,7 @@ import { impactNote, napImpact } from "./adventure-alerts.js";
 import { bothHands, dropChoices, storageLabels } from "./adventure-drag.js";
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
-import { actions, button, gearTime, clock, drop, drops, head, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
+import { ADVENTURE_SPEED, actions, button, canWake, restHint, restTime, gearTime, clock, drop, drops, head, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
 
 export const slotNames = {
   ...storageLabels,
@@ -682,7 +682,7 @@ function kitchen(k) {
   return "<h3>Cuisine</h3>" + cost + ingredients + (k.error ? note(k.error) :
     note(k.igniter + " · Un allumage par repas. Tu manges dès la fin de la cuisson.") +
     actions(...k.meals.map(m => button("cook", "Cuisiner · " + m.name + " (" + m.qty + ") · " +
-      num(m.carbsG) + " g de glucides · " + clock(Math.ceil(m.seconds / 3.25)), m.id))));
+      num(m.carbsG) + " g de glucides · " + clock(Math.ceil(m.seconds / ADVENTURE_SPEED)), m.id))));
 }
 
 function siteEstimate(site) {
@@ -727,15 +727,16 @@ function campRest(s, camp) {
   const night = sleepWalkS > 0
     ? wait(sleepWalkS, "la prochaine nuit")
     : (s.night ? sleepDetails(s.night, true) : "") +
-      note("Dormir termine l’étape et remet ses défis à zéro. Le froid peut persister au réveil.") +
+      note("Une nuit complète termine l’étape et remet ses défis à zéro. Le froid peut persister au réveil.") +
       note("Pour le petit déjeuner au réveil, prévois une ration Café et tartines, un réchaud, du gaz et un allumage.");
   const nap = napWalkS === null ? note("Sieste déjà prise pendant cette étape.")
     : napWalkS > 0 ? wait(napWalkS, "la sieste")
     : napWalkS === 0 ? note("La sieste repose le mental selon le confort du bivouac, sans terminer l’étape.") : "";
   return row(camp.name, stage ? "Étape " + stage : "Abri installé") + night + nap +
     (napWalkS === 0 ? impactNote(napImpact(s.status)) : "") +
-    actions(sleepWalkS > 0 ? "" : main("camp-sleep", "Dormir · 2 min", camp.id),
-      napWalkS === 0 ? button("camp-nap", "Sieste · 30 s", camp.id) : "",
+    (sleepWalkS > 0 && napWalkS !== 0 ? "" : note(restHint)) +
+    actions(sleepWalkS > 0 ? "" : main("camp-sleep", "Dormir " + restTime(8 * 60), camp.id),
+      napWalkS === 0 ? button("camp-nap", "Sieste de " + restTime(20), camp.id) : "",
       button("fold", "Replier l’abri", camp.id));
 }
 
@@ -747,15 +748,16 @@ function bivouac(s) {
     const hearth = campFire(s.status);
     if (camp.cooking)
       return title + hearth + row("Cuisson en cours", camp.cooking.name) +
-        '<p>Repas dans <b data-cook-time>' + clock(Math.ceil(camp.cooking.remaining / 3.25)) + "</b></p>" +
+        '<p>Repas dans <b data-cook-time>' + clock(Math.ceil(camp.cooking.remaining / ADVENTURE_SPEED)) + "</b></p>" +
         note("Tu mangeras automatiquement à la fin de la cuisson.") + lighting;
     if (s.status.rest)
       return title + row(s.status.rest.kind === "nap" ? "Sieste en cours" : "Sommeil en cours", camp.name) +
         '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>" +
-        (s.status.rest.kind === "sleep" ? actions(main("camp-dream", "Rêver"), button("camp-inside", "Sous la toile")) : "") + lighting;
+        (canWake(s.status.rest) ? actions(main("wake", "Se réveiller"),
+          s.status.rest.kind === "sleep" ? button("camp-dream", "Rêver") + button("camp-inside", "Sous la toile") : "") : "") + lighting;
     if (camp.remaining > 0)
       return title + row(camp.name, "Montage en cours") +
-        '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" +
+        '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / ADVENTURE_SPEED)) + "</b></p>" +
         actions(main("fold", "Annuler le montage", camp.id));
     return title + hearth + campRest(s, camp) + lighting + kitchen(s.pack.kitchen);
   }

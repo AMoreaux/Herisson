@@ -135,6 +135,7 @@ for (const file of [
   "adventure-fallback.js",
   "adventure-exploration.js",
   "adventure-measures.js",
+  "adventure-time.js",
   "adventure-ui.js",
   "adventure-alerts.js",
   "adventure-inventory.js",
@@ -438,6 +439,7 @@ if (competition || process.env.AVENTURE_CLOUD === "1") {
     "server/adventure-protocol.mjs",
     "server/adventure-worker.mjs",
     "server/session.mjs",
+    "crates/pyren3d-viewer/adventure-time.js",
     "crates/pyren3d-viewer/project.js",
     "package.json",
   ])

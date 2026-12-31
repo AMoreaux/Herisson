@@ -34,8 +34,8 @@ impl Absence {
     }
 }
 
-/// Real seconds between local writes. A nap or a night compresses a much
-/// longer recovery into a short session. Network sync has its own cadence.
+/// Minimum interval between local writes. A rest always saves its last
+/// accounted timestamp so a reload can recover the intervening time.
 pub(crate) fn save_delay(resting: bool) -> f64 {
     if resting {
         5.

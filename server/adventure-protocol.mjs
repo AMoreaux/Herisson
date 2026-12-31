@@ -1,5 +1,6 @@
 // Private host/worker contract. A failed check is a service failure (503).
 // Never persist a partial reply or return a raw checkpoint to the viewer.
+import { ADVENTURE_SPEED } from "../crates/pyren3d-viewer/adventure-time.js";
 import { isDeepStrictEqual } from "node:util";
 
 export const protocol = 1;
@@ -188,11 +189,16 @@ function checkDisplay(d, batch) {
 // Breakfast and sleep duration belong to the private checkpoint. Only the timer is public.
 function matchesRest(saved, timer) {
   if (!object(saved) || !Object.hasOwn(saved, "breakfast")) return isDeepStrictEqual(saved, timer);
-  const { breakfast, hours, ...rest } = saved;
+  const { breakfast, hours, clock, camp, ...rest } = saved;
+  if (clock !== undefined && clock !== true) return false;
   if (hours !== undefined && (rest.kind !== "sleep" || !Number.isInteger(hours)
-    || hours < 4 || hours > 8 || rest.remaining > hours * 15)) return false;
+    || hours < 4 || hours > 8)) return false;
+  if (camp !== undefined && (!object(camp?.kit) || !object(camp?.observed)
+    || hours !== undefined || breakfast || rest.kind === "recovery")) return false;
+  const limit = rest.kind === "sleep" ? (hours ?? 8) * (clock ? 3600 / ADVENTURE_SPEED : 15)
+    : rest.kind === "nap" ? (clock ? 1200 / ADVENTURE_SPEED : 30) : 120;
   return typeof breakfast === "boolean" && (!breakfast || rest.kind === "sleep") &&
-    isDeepStrictEqual(rest, timer);
+    rest.remaining > 0 && rest.remaining <= limit + 1e-6 && isDeepStrictEqual(rest, timer);
 }
 
 export function checkReply(batch, reply) {

@@ -35,7 +35,7 @@ try {
     window.rests = [];
     window.pyren3dCourse = raw => {
       const { op, hours, id } = JSON.parse(raw);
-      if (["nap", "sleep", "half-board", "camp-sleep", "camp-nap", "pin"].includes(op))
+      if (["nap", "sleep", "half-board", "camp-sleep", "camp-nap", "pin", "wake"].includes(op))
         window.rests.push([op, hours ?? id ?? null]);
       if (op === "cup") window.cups++;
       if (op === "enter") Object.assign(journal, { room: hut, door: null });
@@ -51,7 +51,7 @@ try {
       });
     };
     const desk = adventureDesk();
-    window.tick = patch => desk({ adventure: true, journal: Object.assign(journal, patch) });
+    window.tick = (patch, paused = false) => desk({ adventure: true, paused, journal: Object.assign(journal, patch) });
     tick();
   });
   const room = page.locator("#av-room");
@@ -96,7 +96,7 @@ try {
       await dialog.locator('[data-av="bench"]').tap();
       await dialog.locator('[data-av="dorm"]').tap();
       assert.equal(await dialog.locator("#sleep-hours").inputValue(), "5");
-      assert.match(await dialog.innerText(), /1 min 15 s/);
+      assert.match(await dialog.innerText(), /1 h 32 min en temps réel/);
     }
     assert.equal(await back.getAttribute("aria-label"), "Retour au refuge", key);
     await back.tap();
@@ -111,6 +111,15 @@ try {
   await service("dorm");
   await rest("sleep");
   assert.deepEqual(await orders(), [["sleep", 5]]);
+  await page.evaluate(() => tick({ rest: { kind: "sleep", remaining: 5400 }, restDuration: 5538, light: 1 }));
+  const sky = page.locator("#hut-rest .rest-daylight");
+  assert.equal(await sky.evaluate(node => node.style.opacity), "1", "la fenêtre laisse entrer le jour dès le coucher");
+  await page.evaluate(() => tick({ rest: { kind: "sleep", remaining: 1 }, light: .1 }));
+  assert.equal(await sky.evaluate(node => node.style.opacity), "0", "le compte à rebours ne provoque pas de faux lever du jour");
+  await page.locator('#hut-rest [data-av="wake"]').tap();
+  assert.deepEqual(await orders(), [["wake", null]]);
+  await page.evaluate(() => tick({ rest: null }));
+  assert.ok(await dialog.isHidden(), "un réveil anticipé ne montre pas le bilan précédent");
   await page.evaluate(() => tick({ quest: "dplus1500", z2S: 2880, z2TargetS: 3600 }));
   await service("bench");
   assert.match(await dialog.locator("#nap-effects").innerText(), /48 min.*60 min.*D\+/);
@@ -214,11 +223,20 @@ try {
   assert.match(await dialog.innerText(), /52 min sur 60 min/);
   await rest("camp-nap");
   assert.deepEqual(await orders(), [["camp-nap", "tarp-leger"]]);
+  await page.evaluate(() => tick({ rest: { kind: "nap", remaining: 300 } }));
+  await page.locator('#av-goal[data-av="wake"]').tap();
+  assert.deepEqual(await orders(), [["wake", null]]);
+  await page.evaluate(() => tick({ rest: null }));
   await page.locator("#av-goal").tap();
   await rest("camp-sleep");
   await accept.tap();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await orders(), [["camp-sleep", "tarp-leger"]]);
+  await page.evaluate(() => tick({ rest: { kind: "sleep", remaining: 6000 } }, true));
+  await page.locator('#av-idle [data-av="wake"]').tap();
+  assert.deepEqual(await orders(), [["wake", null]]);
+  await page.evaluate(() => tick({ rest: null }));
+  assert.ok(await dialog.isHidden());
   // A distress countdown must take precedence even with a confirmation open.
   await page.locator("#av-goal").tap();
   await rest("camp-sleep");

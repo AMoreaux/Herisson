@@ -1,5 +1,6 @@
 import { gameText } from "./language.js";
 import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
+import { ADVENTURE_SPEED } from "./adventure-time.js";
 // A verification belongs to the active avatar and outlives the records
 // dialog. Never upload an offline backlog or an untrusted local checkpoint.
 import { accountId } from "./access.js";
@@ -40,7 +41,7 @@ async function order(body) {
 }
 
 const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-const costMs = input => input.rest != null ? input.rest * 1000 : input.action ? 0 : 1000 / 3.25;
+const costMs = input => input.rest != null ? input.rest * 1000 : input.action ? 0 : 1000 / ADVENTURE_SPEED;
 const durationMs = inputs => inputs.reduce((sum, input) => sum + costMs(input), 0);
 
 export function tracking({
@@ -86,7 +87,8 @@ export function tracking({
         // to refresh their seats, without restarting or changing the roster.
         // The Worker can also reject before committing if the players
         // finished roping up during replay. It rechecks the group on retry.
-        const retryable = e.message === "Cordée en attente. Reprenez ensemble le suivi." ||
+        const retryable = e.message === "Réveil en attente du serveur." ||
+          e.message === "Cordée en attente. Reprenez ensemble le suivi." ||
           e.message === "La cordée a changé. Reprends le suivi.";
         if (op !== "walk" || !retryable || teamRetries >= 3) throw e;
         await delay(800 * ++teamRetries);
@@ -250,15 +252,29 @@ export function tracking({
     begin: (fresh) =>
       perform(async () => {
         if (active || !row) return;
-        const frame = local("check");
+        // A purely local rest has no matching start in the host journal.
+        // Check before replacing an outing and again after the network round trip.
+        const check = () => {
+          const frame = local("check");
+          if (frame.resting && (fresh || !row.display?.rest))
+            throw Error("Ce repos est personnel. Reprends le suivi après le réveil.");
+          return frame;
+        };
         if (fresh) {
-          if (!frame.line) throw Error("Rejoins un point de départ de l’aventure pour lancer la vérification.");
-          row = await send("begin", { line: frame.line });
+          const { line } = check();
+          if (!line) throw Error("Rejoins un point de départ de l’aventure pour lancer la vérification.");
+          row = await send("begin", { line });
         }
-        if (!row.display || gap(local("check").position, row.display.position) > 35)
+        const frame = check();
+        if (!row.display || gap(frame.position, row.display.position) > 35)
           throw Error("Rejoins la dernière position vérifiée.");
         paidThrough = null;
         local("begin", row.display.incident);
+        // A sleep may have ended locally while verification was disconnected.
+        // The host will apply only time elapsed on its own journal.
+        if (row.display.rest && frame.resting === false) {
+          pending.push({ action: { op: "wake" } });
+        }
         active = true;
         refreshShop();
         follow(row.display.incident);
@@ -274,6 +290,13 @@ export function tracking({
 }
 
 let live, interval, render;
+
+// Send the order to sleep before the player closes the tab. Defer the
+// call until the command that committed the local save has returned.
+globalThis.addEventListener?.("adventure-rest-changed", () => {
+  const session = live;
+  if (session?.status().active) queueMicrotask(() => session.flush());
+});
 
 // The party size alone cannot tell a personal crossing from a verified one.
 export function verifiedTraverseTeam(avatar) {

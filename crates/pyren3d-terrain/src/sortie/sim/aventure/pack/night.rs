@@ -1,5 +1,5 @@
 //! Adventure sleep. Ratings and penalties are gameplay tunings. The mean
-//! covers active simulated seconds, never time spent on a suspended tab.
+//! covers every simulated second, including sleep resumed after an absence.
 use super::site::{direction, Exposure, Pitch};
 use super::{product, Pack, Slot, Sortie};
 use crate::{
@@ -219,8 +219,10 @@ impl Night {
                 || (10 * o.ticks..=95 * o.ticks).contains(&o.reference_sum))
     }
 
-    pub(crate) fn observe(&mut self, run: &Sortie) -> (f64, Option<ThermalWeather>) {
-        self.observe_weather(camp_weather(run))
+    pub(crate) fn observe(&mut self, run: &Sortie) -> (f64, Option<ThermalWeather>, u32) {
+        let before = self.observed.quality_sum;
+        let (cold, weather) = self.observe_weather(camp_weather(run));
+        (cold, weather, self.observed.quality_sum - before)
     }
 
     pub(in crate::sortie::sim::aventure) fn observe_weather(

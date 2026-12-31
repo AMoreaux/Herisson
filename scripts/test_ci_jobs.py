@@ -15,6 +15,7 @@ class Selection(unittest.TestCase):
             ([VIEWER + "mobile.css", VIEWER + "home.js", VIEWER + "index.html",
               VIEWER + "src/app.rs"], SITE),
             ([VIEWER + "course-map.js"], SITE | {"competition"}),
+            ([VIEWER + "adventure-time.js"], SITE | {"competition"}),
             (["server/qualification.mjs"], SITE | {"competition"}),
             ([VIEWER + "home.test.mjs"], TESTS),
             (["scripts/validation/score.py"], {"benchmarks"}),

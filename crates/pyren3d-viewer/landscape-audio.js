@@ -477,7 +477,7 @@ export function landscapeAmbience(ctx, levels = {}) {
       const weather = (1 - .8 * clamp(scene.rain / 4)) * (1 - .65 * clamp(scene.wind / 50));
       const habitat = scene.forest ? 1 : scene.snow || scene.altitude > 2500 ? .4 : .75;
       for (const [at, side, pitch] of dawnCalls) {
-        if (lastWake < at && seconds >= at && seconds - at < .45)
+        if (scene.sun > -6 && lastWake < at && seconds >= at && seconds - at < .45)
           phrase(ctx, bed.chorus, false, (.46 + .4 * clamp(seconds / 10)) * weather * habitat, t, side, pitch);
       }
       lastWake = seconds;

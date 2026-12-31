@@ -166,20 +166,25 @@ assert.equal(trek.days, 5);
 assert.equal(trek.controls.length, 1);
 state = await send("walk", { inputs: [{ action: { op: "sleep", hours: 6 } }] });
 assert.equal(state.display.drops, balance - 60);
-assert.deepEqual(state.display.rest, { kind: "sleep", remaining: 90 });
-for (let i = 0; i < 8; i++) state = await send("walk", { inputs: [{ rest: 10 }] });
-// After a disconnect the local night can end before the verified one.
-// The awake viewer sends stationary ticks at the hut, 13 ticks per 4 s.
-state = await send("walk", { inputs: [{ rest: 2.1 }] });
+const night = 6 * 3600 / 3.25;
+assert.deepEqual(state.display.rest, { kind: "sleep", remaining: night });
 const door = state.display.position;
+const idle = Array.from({ length: 13 }, () => walk(door));
+elapsed = 10_000;
+state = await send("walk", { inputs: [{ rest: 10 }] });
+assert.ok(Math.abs(state.display.rest.remaining - (night - 10)) < 1e-6);
 await assert.rejects(send("walk", { inputs: [walk([door[0] + 50, door[1]])] }));
 await assert.rejects(send("walk", { inputs: [{ action: { op: "exit" } }] }), /en cours/);
-const idle = Array.from({ length: 13 }, () => walk(door));
+await assert.rejects(send("walk", { inputs: [{ action: { op: "rest-finished" } }] }), /attente/);
+// Host time counts once, excluding the paid 4 seconds of stationary ticks.
+elapsed = 3_600_000;
 state = await send("walk", { inputs: idle });
-assert.ok(Math.abs(state.display.rest.remaining - 3.9) < 1e-6);
+assert.ok(Math.abs(state.display.rest.remaining - (night - 3610)) < 1e-6);
 assert.deepEqual(state.display.position, door);
 assert.equal(state.accepted, 0);
-state = await send("walk", { inputs: idle });
+elapsed = Math.ceil((night - 3610) * 1000);
+state = await send("walk", { inputs: [{ action: { op: "rest-finished" } }] });
+elapsed = 13_000;
 assert.equal(state.display.rest, null);
 assert.equal(state.display.drops, balance - 60);
 assert.deepEqual(savedState().traverse, trek);
@@ -220,6 +225,24 @@ console.log("Reprise, sommeil, endurance, confidentialité, doublons et concurre
 assert.deepEqual(savedState().traverse, trek);
 await send("walk", { inputs: [{ action: { op: "traverse-clear" } }] });
 assert.equal(savedState().traverse, undefined);
+
+// A partial night survives a disconnected client. A read does not spend
+// server time. Only the wake command settles the 40 minutes away.
+const beforeSleep = savedState();
+const bedtime = await send("walk", { inputs: [{ action: { op: "sleep", hours: 4 } }] });
+elapsed = 40 * 60 * 1000;
+assert.deepEqual((await send("read")).display.rest, bedtime.display.rest);
+const early = await send("walk", { inputs: [{ action: { op: "wake" } }] });
+assert.equal(early.display.rest, null);
+assert.equal(early.display.seconds, 40 * 60 * 3.25);
+assert.equal(early.display.drops, bedtime.display.drops);
+assert.equal(early.accepted, 0);
+assert.deepEqual(early.display.position, door);
+assert.equal(savedState().trip, beforeSleep.trip);
+assert.equal(savedState().journey.completed, beforeSleep.journey.completed);
+elapsed = 13_000;
+await assert.rejects(send("walk", { inputs: [{ action: { op: "wake" } }] }), /Aucun repos/);
+console.log("Réveil anticipé hors ligne et maintien de l’étape validés.");
 
 // Force an incident in the middle of a batch, independently of random draws.
 const restart = await send("begin", { line });

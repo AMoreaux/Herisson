@@ -3,7 +3,7 @@ import { adventureIcon } from "./adventure-icons.js";
 import { maiaReply } from "./adventure-maia.js";
 import { mountRest } from "./refuge-rest.js";
 import { massifHour } from "./adventure-hud.js";
-import { clock, drop, num } from "./adventure-ui.js";
+import { ADVENTURE_SPEED, canWake, clock, drop, num } from "./adventure-ui.js";
 import { walk } from "./refuge-walk.js";
 import { stations } from "./refuge-layout.js";
 
@@ -26,7 +26,7 @@ const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" str
   stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 
 export function refugeRoom(action, party, readLook, readItems, command, readPlan) {
-  const rest = mountRest(() => document.getElementById("rh-pause").click(), () => walker?.life.stop());
+  const rest = mountRest(() => document.getElementById("rh-pause").click(), () => walker?.life.stop(), action);
   const room = document.createElement("dialog");
   room.id = "av-room";
   room.setAttribute("aria-labelledby", "hut-name");
@@ -84,6 +84,7 @@ export function refugeRoom(action, party, readLook, readItems, command, readPlan
     <footer>
       <div class="hut-state"><span></span><small></small></div>
       <div class="hut-visitors"></div>
+      <button data-av="wake" hidden>Se réveiller</button>
       <button data-av="people">Rencontres</button>
     </footer>`;
   room.append(party);
@@ -326,10 +327,11 @@ export function refugeRoom(action, party, readLook, readItems, command, readPlan
     el('[data-av="incident"]').hidden = !j.incident;
     const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")
       + " · " + clock(Math.ceil(j.rest.remaining)) : "";
+    el('[data-av="wake"]').hidden = !canWake(j.rest);
     el('[data-av="resume"]').hidden = !s.paused;
     const members = Number(party.dataset.members);
     const group = j.size > 1 ? "Cordée de " + j.size : members > 1 ? "Groupe de " + members : "Solo";
-    show(label, s.idlePaused ? "Pause automatique" : s.paused ? "En pause" : timer || (j.busy ? "Équipement · " + clock(Math.ceil(j.busy / 3.25))
+    show(label, timer || (s.idlePaused ? "Pause automatique" : s.paused ? "En pause" : j.busy ? "Équipement · " + clock(Math.ceil(j.busy / ADVENTURE_SPEED))
       : j.cold?.alert ? j.cold.label + " · Réchauffement" : "À l’abri · " + group));
     show(el(".hut-state small"), s.weather ? "Dehors · " + Math.round(s.weather.temp) + " °C · " + s.weather.label : "");
     for (const button of room.querySelectorAll("nav button")) {

@@ -29,7 +29,7 @@ pub fn camp_excerpt(completed: u32, elapsed: f64) -> (Story, f64) {
         1 => (Mirror, 34.),
         _ => (Lantern, 70.),
     };
-    (Story::Tale(tale), start + elapsed)
+    (Story::Tale(tale), start + elapsed.rem_euclid(120.))
 }
 
 pub const FIELD: usize = 1000;

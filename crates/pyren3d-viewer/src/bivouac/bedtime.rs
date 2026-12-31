@@ -10,7 +10,6 @@ use pyren3d_terrain::trail_mode::{
 #[derive(Clone, Copy)]
 pub struct Bedtime {
     camp: Shelter,
-    night_ms: f64,
     by_fire: bool,
     quenched: bool,
     pub time: f32,
@@ -19,14 +18,13 @@ pub struct Bedtime {
 impl Bedtime {
     pub const END: f32 = 17.;
 
-    pub fn new(camp: Shelter, sunset: f64, fire: CampFire) -> Option<Self> {
+    pub fn new(camp: Shelter, fire: CampFire) -> Option<Self> {
         if !camp.sleeping || camp.preview.is_some() || camp.kit.progress < 1. {
             return None;
         }
         let by_fire = fire == CampFire::Lit && camp.hearth.is_some();
         Some(Self {
             camp,
-            night_ms: sunset + 125. * 60_000.,
             by_fire,
             quenched: !by_fire,
             time: 0.,
@@ -38,10 +36,6 @@ impl Bedtime {
         self.quenched |= !calm || camp.hearth.is_none();
         self.time = elapsed as f32 + if self.by_fire { 0. } else { 5. };
         self.time >= Self::END
-    }
-
-    pub(super) fn scene_ms(self) -> f64 {
-        self.night_ms + f64::from(self.time) * 1000.
     }
 
     fn ramp(self, start: f32, end: f32) -> f32 {

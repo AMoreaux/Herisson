@@ -103,17 +103,24 @@ try {
       }
       for (const kind of ["sleep","nap"]) {
         await page.evaluate(k => {
-          state.journal.rest = { kind:k, remaining:20 };
+          state.journal.rest = { kind:k, remaining:k === "nap" ? 20 : 2 * 3600 };
+          state.journal.restDuration = k === "nap" ? 1200 / 3.25 : 8 * 3600 / 3.25;
           update(state);
         },kind);
         assert.equal(await shot(),kind);
-        assert.equal(await page.locator("#hut-rest[data-film] time").innerText(),"0:20");
-        if (kind === "nap") {
-          await page.locator("#hut-rest button:visible").click();
+        assert.equal(await page.locator("#hut-rest[data-film] time").innerText(),kind === "nap" ? "00:20" : "02:00:00");
+        const wake = '[data-av="wake"]';
+        if (kind === "sleep") {
+          assert.match(await page.locator("#hut-rest .rest-alarm").innerText(), /Réveil prévu à 19:00/);
+          await page.locator("#hut-rest " + wake).click();
+        } else {
+          await page.locator("#hut-rest").getByRole("button", { name: "Voir le refuge" }).click();
           await page.evaluate(() => update(state));
           assert.equal(await shot(), null);
           assert.equal(await page.locator("#hut-rest").isVisible(),false);
+          await press(wake);
         }
+        assert.deepEqual(await page.evaluate(() => services.splice(0)), ["wake"]);
         await page.evaluate(() => {
           delete state.journal.rest;
           update(state);

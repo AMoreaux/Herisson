@@ -29,7 +29,7 @@ import { refreshWardrobe } from "./adventure-wardrobe.js";
 import { navigation } from "./adventure-navigation.js";
 import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
-import { button, gearTime, drop, lanternTime, selectReading, setText } from "./adventure-ui.js";
+import { ADVENTURE_SPEED, button, canWake, gearTime, drop, lanternTime, selectReading, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { ascentAtRisk, ascentLeft, expeditionCard, expeditionProgress, groupBriefing, objectiveImpact, previewOffers, sleepImpact, trackedExpedition, traverseStages } from "./adventure-expeditions.js";
 import {
@@ -139,7 +139,7 @@ export function mapPlace(place, route, enter = false) {
 
 export function wallPlan(plan, gps) {
   if (!Number.isFinite(plan?.length)) return "";
-  const time = plan.seconds > 0 ? " · ≈ " + clock(Math.ceil(plan.seconds / 3.25)) : "";
+  const time = plan.seconds > 0 ? " · ≈ " + clock(Math.ceil(plan.seconds / ADVENTURE_SPEED)) : "";
   const gear = plan.schoolKit ? (plan.equipped ? "Kit réservé sur place" : "Kit réservé · Libère tes deux mains")
     : plan.school && !plan.equipped ? "Réserve le kit gratuit au refuge ou prépare ton matériel personnel."
     : plan.equipped ? "Matériel prêt" : "Vérifie ton équipement et tes mains";
@@ -186,7 +186,7 @@ export function lampStatus(j) {
 export function packStatus(j) {
   if (j.rest?.kind === "recovery") return "";
   const c = j.cold;
-  const protection = c?.blanket ? "Couverture " + clock(Math.ceil(c.blanket / 3.25)) : "";
+  const protection = c?.blanket ? "Couverture " + clock(Math.ceil(c.blanket / ADVENTURE_SPEED)) : "";
   const lantern = j.camp?.lantern;
   const lighting = lantern && "Lanterne · " + lanternTime(lantern.remaining);
   return [c?.alert && c.label, protection, lampStatus(j), lighting].filter(Boolean).join(" · ");
@@ -214,17 +214,17 @@ export function nextStep(j, gps, walkName) {
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.camp && j.rest?.kind === "nap") return "Sieste · " + clock(Math.ceil(j.rest.remaining));
   if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
-  if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / 3.25));
+  if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / ADVENTURE_SPEED));
   if (j.busy > 0) return gearTime(j.busyLabel, j.busy);
   if (j.camp) return j.camp.remaining > 0
-    ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
+    ? "Montage · " + clock(Math.ceil(j.camp.remaining / ADVENTURE_SPEED))
     : "Bivouac · " + j.camp.name;
   if (j.door && !j.busy && !j.rest) {
     if (j.door.ready) return "Entrer au refuge";
     if (canApproach) return "Vers la porte · " + metres(j.door.distance);
   }
   if (j.waiting) return "Cordée en attente";
-  if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / 3.25);
+  if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / ADVENTURE_SPEED);
   if (j.rest?.kind === "recovery" && j.rescueCause)
     return j.rescueCause[0].toUpperCase() + j.rescueCause.slice(1) + " · Récupération " + clock(Math.ceil(j.rest.remaining));
   if (j.rest)
@@ -527,6 +527,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       <span>Économie de batterie<small>30 images/s maximum, 10 à l’arrêt.</small></span>
     </label>
     <button type="button" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg>Reprendre</button>
+    <button type="button" data-pause="wake" data-av="wake" hidden>Se réveiller</button>
     <button type="button" data-pause="save">Sauvegarder et quitter</button>
     <small role="status"></small>
     <div role="alert"></div>
@@ -536,6 +537,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   bindBatterySaver(idleDialog);
   const pauseError = idleDialog.querySelector("[role=alert]");
   const finish = idleDialog.querySelector("[data-pause=finish]");
+  const wake = idleDialog.querySelector("[data-pause=wake]");
+  wake.onclick = action;
   const pauseStatus = idleDialog.querySelector("[role=status]");
   const updateIdle = idleNotice(idleDialog, () => {
     if (!adventurePauseLocked()) document.getElementById("rh-pause").click();
@@ -2053,6 +2056,12 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         load(page, remote, true);
         return notice(message);
       }
+      if (av === "wake") {
+        command("wake");
+        dialog.close();
+        idleDialog.close();
+        return;
+      }
       if (av === "sleep" || av === "half-board" || av === "camp-sleep") {
         const impact = sleepImpact(command("info", { view: "book" }));
         if (impact && (!await confirmImpact({ ...impact, owner: dialog }) || !el.isConnected)) return;
@@ -2277,6 +2286,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
   wall.setAttribute("aria-labelledby", "av-wall-title");
   document.body.append(wall);
   function goalControl(s, info, rock, cable) {
+    if (canWake(s.journal?.rest) && !s.journal.incident && !s.journal.distress)
+      return ["wake", "Se réveiller · " + clock(Math.ceil(s.journal.rest.remaining))];
     if (s.idlePaused) return ["resume", resume.textContent];
     if ((rock || cable) && s.paused) return ["resume", "Reprendre"];
     if (info?.checkPack) return ["pack", "Ouvrir le sac"];
@@ -2546,7 +2557,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         nightPlan.save();
       }
       refreshForecast(content, state, gear);
-      const label = sleepLabel(e.target.valueAsNumber);
+      const label = sleepLabel(e.target.valueAsNumber, state.nights);
       at(".av-sleep output").value = label;
       e.target.setAttribute("aria-valuetext", label);
       return;
@@ -2624,6 +2635,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (!menuOpen) pauseError.textContent = "";
       const j = s.journal;
       const inClimb = j?.sacs?.active || j?.rock?.pitch || (j?.rock?.section > 0 && j.rock.section < j.rock.total);
+      wake.hidden = !canWake(j?.rest);
       finish.toggleAttribute("hidden", !j?.recording || !!(inClimb || j.rest || j.busy || j.incident || j.distress));
       setText(pauseStatus, pauseError.textContent ? "" : s.journal?.saveError || adventureStatus());
     }
@@ -2782,6 +2794,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");
     lastIncident = j.incident;
+    if (j.rest) morning = null;
     if (j.rest && sleepForm == null && s.vitals?.current)
       sleepForm = Math.round(formReading(s.vitals).value / 10);
     if (j.rest?.kind === "sleep" && !sleepingSkills)
@@ -2791,7 +2804,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (dialog.open) dialog.close();
       return;
     }
-    if (lastReport === "sleep" && !j.rest && !j.incident) {
+    // A night can finish while the game is closed. An early wake leaves the
+    // outing open, so a previous report must not be presented as a new one.
+    if (j.justWoke && (changeSession || lastReport === "sleep") && !j.rest && !j.incident) {
       morning = j.room ? { before: sleepForm, after: condition(s.vitals), scene: s.scene,
         daylightS: s.daylightS, weather: s.weather } : null;
       load("report", "");
@@ -2800,8 +2815,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         if (previous && skill.active > previous.active)
           feed.announce({ kind: "skill", name: skill.name + " · " + skill.active, amount: 0 });
       }
-      sleepingSkills = null;
     }
+    if (!j.rest) sleepingSkills = null;
     if (!j.rest && sleepForm != null) {
       if (!j.incident && s.vitals?.current && dialog.open)
         notice(`Forme · ${sleepForm} % → ${Math.round(formReading(s.vitals).value / 10)} %`);
@@ -2871,7 +2886,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
         gear.updated = Math.floor(s.scene / 12);
         refreshWardrobe(content, s.vitals, roomItems(), j.effect);
       }
-      if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
+      if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(Math.ceil(j.rest.remaining)) : "Terminé";
       const busy = at("[data-gear-time]");
       if (busy) busy.textContent = gearTime(j.busyLabel, j.busy);
       if (j.camp?.lantern) {
@@ -2880,9 +2895,9 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
           if (label.textContent !== time) label.textContent = time;
       }
       const cooking = at("[data-cook-time]");
-      if (cooking && j.camp?.cooking) cooking.textContent = clock(Math.ceil(j.camp.cooking.remaining / 3.25));
+      if (cooking && j.camp?.cooking) cooking.textContent = clock(Math.ceil(j.camp.cooking.remaining / ADVENTURE_SPEED));
       const countdown = at("[data-camp-time]");
-      if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / 3.25));
+      if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / ADVENTURE_SPEED));
       const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||
         state.status.campFire !== j.campFire ||
         state.status.camp?.lantern?.id !== j.camp?.lantern?.id ||

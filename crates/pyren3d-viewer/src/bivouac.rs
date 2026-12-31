@@ -663,8 +663,7 @@ mod tests {
             assert!((eye.y - (1700. + eye.x * 0.09) - 0.44).abs() < 0.005);
             let dir = Vec2::new(heading.to_radians().sin(), heading.to_radians().cos());
             assert!(dir.dot(-Vec2::new(eye.x, eye.z).normalize()) > 0.999);
-            let sunset = 1_800_000_000_000.;
-            let mut s = Bedtime::new(camp, sunset, CampFire::Lit).unwrap();
+            let mut s = Bedtime::new(camp, CampFire::Lit).unwrap();
             let mut parts = vec![];
             let mut last = 1.;
             for i in 0..=136 {
@@ -673,7 +672,6 @@ mod tests {
                 let shot = Evening::Bedtime(s);
                 let (feet, yaw) = shot.actor();
                 let pose = shot.pose(&rig);
-                assert!(shot.scene_ms() > sunset);
                 let g = rig.globals(&pose);
                 assert!(g.iter().all(|m| m.is_finite()));
                 let (focus, _, range, _, pitch) = s.shot(0.46);
@@ -731,9 +729,9 @@ mod tests {
             Some(1600.)
         })
         .unwrap();
-        assert!(Bedtime::new(camp, 0., CampFire::Lit).is_none());
+        assert!(Bedtime::new(camp, CampFire::Lit).is_none());
         camp.sleeping = true;
-        let mut shot = Bedtime::new(camp, 0., CampFire::Lit).unwrap();
+        let mut shot = Bedtime::new(camp, CampFire::Lit).unwrap();
         let mut parts = vec![];
         assert_eq!(shot.draw_hearth(&mut parts, Vec2::ZERO)[3], 1.);
         for calm in [false, true] {
@@ -741,7 +739,7 @@ mod tests {
             assert_eq!(shot.draw_hearth(&mut parts, Vec2::ZERO)[3], 0.);
         }
         for fire in [CampFire::Off, CampFire::Weather, CampFire::Ground] {
-            let mut shot = Bedtime::new(camp, 0., fire).unwrap();
+            let mut shot = Bedtime::new(camp, fire).unwrap();
             assert!(!shot.advance(camp, true, 0.));
             assert_eq!(shot.draw_hearth(&mut parts, Vec2::ZERO)[3], 0.);
             assert!(shot.advance(camp, true, 12.));
@@ -767,14 +765,11 @@ mod tests {
             };
             let mut camp =
                 Shelter::place(kit, false, Vec2::ZERO, 0., |p| Some(1700. + p.x * 0.06)).unwrap();
-            let sunset = 1_800_000_000_000.;
-            let mut s = Dinner::new(camp, sunset, recipe, duration).unwrap();
+            let mut s = Dinner::new(camp, recipe, duration).unwrap();
             let start = Evening::Dinner(s);
-            assert!(start.scene_ms() > Evening::Pitch(Installation::new(camp, sunset)).scene_ms());
             let fire = camp.hearth.unwrap();
             assert!(!s.advance(camp, duration / 2, CampFire::Lit, 2.));
             let simmer = Evening::Dinner(s);
-            assert!(simmer.scene_ms() > start.scene_ms());
             assert_eq!(simmer.actor(), start.actor());
             let mut parts = vec![];
             s.draw(&mut parts);
@@ -805,7 +800,7 @@ mod tests {
                     near = close;
                 }
                 assert_eq!(s.advance(camp, 0, CampFire::Lit, 0.), step == 144);
-                assert_eq!(shot.scene_ms(), Evening::Dinner(s).scene_ms());
+                assert_eq!(shot.actor(), Evening::Dinner(s).actor());
             }
             assert_eq!(bites, 3);
         }
@@ -818,10 +813,10 @@ mod tests {
             ..gear("tente-trek", 1.)
         };
         let mut camp = Shelter::place(kit, false, Vec2::ZERO, 0., |_| Some(1800.)).unwrap();
-        assert!(Dinner::new(camp, 0., "ration-cafe", 60).is_none());
-        assert!(Dinner::new(camp, 0., "ration-soupe", 0).is_none());
+        assert!(Dinner::new(camp, "ration-cafe", 60).is_none());
+        assert!(Dinner::new(camp, "ration-soupe", 0).is_none());
         let seat = |camp, fire| {
-            let mut s = Dinner::new(camp, 0., "ration-soupe", 120).unwrap();
+            let mut s = Dinner::new(camp, "ration-soupe", 120).unwrap();
             s.advance(camp, 0, fire, 5.);
             let seat = Evening::Dinner(s).actor();
             s.advance(camp, 0, CampFire::Weather, 1.);
@@ -834,7 +829,7 @@ mod tests {
         camp.hearth = None;
         assert_eq!(door, seat(camp, CampFire::Ground));
         camp.kit.cooking = false;
-        assert!(Dinner::new(camp, 0., "ration-risotto", 240).is_none());
+        assert!(Dinner::new(camp, "ration-risotto", 240).is_none());
     }
 
     #[test]
@@ -843,7 +838,6 @@ mod tests {
         use pyren3d_terrain::trail_mode::{glb::parse_glb, skeleton::Rig};
         let rig =
             Rig::from_glb(&parse_glb(include_bytes!("../assets/runner.glb")).unwrap()).unwrap();
-        let sunset = 1_800_000_000_000.;
         for (site, id) in ["tente-trek", "tente-altitude", "tarp-rando", "tarp-leger"]
             .into_iter()
             .enumerate()
@@ -858,11 +852,10 @@ mod tests {
                 })
                 .unwrap()
             };
-            let mut s = Installation::new(place(0.), sunset);
-            let mut last = s.scene_ms();
-            assert!(last < sunset);
+            let mut s = Installation::new(place(0.));
+            let mut last = s.progress();
             let pack = |s: Installation| {
-                let (feet, yaw) = s.actor();
+                let (feet, yaw) = Evening::Pitch(s).actor();
                 let model = Mat4::from_translation(feet)
                     * Mat4::from_rotation_y(yaw.to_radians())
                     * Mat4::from_scale(v(-1., 1., 1.));
@@ -875,8 +868,8 @@ mod tests {
                 let camp = place(tick as f32 / 240.);
                 let dt = if tick == 240 { 0.05 } else { 0.3 };
                 assert!(!s.advance(camp, true, dt));
-                assert!(s.scene_ms() >= last);
-                last = s.scene_ms();
+                assert!(s.progress() >= last);
+                last = s.progress();
                 if tick < 240 {
                     assert_eq!(s.glow(), 0.);
                 }
@@ -893,7 +886,6 @@ mod tests {
                 s.draw(&mut parts);
                 assert!(parts.iter().all(|p| p.origin.iter().all(|x| x.is_finite())));
             }
-            assert!(last > sunset);
             let camp = place(1.);
             let (feet, yaw) = s.actor();
             let fire = camp.hearth.unwrap();
@@ -912,7 +904,7 @@ mod tests {
             assert!((0. ..1.).contains(&glow));
             assert!(!s.advance(camp, true, 0.));
             assert_eq!(s.glow(), glow);
-            assert_eq!(s.scene_ms(), last);
+            assert_eq!(s.progress(), last);
             assert!(!s.advance(camp, true, 2.));
             assert_eq!(s.glow(), 1.);
             for (near, back) in kindling.into_iter().zip(wrists(s)) {
@@ -942,7 +934,7 @@ mod tests {
         }
         let mut camp = place(1.);
         camp.hearth = None;
-        let mut s = Installation::new(place(0.), 0.);
+        let mut s = Installation::new(place(0.));
         let at = s.actor();
         s.advance(camp, true, 1.);
         assert_eq!(s.actor(), at);

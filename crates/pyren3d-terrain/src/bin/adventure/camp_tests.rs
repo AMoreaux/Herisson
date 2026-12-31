@@ -60,12 +60,14 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
     let world = World::load(&dir).unwrap();
     let mut now = 1_798_675_200_000i64;
-    let mut batch = |previous, inventory, inputs| {
-        now += 10_000;
+    let mut batch = |previous, inventory, inputs: Vec<Input>| {
+        let then = now;
+        let until_alarm = matches!(inputs.first(), Some(Input::Action { action }) if action["op"] == "rest-finished");
+        now += if until_alarm { 9_000_000 } else { 10_000 };
         simulate(
             &world,
             Batch {
-                previous_at: None,
+                previous_at: until_alarm.then_some(then),
                 protocol: PROTOCOL,
                 trip: "camp".into(),
                 now,
@@ -224,17 +226,32 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     walked["journey"]["active_s"] = json!(300);
     walked["journey"]["outing"]["active_s"] = json!(300);
     let mut paused = batch(Some(walked.to_string()), None, vec![nap()]).unwrap();
-    for remaining in [20., 10., 0.] {
-        assert_eq!(
-            paused["display"]["rest"],
-            json!({"kind":"nap","remaining":remaining+10.})
-        );
-        paused = batch(Some(saved(&paused)), None, vec![Input::Rest { rest: 10. }]).unwrap();
-    }
+    let alarm = || Input::Action {
+        action: json!({"op":"rest-finished"}),
+    };
+    assert_eq!(
+        paused["display"]["rest"],
+        json!({"kind":"nap","remaining":1200. / aventure::SPEED})
+    );
+    paused = batch(Some(saved(&paused)), None, vec![Input::Rest { rest: 10. }]).unwrap();
+    let early = batch(
+        Some(saved(&paused)),
+        None,
+        vec![Input::Action {
+            action: json!({"op":"wake"}),
+        }],
+    )
+    .unwrap();
+    assert!(early["display"]["rest"].is_null());
+    assert_eq!(early["inventory"]["stock"]["lanterne-poche"]["spent"], 152);
+    paused = batch(Some(saved(&paused)), None, vec![alarm()]).unwrap();
     assert!(paused["display"]["rest"].is_null());
     let rested: State = serde_json::from_str(&saved(&paused)).unwrap();
     assert_eq!(rested.journey.history(), json!([]));
-    assert_eq!(paused["inventory"]["stock"]["lanterne-poche"]["spent"], 217);
+    assert_eq!(
+        paused["inventory"]["stock"]["lanterne-poche"]["spent"],
+        1320
+    );
     assert!(batch(Some(saved(&paused)), None, vec![nap()]).is_err());
 
     let sleep = || Input::Action {
@@ -251,7 +268,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     reply = batch(Some(saved(&reply)), None, vec![sleep()]).unwrap();
     assert_eq!(
         reply["display"]["rest"],
-        json!({"kind":"sleep","remaining":120.})
+        json!({"kind":"sleep","remaining":28800. / aventure::SPEED})
     );
     assert!(batch(
         Some(saved(&reply)),
@@ -260,11 +277,12 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     )
     .is_err());
     assert!(batch(Some(saved(&reply)), None, vec![walk()]).is_err());
-    for _ in 0..12 {
-        reply = batch(Some(saved(&reply)), None, vec![Input::Rest { rest: 10. }]).unwrap();
-    }
+    reply = batch(Some(saved(&reply)), None, vec![alarm()]).unwrap();
     assert!(reply["display"]["rest"].is_null());
-    assert_eq!(reply["inventory"]["stock"]["lanterne-poche"]["spent"], 510);
+    assert_eq!(
+        reply["inventory"]["stock"]["lanterne-poche"]["spent"],
+        28800
+    );
     let state: State = serde_json::from_str(&saved(&reply)).unwrap();
     assert_eq!(state.pack.pitched_shelter(), Some("tarp-leger"));
     assert_eq!(state.pack.camp_view().unwrap().site, Some(4));
@@ -284,7 +302,10 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     };
     reply = batch(Some(saved(&reply)), None, vec![fold, walk()]).unwrap();
     assert!(reply["inventory"].get("camp").is_none());
-    assert_eq!(reply["inventory"]["stock"]["lanterne-poche"]["spent"], 510);
+    assert_eq!(
+        reply["inventory"]["stock"]["lanterne-poche"]["spent"],
+        28800
+    );
     assert!(reply["display"]["distance"].as_f64().unwrap() > 0.);
 }
 
