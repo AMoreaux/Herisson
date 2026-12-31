@@ -70,6 +70,45 @@ test("David keeps planted contacts through the 39 reference moves and belt trave
   }
 });
 
+test("David bends the free knee before a high step and probes toe first on the way down", () => {
+  const s = ascent(route);
+  const [hand, foot] = route.line;
+  assert.equal(placeLimb(s, hand.limb, hand.holdId), undefined);
+  const low = { ...s };
+  assert.equal(placeLimb(s, foot.limb, foot.holdId), undefined);
+  assert.equal(foot.limb, "lf");
+  const toe = l => new Vector3(0, .134, -.017)
+    .applyEuler(new Euler(l.shoePitch, l.roll, l.shoeYaw, "ZYX")).add(l.toe);
+  for (const [start, end] of [[low, s], [s, low]]) for (const fps of [24, 60, 120]) {
+    const sample = createAnatomy(), from = goals(start).lf, to = goals(end).lf;
+    const balance = transfer(start, "lf", null, null, 0), settled = equilibrium(end);
+    let last = sample(goals(start), start, { balance: equilibrium(start) }, 0, 0).limbs[0];
+    for (let frame = 1; frame <= 1.5 * fps; frame++) {
+      const t = Math.min(1, frame / (.54 * fps)), u = t * t * (3 - 2 * t);
+      const state = t === 1 ? end : start, target = goals(state);
+      if (t < 1) target.lf = wall({ x: from.x + (to.x - from.x) * u, z: from.z + (to.z - from.z) * u });
+      const p = sample(target, state, { limb: "lf", dragging: t < 1, pointer: t < 1,
+        balance: t < 1 ? balance : settled }, 1 / fps, frame / fps);
+      bones(p);
+      const [leg, support] = p.limbs;
+      for (const arm of p.limbs) {
+        const tip = arm.grip.clone().addScaledVector(arm.grip.clone().sub(arm.wrist), .051 / .09);
+        tip.y += .012;
+        close(tip.distanceTo(target[arm.prefix + "h"]), 0, .001);
+      }
+      close(toe(support).distanceTo(target.rf), 0, .001);
+      close(toe(leg).distanceTo(p.pose.lf), 0, .001);
+      assert.ok(leg.knee.distanceTo(last.knee) * fps < 3, "knee snaps at " + frame + "/" + fps);
+      if (t > .5 && t < .7) {
+        assert.ok(leg.root.distanceTo(leg.ankle) < .85);
+        assert.ok(start === low ? leg.shoePitch > -.12 : leg.shoePitch < -.3);
+      }
+      last = leg;
+    }
+    close(toe(last).distanceTo(to), 0, .001);
+  }
+});
+
 test("unloading changes the pose and the rig without mutating contacts or stretching to follow a distant cursor", () => {
   const s = ascent(route), sample = createAnatomy(), rig = createRig();
   const target = goals(s);

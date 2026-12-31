@@ -223,6 +223,8 @@ blender -b --factory-startup -t 3 --python-exit-code 1 -P tools/cliff-rig.py
 
 Le [script de mouvement](../tools/cliff-motion.mjs) échantillonne les quatre premiers gestes du trajet de référence à 24 images par seconde. Pour examiner le ballant, exécute `node tools/cliff-motion.mjs --swing` à la place de la commande Node ci-dessus. Cette variante enregistre deux lâchers de main, un lâcher de pied et une correction du bassin. Chaque image correspond à cinq pas du moteur dynamique.
 
+Sur David en 3D, observe le premier déplacement du pied gauche entre les images 68 et 81. Le [genou](../crates/pyren3d-viewer/climbing/anatomy.js) commence à se plier dès que le chausson quitte la roche. La jambe évite ainsi de se tendre à fond puis de se replier brusquement. En désescalade, la pointe s’abaisse pour chercher le rebord inférieur. À mesure que le chausson se pose, le bassin s’ajuste à la portée de la jambe. Ces gestes ne changent ni les prises choisies ni les efforts calculés. La réduction des animations les désactive.
+
 Le dernier export produit le [modèle du jeu](../crates/pyren3d-viewer/climbing/rig-data.js) et la scène animée `target/esc-check/rig/climber.blend`. Le jeu calcule la pose à chaque image à partir des gestes du joueur. Three.js est livré localement avec la version compilée par Trunk.
 
 Pour examiner les gestes sur le relevé détaillé, [assemble la scène](../tools/cliff-ascension.py) avec le maillage de David et le sol illustré. La caméra suit la progression verticale pour que le décalage latéral du bassin reste lisible. Le fichier `target/esc-check/rig/david.blend` contient les 196 images clés, le modèle, la texture du sol et les crédits. Ajoute `-a` à la commande pour calculer la séquence complète.

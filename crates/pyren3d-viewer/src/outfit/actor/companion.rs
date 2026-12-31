@@ -94,6 +94,16 @@ impl Companion {
             occupied,
         );
         rig.apply_posture(&mut pose, self.posture.0 as f32, self.posture.1 as f32);
+        if !reduced && motion.is_none() && cue.is_none() {
+            rig.slope_stride(
+                &mut pose,
+                walk.phase,
+                walk.slope,
+                weights,
+                1.,
+                walk.weight >= 1.,
+            );
+        }
         if let Some(actor) = actor {
             actor.before_ik(rig, &mut pose, ground);
         }

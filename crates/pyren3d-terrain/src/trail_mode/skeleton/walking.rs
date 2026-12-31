@@ -265,7 +265,10 @@ impl WalkFrame {
     }
 
     pub(super) fn stride(slope: f64) -> f64 {
-        1.15 - 0.21 * (slope.abs() / 25.).min(1.)
+        // Above 25°, keep the vertical step near 25–30 cm. The stride
+        // spans both feet. Cadence takes up the difference at walking speed.
+        let steep = super::super::anim::smoothstep(25., 45., slope.abs());
+        1.15 - 0.21 * (slope.abs() / 25.).min(1.) - 0.36 * steep
     }
 }
 
@@ -349,9 +352,11 @@ impl Rig {
                 let bend = (0.055 + 0.14 * uphill) * forward + 0.065 * uphill;
                 let elbow = 0.088 * side * shift - bend;
                 let outside = (-side * curve).max(0.);
-                let arm =
-                    Quat::from_rotation_z(side * (downhill * 0.13 * weight + 0.115 * outside))
-                        * Quat::from_rotation_x(side * 0.038 * shift * weight);
+                // Open the arm opposite the supporting leg a little wider.
+                let counter = smoothstep(15., 35., -slope_deg) * (0.17 - side * shift * 0.09);
+                let arm = Quat::from_rotation_z(
+                    side * ((downhill * 0.13 + counter) * weight + 0.115 * outside),
+                ) * Quat::from_rotation_x(side * 0.038 * shift * weight);
                 self.rotate_global(pose, &g, lower, Quat::from_rotation_x(elbow * weight));
                 self.rotate_global(pose, &g, upper, arm);
             }
