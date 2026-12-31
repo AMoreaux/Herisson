@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { refuge } from "./adventure-services.js";
+import { restHint, restTime } from "./adventure-ui.js";
 import { savedLanguage } from "./language.js";
 import { messages, translated } from "./locales/page.js";
 
@@ -38,4 +40,32 @@ test("live labels keep their separators, quantities and names", () => {
   assert.equal(translated("10,7 km", "es"), "10,7 km");
   assert.equal(translated("Vall de Benasc", "es"), "Vall de Benasc");
   assert.equal(translated("Athlète", "invalid"), "Athlète");
+});
+
+test("sleep labels distinguish game time, elapsed time and the wake-up time", () => {
+  for (const [label, en, es] of [
+    ["Se réveiller · 02:27:42", "Wake up · 02:27:42", "Despertar · 02:27:42"],
+    ["Réveil prévu à 06:30 · Temps réel restant", "Wake-up time 06:30 · Real time left", "Despertar previsto a las 06:30 · Tiempo real restante"],
+    ["Faire une sieste · Gratuit", "Take a nap · Free", "Echar una siesta · Gratis"],
+    ["Sieste de " + restTime(20), "20 min nap · ≈ 6 min in real time", "Siesta de 20 min · ≈ 6 min en tiempo real"],
+    ["Dormir " + restTime(480), "Sleep for 8 h · ≈ 2 h 28 min in real time", "Dormir 8 h · ≈ 2 h 28 min en tiempo real"],
+    ["Réveil à 06:30 · 4 h de repos", "Wake up at 06:30 · 4 h of rest", "Despertar a las 06:30 · 4 h de descanso"],
+  ]) {
+    assert.equal(translated(label, "en"), en);
+    assert.equal(translated(label, "es"), es);
+  }
+  assert.match(translated(restHint, "en"), /close the game.*wake up early.*stage continues/);
+  assert.match(translated(restHint, "es"), /cerrar el juego.*despiertas antes.*etapa continúa/);
+});
+
+test("dorm notices cover the current outing and early wake-up charges in both languages", () => {
+  for (const recording of [true, false]) for (const guide of [true, false]) {
+    const html = refuge("dorm", { here: { guarded: true, meal: true }, pack: {}, journey: { guide, drops: 100 }, status: { recording } }, {});
+    const effects = html.match(/id="night-effects">([^<]+)/)[1];
+    const en = translated(effects, "en"), es = translated(effects, "es");
+    assert.match(en, recording ? /your outing ends/ : /the stage ends/);
+    assert.match(es, recording ? /tu salida termina/ : /la etapa termina/);
+    assert.equal(en.includes("non-refundable"), !guide);
+    assert.equal(es.includes("no se reembolsa"), !guide);
+  }
 });

@@ -560,14 +560,14 @@ fn interrupted_stage() {
         plan.iter()
             .map(|stage| stage.missing_ml)
             .collect::<Vec<_>>(),
-        [0, 0, 626, 0, 0, 0, 0]
+        [0, 0, 607, 0, 0, 0, 0]
     );
     for (day, route) in DAYS.iter().take(2).enumerate() {
         t.now = START + DAY * day as i64;
         t.hike(day, route, Drinks::FourStops);
         // The second night's clock seeds day three. After eight hours asleep,
-        // this offset reproduces the live fall on descending scree.
-        t.now += 12 * 3600 * 1000 + 3_411 * day as i64;
+        // this offset reproduces the live fall on descending scree at 7,638 simulated seconds.
+        t.now += 12 * 3600 * 1000 + 177 * day as i64;
         t.pitch(day, LIGHT[0]);
         t.cook(7 - day as u32);
         t.sleep(LIGHT[0]);
