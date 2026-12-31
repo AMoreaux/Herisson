@@ -47,10 +47,10 @@ test("la nuit, le lever suit l’heure du massif même si l’heure change avant
 test("l’heure et le coucher du soleil suivent l’heure locale du massif", () => {
   const winter = Date.parse("2026-01-15T12:42:00Z") / 1000;
   const summer = Date.parse("2026-07-15T15:13:00Z") / 1000;
-  assert.deepEqual(adventureClock(winter, 2400), { hour: "13:42", light: "Coucher à 17:42" });
-  assert.deepEqual(adventureClock(summer, 2420), { hour: "17:13", light: "Coucher à 21:15" });
-  assert.deepEqual(adventureClock(summer + 360, 2360), { hour: "17:19", light: "Coucher à 21:15" });
-  assert.equal(adventureClock(summer, 59).light, "Coucher à 17:18");
+  assert.deepEqual(adventureClock(winter, 4431), { hour: "13:42", light: "Coucher à 17:42" });
+  assert.deepEqual(adventureClock(summer, 4468), { hour: "17:13", light: "Coucher à 21:15" });
+  assert.deepEqual(adventureClock(summer + 195, 4408), { hour: "17:16", light: "Coucher à 21:15" });
+  assert.equal(adventureClock(summer, 59).light, "Coucher à 17:16");
   assert.equal(adventureClock(summer, 0).light, "Il fait nuit");
   assert.equal(adventureClock(summer, null).light, "Soleil indisponible");
 });
@@ -630,7 +630,7 @@ test("adventure PiP uses the massif clock and the signed water balance", () => {
     walkRemaining: 1500, adventureEtaS: 200,
     vitals: { balanceMl: -730, current: { water: -500, carbs: 250 } } };
   const result = pipIndicators(s);
-  assert.equal(result.route, "1,5 km restants · Arrivée ≈ 00:10");
+  assert.equal(result.route, "1,5 km restants · Arrivée ≈ 00:00");
   assert.deepEqual(result.water, { text: "−730 ml", level: 25, alert: false });
   assert.deepEqual(result.energy, { text: "25 %", level: 25, alert: true });
   assert.equal(pipIndicators({ ...s, walkPaused: true }).route, "1,5 km restants");

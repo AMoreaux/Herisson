@@ -5,8 +5,8 @@ During a session, switching between Carte and Trail only changes the camera.
 
 - [**Aventure**](aventure-marche.md) (`#aventure`) offers a short approach to La Rencluse
   or a start at La Besurta. Returning players resume their own expedition.
-  Steer manually or follow GPS directions. The pace and fatigue come from the
-  simulated runner at ×3.25. Sun and weather follow civil time in the massif.
+  Steer manually or follow GPS directions. Movement, exertion, sleep, sunlight
+  and weather follow the [shared clock](aventure-conditions.md#calendrier-et-climat-du-jeu) at ×3.25.
   The notebook holds supplies, equipment, discoveries and expedition history.
 - **Itinéraire** (internal key `realiste`) starts automatically after
   preparation. The athlete follows the route while the player manages

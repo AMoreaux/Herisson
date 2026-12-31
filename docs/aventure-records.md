@@ -60,7 +60,9 @@ Pendant le suivi vérifié, seul le serveur déclenche les imprévus. Il suspend
 
 En cas de chute ou de blessure, le carnet affiche aussi la cause quand le moteur a pu la déterminer. Le suivi accepte les anciens incidents sans cette précision. Une fois la décision prise, la même tentative peut continuer.
 
-Si une coupure survient pendant une nuit ou une sieste au refuge, le réveil peut apparaître avant la fin du repos vérifié. Reprends le suivi et reste à l’intérieur, jeu en marche, le temps de terminer le repos. Le serveur décompte uniquement les secondes validées sur place. La coupure ne donne aucun crédit de repos et le réveil ne clôt la sortie qu’une fois.
+Une fois le début de la nuit ou de la sieste enregistré, le [moteur de repos](../crates/pyren3d-terrain/src/sortie/sim/aventure/rest_time.rs) décompte l’absence jusqu’au réveil au refuge et au bivouac. Le serveur utilise ses propres horodatages à la prochaine commande. Une lecture seule laisse le journal intact. Le client signale la fin prévue avec `rest-finished` ou l’interruption avec `wake`. Le serveur refuse une fin prématurée. Un réveil anticipé conserve la sortie ouverte et les effets déjà acquis. Une nuit complète clôt la sortie une seule fois. Si le serveur n’a pas reçu le début du repos, celui-ci reste personnel. Le joueur peut reprendre le suivi après le réveil.
+
+Une ancienne sauvegarde en cours de repos conserve les secondes déjà jouées. Le moteur recalcule le temps restant une seule fois au nouveau rythme. Les anciens lots de repos actif restent acceptés et leur durée est déduite du temps d’absence.
 
 En cas de coupure, la reprise retrouve la question encore ouverte sur le serveur. Si la réponse est déjà enregistrée dans le carnet de ce personnage, le client la retransmet sans appliquer deux fois le soin local. Les pas hors ligne et les commandes en mémoire perdues à la fermeture de l’onglet ne sont pas rejoués. Sans suivi vérifié, le carnet gère lui-même les imprévus.
 
@@ -101,7 +103,7 @@ La sauvegarde indique si la sieste a été prise pendant la sortie. Les ancienne
 
 Les deux commandes partagent les mêmes contrôles de matériel. Le serveur vérifie le couchage à partir de l’inventaire et refuse une reprise avec un autre équipement de nuit. Les lots de repos gardent le format du sommeil au refuge. Le compte à rebours expose uniquement le type de repos et sa durée restante.
 
-Le [calcul de la nuit](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/night.rs) conserve une note par seconde simulée dans une somme cumulée. La réduction finale correspond à la moyenne arrondie, entre 10 et 95 %. En cas de météo absente, les secondes concernées utilisent une hypothèse de jeu de 8 °C sans vent ni pluie et une note plafonnée à 70 %. Le bilan signale les données manquantes. La météo de remplacement ne figure pas dans les extrema observés.
+Le [calcul de la nuit](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/night.rs) conserve une note par seconde simulée dans une somme cumulée. La qualité affichée correspond à la moyenne arrondie, entre 10 et 95 %. La récupération évolue au fil du sommeil. En cas de météo absente, les secondes concernées utilisent une hypothèse de jeu de 8 °C sans vent ni pluie et une note plafonnée à 70 %. Le bilan signale les données manquantes. La météo de remplacement ne figure pas dans les extrema observés.
 
 Le moteur mémorise le secteur et le terrain avec le couchage au début de la nuit. Chaque seconde, l’exposition de l’entrée et la forêt modulent le vent transmis au modèle thermique, dans la limite du vent extérieur. Le maximum de vent du bilan reste celui de la météo extérieure. La pente coûte 0,8 point par point de pente au-delà de 5 %, après le plafond météo et avant l’arrondi. Une seconde somme conserve la récupération de référence sur terrain plat et dégagé par vent de côté. Seule la différence des deux moyennes arrondies est présentée comme effet du site. La référence ne modifie jamais la fatigue.
 

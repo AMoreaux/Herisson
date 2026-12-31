@@ -74,6 +74,9 @@ test("the first camp birds wait for dawn, answer and never catch up missed songs
   const ctx = context(), mix = landscapeAmbience(ctx);
   const scene = { adventure: true, altitude: 1900, sun: -4, azimuth: 70, wind: 4, rain: 0 };
   const play = wakeSeconds => mix({ ...scene, wakeSeconds }, .5);
+  mix({ ...scene, sun: -14, wakeSeconds: 2.1 }, .5);
+  assert.equal(ctx.tones.length, 0);
+  mix(null, 0);
   play(0);
   assert.equal(ctx.tones.length, 0);
   play(2.1);

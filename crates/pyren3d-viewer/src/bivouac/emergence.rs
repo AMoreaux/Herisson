@@ -183,7 +183,7 @@ mod tests {
             let camp =
                 Shelter::place(kit, false, Vec2::ZERO, 0., |p| Some(1650. + p.x * 0.08)).unwrap();
             assert_eq!(camp.has_duvet(), kit.duvet.is_some());
-            let mut wake = CampWake::new(1_783_987_200_000., 42.67, 0.65, |_, _| None).unwrap();
+            let mut wake = CampWake::new(1_783_987_200_000., 42.67, 0.65);
             assert!(Emergence::new(camp, wake).is_none());
             let mut parts = vec![];
             let mut bag = None;

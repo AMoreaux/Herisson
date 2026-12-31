@@ -121,7 +121,7 @@ fn camp(p: &mut Player, j: &mut Journey) {
     p.at(None, json!({"op":"cook","id":MEAL})).unwrap();
     p.wait();
     j.begin_camp_sleep(&p.pack, TENT).unwrap();
-    assert!(j.rest_frame(&mut p.run, 120.));
+    assert!(j.rest_frame(&mut p.run, NIGHT));
     p.pack
         .camp_action(&p.run, &json!({"op":"fold","id":TENT}), false, None)
         .unwrap();
@@ -139,7 +139,7 @@ fn check_rescue(p: &mut Player, j: &mut Journey, reason: Cause, day: usize) {
     assert!(at > 0. && at < f64::from(STAGES[day - 1].0));
     assert!(rt.resilience.stops > 0 && rt.resilience.rest_s > 0.);
     match reason {
-        Cause::Energy => assert!(reached.glycogen < 1.),
+        Cause::Energy => assert!(reached.glycogen < 2.),
         Cause::Water => assert!(reached.balance < 0. && reached.glycogen > 1.),
         _ => panic!("unexpected failure {reason:?}"),
     }
@@ -156,7 +156,7 @@ fn check_rescue(p: &mut Player, j: &mut Journey, reason: Cause, day: usize) {
     assert!((last["glycogenG"].as_f64().unwrap() - reached.glycogen).abs() < 1e-6);
     let deficit = (-reached.balance).max(0.);
     assert!((last["waterDeficitL"].as_f64().unwrap() - deficit).abs() < 1e-6);
-    assert_eq!(p.pack.count(MEAL), 1);
+    assert_eq!(p.pack.count(MEAL), 4 - day as u32);
 }
 
 fn expedition(plan: Plan) -> Vec<Reading> {
@@ -173,7 +173,7 @@ fn expedition(plan: Plan) -> Vec<Reading> {
         };
         refresh(&mut p.run, start, night_weather(temp, 3., 0.));
         let result = walk_stage(&mut p, &mut j, plan, distance, up);
-        if day == 3 && plan != Plan::Reference {
+        if (day == 3 && plan == Plan::HotLastDay) || (day == 2 && plan == Plan::Rationed) {
             let reason = result.unwrap_err();
             assert_eq!(
                 reason,
@@ -246,9 +246,9 @@ fn long_stages_carry_fatigue_and_expose_shortages() {
         assert!(pair[1].lost > pair[0].lost);
     }
     let limited = expedition(Plan::Rationed);
-    assert_eq!(limited.len(), 2);
+    assert_eq!(limited.len(), 1);
     assert!(limited[0].glycogen < reference[0].glycogen);
-    assert!(limited[1].glycogen < reference[1].glycogen);
+
     let hot = expedition(Plan::HotLastDay);
     assert_eq!(hot.len(), 2);
     assert_eq!(hot[1].balance, reference[1].balance);

@@ -9,14 +9,16 @@ use crate::{
 };
 use std::f64::consts::PI;
 
-pub const RATE: f64 = 6.;
+pub use super::SPEED as RATE;
 const DAY: f64 = 86400.;
 
-/// The first summer starts at the same instant for everyone, even offline.
-/// User saves, connection leases, rests and records keep their real clocks.
+/// The clock changes rate at a common instant, with no reset of the season
+/// or the time of day. Preserve old replays on the original timeline.
+/// Keep in sync with adventure-time.js and adventure_private.game_time.
 pub fn game_time(real_s: f64) -> f64 {
-    let epoch = days_from_civil(2026, 12, 21) as f64 * DAY;
-    days_from_civil(2026, 6, 21) as f64 * DAY + (real_s - epoch) * RATE
+    let change = days_from_civil(2026, 12, 30) as f64 * DAY + 21. * 3600.;
+    let scene = days_from_civil(2026, 8, 19) as f64 * DAY + 6. * 3600.;
+    scene + (real_s - change) * if real_s < change { 6. } else { RATE }
 }
 
 pub fn season(scene_s: f64) -> &'static str {
@@ -283,8 +285,8 @@ mod tests {
 
     #[test]
     fn recurring_seasons_and_extra_sky_events() {
-        let start = days_from_civil(2026, 12, 21) as f64 * DAY;
-        let time = |d: f64| game_time(start + 14400. * d);
+        let start = days_from_civil(2026, 6, 21) as f64 * DAY;
+        let time = |d: f64| start + DAY * d;
         assert_eq!(
             [0., 92., 184., 274., 365.].map(time).map(season),
             ["Été", "Automne", "Hiver", "Printemps", "Été"]
@@ -300,21 +302,23 @@ mod tests {
         assert!(!(0..365).any(|i| meteor_shower(time(f64::from(i)) + DAY * 0.5)));
     }
     #[test]
-    fn calendar_matches_the_party_gate_at_nightfall() {
-        // Same UTC boundary as scripts/test-adventure-party.sh, including the epoch.
+    fn shared_clock_keeps_historical_dates_and_uses_effort_time_from_the_switch() {
         let launch = days_from_civil(2026, 12, 21) as f64 * DAY;
         assert_eq!(game_time(launch), days_from_civil(2026, 6, 21) as f64 * DAY);
-        for cycle in 0..2 {
-            let time = launch + 8. * DAY + 11. * 3600. + 40. * 60. + f64::from(cycle) * 14400.;
-            assert_eq!(game_time(time) % DAY, 22. * 3600.);
-            assert_eq!(game_time(time - 1.) % DAY, 22. * 3600. - 6.);
+        let change = launch + 9. * DAY + 21. * 3600.;
+        let scene = game_time(launch) + (change - launch) * 6.;
+        assert_eq!(game_time(change - 1.), scene - 6.);
+        assert_eq!(game_time(change), scene);
+        assert_eq!(game_time(change + 600.), scene + 1950.);
+        for seconds in [1200., 4. * 3600., 8. * 3600., DAY] {
+            let elapsed = game_time(change + seconds / crate::aventure::SPEED) - scene;
+            assert!((elapsed - seconds).abs() < 1e-6);
         }
     }
 
     #[test]
-    fn four_real_hours_and_a_shared_sky() {
+    fn shared_sky_and_long_term_climate() {
         let t = 1_798_675_200.;
-        assert_eq!(game_time(t + 14400.) - game_time(t), 86400.);
         assert_eq!(weather(t).values, weather(t).values);
         let mut wet = 0;
         let mut clear = 0;

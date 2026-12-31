@@ -157,6 +157,14 @@ impl<'a> Trek<'a> {
     // Only the first transfer supplies inventory. Every subsequent server
     // call resumes the last private save, including during cooking and rest.
     fn batch(&mut self, inputs: Vec<Input>, inventory: Option<Pack>) -> Result<Value, String> {
+        let before = self.now;
+        let sleeping = self.reply["display"]["rest"]["remaining"].as_f64();
+        if let Some(seconds) = sleeping {
+            if matches!(inputs.first(), Some(Input::Action { action }) if action["op"] == "rest-finished")
+            {
+                self.now += (seconds * 1000.).ceil() as i64;
+            }
+        }
         self.now += inputs
             .iter()
             .map(|i| match i {
@@ -171,7 +179,7 @@ impl<'a> Trek<'a> {
         simulate_with(
             self.world,
             Batch {
-                previous_at: None,
+                previous_at: sleeping.map(|_| before),
                 protocol: PROTOCOL,
                 trip: "seven".into(),
                 now: self.now,
@@ -355,7 +363,9 @@ impl<'a> Trek<'a> {
         );
     }
     fn cook(&mut self, portions: u32) {
-        self.action(json!({"op":"lantern-on","id":LAMP}));
+        if self.reply["inventory"]["stock"][LAMP]["spent"] != 8 * 3600 {
+            self.action(json!({"op":"lantern-on","id":LAMP}));
+        }
         self.action(json!({"op":"cook","id":FOOD}));
         self.wait(120);
         assert_eq!(self.state().pack.count(FOOD), portions);
@@ -368,13 +378,11 @@ impl<'a> Trek<'a> {
         self.finish_sleep();
     }
     fn finish_sleep(&mut self) {
-        for part in 0..8 {
-            self.send(vec![Input::Rest { rest: 15. }], None);
-            if part == 3 {
-                assert_eq!(self.reply["display"]["rest"]["remaining"], 60.);
-                self.reconnect();
-            }
-        }
+        let remaining = 8. * 3600. / aventure::SPEED;
+        assert_eq!(self.reply["display"]["rest"]["remaining"], remaining);
+        self.send(vec![Input::Rest { rest: 15. }], None);
+        self.reconnect();
+        self.action(json!({"op":"rest-finished"}));
         assert_eq!(self.reply["display"]["distance"], 0.);
         assert!(self.reply["display"]["rest"].is_null());
     }
@@ -394,7 +402,7 @@ impl<'a> Trek<'a> {
         let stock = &self.reply["inventory"]["stock"];
         assert_eq!(stock["gaz-100"]["spent"], 8 * nights);
         assert_eq!(stock["briquet"]["spent"], nights);
-        assert_eq!(stock[LAMP]["spent"], (240 + 390) * nights);
+        assert_eq!(stock[LAMP]["spent"], 8 * 3600);
         if nights == 7 {
             assert!(self
                 .batch(
@@ -582,7 +590,10 @@ fn seven_days() {
         assert!(split[last].expelled_g < grouped[last].expelled_g);
         assert!(split[last].glycogen_g > grouped[last].glycogen_g);
         assert!(split[2].balance_l < 0.);
-        assert!(split[last].balance_l > split[2].balance_l);
+        // Seven eight-hour nights now contribute their full water losses.
+        // Splitting improves the balance but no longer clears the shortfall.
+        assert!(split[last].balance_l < split[2].balance_l);
+        assert!(split[last].balance_l > grouped[last].balance_l);
         grouped
     };
     let light = compare(LIGHT);

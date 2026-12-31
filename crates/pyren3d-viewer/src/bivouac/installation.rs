@@ -10,7 +10,6 @@ use pyren3d_terrain::trail_mode::{
 #[derive(Clone, Copy)]
 pub struct Installation {
     camp: Shelter,
-    sunset_ms: f64,
     progress: f32,
     pub linger: f32,
     calm: bool,
@@ -19,10 +18,9 @@ pub struct Installation {
 impl Installation {
     pub const END: f32 = 4.;
 
-    pub fn new(camp: Shelter, sunset_ms: f64) -> Self {
+    pub fn new(camp: Shelter) -> Self {
         Self {
             camp,
-            sunset_ms,
             progress: 0.,
             linger: 0.,
             calm: false,
@@ -62,15 +60,10 @@ impl Installation {
             departure.elapsed = f64::from(phase) * Departure::DURATION;
             Some(departure.pose(rig, Vec3::ZERO))
         } else {
-            let mut pitch = Self::new(camp, 0.);
+            let mut pitch = Self::new(camp);
             pitch.progress = phase;
             Some(pitch.pose(rig))
         }
-    }
-
-    pub fn scene_ms(self) -> f64 {
-        // Only the scene crosses sunset. The actual adventure clock runs as usual.
-        self.sunset_ms + (f64::from(self.progress()) * 106. - 90.) * 60_000.
     }
 
     fn ramp(self, start: f32, end: f32) -> f32 {

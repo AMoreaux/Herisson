@@ -9,7 +9,7 @@ SITE_JOBS = TEST_JOBS | {"terrain", "camps", "adventure", "workers", "viewer", "
 ALL = SITE_JOBS | {"benchmarks", "competition"}
 VIEWER = "crates/pyren3d-viewer/"
 # Also copied into the competition function by scripts/pack-vercel.mjs.
-SHARED = {"project.js", "race-avatar.js", "race-catalog.js", "race-routes.js",
+SHARED = {"adventure-time.js", "project.js", "race-avatar.js", "race-catalog.js", "race-routes.js",
           "itineraries.js", "course-map.js", "public-assets.js"}
 
 

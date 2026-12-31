@@ -1126,6 +1126,7 @@ function init() {
     () => { control("pause"); tick(); },
     () => { adventureCommand("cook", { id: "ration-cafe" }); tick(); },
     inside => { adventureCommand(inside ? "camp-inside" : "camp-dream"); tick(); },
+    () => { adventureCommand("wake"); tick(); },
   );
   const panorama = adventurePanorama(by("viewport"));
   const studio = mountStudio(adventureCommand, by("viewport"));

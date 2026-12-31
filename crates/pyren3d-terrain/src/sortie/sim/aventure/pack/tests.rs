@@ -17,6 +17,8 @@ mod drying;
 mod itinerary;
 mod multi_day;
 
+const NIGHT: f64 = 8. * 3600. / crate::aventure::SPEED;
+const NAP: f64 = 20. * 60. / crate::aventure::SPEED;
 const RENCLUSE: &str = "refuge:way/220270171";
 const FLASK: &str = "salomon-soft-flask-500-42";
 const BAR: &str = "clif-bar-chocolate-chip";
@@ -1348,7 +1350,7 @@ fn camp_sleep_requires_the_selected_finished_shelter_and_ignores_reserve() {
     assert!(j.begin_camp_sleep(&p.pack, "tarp-leger").is_err());
     j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
     assert!(!j.rest_matches(&Pack::default()));
-    assert_eq!(j.rest_info(), json!({"kind":"sleep","remaining":120.}));
+    assert_eq!(j.rest_info(), json!({"kind":"sleep","remaining":NIGHT}));
     assert!(j.begin_camp_sleep(&p.pack, "tente-trek").is_err());
 }
 
@@ -1383,7 +1385,8 @@ fn camp_sleep_only_recovers_what_the_hiker_consumed_even_after_a_reload() {
         j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
         if reload {
             assert!(!j.rest_frame(&mut p.run, 60.));
-            assert!((180. ..210.).contains(&p.run.rt.state.glycogen_g));
+            // At 3 min 15 s into the night the full meal is still digesting.
+            assert!((179. ..180.).contains(&p.run.rt.state.glycogen_g));
             let h = p.run.rt.hydration.as_ref().unwrap();
             assert!(h.absorbed_l > 0. && h.absorbed_l <= h.drunk_l + 1e-8);
             j = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
@@ -1392,11 +1395,11 @@ fn camp_sleep_only_recovers_what_the_hiker_consumed_even_after_a_reload() {
             for _ in 0..3 {
                 assert!(!j.rest_frame(&mut p.run, 15.));
             }
-            assert!(j.rest_frame(&mut p.run, 15.));
+            assert!(j.rest_frame(&mut p.run, NIGHT - 105.));
         } else {
-            assert!(j.rest_frame(&mut p.run, 120.));
+            assert!(j.rest_frame(&mut p.run, NIGHT));
         }
-        assert!(!j.rest_frame(&mut p.run, 120.));
+        assert!(!j.rest_frame(&mut p.run, NIGHT));
         assert_eq!(p.pack.mass_g(), mass);
         assert_eq!(j.history().as_array().unwrap().len(), 1);
         let rt = &p.run.rt;
@@ -1407,7 +1410,7 @@ fn camp_sleep_only_recovers_what_the_hiker_consumed_even_after_a_reload() {
             assert!((h.absorbed_l - 0.3).abs() < 1e-8);
             assert!(h.balance_l() < -0.69);
             let stored = rt.state.glycogen_g - 180.;
-            assert!(stored > 20. && stored <= 45. + 1e-8);
+            assert!((28. ..30.).contains(&stored));
             assert!((rt.fuel.absorbed_g + rt.fuel.pending_g() - 65.).abs() < 1e-6);
             assert!(
                 stored + rt.state.dietary.available_g + rt.state.dietary.oxidized_g
@@ -1442,8 +1445,8 @@ fn camp_sleep_uses_the_best_carried_kit_weather_and_preserves_resources() {
         let charge = p.pack.mass_g();
         let initial = p.run.rt.state.glycogen_g;
         j.begin_camp_sleep(&p.pack, id).unwrap();
-        assert!(j.rest_frame(&mut p.run, 120.));
-        assert_eq!(j.rest_ticks(), 390);
+        assert!(j.rest_frame(&mut p.run, NIGHT));
+        assert_eq!(j.rest_ticks(), 28800);
         assert_eq!(j.history()[0]["cause"], "Sommeil en bivouac");
         assert_eq!(j.history()[0]["camp"], estimate);
         assert_eq!(j.history()[0]["earned"], 0);
@@ -1463,7 +1466,7 @@ fn camp_sleep_uses_the_best_carried_kit_weather_and_preserves_resources() {
         &["duvet-ete", "matelas-mousse"],
         bad.clone(),
     );
-    let (bare, _) = sleep("tente-altitude", &[], bad);
+    let (bare, _) = sleep("tente-altitude", &[], night_weather(4., 20., 2.));
     assert!(good.legs > 0. && good.legs < storm.legs && storm.legs < open.legs);
     assert!(storm.mental < basic.mental && basic.mental < bare.mental);
     assert!(good.thermal < bare.thermal);
@@ -1486,6 +1489,23 @@ fn camp_sleep_uses_the_best_carried_kit_weather_and_preserves_resources() {
 }
 
 #[test]
+fn a_freezing_night_without_bedding_can_force_a_rescue_before_the_alarm() {
+    let mut p = night_player("tente-altitude", &[]);
+    p.run.setup.weather = night_weather(-4., 45., 6.);
+    let mut j = crate::aventure::Journey::default();
+    j.begin_camp_sleep(&p.pack, "tente-altitude").unwrap();
+    assert!(j.rest_frame(&mut p.run, NIGHT));
+    assert!(!j.resting());
+    assert!(j.rest_ticks() < 28800);
+    assert_eq!(
+        p.run.rt.resilience.retired,
+        Some(crate::physio::resilience::Cause::Hypothermia)
+    );
+    assert!(j.history().as_array().unwrap().is_empty());
+    assert!(j.wake(&mut p.run).is_err());
+}
+
+#[test]
 fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     use crate::aventure::Journey;
     let mut p = night_player("tente-trek", &["duvet-ete", "matelas-isolant"]);
@@ -1494,14 +1514,14 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     let preview = p.pack.sleep_preview(&p.run);
     j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
     assert_eq!(j.camp_sleep(), Some((0, 0.)));
-    assert!(!j.rest_frame(&mut p.run, 60.));
-    assert_eq!(j.rest_ticks(), 195);
+    assert!(!j.rest_frame(&mut p.run, NIGHT / 2.));
+    assert_eq!(j.rest_ticks(), 14400);
     let json = serde_json::to_string(&j).unwrap();
     j = serde_json::from_str(&json).unwrap();
     p.resume();
     assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
-    assert_eq!(j.rest_info()["remaining"], 60.);
-    assert_eq!(j.camp_sleep(), Some((0, 60.)));
+    assert_eq!(j.rest_info()["remaining"], NIGHT / 2.);
+    assert_eq!(j.camp_sleep(), Some((0, NIGHT / 2.)));
     let mut other = night_player("tente-trek", &["matelas-isolant"]);
     assert!(!j.rest_matches(&other.pack));
     p.run.setup.weather = night_weather(-3., 45., 6.);
@@ -1509,7 +1529,7 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     let expected = (preview["qualityPct"].as_u64().unwrap()
         + storm["qualityPct"].as_u64().unwrap())
     .div_ceil(2);
-    assert!(j.rest_frame(&mut p.run, 60.));
+    assert!(j.rest_frame(&mut p.run, NIGHT / 2.));
     assert_eq!(j.camp_sleep(), None);
     let report = j.history();
     let result = &report[0]["camp"];
@@ -1527,7 +1547,7 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     let mut hut = Journey::default();
     hut.begin_rest("sleep", true).unwrap();
     assert_eq!(hut.camp_sleep(), None);
-    assert!(hut.rest_frame(&mut other.run, 120.));
+    assert!(hut.rest_frame(&mut other.run, NIGHT));
     assert_eq!(other.run.rt.fatigue.sum(), 0.);
     assert!(hut.history()[0].get("camp").is_none());
     assert_eq!(hut.camp_rest_options()["sleepWalkS"], 1800);
@@ -2138,13 +2158,13 @@ fn camp_exposure_changes_sleep_and_remaining_fatigue() {
         let preview = p.pack.sleep_preview(&p.run);
         let mut j = crate::aventure::Journey::default();
         j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
-        assert!(j.rest_frame(&mut p.run, 120.));
+        assert!(j.rest_frame(&mut p.run, NIGHT));
         assert_eq!(j.history()[0]["camp"], preview);
         let quality = preview["qualityPct"].as_u64().unwrap();
-        let hours = 8. * quality as f64 / 100.;
-        let arms = 0.5 * (-2. * (hours + 390. / 3600.) / 18.).exp2();
+        let hours = 8. * (1. + quality as f64 / 100.);
+        let arms = 0.5 * (-hours / 18.).exp2();
         assert!((p.run.rt.arms.damage - arms).abs() < 1e-9);
-        let expected = 0.4 * (-(hours + 390. / 3600.) / 12.).exp2();
+        let expected = 0.4 * (-hours / 24.).exp2();
         assert!((p.run.rt.resilience.damage - expected).abs() < 1e-9);
         assert!(p.run.rt.endurance.peripheral > 0. && p.run.rt.endurance.peripheral < 0.1);
         let row = sites["tarp-leger"]
@@ -2262,7 +2282,7 @@ fn camp_wind_turns_after_resume_and_cannot_be_changed_by_transfer() {
     p.run.setup.weather = camp_wind(0., 32.);
     let mut j = Journey::default();
     j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
-    assert!(!j.rest_frame(&mut p.run, 60.));
+    assert!(!j.rest_frame(&mut p.run, NIGHT / 2.));
     let mut changed = serde_json::to_value(&p.pack).unwrap();
     changed["camp"]["terrain"]["forest"] = json!(true);
     let alternative: Pack = serde_json::from_value(changed.clone()).unwrap();
@@ -2281,7 +2301,7 @@ fn camp_wind_turns_after_resume_and_cannot_be_changed_by_transfer() {
         p.pack.sleep_preview(&p.run)["site"]["wind"],
         "Entrée face au vent"
     );
-    assert!(j.rest_frame(&mut p.run, 60.));
+    assert!(j.rest_frame(&mut p.run, NIGHT / 2.));
     let report = j.history();
     let result = &report[0]["camp"];
     assert_eq!(result["site"]["wind"], "Vent variable");
@@ -2305,12 +2325,15 @@ fn camp_without_terrain_keeps_legacy_sleep_and_history() {
     j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
     assert!(!j.rest_frame(&mut p.run, 60.));
     let mut legacy = serde_json::to_value(&j).unwrap();
+    legacy["rest"].as_object_mut().unwrap().remove("clock");
+    legacy["rest"]["remaining"] = json!(60.);
     let obs = legacy["rest"]["camp"]["observed"].as_object_mut().unwrap();
     obs.remove("reference_sum");
     obs.remove("exposure");
     j = serde_json::from_value(legacy).unwrap();
     assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
-    assert!(j.rest_frame(&mut p.run, 60.));
+    assert_eq!(j.rest_remaining(), Some(NIGHT - 60.));
+    assert!(j.rest_frame(&mut p.run, NIGHT - 60.));
     assert_eq!(j.history()[0]["camp"], preview);
 }
 

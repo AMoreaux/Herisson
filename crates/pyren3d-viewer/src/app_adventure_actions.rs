@@ -185,6 +185,7 @@ impl Adventure {
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
             "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.storage.sequence_label(self.pack.busy_s()).or_else(|| self.pack.busy_label(&self.physio.run)),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
+        status["justWoke"] = json!(self.just_woke);
         if let Some(choices) = status["incident"]
             .get_mut("choices")
             .and_then(Value::as_array_mut)
@@ -738,6 +739,14 @@ impl App {
         self.adventure_catalogue();
         let id = v["id"].as_str().unwrap_or("");
         let op = v["op"].as_str().unwrap_or("");
+        if op == "wake" {
+            let now = js_sys::Date::now() / 1000.;
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            if a.settle_rest(now, &mut self.trail.stats)? {
+                self.adventure_checkpoint();
+                return Ok(json!({"ok":true}));
+            }
+        }
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
         if op == "map-labels" && self.gpu.is_none() {
@@ -1004,8 +1013,7 @@ impl App {
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
             let line = (distance(p, HOSPICE_POS) <= 5.1)
                 .then_some(pyren3d_terrain::aventure_atlas::records::HOSPICE);
-            let mut out =
-                json!({"avatar":a.avatar.id,"position":p,"line":line,"active":a.orders.is_some()});
+            let mut out = json!({"avatar":a.avatar.id,"position":p,"line":line,"active":a.orders.is_some(),"resting":a.journey.resting()});
             if v["avatar"] == a.avatar.id {
                 match v["command"].as_str() {
                     Some("begin") => {
@@ -1633,7 +1641,7 @@ impl App {
             return Err("Termine le passage technique.");
         }
         let hide_ghost = op == "ghost" && id.is_empty();
-        if a.journey.resting() && !hide_ghost {
+        if a.journey.resting() && !hide_ghost && op != "wake" {
             return Err(BUSY);
         }
         if op == "rescue" {
@@ -1725,6 +1733,7 @@ impl App {
             )?,
             "fold" => pack.camp_action(&run, v, at_hut, None)?,
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
+            "wake" => journey.wake(&mut run)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
             "camp-nap" => journey.begin_camp_nap(&pack, id)?,
             "sleep" | "nap" | "half-board" | "solidarity" => journey.hut_service(
@@ -1789,6 +1798,10 @@ impl App {
         std::mem::swap(&mut a.physio.run, &mut run);
         std::mem::swap(&mut a.avatar, &mut avatar);
         std::mem::swap(&mut a.book, &mut book);
+        let rest_at_s = a.rest_at_s;
+        if resting {
+            a.rest_at_s = js_sys::Date::now() / 1000.;
+        }
         let target = self.trail.free.target;
         let interrupted = resting || matches!(op, "pitch" | "enter");
         let remembered = interrupted && self.remember_walk();
@@ -1798,6 +1811,7 @@ impl App {
         if let Err(message) = self.write_adventure() {
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
             a.journey = journey;
+            a.rest_at_s = rest_at_s;
             a.pack = pack;
             a.physio.run = run;
             a.avatar = avatar;
@@ -1852,7 +1866,7 @@ impl App {
                 a.preview = None;
                 a.departure = departure;
                 if op == "pitch" {
-                    a.morning = None;
+                    a.slept_here = false;
                 }
             }
             self.stop_walk();
@@ -1867,6 +1881,7 @@ impl App {
                     | "exit"
                     | "pin"
                     | "half-board"
+                    | "wake"
                     | "solidarity"
                     | "sleep"
                     | "camp-sleep"
@@ -1902,7 +1917,14 @@ impl App {
                     orders.inputs.push(input);
                 }
             }
+            if op == "wake" {
+                a.under_canvas = false;
+                a.dream = None;
+                a.evening = None;
+                a.notice = "Réveil · Récupération acquise conservée".into();
+            }
             if resting {
+                a.just_woke = false;
                 a.playback = crate::adventure_playback::Playback::Active;
             }
         }
@@ -1919,20 +1941,14 @@ impl App {
                 .as_ref()
                 .is_some_and(|a| !a.playback.paused())
         {
-            let (lon, lat) = self.layout.projection.to_wgs84(p[0], p[1]);
-            let times =
-                pyren3d_terrain::trail_mode::daylight::sun_times(self.scene_unix_ms(), lat, lon);
-            if let (Some(camp), Some((_, sunset))) = (self.adventure_shelter(), times) {
+            if let Some(camp) = self.adventure_shelter() {
                 let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
                 a.evening = if op == "camp-sleep" {
-                    crate::bivouac::Bedtime::new(camp, sunset, a.fire).map(Evening::Bedtime)
+                    crate::bivouac::Bedtime::new(camp, a.fire).map(Evening::Bedtime)
                 } else if op == "pitch" {
-                    Some(Evening::Pitch(crate::bivouac::Installation::new(
-                        camp, sunset,
-                    )))
+                    Some(Evening::Pitch(crate::bivouac::Installation::new(camp)))
                 } else {
-                    crate::bivouac::Dinner::new(camp, sunset, id, a.pack.cooking_s())
-                        .map(Evening::Dinner)
+                    crate::bivouac::Dinner::new(camp, id, a.pack.cooking_s()).map(Evening::Dinner)
                 };
                 self.nav_select(self.camp_camera());
                 self.release_trail_input();
@@ -1952,6 +1968,9 @@ impl App {
         self.label_view = None;
         self.refresh_adventure_eta();
         notify("adventure-checkpoint");
+        if resting || op == "wake" {
+            notify("adventure-rest-changed");
+        }
         if departure.is_some() {
             if self.nav.overview() || self.trail.eye_pitch.is_some() {
                 self.nav_select(self.camp_camera());

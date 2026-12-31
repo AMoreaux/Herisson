@@ -1,3 +1,6 @@
+import { canWake, clock, setText } from "./adventure-ui.js";
+import { massifHour } from "./adventure-hud.js";
+
 // The same viewpoint is cropped around the hearth or window on narrow screens.
 const repeat = (count, draw) => Array.from({ length: count }, (_, i) => draw(i)).join("");
 const path = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
@@ -49,7 +52,7 @@ function dormitory() {
   return `${box(365,82,550,493,"#110f1c")}${box(389,102,502,444,"url(#rest-sky)")}
     ${repeat(86,i=>`<circle class="rest-star" cx="${396+(i*113)%480}" cy="${114+(i*i*31)%229}" r="${.6+i%4*.45}" fill="#fff" style="--delay:-${i*.41}s"/>`)}
     <g class="rest-moon">${glow("moon",702,224,120)}<circle cx="702" cy="224" r="32" fill="#ffefd0"/></g>
-    ${box(389,102,502,444,"url(#rest-sunrise)").replace("<rect",'<rect class="rest-dawn"')}
+    ${box(389,102,502,444,"url(#rest-day)").replace("<rect",'<rect class="rest-daylight"')}
     ${path("M389 378L468 286L523 336L598 252L710 371L782 317L830 361L891 285V546H389Z","#536887")}
     ${path("M523 336L598 252L665 323L612 297L626 326L584 293L565 316L566 301Z","#d3deec")}
     ${path("M598 252L710 371L637 352L612 297L665 323Z","#36415f")}
@@ -75,7 +78,7 @@ export function restScene(kind) {
       <radialGradient id="rest-fire"><stop stop-color="#ffae49" stop-opacity=".78"/><stop offset="1" stop-color="#fa4912" stop-opacity="0"/></radialGradient>
       <radialGradient id="rest-moon"><stop stop-color="#fff5ce" stop-opacity=".6"/><stop offset="1" stop-color="#cee6ff" stop-opacity="0"/></radialGradient>
       <linearGradient id="rest-sky" x2="0" y2="1"><stop stop-color="#091837"/><stop offset="1" stop-color="#6b88bf"/></linearGradient>
-      <linearGradient id="rest-sunrise" x2="0" y2="1"><stop stop-color="#568bd1"/><stop offset=".58" stop-color="#ffbc8f"/><stop offset="1" stop-color="#fff0bd"/></linearGradient>
+      <linearGradient id="rest-day" x2="0" y2="1"><stop stop-color="#568bd1"/><stop offset=".58" stop-color="#b5dafa"/><stop offset="1" stop-color="#fff0bd"/></linearGradient>
     </defs>
     ${cabin(night)}${night ? dormitory() : hearth()}
     <g class="rest-blanket">
@@ -87,27 +90,34 @@ export function restScene(kind) {
   </svg>`;
 }
 
-export function mountRest(resume, dismiss) {
+export function mountRest(resume, dismiss, wake) {
   const panel = document.createElement("dialog");
   panel.id = "hut-rest";
   panel.setAttribute("aria-labelledby", "rest-title");
   panel.innerHTML = `
     <div class="rest-scene"></div>
     <header><small></small><h2 id="rest-title"></h2></header>
-    <footer><time role="timer"></time>
+    <footer>
+      <div class="rest-alarm"></div>
+      <time role="timer" aria-label="Temps réel restant"></time>
       <progress aria-label="Repos écoulé"></progress>
+      <p>Le repos continue même si tu fermes le jeu.</p>
       <button hidden>Reprendre</button>
-      <button>Voir le refuge</button></footer>`;
+      <button>Voir le refuge</button>
+      <button data-av="wake">Se réveiller</button>
+    </footer>`;
   document.body.append(panel);
   const scene = panel.querySelector(".rest-scene");
   const progress = panel.querySelector("progress");
   const timer = panel.querySelector("time");
-  const [play, back] = panel.querySelectorAll("button");
-  let active, dawn;
+  const alarm = panel.querySelector(".rest-alarm");
+  const [play, back, rise] = panel.querySelectorAll("button");
+  rise.onclick = wake;
+  let active, daylight;
   function hide() {
     panel.close();
     scene.replaceChildren();
-    dawn = null;
+    daylight = null;
   }
   back.onclick = () => { hide(); dismiss?.(); };
   play.onclick = resume;
@@ -117,7 +127,7 @@ export function mountRest(resume, dismiss) {
   return (s, film = false) => {
     const j = s?.journal;
     const kind = j?.rest?.kind;
-    if (j?.incident || (kind !== "sleep" && kind !== "nap")) {
+    if (j?.incident || !canWake(j?.rest)) {
       if (active) hide();
       active = null;
       return;
@@ -126,21 +136,22 @@ export function mountRest(resume, dismiss) {
     if (active !== kind) {
       active = kind;
       scene.innerHTML = restScene(kind);
-      dawn = scene.querySelector(".rest-dawn");
+      daylight = scene.querySelector(".rest-daylight");
       panel.querySelector("small").textContent = j.at;
-      panel.querySelector("h2").textContent = kind === "sleep" ? "Nuit au dortoir" : "Sieste au coin du feu";
-      progress.max = j.restDuration ?? (kind === "sleep" ? 120 : 30);
+      panel.querySelector("h2").textContent = kind === "sleep" ? "Sommeil au dortoir" : "Sieste au coin du feu";
+      progress.max = j.restDuration ?? j.rest.remaining;
       panel.showModal();
     }
     if (!panel.open) return;
     panel.toggleAttribute("data-film", film);
     const remaining = Math.max(0, j.rest.remaining);
-    const seconds = Math.ceil(remaining);
-    const label = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-    if (timer.textContent !== label) timer.textContent = label;
+    const hour = Number.isFinite(s.scene) ? "Réveil prévu à " + massifHour(s.scene, remaining) + " · " : "";
+    setText(alarm, hour + "Temps réel restant");
+    setText(timer, clock(Math.ceil(remaining)));
     play.hidden = !s.paused;
     panel.toggleAttribute("data-paused", !!s.paused);
     progress.value = progress.max - remaining;
-    if (dawn) dawn.style.opacity = Math.max(0, progress.position * 4 - 3);
+    // The fallback window follows the same ambient light as the 3D room.
+    if (daylight) daylight.style.opacity = Math.max(0, 2 * (j.light ?? 0) - 1);
   };
 }

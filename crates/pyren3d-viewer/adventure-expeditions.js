@@ -103,7 +103,7 @@ function questReward(s, site, route) {
   return `<span class="av-prize-if">Avec objectif${prize}</span>`;
 }
 
-export const ascentRule = "Une nuit au refuge ou au bivouac remet le défi à zéro, tout comme les secours. Une sieste conserve ton D+.";
+export const ascentRule = "À la fin d’une nuit au refuge ou au bivouac, le défi repart à zéro, comme après les secours. En cas de sieste ou de réveil anticipé, tu gardes ton D+.";
 
 export function challenges(s) {
   const list = [];
@@ -295,8 +295,8 @@ export function sleepImpact({ status, journey, distance = 0, ascent = 0 }) {
   return {
     title: "Dormir et repartir à zéro ?",
     lines,
-    hint: "La nuit termine l’étape et remet ces compteurs à zéro. Tes totaux restent acquis. " +
-      "Une sieste conserve la distance et le D+ de l’étape." +
+    hint: "Une nuit complète termine l’étape et remet ces compteurs à zéro. Tes totaux restent acquis. " +
+      "Un réveil anticipé conserve la distance et le D+ de l’étape, comme une sieste." +
       (status.z2S && status.z2TargetS ? " Elle interrompt la série en Z2." : ""),
     confirm: "Dormir quand même",
   };

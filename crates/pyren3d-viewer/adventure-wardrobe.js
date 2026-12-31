@@ -1,11 +1,11 @@
 import { esc } from "./course.js";
 import { art, slotNames } from "./adventure-inventory.js";
 import { impactNote } from "./adventure-alerts.js";
-import { button, clock, drops, metres, note, num, setText } from "./adventure-ui.js";
+import { ADVENTURE_SPEED, button, clock, drops, metres, note, num, setText } from "./adventure-ui.js";
 
 const worn = i => i.qty && i.slot === "worn";
 const textiles = ["jacket", "top", "middle", "shorts"];
-const realTime = seconds => clock(Math.ceil(seconds / 3.25)) + " en temps réel";
+const realTime = seconds => clock(Math.ceil(seconds / ADVENTURE_SPEED)) + " en temps réel";
 
 function moisture(item) {
   if (!Number.isFinite(item.wetPct)) return "Humidité inconnue";

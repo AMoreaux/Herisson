@@ -23,14 +23,6 @@ impl Evening {
         }
     }
 
-    pub fn scene_ms(self) -> f64 {
-        match self {
-            Self::Pitch(s) => s.scene_ms(),
-            Self::Bedtime(s) => s.scene_ms(),
-            Self::Dinner(s) => s.scene_ms(),
-        }
-    }
-
     pub fn pose(self, rig: &Rig) -> Pose {
         match self {
             Self::Pitch(s) => s.pose(rig),
@@ -57,7 +49,6 @@ impl Evening {
 pub struct Dinner {
     camp: Shelter,
     soup: bool,
-    sunset_ms: f64,
     duration: u32,
     progress: f32,
     seconds: f32,
@@ -75,7 +66,7 @@ struct Utensils {
 impl Dinner {
     pub const END: f32 = 18.;
 
-    pub fn new(camp: Shelter, sunset_ms: f64, recipe: &str, duration: u32) -> Option<Self> {
+    pub fn new(camp: Shelter, recipe: &str, duration: u32) -> Option<Self> {
         if duration == 0 || !camp.kit.cooking || camp.sleeping || camp.preview.is_some() {
             return None;
         }
@@ -87,7 +78,6 @@ impl Dinner {
         Some(Self {
             camp,
             soup,
-            sunset_ms,
             duration,
             progress: 0.,
             seconds: 0.,
@@ -111,14 +101,6 @@ impl Dinner {
         let done = 1. - remaining as f32 / self.duration as f32;
         self.progress += (done - self.progress) * (1. - (-5. * dt).exp());
         self.served >= Self::END
-    }
-
-    fn scene_ms(self) -> f64 {
-        // Pick up where the pitch ended. The normal sky renderer supplies
-        // the stars, the Moon and any obscuring clouds for this site and date.
-        self.sunset_ms
-            + (16. + 98. * f64::from(self.progress)) * 60_000.
-            + f64::from(self.served) * 1000.
     }
 
     fn door(self) -> Departure {

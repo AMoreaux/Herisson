@@ -326,3 +326,34 @@ test("encordement pendant le calcul du lot au refuge", async () => {
   assert.equal(f.t.status().row.revision, 2);
   assert(f.t.status().active);
 });
+
+test("reprise après un réveil hors ligne, aucune durée du client ne fait foi", async () => {
+  for (const resting of [true, false]) {
+    const f = fixture({ position: [0, 0], rest: { kind: "sleep", remaining: 8800 } });
+    f.frame.resting = resting;
+    await f.t.read();
+    await f.t.begin(false);
+    await f.t.flush();
+    if (resting) assert.equal(f.calls.length, 1);
+    else assert.deepEqual(f.calls[1].inputs, [{ action: { op: "wake" } }]);
+    await f.t.flush();
+    assert.equal(f.calls.length, resting ? 1 : 2);
+  }
+});
+
+test("un repos commencé sans suivi reste personnel jusqu’au réveil", async () => {
+  for (const fresh of [true, false]) {
+    const f = fixture({ position: [0, 0], rest: null });
+    await f.t.read();
+    f.frame.resting = true;
+    await f.t.begin(fresh);
+    assert.equal(f.t.status().active, false);
+    assert.match(f.t.status().error, /après le réveil/);
+    assert.equal(f.calls.length, 1);
+    f.frame.resting = false;
+    await f.t.begin(fresh);
+    assert.equal(f.t.status().active, true);
+    await f.t.flush();
+    assert.deepEqual(f.calls.map(c => c.op), fresh ? ["read", "begin"] : ["read"]);
+  }
+});

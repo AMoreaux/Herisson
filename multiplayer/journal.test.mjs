@@ -12,6 +12,7 @@ import { cdn } from "../scripts/public-assets.mjs";
 import { adventure } from "../server/adventure.mjs";
 import { admission } from "../server/adventure-cloud.mjs";
 import { passage } from "./passages.mjs";
+import { adventureTimeMs } from "../crates/pyren3d-viewer/adventure-time.js";
 import { parties } from "./teams.mjs";
 import { complete, evidence } from "./scores.mjs";
 
@@ -163,7 +164,7 @@ async function fixture(t, native = false, viewer = false) {
       return res.end('<meta name="aventure-cloud" content="1"><body data-adventure></body>');
     }
     if (
-      /^\/(adventure-(cloud|handoff|sync|verified|records|records-board|presence|party|relay)|language|project)\.js$/.test(
+      /^\/(adventure-(cloud|handoff|sync|verified|records|records-board|presence|party|relay|time)|language|project)\.js$/.test(
         req.url,
       )
     ) {
@@ -180,6 +181,7 @@ async function fixture(t, native = false, viewer = false) {
   const origin = "http://127.0.0.1:" + port;
   const mf = new Miniflare(
     convertV4MiniflareOptions({
+      modulesRoot: "..",
       modules,
       compatibilityDate: "2026-04-01",
       durableObjects: { MASSIF: { className: "Massif", useSQLite: true } },
@@ -792,8 +794,9 @@ test("one SQLite change per rope batch across restarts, retries and roster rotat
 test("party lamps follow the sun on ice, Coronas and ridges only", () => {
   const cases = readFileSync(new URL("../scripts/adventure-daylight.csv", import.meta.url), "utf8");
   for (const row of cases.trim().split("\n").slice(1)) {
-    const [, real, required] = row.split(",");
+    const [scene, real, required] = row.split(",");
     const now = Number(real) * 1000;
+    assert.equal(adventureTimeMs(now), Number(scene) * 1000, row);
     for (const [x, y] of [[3200, -2400], [3090, -2879], [3390, -3205]]) {
       const p = { x, y };
       assert.equal(passage(p, p, { ice: true, lit: false }, now).allowed, required === "false", row);

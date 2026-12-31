@@ -1,7 +1,7 @@
 import { tentOverlay } from "./tent-view.js";
 import { dreamOverlay } from "./dream.js";
 import { stories } from "./parentheses.js";
-import { clock } from "./adventure-ui.js";
+import { ADVENTURE_SPEED, canWake, clock } from "./adventure-ui.js";
 
 const eveningLabels = {
   installation: ["Installer le bivouac", "Installation du bivouac", "Fin du montage"],
@@ -10,8 +10,8 @@ const eveningLabels = {
 };
 
 // One modal across the cut from the dream to the real campsite. Leaving
-// the dream keeps sleep running. Leaving the sunrise reveals the report.
-export function mountCampDream(back, pause, cook, changeView) {
+// the dream keeps sleep running. Leaving the wake-up scene reveals the report.
+export function mountCampDream(back, pause, cook, changeView, rise) {
   const dialog = document.createElement("dialog");
   dialog.id = "camp-dream";
   dialog.setAttribute("aria-labelledby", "camp-dream-title");
@@ -20,13 +20,14 @@ export function mountCampDream(back, pause, cook, changeView) {
     <section aria-label="Rêve au bivouac">
       <time aria-label="Avant le réveil"></time>
       <button autofocus aria-keyshortcuts="Space">Pause</button>
+      <button data-av="wake" hidden>Se réveiller</button>
       <button data-tent hidden>Sous la toile</button>
       <button data-coffee hidden>Préparer le petit déjeuner<small></small></button>
       <button aria-keyshortcuts="Escape">Retour au bivouac</button>
     </section>
   </div>`;
   document.body.append(dialog);
-  const [toggle, view, coffee, leave] = dialog.querySelectorAll("button");
+  const [toggle, wakeNow, view, coffee, leave] = dialog.querySelectorAll("button");
   const time = dialog.querySelector("time");
   let overlay, hide, paused, phase;
   function reveal() {
@@ -40,15 +41,17 @@ export function mountCampDream(back, pause, cook, changeView) {
     changeView(phase !== "tent");
     toggle.focus({ preventScroll: true });
   };
-  coffee.onclick = () => {
+  function perform(action) {
     try {
-      cook();
+      action();
       toggle.focus({ preventScroll: true });
     } catch (error) {
       dialog.querySelector("p").textContent = error.message;
       reveal();
     }
-  };
+  }
+  coffee.onclick = () => perform(cook);
+  wakeNow.onclick = () => perform(rise);
   leave.onclick = () => back(phase === "departure");
   dialog.oncancel = e => { e.preventDefault(); leave.click(); };
   return {
@@ -56,7 +59,7 @@ export function mountCampDream(back, pause, cook, changeView) {
       if (!dialog.open) return false;
       reveal();
       e.stopImmediatePropagation();
-      if (e.code === "Space" && e.target !== leave && e.target !== coffee && e.target !== view) {
+      if (e.code === "Space" && e.target !== leave && e.target !== coffee && e.target !== view && e.target !== wakeNow) {
         e.preventDefault();
         if (!e.repeat) pause();
       }
@@ -70,6 +73,7 @@ export function mountCampDream(back, pause, cook, changeView) {
       const dinner = evening?.kind === "dinner";
       const bedtime = evening?.kind === "bedtime";
       const tent = journal?.tent;
+      wakeNow.hidden = !canWake(journal?.rest);
       view.hidden = tent ? !tent.canDream : !dream;
       const next = tent ? "tent" : evening?.kind ?? (departure ? "departure" : wake?.coffee ? "coffee" : wake ? "wake" : dream?.id);
       coffee.hidden = !!tent || wake?.breakfastG == null;
@@ -86,7 +90,7 @@ export function mountCampDream(back, pause, cook, changeView) {
         const labels = eveningLabels[evening?.kind];
         dialog.querySelector("p").textContent = tent ? "Sous la toile" : labels ? labels[0] :
           departure ? "Reprendre le chemin" : wake?.coffee ? "Le café chauffe" :
-          wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
+          wake ? "Réveil au bivouac" : stories.find(s => s.id === phase).title;
         dialog.querySelector("section").setAttribute("aria-label", tent ? "Vue depuis le duvet" : labels ? labels[1] :
           departure ? "Départ du bivouac" :
           wake ? "Réveil au bivouac" : "Rêve au bivouac");
@@ -115,7 +119,7 @@ export function mountCampDream(back, pause, cook, changeView) {
       }
       if (evening) {
         const remaining = bedtime ? journal.rest.remaining :
-          ((dinner ? journal.camp?.cooking?.remaining : journal.camp?.remaining) ?? 0) / 3.25;
+          ((dinner ? journal.camp?.cooking?.remaining : journal.camp?.remaining) ?? 0) / ADVENTURE_SPEED;
         time.hidden = !remaining;
         time.textContent = clock(Math.ceil(remaining));
         dialog.style.setProperty("--night", Math.max(0, 1 - (evening.end - evening.linger) / 0.75));
@@ -126,7 +130,7 @@ export function mountCampDream(back, pause, cook, changeView) {
         return;
       }
       if (wake?.coffee) {
-        const remaining = (journal.camp?.cooking?.remaining ?? 0) / 3.25;
+        const remaining = (journal.camp?.cooking?.remaining ?? 0) / ADVENTURE_SPEED;
         time.textContent = clock(Math.ceil(remaining));
         dialog.style.setProperty("--night", Math.max(0, 1 - remaining));
         return;
@@ -150,9 +154,9 @@ const massifTime = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 
-// The engine reports daylight and travel times in real seconds (climate::RATE = 6).
+// The engine reports daylight and travel times in real seconds.
 export function massifHour(scene, realSeconds = 0) {
-  return massifTime.format((scene + realSeconds * 6) * 1000);
+  return massifTime.format((scene + realSeconds * ADVENTURE_SPEED) * 1000);
 }
 
 export function adventureClock(scene, daylightS, sunrise) {

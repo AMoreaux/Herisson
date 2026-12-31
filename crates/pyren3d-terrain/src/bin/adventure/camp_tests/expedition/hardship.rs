@@ -117,7 +117,7 @@ fn fourteen_days_with_a_forced_resupply() {
         assert_eq!(state.pack.count(BAR), 2 * (NIGHTS - day));
         let stock = &t.reply["inventory"]["stock"];
         assert_eq!(stock["briquet"]["spent"], day);
-        assert_eq!(stock[LAMP]["spent"], 630 * day);
+        assert_eq!(stock[LAMP]["spent"], 8 * 3600);
         t.action(json!({"op":"fold","id":ALPINE[0]}));
     }
     // Same camps on the second loop, this time in mild, dry weather.
@@ -140,7 +140,17 @@ fn two_cold_nights<'a>(w: &'a World, kit: &[&str]) -> Trek<'a> {
         t.pitch(stage, kit[0]);
         t.cook(3 - stage as u32);
         t.weather = STORM;
-        t.sleep(kit[0]);
+        t.action(json!({"op":"camp-sleep","id":kit[0]}));
+        if kit.len() == 1 && stage == 0 {
+            // Eight full hours in this storm now require rescue without bedding.
+            let before = t.now;
+            t.reject(json!({"op":"rest-finished"}), "Secours nécessaire.");
+            t.now = before;
+        }
+        // Compare both kits on the same cold start followed by a dry night.
+        t.send(vec![Input::Rest { rest: 15. }], None);
+        t.weather = MILD;
+        t.action(json!({"op":"rest-finished"}));
         t.action(json!({"op":"fold","id":kit[0]}));
     }
     // The last sip from the 2 L reservoir is 50 ml. Two full sips remain in the flask.

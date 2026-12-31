@@ -213,9 +213,19 @@ fn simulate_with(
     time -= duration;
     // Both endpoints come from the host journal. Exclude the current batch
     // and leave display-only reads free of simulated recovery.
+    let mut finished_rest = false;
     if let Some(at) = b.previous_at.filter(|&at| at > 0 && !b.inputs.is_empty()) {
-        s.journey
-            .recover_absence(&mut run, (time - at as f64) / 1000., s.book.indoors);
+        if s.journey.resting() {
+            finished_rest = s.advance_rest(
+                &mut run,
+                at as f64 / 1000. ..time / 1000.,
+                &conditions,
+                &b.trip,
+            )?;
+        } else {
+            s.journey
+                .recover_absence(&mut run, (time - at as f64) / 1000., s.book.indoors);
+        }
     }
     let mut proofs = Vec::new();
     let mut positions = Vec::new();
@@ -240,9 +250,8 @@ fn simulate_with(
             !s.journey.on_climb() && w.walking_paths().bed(s.at[0], s.at[1]).is_some();
         s.journey
             .prepare_with_pack(&mut run, &s.pack, usize::from(b.team));
-        // A reconnect can leave the viewer awake while the verified rest is
-        // still running. Inside the hut, stationary ticks pay down that rest
-        // at their normal wall-clock cost. Never infer time from the outage.
+        // Older viewers also send stationary ticks at the hut. These cost
+        // their ordinary wall time, already excluded from the gap above.
         let input = match (input, s.journey.rest_remaining()) {
             (Input::Walk { aim, effort, .. }, Some(remaining))
                 if s.book.indoors && effort <= 100 && distance(aim, s.at) <= 5. =>
@@ -303,40 +312,35 @@ fn simulate_with(
             Input::Rest { rest } => {
                 if !rest.is_finite()
                     || !(0. ..=15.).contains(&rest)
-                    || !s.journey.resting()
-                    || rest
-                        > s.journey.rest_info()["remaining"]
-                            .as_f64()
-                            .unwrap_or_default()
-                            + 1e-5
+                    || (!s.journey.resting() && !finished_rest)
                 {
                     return Err("Repos invalide.".into());
                 }
-                let totals = (run.rt.session.distance_m, run.rt.session.ascent_m);
-                let sleep = s.journey.rest_info()["kind"] == "sleep";
-                let hut_night = sleep && s.journey.camp_sleep().is_none();
-                let completed = s.journey.rest_frame(&mut run, rest);
-                s.book.records.rest(s.journey.rest_ticks());
-                for _ in 0..s.journey.rest_ticks() {
-                    s.pack.tick(&mut run);
+                // Compatibility with short, paid batches. The alarm may have
+                // fired between the last acknowledged frame and this one.
+                if s.journey.resting() {
+                    finished_rest =
+                        s.advance_rest(&mut run, now - rest..now, &conditions, &b.trip)?;
                 }
-                if completed && sleep {
-                    if hut_night {
-                        s.pack.dry_after_hut_night();
-                    }
-                    s.book.close(
-                        false,
-                        now as u64,
-                        s.book.shelter.clone(),
-                        totals.0,
-                        totals.1,
-                    );
-                    s.trip = b.trip.clone();
-                    s.pack.resume_inventory(&mut run)?;
-                    s.departure = 0;
-                    s.changed_at = 0;
-                    s.slope.reset();
+            }
+            Input::Action { action } if action["op"] == "wake" => {
+                if s.journey.resting() {
+                    s.journey.wake(&mut run)?;
+                } else if !finished_rest {
+                    return Err("Aucun repos en cours.".into());
                 }
+                finished_rest = false;
+            }
+            Input::Action { action } if action["op"] == "rest-finished" => {
+                // A notification never grants time. A client can reach the
+                // alarm just before the host due to network latency.
+                if s.journey.resting() {
+                    return Err("Réveil en attente du serveur.".into());
+                }
+                if !finished_rest {
+                    return Err("Aucun repos en cours.".into());
+                }
+                finished_rest = false;
             }
             Input::Action { action } if action["op"] == "traverse-start" => {
                 if s.journey.resting() || s.pack.busy_s() > 0 || !s.journey.climb_allows("pin") {
@@ -375,6 +379,34 @@ fn simulate_with(
 }
 
 impl State {
+    fn advance_rest(
+        &mut self,
+        run: &mut Sortie,
+        interval: std::ops::Range<f64>,
+        conditions: impl Fn(f64) -> (f64, SimWeather),
+        trip: &str,
+    ) -> Result<bool, String> {
+        let sleep = self.journey.sleeping();
+        let finished = self.journey.advance_rest(
+            run,
+            &mut self.pack,
+            &mut self.book,
+            interval,
+            conditions,
+            |_| {},
+        )?;
+        if run.phase == Phase::Ended {
+            return Err("Secours nécessaire.".into());
+        }
+        if sleep && finished {
+            self.trip = trip.into();
+            self.departure = 0;
+            self.changed_at = 0;
+            self.slope.reset();
+        }
+        Ok(finished)
+    }
+
     fn drain(&mut self, w: &World, ms: i64, team: u8, proofs: &mut Vec<Value>) {
         let rows = self.book.records.take_results();
         let complete = self.traverse_result(&w.atlas);
@@ -628,7 +660,7 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
     state.action(&world, &mut run, &nap).unwrap();
     let exit = json!({"op":"exit"});
     assert!(state.action(&world, &mut run, &exit).is_err());
-    assert!(state.journey.rest_frame(&mut run, 30.));
+    assert!(state.journey.rest_frame(&mut run, 1200. / aventure::SPEED));
     state.action(&world, &mut run, &exit).unwrap();
     assert!(state.action(&world, &mut run, &equip).is_err());
     assert!(state.action(&world, &mut run, &nap).is_err());

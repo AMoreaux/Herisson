@@ -8,7 +8,7 @@ Sur ordinateur et téléphone, l’écran de connexion présente le jeu. Une foi
 
 **Modes de jeu**
 
-- [**Aventure**](aventure-marche.md) propose « Commencer » au parking de l’Hospice de France. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
+- [**Aventure**](aventure-marche.md) propose « Commencer » au parking de l’Hospice de France. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. La marche, le sommeil, le soleil et la météo suivent [l’heure du massif](aventure-conditions.md#calendrier-et-climat-du-jeu) à ×3,25.
 - **Compétition** ouvre le calendrier. Si ton compte sportif n’est pas encore relié, le jeu t’invite à associer Strava ou COROS dans **Athlète**.
 - **Parenthèses** ouvre [les récits](decouverte.md). Les anciens liens `#vallee` renvoient à l’accueil. Les liens directs vers les récits restent valables.
 
