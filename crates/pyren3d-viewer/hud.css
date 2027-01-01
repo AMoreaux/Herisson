@@ -1848,6 +1848,12 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
     inset: calc(100% + 8px) 0 auto auto;
     width: min(280px, 100vw - 20px);
   }
+  /* Cover the navigation sheet (25) down to its bottom edge. */
+  & #rh-explain {
+    z-index: 26;
+    bottom: var(--bottom);
+    background: #101c29;
+  }
   & #rh-mobile {
     --sheet-height: min(70dvh, 100dvh - var(--bottom) - 180px);
     overflow: hidden;

@@ -355,6 +355,8 @@ for (const engine of [chromium, webkit]) {
           window.actions = [];
           window.live = {
             discovery: true, adventure: true, free: true, studioReady: true,
+            walkName: "Refugio Cap de Llauset", walkRemaining: 26200, walkProfile: [998, 12240, 1355],
+            effort: .48, hr: 117,
             camera: "drone", intensity: 65, velocity: 0, journal: { heading: 0, drops: 300 },
             scene: Date.parse("2026-07-15T15:13:00Z") / 1000, season: "Été", daylightS: 4468,
             metrics: {}, thresholds: [35, 55, 75, 90, 100], zoneNames: ["Repos"], fatigue: {}, quick: {}, actual: 0,
@@ -363,6 +365,14 @@ for (const engine of [chromium, webkit]) {
           window.pyren3dCourse = raw => {
             const action = JSON.parse(raw);
             if (action.action === "hud-now") return JSON.stringify(window.live);
+            if (action.action === "hud-effort") {
+              const fatigue = { cardio: 0, legs: 0, arms: 0, gut: 0, thermal: 0, mental: 0 };
+              return JSON.stringify({
+                effort: window.live.effort, hr: window.live.hr, rest: 50, max: 190, speed: 4.3,
+                energy: .9, pending: 0, fatigue,
+                load: { moving: true, base: .55, terrain: .021, costs: fatigue },
+              });
+            }
             if (action.name === "sit" || action.name === "stand") {
               window.live.seated = action.name === "sit";
               return JSON.stringify({ seated: window.live.seated });
@@ -400,6 +410,7 @@ for (const engine of [chromium, webkit]) {
         await page.keyboard.press("j");
         assert.equal(await page.locator(".rh-fold, #rh-summary, #rh-grip").count(), 0);
         if (mobile) {
+          assert.doesNotMatch(await page.locator("#race-hud").innerText(), /\bnull\b/);
           const tabs = page.locator("#rh-dots button");
           assert.equal(await tabs.count(), 4);
           assert.ok(await tabs.evaluateAll(items => items.every(item => {
@@ -412,11 +423,19 @@ for (const engine of [chromium, webkit]) {
           await press(button("État et effort"));
           await page.locator("#rh-readings").waitFor();
         }
+        await press(button("Comprendre mon effort réel"));
+        // A visibility check alone misses a navigation sheet intercepting taps.
+        await press(page.locator("#rh-factors", { hasText: "Technicité du terrain" }));
+        await press(page.locator("#rh-strain-list .rh-strain").last());
+        await press(button("Fermer le détail de l’effort"));
+        assert.ok(await page.locator("#rh-explain").isHidden());
+        assert.ok(await button("Arrêter le trajet").isVisible());
         assert.equal(await page.locator("#rh-daylight").innerText(), "Coucher à 21:15");
         const clock = await page.locator(".rh-clock").boundingBox();
         const weather = await page.locator(".rh-weather").boundingBox();
         assert.ok(clock.x + clock.width <= weather.x, "the sunset time leaves room for the weather controls");
         await page.evaluate(() => {
+          delete window.live.walkRemaining;
           window.live.scene = Date.parse("2026-07-15T20:00:00Z") / 1000;
           window.live.daylightS = 0;
           window.live.sunrise = Date.parse("2026-07-16T04:36:00Z") / 1000;

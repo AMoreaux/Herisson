@@ -1085,7 +1085,7 @@ function init() {
       <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
       <time id="rh-trip-time" hidden></time><b id="rh-mini-speed" title="Vitesse et pente"></b>`;
     content.append(terrain);
-    root.append(sheet, root.querySelector("#rh-stats-info"));
+    root.append(sheet, sheet.querySelector("#rh-stats-info"));
   }
   body.append(root);
   const pip = coursePip(by("rh-pip"), () => control("pause"), {
