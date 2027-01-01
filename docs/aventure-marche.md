@@ -437,6 +437,8 @@ Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, plac
 
 Sur téléphone, fais défiler les dix jauges pour voir la consigne et l’effort réel. Le curseur de consigne garde son propre geste.
 
+Dans **État**, touche **Effort réel** pour ouvrir **Mon effort**. Le détail passe devant les onglets et le bandeau de guidage pour que tu puisses le faire défiler sans toucher aux commandes du trajet. Ferme-le avec la croix pour retrouver le volet **État**.
+
 Au clavier, la touche Tab met en évidence le libellé de la jauge sur un fond plus clair, sans cadre ni soulignement.
 
 Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour retrouver le guidage et les commandes de sortie. Balaie vers la gauche pour revenir. Le volet tient compte de la direction d’ensemble du geste et garde brièvement sa hauteur au passage par les mains pour permettre deux balayages au même endroit. Les quatre boutons **Terrain**, **Activité**, **Actions** et **État** permettent de choisir directement la vue. Le guidage reste visible sur chaque page. En paysage, les commandes se placent à gauche et la carte 2D centre le personnage dans la zone libre à droite. Un clic à vue au-delà de 80 m affiche la limite et garde la destination à portée.
