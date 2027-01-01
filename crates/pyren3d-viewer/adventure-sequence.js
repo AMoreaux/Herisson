@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { product } from "./race-catalog.js";
-import { button } from "./adventure-ui.js";
+import { actionButton, button } from "./adventure-ui.js";
 import { impactNote } from "./adventure-alerts.js";
 
 export const dilution = item => product(item.id)?.alimentation?.dilution_ml;
@@ -9,9 +9,19 @@ export const acceptsTablet = (b, pack) => (b.untreated || !b.waterMl) && !b.pend
 
 export const powderImpact = "Une dose est consommée dès l’ajout, même à vide. Termine la boisson avant de déposer le contenant au coffre.";
 
+export const batteryLamp = (spare, items) => items.find(i =>
+  i.kind === "lamp" && i.qty && i.slot === "worn" && i.spare === spare.id);
+export const fullyCharged = lamp => lamp.chargeFull ?? lamp.chargePct === 100;
+
+export function useError(item) {
+  if (item.handError) return item.handError;
+  if (item.accessible !== false) return "";
+  return item.kind === "battery" || item.id === "couverture" ? "Libère tes deux mains." : "Libère une main.";
+}
+
 export function batteryImpact(spare, items) {
-  const lamp = items.find(i => i.kind === "lamp" && i.qty && i.slot === "worn");
-  if (!spare?.qty || !lamp || lamp.spare !== spare.id || lamp.chargeFull) return;
+  const lamp = spare?.qty && batteryLamp(spare, items);
+  if (!lamp || fullyCharged(lamp)) return;
   const pct = lamp.chargeFull === false ? Math.min(99, lamp.chargePct) : lamp.chargePct;
   const cost = spare.qty === 1 ? "Tu utiliseras ton dernier rechange emporté." : "Tu utiliseras un rechange entier.";
   const loss = pct > 0 && pct < 100 ? " Tu perdras " + pct + " % de charge."
@@ -25,16 +35,18 @@ function interrupted(j) {
 
 // Only the timed inventory commands can keep the pack open. For a mix,
 // the buried ingredient takes precedence over the container (Pack::access_action).
-export function packActions({ status, pack }) {
-  if (interrupted(status) || pack.busyS || pack.handActivity) return [];
-  const items = pack.items.filter(i => i.qty && i.accessible !== false);
+export function packChoices({ status, pack }) {
+  if (interrupted(status) || pack.busyS) return [];
+  const items = pack.items.filter(i => i.qty);
   const actions = [];
-  function add(op, item, label, bottle) {
+  function add(op, item, label, bottle, error) {
     const source = item.retrieveS ? item : bottle;
     if (!source?.retrieveS) return;
     const count = item.portions?.find(p => p.slot === item.slot)?.qty ?? item.qty;
     const limit = op === "drink" && pack.sipMl ? Math.ceil(item.waterMl / pack.sipMl) : count;
-    actions.push({ op, id: item.id, bottle: bottle?.id, label, limit, slot: source.slot, seconds: source.retrieveS });
+    const reason = error || (bottle ? pack.handErrors?.fill : useError(item)) ||
+      (pack.handActivity && "Attends la fin du passage.");
+    actions.push({ op, id: item.id, bottle: bottle?.id, label, limit, slot: source.slot, seconds: source.retrieveS, reason });
   }
   for (const i of items) {
     if (i.kind === "food") {
@@ -47,9 +59,17 @@ export function packActions({ status, pack }) {
       if (i.waterMl) add("drink", i, "Boire · " + i.name + (i.untreated ? " · risque de nausée" : ""));
       if (acceptsTablet(i, pack)) add("eat", { id: "pastille-eau", qty: pack.tablets }, "Purifier · " + i.name, i);
     }
-    if (i.kind === "battery") add("battery", i, "Remplacer la batterie · " + i.name);
+    if (i.kind === "battery") {
+      const lamp = batteryLamp(i, items);
+      if (lamp) add("battery", i, "Remplacer la batterie · " + i.name, null, fullyCharged(lamp) && "La frontale est déjà chargée.");
+    }
   }
   return actions;
+}
+
+// Validate each queued step against the actions that are still executable.
+export function packActions(state) {
+  return packChoices(state).filter(a => !a.reason);
 }
 
 export function canAdd(steps, action) {
@@ -61,10 +81,11 @@ export function canAdd(steps, action) {
 }
 
 export function sequenceEditor(state, steps = []) {
-  const choices = packActions(state);
+  const choices = packChoices(state);
   if (!choices.length || (choices.length === 1 && !canAdd(choices, choices[0]))) return "";
-  const buttons = choices.map((a, i) =>
-    button("sequence-add", "+ " + a.label, String(i), canAdd(steps, a) ? "" : "disabled"));
+  // Keep the index stable when a spare becomes usable as the lamp drains.
+  const buttons = choices.map((a, i) => actionButton("sequence-add", "+ " + a.label, String(i),
+    a.reason || canAdd(steps, a) ? "" : "disabled", a.reason));
   const plan = steps.map((step, i) => `<li><span>${esc(step.label)}</span>${
     button("sequence-remove", "×", String(i), `aria-label="Retirer le geste ${i+1} · ${esc(step.label)}"`)
   }</li>`).join("");

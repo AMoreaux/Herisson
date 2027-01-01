@@ -368,7 +368,10 @@ for (const engine of [chromium, webkit]) {
               return JSON.stringify({ seated: window.live.seated });
             }
             window.actions.push(action);
-            if (action.op === "hand-plan") return JSON.stringify({ moves:[{id:"flask", slot:"bag", seconds:3}] });
+            if (action.op === "hand-plan") {
+              const poles = window.live.quick.equipment.hands.includes("pair");
+              return JSON.stringify({ moves: [poles ? {id:"pair", slot:"strap", seconds:5} : {id:"flask", slot:"bag", seconds:3}] });
+            }
             if (action.op === "info") return JSON.stringify({
               filteredSource: !!window.live.quick.fill?.raw,
               habits: ["watch", "laces"], journey: { drops: 300 }, status: {},
@@ -633,6 +636,79 @@ for (const engine of [chromium, webkit]) {
         else await page.keyboard.press(key);
         assert.ok(await plan.isHidden());
         assert.deepEqual(await moves(), [take, { ...take, slot: "strap" }]);
+
+        // A long press still gives the battery reading when both hands are busy.
+        await page.evaluate(() => {
+          const pair = window.pack.items[0];
+          const lamp = { id:"lamp", kind:"lamp", name:"Frontale", slots:["worn","bag"], slot:"worn", qty:1,
+            chargePct:76, remainingS:3600, handError:"Libère une main." };
+          const spikes = { id:"spikes", kind:"crampons", name:"Crampons acier", slots:["worn","bag"], slot:"bag", qty:1,
+            handError:"Libère tes deux mains." };
+          const snack = { id:"bar", kind:"food", name:"Barre", slots:["jacket","hand"], slot:"jacket", qty:1,
+            quick:true, moves:[{slot:"hand", error:"Mains occupées."}] };
+          window.pack = { items:[pair, lamp, spikes, snack] };
+          window.live.quick.equipment = { items:window.pack.items, hands:[pair.id, pair.id], light:2 };
+          document.body.dataset.trailLive = "tools";
+        });
+        const lamp = page.locator('#rh-hands [data-cell="lamp"]');
+        const spikes = page.locator('#rh-hands [data-cell="crampons"]');
+        // A short tap or keyboard shortcut still offers to stow the poles first.
+        await lamp.waitFor();
+        for (const [tool, verb] of [[lamp, "éteindre"], [spikes, "chausser les crampons"]]) {
+          if (mobile) await press(tool);
+          else await page.keyboard.press(await tool.getAttribute("aria-keyshortcuts"));
+          assert.equal(await plan.locator(".rh-confirm").innerText(), "Ranger les bâtons et " + verb);
+          await press(plan.getByText("Annuler"));
+        }
+        assert.deepEqual(await moves(), [take, { ...take, slot: "strap" }]);
+        const closeTools = () => press(plan.getByRole("button", { name:"Fermer" }));
+        const inspectTool = async target => {
+          await target.waitFor();
+          if (session) {
+            await touch("touchStart", await center(target));
+            await plan.waitFor();
+            await touch("touchEnd");
+          } else await target.click({ button:"right" });
+        };
+        await inspectTool(lamp);
+        assert.match(await plan.innerText(), /76 % · 60 min/);
+        assert.equal(await plan.locator("button:disabled").count(), 5);
+        const standard = plan.getByRole("group", { name:"Standard" });
+        if (mobile) await press(standard);
+        else await standard.focus();
+        assert.match(await plan.locator('[role="tooltip"]:visible').innerText(), /Range tes bâtons/);
+        await closeTools();
+        await inspectTool(spikes);
+        assert.match(await plan.innerText(), /Crampons acier/);
+        assert.ok(await plan.getByRole("button", { name:"Chausser" }).isDisabled());
+        await closeTools();
+        await inspectTool(strip.locator('button:has([data-tool="bar"])'));
+        for (const name of ["Main gauche", "Main droite"])
+          assert.ok(await plan.getByRole("button", { name }).isDisabled());
+        await closeTools();
+        assert.deepEqual(await moves(), [take, { ...take, slot: "strap" }]);
+        await inspectTool(lamp);
+        await page.evaluate(() => {
+          const gear = window.live.quick.equipment;
+          const [pair, lamp, spikes, snack] = gear.items;
+          pair.slot = "strap";
+          snack.slot = "hand";
+          gear.hands = [snack.id, null];
+          gear.light = lamp.chargePct = lamp.remainingS = 0;
+          delete lamp.handError;
+          document.body.dataset.trailLive = "empty-lamp";
+        });
+        await lamp.locator("small", { hasText:"0%" }).waitFor({ state:"attached" });
+        assert.match(await plan.innerText(), /0 % · 0 min/);
+        assert.ok(await plan.getByRole("button", { name:"Ranger" }).isEnabled());
+        assert.match(await standard.getAttribute("aria-description"), /batterie/);
+        await closeTools();
+        await press(lamp);
+        assert.ok(await plan.isHidden());
+        assert.deepEqual(await moves(), [take, { ...take, slot: "strap" }]);
+        await right.click({ button:"right" });
+        assert.ok(await plan.getByRole("button", { name:/Kiprun.*2 mains/ }).isDisabled());
+        await closeTools();
 
         await page.evaluate(() => {
           Object.assign(window.live, { adventure: false, canSit: true, camp: {}, camera: "chase" });

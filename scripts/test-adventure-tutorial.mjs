@@ -6,25 +6,26 @@ import { renderBook } from "../crates/pyren3d-viewer/adventure-carnet.js";
 
 const viewer = new URL("../crates/pyren3d-viewer/", import.meta.url);
 const flaskId = "salomon-soft-flask-500-42";
-function flaskPage(ui, waterMl = 500) {
+function flaskPage(ui, waterMl = 500, handError) {
   const flask = { id: flaskId, name: "Salomon Soft Flask 500 ml", kind: "bottle",
     qty: 1, slot: "pocket", waterMl, capacityMl: 500, massG: 42 };
+  if (handError) Object.assign(flask, { accessible: false, handError });
   const belt = { id: "ceinture-trail-2", kind: "bag", name: "Ceinture", qty: 1, slot: "worn", capacityMl: 2000 };
   const storage = [{ id: belt.id, kind: belt.kind, zones: [
     { slot: "bag", label: "Ceinture", ml: 2000, quick: true },
     { slot: "pocket", label: "Porte-flasque", ml: 500, quick: true },
   ] }];
   return renderBook("pack", {
-    here: { guarded: true }, pack: { items: [belt, flask], storage, waterMl, capacityMl: 2000, usedMl: 500, massG: waterMl + 180 },
+    here: handError ? null : { guarded: true }, pack: { items: [belt, flask], storage, waterMl, capacityMl: 2000, usedMl: 500, massG: waterMl + 180 },
   }, { section: "pack", ...ui });
 }
-function loopPage(light, waterMl, daylightS = 0) {
+function loopPage(light, waterMl, daylightS = 0, chargePct = 90) {
   const id = "hospice-loop";
   return renderBook("board", {
     here: { guarded: true, id: "hut" }, status: { room: "hut", size: 1 },
     offers: [{ id, kind: "loop", name: "Boucle de l’Hospice", prize: 0 }],
     journey: { rewards: {} }, fatigue: { legs: 0.1 }, daylightS,
-    pack: { light, items: [{ id: "lamp", kind: "lamp", qty: 1, slot: "worn", chargePct: 90, remainingRealS: 600 }] },
+    pack: { light, items: [{ id: "lamp", kind: "lamp", qty: 1, slot: "worn", chargePct, remainingRealS: 600 }] },
   }, { quest: id }, () => ({
     seconds: 300, metres: 1140, up: 22, access: { minimum: 1 },
     supplies: { waterMl, needMl: 250, carbsG: 30, needG: 10 },
@@ -44,7 +45,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
         <link rel="stylesheet" href="adventure-storage.css"><link rel="stylesheet" href="adventure-tutorial.css">
         <body data-account="alice" data-adventure ${mobile ? "data-mobile" : ""}>
           <dialog id="av-dialog" class="av-dialog" data-book><header><button data-av="back">‹</button>Carnet</header><div class="av-scroll">Journal</div></dialog>` });
-      if (!/^(adventure(-tutorial|-guide|-storage|-character|-ui)?|course-ui|live-panel|language)\.(js|css)$/.test(file)) return route.abort();
+      if (!/^(adventure(-tutorial|-guide|-storage|-character|-ui|-time)?|course-ui|live-panel|language)\.(js|css)$/.test(file)) return route.abort();
       return route.fulfill({ contentType: file.endsWith(".js") ? "text/javascript" : "text/css",
         body: await readFile(new URL(file, viewer)) });
     });
@@ -195,6 +196,8 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     await showPack(flaskPage({ stow: { id: flaskId } }));
     assert.match(await panel.innerText(), /Ouvre la fiche de la flasque/);
     await visibleTarget("pick");
+    await showPack(flaskPage({ selected: flaskId }, 500, "Libère une main."));
+    await visibleTarget("free-hands");
     await showPack(flaskPage({ selected: flaskId }));
     await visibleTarget("drink");
     await page.evaluate(() => {
@@ -228,7 +231,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     await page.evaluate(() => join("first"));
     assert.match(await panel.innerText(), /6\/10/);
     for (const [html, action] of [
-      [loopPage(0, 500), "light"], [loopPage(1, 0), "quest-pack"],
+      [loopPage(0, 500), "light"], [loopPage(0, 500, 0, 0), "quest-pack"], [loopPage(1, 0), "quest-pack"],
       [loopPage(1, 500), "gps"], [loopPage(0, 500, 3600), "gps"],
     ]) {
       await page.evaluate(html => {

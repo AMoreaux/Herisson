@@ -58,7 +58,63 @@ export const button = (key, label, id = "", extra = "") =>
   `>` +
   esc(label) +
   `</button>`;
-export const main = (key, label, id) => button(key, label, id, 'class="av-primary"');
+// Native disabled buttons cannot receive focus or touch events. Keep the
+// explanation reachable without giving the wrapper an action of its own.
+export function unavailable(controls, reason, label) {
+  if (!reason) return controls;
+  return `<span class="av-unavailable" tabindex="0" role="group" aria-label="${esc(label)}" aria-description="${esc(reason)}">${controls}<span role="tooltip" popover="manual">${esc(reason)}</span></span>`;
+}
+
+export function actionButton(key, label, id, extra, reason) {
+  if (!reason) return button(key, label, id, extra);
+  return unavailable(button(key, label, id, (extra ? extra + " " : "") + "disabled"), reason, label);
+}
+
+export function lampError(pack, lamp, mode) {
+  if (mode && lamp.chargePct === 0) return "Remplace la batterie.";
+  const reason = pack.handErrors?.light || lamp.handError || (lamp.accessible === false && "Libère une main.");
+  if (!reason) return "";
+  if (pack.handActivity) return "Il faut une main libre. " + reason;
+  if (pack.items.some(i => i.qty !== 0 && i.kind === "poles" && i.slot === "hand"))
+    return "Tes mains sont prises. Range tes bâtons.";
+  return "Tes deux mains sont prises. " + reason;
+}
+
+// Show hints above scrollable lists and dialogs, including near screen edges.
+export function installActionHints(dialog) {
+  let tip;
+  function hide() {
+    if (tip?.matches(":popover-open")) tip.hidePopover();
+    tip = null;
+  }
+  function show(event) {
+    const target = event.target.closest(".av-unavailable");
+    if (!target || target === tip?.parentElement) return;
+    hide();
+    tip = target.querySelector('[role="tooltip"]');
+    tip.showPopover();
+    const { left, top, bottom, width } = target.getBoundingClientRect();
+    const x = left + (width - tip.offsetWidth) / 2;
+    const y = top - tip.offsetHeight - 8;
+    tip.style.left = Math.max(8, Math.min(x, innerWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = (y >= 8 ? y : bottom + 8) + "px";
+  }
+  dialog.addEventListener("pointerover", e => { if (e.pointerType === "mouse") show(e); });
+  dialog.addEventListener("pointerout", e => { if (e.pointerType === "mouse" && tip?.parentElement === e.target) hide(); });
+  dialog.addEventListener("focusin", show);
+  dialog.addEventListener("focusout", hide);
+  dialog.addEventListener("click", show);
+  dialog.addEventListener("scroll", hide, true);
+  dialog.addEventListener("close", hide);
+  dialog.addEventListener("keydown", event => {
+    if (event.key === "Escape" && tip) {
+      event.preventDefault();
+      hide();
+    }
+  });
+}
+
+export const main = (key, label, id, reason) => actionButton(key, label, id, reason ? "" : 'class="av-primary"', reason);
 export const actions = (...a) => '<div class="av-actions">' + a.join("") + "</div>";
 export const head = (k, v) => "<div><small>" + esc(k) + "</small><b>" + esc(v) + "</b></div>";
 export const row = (k, v, tone = "") =>

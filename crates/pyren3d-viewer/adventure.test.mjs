@@ -2020,7 +2020,9 @@ test("le sac respecte les mains prises et propose la poche de veste", () => {
   const state = { pack: { items: [bar, jacket], storage, handsFree: 0 } };
   const view = () => renderBook("pack", state, { selected: bar.id });
   assert.match(view(), /Mettre dans la poche de veste/);
-  assert.doesNotMatch(view(), /data-av="eat"|data-side=/);
+  assert.match(view(), /data-av="eat"[^>]* disabled>Sortir et manger/);
+  assert.match(view(), /role="tooltip"[^>]*>Libère une main\./);
+  assert.equal(view().match(/data-side="(left|right)" disabled/g)?.length, 2);
   bar.slot = "jacket";
   bar.accessible = true;
   assert.match(view(), /data-av="eat"/);

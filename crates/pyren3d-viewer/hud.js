@@ -9,7 +9,7 @@ import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus, rockLabel } from "./adventure.js";
 import { confirmImpact } from "./adventure-alerts.js";
 import { refillPlan } from "./adventure-inventory.js";
-import { batteryImpact } from "./adventure-sequence.js";
+import { batteryImpact, batteryLamp, fullyCharged } from "./adventure-sequence.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, massifHour, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { soloRecorder } from "./solo-recovery.js";
@@ -295,7 +295,8 @@ export function quickActions(s, buttons) {
         continue;
       }
       const bottle = item.kind === "bottle";
-      const kind = bottle ? "drink" : item.kind === "food" && !item.powder ? "eat" : item.kind === "battery" ? "battery"
+      const lamp = item.kind === "battery" && batteryLamp(item, equipment.items);
+      const kind = bottle ? "drink" : item.kind === "food" && !item.powder ? "eat" : lamp ? "battery"
         : item.id === "couverture" ? "blanket" : "inspect";
       const verb = { drink: "Boire", eat: item.slot === "hand" ? "Manger d’abord la portion en main" : "Manger",
         battery: "Changer la batterie", blanket: "Déplier", inspect: "Examiner" }[kind];
@@ -307,7 +308,7 @@ export function quickActions(s, buttons) {
         kind, key, art: bottle ? "water" : "food",
         badge: amount + risk + (battery?.badge ? " · " + battery.badge : ""),
         label: (empty ? "" : verb + " · ") + item.name + " · " + amount + risk + (battery ? " · " + battery.text : ""),
-        reason: empty && item.name + " vide",
+        reason: empty ? item.name + " vide" : lamp && fullyCharged(lamp) && "La frontale est déjà chargée.",
       });
       Object.assign(actions[id], { itemId: item.id, item });
     }

@@ -10,9 +10,9 @@ import { mountParaglider } from "./adventure-paraglider.js";
 import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
-import { arrange, updateEquipment } from "./adventure-equipment.js";
+import { arrange, lampReading, updateEquipment } from "./adventure-equipment.js";
 import { mountStorage } from "./adventure-storage.js";
-import { canAdd, packActions, packSequence, sequenceEditor } from "./adventure-sequence.js";
+import { canAdd, packChoices, packSequence, sequenceEditor } from "./adventure-sequence.js";
 import { climbingTrial, currentLayout, departureOutfit, kitConfirmation, kitPlacement, nearbyPitch, refillPlan } from "./adventure-inventory.js";
 import { cancelChoice, confirmImpact, modalChoice } from "./adventure-alerts.js";
 import { wallSurface } from "./climbing/grip.js";
@@ -29,7 +29,7 @@ import { refreshWardrobe } from "./adventure-wardrobe.js";
 import { navigation } from "./adventure-navigation.js";
 import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
-import { ADVENTURE_SPEED, button, canWake, gearTime, drop, lanternTime, selectReading, setText } from "./adventure-ui.js";
+import { ADVENTURE_SPEED, button, canWake, gearTime, drop, installActionHints, lanternTime, selectReading, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { ascentAtRisk, ascentLeft, expeditionCard, expeditionProgress, groupBriefing, objectiveImpact, previewOffers, sleepImpact, trackedExpedition, traverseStages } from "./adventure-expeditions.js";
 import {
@@ -594,6 +594,7 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
     '<b>0</b></span></button><button type="button" data-av="rescue" title="Secours" aria-label="Secours">SOS</button></div><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden><span></span><small hidden>Expéditions au refuge</small></button>';
   const dialog = document.createElement("dialog");
   dialog.id = "av-dialog";
+  installActionHints(dialog);
   dialog.className = "av-dialog";
   dialog.setAttribute("aria-labelledby", "av-heading");
   dialog.innerHTML =
@@ -1605,8 +1606,8 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (av === "sequence-add" || av === "sequence-remove") {
         const steps = gear.steps ??= [];
         if (av === "sequence-add") {
-          const step = packActions(state)[id];
-          if (!canAdd(steps, step)) return;
+          const step = packChoices(state)[id];
+          if (step?.reason || !canAdd(steps, step)) return;
           steps.push(step);
         } else steps.splice(Number(id), 1);
         const editor = at(".av-sequence");
@@ -2889,6 +2890,24 @@ export function adventureDesk(stopWalk, showControls, offer, refresh) {
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(Math.ceil(j.rest.remaining)) : "Terminé";
       const busy = at("[data-gear-time]");
       if (busy) busy.textContent = gearTime(j.busyLabel, j.busy);
+      if (page === "pack" && gear.section === "pack" && j.lampPct != null) {
+        // The first drain makes a spare usable even while the reading rounds up to 100 %.
+        const worn = i => i.kind === "lamp" && i.slot === "worn" && i.qty;
+        const canReplace = state.status.lampPct === 100 && state.pack.items.find(worn)?.chargeFull &&
+          (j.lampPct < 100 || s.quick?.equipment?.items?.find(worn)?.chargeFull === false);
+        if (canReplace || j.lampPct !== state.status.lampPct || j.lamp !== state.status.lamp) {
+          state.pack = command("info", { view: "pack" }).pack;
+          state.status.lampPct = j.lampPct;
+          state.status.lamp = j.lamp;
+          const reading = at("[data-lamp-reading]");
+          if (reading) setText(reading, lampReading(j.lamp, j.lampPct));
+          // Leave searches and active drags alone when only the reading changes.
+          if ((j.lampPct === 0 && at(".av-detail [data-av=light]")) || (canReplace && at(".av-detail [data-av=battery]")))
+            paint(true, null, "selection");
+          const editor = canReplace && at(".av-sequence");
+          if (editor) editor.outerHTML = sequenceEditor(state, gear.steps);
+        }
+      }
       if (j.camp?.lantern) {
         const time = lanternTime(j.camp.lantern.remaining);
         for (const label of dialog.querySelectorAll(".av-lantern-time"))

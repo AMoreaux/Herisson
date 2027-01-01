@@ -2368,7 +2368,8 @@ body[data-mobile][data-adventure]:has(#race-hud[data-map]) #trail-pill {
   & header { justify-content: space-between; padding-left: 8px; }
   & button { border-radius: 10px; min-height: 44px; min-width: 44px; background: #1d3448; border: 1px solid #6889a266; color: inherit; font: inherit; }
   & header button { justify-content: center; font-size: 22px; }
-  & > button { width: 100%; margin-top: 5px; padding: 5px 12px; text-align: left; }
+  & > :is(button, .av-unavailable) { display: flex; margin-top: 5px; }
+  & > button, & > .av-unavailable button { width: 100%; padding: 5px 12px; text-align: left; justify-content: center; }
   & button:hover, & button:focus-visible { border-color: #ff9955; }
   & button:disabled { opacity: .55; }
   & canvas { width: 38px; height: 38px; flex-shrink: 0; }
@@ -2859,7 +2860,6 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-hotbar #rh-quick #r
 
 #rh-tools-choice {
   & p { margin: 6px 8px 12px; color: #b6ccdc; }
-  & > button { justify-content: center; }
   & .rh-confirm { background: #ff9955; color: #0c1b2b; font-weight: 750; }
 }
 #race-hud[data-view="adventure"] #rh-hands:not([hidden]) button[data-cell][data-retake] {

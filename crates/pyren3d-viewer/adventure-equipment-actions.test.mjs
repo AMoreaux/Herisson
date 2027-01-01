@@ -58,9 +58,11 @@ test("boire au tuyau reste possible avec les bâtons, préparer une boisson dema
   const pack = { items: [hose, powder, poles], tablets: 1, handsFree: 0, handErrors: { fill: "Libère une main." } };
   const sheet = selected => inventory({ pack }, "pack", { selected });
   assert.match(sheet(hose.id), /Boire une gorgée/);
+  assert.doesNotMatch(sheet(hose.id), /data-av="drink"[^>]* disabled|data-av="free-hands"/);
+  assert.match(sheet(hose.id), /data-id="pastille-eau"[^>]*data-bottle="hydrapak-contour-2l" disabled/);
   for (const id of [hose.id, powder.id]) {
     assert.match(sheet(id), /Libère une main/);
-    assert.doesNotMatch(sheet(id), /data-bottle="hydrapak-contour-2l"/);
+    assert.match(sheet(id), /data-bottle="hydrapak-contour-2l" disabled/);
     assert.doesNotMatch(sheet(id), /dose est consommée/);
   }
   assert.equal(dropChoices(powder, pack).get("mix:" + hose.id).error, pack.handErrors.fill);
@@ -74,6 +76,30 @@ test("boire au tuyau reste possible avec les bâtons, préparer une boisson dema
   pack.items.pop();
   assert.doesNotMatch(sheet(hose.id), /dose est consommée/);
   assert.match(sheet(hose.id), /Ajouter une pastille/);
+});
+
+test("les gestes du sac restent visibles à côté du raccourci de rangement quand il est possible", () => {
+  const lamp = { id:"l", kind:"lamp", name:"Frontale", qty:1, slot:"worn", spare:"pile", chargePct:75 };
+  for (const [op, kind, id] of [["drink","bottle","eau"], ["eat","food","barre"], ["battery","battery","pile"], ["blanket","care","couverture"]]) {
+    const item = { id, kind, name:id, qty:1, slot:"bag", accessible:false, handError:"Mains prises." };
+    if (kind === "bottle") item.waterMl = 250;
+    const pack = { items:[lamp, item] };
+    const show = () => inventory({pack}, "pack", {selected:id});
+    const disabled = new RegExp('data-av="' + op + '"[^>]* disabled');
+    assert.match(show(), disabled);
+    assert.match(show(), /role="tooltip"[^>]*>Mains prises\./);
+    assert.match(show(), /data-av="free-hands"[^>]*>Libérer les mains/);
+    pack.handActivity = "Corde";
+    item.handError = "Rejoins le relais.";
+    assert.match(show(), disabled);
+    assert.match(show(), /role="tooltip"[^>]*>Rejoins le relais\./);
+    assert.doesNotMatch(show(), /data-av="free-hands"/);
+    delete pack.handActivity;
+    delete item.handError;
+    item.accessible = true;
+    assert.match(show(), new RegExp('data-av="' + op + '"'));
+    assert.doesNotMatch(show(), disabled);
+  }
 });
 
 test("le remplissage non traité ne compromet que l’eau potable des contenants entamés", () => {

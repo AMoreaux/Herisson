@@ -624,7 +624,7 @@ test("la boucle propose de régler une frontale utilisable puis d’enregistrer 
   s.daylightS = 0;
   assert.match(page(), /data-av="light" data-id="lamp".*data-mode="1".*Partir quand même.*hidden data-override/s);
   lamp.chargePct = 0;
-  assert.doesNotMatch(page(), /data-av="light"/);
+  assert.match(page(), /data-av="light"[^>]*disabled[^>]*>Régler la frontale · Éco.*role="tooltip"[^>]*>[^<]*batterie/s);
   assert.match(page(), /Préparer mon sac.*Partir quand même/s);
   lamp.chargePct = 90;
   s.pack.light = 1;
@@ -637,6 +637,26 @@ test("la boucle propose de régler une frontale utilisable puis d’enregistrer 
   s.status.recording.paused = false;
   assert.match(page(), /Enregistrement en cours.*Sortir et suivre l’itinéraire/s);
   assert.doesNotMatch(page(), /data-record=/);
+});
+
+test("les mains prises, le réglage de la boucle reste visible sans remplacer la préparation du sac", () => {
+  const s = fresh();
+  const id = "hospice-loop";
+  s.status.room = "hut";
+  s.offers = [{ kind: "loop", id, name: "Boucle de l’Hospice", prize: 0 }];
+  const lamp = { id: "lamp", kind: "lamp", slot: "bag", qty: 1, chargePct: 90, handError: "Libère une main." };
+  s.pack.items = [lamp];
+  const page = stock => renderBook("board", s, { quest: id, stock }, () => route(300, { light: 2 }));
+  assert.doesNotMatch(page(), /data-av="light"/);
+  lamp.slot = "worn";
+  const blocked = page();
+  assert.match(blocked, /data-av="light"[^>]*disabled[^>]*>Régler la frontale · Standard.*role="tooltip"[^>]*>[^<]*main/s);
+  assert.match(blocked, /class="av-launch"><button[^>]*data-av="quest-pack"[^>]*class="av-primary".*Partir quand même/s);
+  const editing = page({ ...s.pack, massG: 200, usedMl: 0, capacityMl: 2000, shop: [] });
+  assert.match(editing, /data-av="light"[^>]*disabled.*Retour à l’expédition/s);
+  assert.equal(editing.match(/data-av="light"/g).length, 1);
+  delete lamp.handError;
+  assert.match(page(), /class="av-launch"><button[^>]*data-av="light"[^>]*class="av-primary"/);
 });
 
 test("préparer sur place privilégie le coffre et exclut les achats inutiles ou impossibles", () => {

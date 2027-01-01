@@ -138,6 +138,28 @@ test("glisser une purée en main conserve le reste de la pile dans le sac", () =
   assert.deepEqual(dropChoices(held, pack).get("bag").data, {id:"fruit", fromSlot:"hand", slot:"bag"});
 });
 
+test("Sur moi donne accès à la frontale portée même éteinte, sans la dupliquer dans les résultats", () => {
+  const { pack } = fixture();
+  const lamp = { id: "frontale-sprint", kind: "lamp", name: "Frontale Sprint", slot: "worn", qty: 1, chargePct: 0 };
+  pack.items.push(lamp, { ...lamp, id: "frontale-compacte", slot: "reserve", qty: 0, reserve: 1 });
+  const list = ui => inventory({ pack }, "pack", ui).split('aria-label="Rangement"')[1];
+  pack.light = 0;
+  assert.match(list(), /data-av="pick" data-id="frontale-sprint".*Frontale Sprint.*Éteinte · 0 %/s);
+  assert.doesNotMatch(list(), /frontale-compacte|data-av="pick" data-id="short"/);
+  lamp.chargePct = 72;
+  pack.light = 3;
+  for (const ui of [{ query: "frontale" }, { category: "light" }]) {
+    const html = list(ui);
+    assert.equal(html.match(/data-id="frontale-sprint"/g).length, 1);
+    assert.match(html, /Puissant · 72 %/);
+  }
+  assert.doesNotMatch(list({ query: "flasque" }), /frontale-sprint/);
+  lamp.slot = "bag";
+  pack.light = 0;
+  assert.doesNotMatch(list(), /data-av="pick" data-id="frontale-sprint"/);
+  assert.match(list(), /data-av="stow" data-id="frontale-sprint"[^>]*data-zone="bag"/);
+});
+
 test("les mains occupées bloquent une prise mais autorisent l’échange de deux objets tenus", () => {
   const held = {id:"bar", qty:1, slot:"hand", side:"left", slots:["hand","bag"], moves:[{slot:"bag"}]};
   const other = {id:"bottle", qty:1, slot:"hand", side:"right"};

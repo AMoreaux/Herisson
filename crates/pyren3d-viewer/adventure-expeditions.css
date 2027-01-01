@@ -228,7 +228,7 @@
   padding-inline: 8px;
   font-weight: 650;
 }
-.av-quest-detail > button[data-av] { width: 100%; margin-block: 4px 8px; }
+.av-quest-detail > :is(button[data-av], .av-unavailable) { width: 100%; margin-block: 4px 8px; }
 .av-depart {
   position: sticky;
   bottom: calc(-1 * var(--inset));

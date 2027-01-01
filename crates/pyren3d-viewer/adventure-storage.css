@@ -563,12 +563,19 @@
 .av-equip-return strong { font-size: var(--av-section); }
 .av-pocket-layout {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0,1fr));
+  grid-template-columns: minmax(0,1fr);
   gap: clamp(8px, 1.5cqw, 16px) clamp(10px, 1.8cqw, 20px);
   padding-top: 10px;
 }
 .av-pocket-group { grid-column: 1 / -1; min-width: 0; }
-.av-on-jacket:has(+ .av-on-shorts), .av-on-jacket + .av-on-shorts { grid-column: auto; }
+@container equip (width > 675px) {
+  .av-pocket-layout { grid-template-columns: repeat(6, minmax(0,1fr)); }
+  .av-on-jacket:has(+ .av-on-shorts), .av-on-jacket + .av-on-shorts { grid-column: span 3; }
+  .av-on-light, .av-on-hands { display: grid; grid-template-rows: auto 1fr; }
+  .av-on-light:has(+ .av-on-hands) { grid-column: span 2; }
+  .av-on-light + .av-on-hands { grid-column: span 4; }
+  .av-on-light + .av-on-hands small { white-space: normal; text-wrap: balance; }
+}
 .av-pocket-group h4 {
   display: flex;
   align-items: center;
@@ -628,7 +635,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.av-pocket[data-kind=bottle] small { white-space: normal; color: var(--ice); }
+.av-pocket[data-kind=bottle] small, .av-pocket [data-lamp-reading] { white-space: normal; color: var(--ice); }
 .av-pocket b { white-space: nowrap; margin-left: auto; }
 .av-pocket canvas.av-art {
   width: clamp(32px, 6cqw, 68px);
@@ -638,7 +645,7 @@
   touch-action: none;
   margin: 0;
 }
-.av-on-hands .av-pocket { justify-content: flex-start; padding-inline: 5%; min-height: 56px; }
+.av-on-hands .av-pocket, .av-on-light .av-pocket { justify-content: flex-start; padding-inline: 5%; min-height: 56px; }
 .av-pockets .av-pocket[aria-pressed=true] {
   color: var(--mint);
   border-color: var(--mint);
@@ -685,6 +692,7 @@
 .av-arrange [data-av=cancel-stow] { font-size: 23px; padding: 0; width: 38px; flex: none; }
 .av-arrange [data-transfer] { font-weight: 600; }
 .av-arrange .av-destinations { overflow-x: auto; padding-top: 8px; scrollbar-width: thin; }
+.av-destinations .av-unavailable { flex: none; }
 .av-destinations button { white-space: nowrap; font-size: var(--av-small); min-height: 36px; }
 .av-equipment > .av-detail { position: relative; }
 .av-equipment button.av-sheet-close {
@@ -710,7 +718,6 @@
   .av-pocket-group h4 { font-size: 17px; }
   .av-pockets .av-pocket { font-size: 13px; }
   .av-on-bag .av-pockets, .av-on-water .av-pockets { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .av-on-jacket:has(+ .av-on-shorts), .av-on-jacket + .av-on-shorts { grid-column: 1 / -1; }
   .av-arrange strong, .av-arrange button { font-size: 13px; }
 }
 @container equip (max-width: 450px) {

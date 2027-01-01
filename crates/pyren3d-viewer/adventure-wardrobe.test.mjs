@@ -79,7 +79,11 @@ test("le rechange de la frontale est acheté, repris ou consommé selon le stock
   assert.match(wardrobe(s), /1 × Piles AAA.*data-av="battery" data-id="piles-aaa".*Recharger la frontale/s);
   assert.match(wardrobe(s), /Dernier rechange.*charge restante sera perdue.*Recharger la frontale/s);
   spare.handError = "Libère tes deux mains.";
-  assert.match(wardrobe(s), /disabled>Recharger la frontale.*Libère tes deux mains/s);
+  assert.match(wardrobe(s), /disabled>Recharger la frontale<\/button><span role="tooltip"[^>]*>Libère tes deux mains/);
+  s.pack.light = 2;
+  s.pack.handErrors = {light:"Libère une main."};
+  assert.match(wardrobe(s), /disabled>Éteindre<\/button><span role="tooltip"[^>]*>[^<]*Libère une main/);
+  s.pack.light = 0;
   s.pack.items[0].chargePct = 100;
   assert.match(wardrobe(s), /Batterie pleine/);
   assert.doesNotMatch(wardrobe(s), /data-av="battery"/);

@@ -2,6 +2,7 @@ import { esc } from "./course.js";
 import { bothHands, handDropPreview, handQuantity, storageItems, storageLabels } from "./adventure-drag.js";
 import { trackPanelDrag } from "./hud-layout.js";
 import { refillPlan } from "./adventure-inventory.js";
+import { installActionHints, lampError, unavailable } from "./adventure-ui.js";
 
 const sides = ["left", "right"];
 const keys = [...sides, "lamp", "crampons"];
@@ -43,6 +44,17 @@ function pocketStock(pack, item) {
   return storageItems(pack).find(i => i.id === item.id && i.slot === source && i.qty);
 }
 
+// Picking up a battery needs one hand even though using it needs two.
+// An item already held may swap hands with the one on the opposite side.
+export function handDestinationError(gear, item, side) {
+  if (item.moveError) return item.moveError;
+  if (gear.handActivity) return "Attends la fin du passage.";
+  if (item.slot === "hand") return "";
+  if (handQuantity(item) > 2) return "Tu peux tenir deux objets au maximum.";
+  if (bothHands(item)) return gear.hands.some(Boolean) ? "Libère tes deux mains." : "";
+  return gear.hands[sides.indexOf(side)] ? "Main occupée. Range d’abord le matériel." : "";
+}
+
 export function equipmentSlots(gear, portions = []) {
   const slots = sides.map((key, index) => {
     if (gear.handActivity) {
@@ -72,7 +84,7 @@ export function equipmentSlots(gear, portions = []) {
     const worn = item.slot === "worn";
     const lamp = key === "lamp";
     const text = lamp ? (worn ? modes[gear.light] : "Allumer") : worn ? "Chaussés" : "Rangés";
-    const blocked = item.handError;
+    const blocked = lamp && !gear.light && item.chargePct === 0 ? lampError(gear, item, 2) : item.handError;
     slots.push({ key, item, active: lamp ? !!gear.light : worn, text, blocked });
   }
   return slots;
@@ -149,6 +161,7 @@ export function mountHands(row, command, refresh, openPack) {
   menu.id = "rh-tools-choice";
   menu.setAttribute("aria-labelledby", "rh-choice-title");
   document.body.append(menu);
+  installActionHints(menu);
   let quick, gear, slots, signature, locked, timer, ignoreClick;
   let pending, last, press, strip;
   let origins = {};
@@ -264,19 +277,34 @@ export function mountHands(row, command, refresh, openPack) {
     run("move", { id: item.id, slot: dest.slot });
   }
 
+  function toolTitle(key, item) {
+    if (key !== "lamp") return labels[key];
+    const mode = gear.light ? " · " + modes[gear.light] : "";
+    return labels[key] + mode + " · " + item.chargePct + " % · " + Math.ceil(item.remainingS / 60) + " min" + (gear.light ? "" : " en éco");
+  }
+
   function choose(anchor, key, pocket, full) {
     clearTimeout(timer);
     if (locked || menu.open) return;
+    renderChoices(anchor, key, pocket, full);
+  }
+
+  function renderChoices(anchor, key, pocket, full) {
     const hand = sides.includes(key);
     const item = pocket || slots.find(slot => slot.key === key)?.item;
-    let title = full ? "Ranger · " + esc(item.name) : pocket ? esc(item.name) : hand ? "Main " + labels[key].toLowerCase() : labels[key];
-    if (key === "lamp") title += " · " + item.chargePct + " % · " + Math.ceil(item.remainingS / 60) + " min" + (gear.light ? "" : " en éco");
+    const title = full ? "Ranger · " + esc(item.name) : pocket ? esc(item.name) :
+      hand ? "Main " + labels[key].toLowerCase() : toolTitle(key, item);
     menu.innerHTML = `<header><strong id="rh-choice-title">${title}</strong><button aria-label="Fermer">×</button></header>`;
+    if (!hand && !full && !pocket) menu.querySelector("header").dataset.equipment = key;
     menu.querySelector("button").onclick = () => menu.close();
-    function option(label, tool, action, disabled = false) {
+    function option(label, tool, action, reason) {
       const button = document.createElement("button");
       button.innerHTML = (tool ? art(tool) : "") + esc(label);
-      button.disabled = disabled;
+      if (reason) {
+        button.disabled = true;
+        menu.insertAdjacentHTML("beforeend", unavailable(button.outerHTML, reason, label));
+        return;
+      }
       button.onclick = action;
       menu.append(button);
     }
@@ -299,45 +327,47 @@ export function mountHands(row, command, refresh, openPack) {
       info.textContent = [stock.drinkName, stock.waterMl ? stock.waterMl + " ml" : "",
         stock.untreated ? "Risque de nausée" : "", stock.massG ? stock.massG + " g" : ""].filter(Boolean).join(" · ");
       if (info.textContent) menu.append(info);
-      const canMove = slot => !gear.handActivity && stock.moves.some(m => m.slot === slot && !m.error);
+      const canMove = slot => stock.moves.some(m => m.slot === slot && !m.error);
+      const handMove = stock.moves.find(m => m.slot === "hand");
       const data = stock.fromSlot ? { id: item.id, fromSlot: stock.fromSlot } : { id: item.id };
       if (item.kind === "poles") {
-        if (canMove("hand")) option("Sortir les bâtons", item, () => run("move", { ...data, slot: "hand" }));
-        if (canMove("strap")) option("Ranger sur la fixation", item, () => run("move", { ...data, slot: "strap" }));
-      } else if (canMove("hand")) {
-        sides.forEach((side, i) => {
-          if (!gear.hands[i] && (!bothHands(stock) || !gear.hands.some(Boolean))) option("Main " + labels[side].toLowerCase(), item,
-            () => run("move", { ...data, slot: "hand", side }));
-        });
+        if (handMove) option("Sortir les bâtons", item, () => run("move", { ...data, slot: "hand" }),
+          handDestinationError(gear, stock) || handMove.error);
+        if (canMove("strap")) option("Ranger sur la fixation", item, () => run("move", { ...data, slot: "strap" }), stock.moveError);
+      } else if (handMove) {
+        for (const side of sides) option("Main " + labels[side].toLowerCase(), item,
+          () => run("move", { ...data, slot: "hand", side }), handDestinationError(gear, stock, side) || handMove.error);
       }
       if (canMove("bag"))
-        option("Ranger dans le sac", item, () => run("move", { ...data, slot: "bag" }));
+        option("Ranger dans le sac", item, () => run("move", { ...data, slot: "bag" }), stock.moveError);
       option("Fiche de l’objet", null, () => { menu.close(); openPack(item.id); });
     } else if (hand) {
       for (const tool of gear.items) {
         if (!tool.slots.includes("hand") || tool.id === item?.id) continue;
-        const both = bothHands(tool);
-        if (tool.slot !== "hand" && (item || (both && gear.hands.some(Boolean)))) continue;
+        if (tool.slot !== "hand" && item) continue;
         const suffix = tool.slot === "hand" ? " · Changer de main" :
-          both ? " · 2 mains" : "";
-        option(tool.name + suffix, tool, () => run("move", { id: tool.id, slot: "hand", side: key }), tool.slot !== "hand" && handQuantity(tool) > 2);
+          bothHands(tool) ? " · 2 mains" : "";
+        option(tool.name + suffix, tool, () => run("move", { id: tool.id, slot: "hand", side: key }),
+          handDestinationError(gear, tool, key));
       }
       if (item) option("Ranger · " + item.name, item, () => store(item));
       if (menu.children.length === 1) menu.insertAdjacentHTML("beforeend", "<p>Aucun objet à prendre en main.</p>");
     } else if (key === "lamp" && item.slot === "worn") {
       modes.forEach((name, mode) => option(mode ? name : "Éteindre", null,
-        () => run("light", { mode }), gear.light === mode || !!mode && !item.chargePct));
-      option("Ranger", item, () => store(item));
+        () => run("light", { mode }), lampError(gear, item, mode) || (gear.light === mode && "Mode déjà sélectionné.")));
+      option("Ranger", item, () => store(item), lampError(gear, item, 0));
     } else {
       if (key === "crampons") menu.insertAdjacentHTML("beforeend", `<p>${esc(item.name)}</p>`);
-      option(item.slot === "worn" ? "Retirer" : key === "lamp" ? "Allumer" : "Chausser", item, () => activate(key));
+      option(item.slot === "worn" ? "Retirer" : key === "lamp" ? "Allumer" : "Chausser", item, () => activate(key),
+        key === "lamp" ? lampError(gear, item, 2) : item.moveError || item.handError);
     }
     present(anchor);
   }
 
   function present(anchor) {
     draw(menu, gear);
-    menu.showModal();
+    if (!menu.open) menu.showModal();
+    else menu.querySelector("button").focus();
     const box = anchor.getBoundingClientRect();
     const x = box.left + (box.width - menu.offsetWidth) / 2;
     menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, x)) + "px";
@@ -358,6 +388,8 @@ export function mountHands(row, command, refresh, openPack) {
     if (!button || locked || (ignoreClick && e.detail)) return;
     const key = button.dataset.cell;
     const slot = slots.find(s => s.key === key);
+    if (key === "lamp" && !gear.light && slot.item.chargePct === 0)
+      return refresh(slot.blocked);
     if (slot.blocked) {
       const worn = slot.item.slot === "worn";
       const lamp = key === "lamp";
@@ -377,7 +409,7 @@ export function mountHands(row, command, refresh, openPack) {
   };
   cells.oncontextmenu = e => {
     const button = e.target.closest("[data-cell]");
-    if (!button || button.disabled || button.hasAttribute("data-hand-lock")) return;
+    if (!button || button.disabled) return;
     e.preventDefault();
     if (press?.preview) return;
     choose(button, button.dataset.cell);
@@ -385,7 +417,7 @@ export function mountHands(row, command, refresh, openPack) {
   cells.onpointerdown = e => {
     ignoreClick = false;
     const button = e.target.closest("[data-cell]");
-    if (!button || button.disabled || button.hasAttribute("data-hand-lock") || locked || !e.isPrimary || e.button !== 0) return;
+    if (!button || button.disabled || locked || !e.isPrimary || e.button !== 0) return;
     const key = button.dataset.cell;
     if (!sides.includes(key)) {
       timer = setTimeout(() => { ignoreClick = true; choose(button, key); }, 500);
@@ -547,6 +579,7 @@ export function mountHands(row, command, refresh, openPack) {
           } else pending = null;
         }
       }
+      const previous = slots;
       slots = equipmentSlots(gear, state.quick.portions);
       if (last && !gear.handActivity && !gear.hands[last.index] && (!last.both || !gear.hands.some(Boolean))) {
         const tool = gear.items.find(i => i.id === last.id && i.slot !== "hand");
@@ -567,6 +600,16 @@ export function mountHands(row, command, refresh, openPack) {
             ${art(item || retake)}<span>${index <= 2 ? index + " · " : ""}${labels[key]}</span>${warning ? `<strong>${warning}</strong>` : ""}<b>${esc(text)}<small>${detail}</small></b></button>`;
         }).join("");
         draw(cells, gear);
+        // Refresh an open tool menu without replacing a stowing confirmation.
+        const key = menu.open && menu.querySelector("header")?.dataset.equipment;
+        if (key) {
+          const before = previous.find(s => s.key === key);
+          const current = slots.find(s => s.key === key);
+          if (locked || !current || current.item.id !== before?.item.id) menu.close();
+          else if (current.blocked !== before.blocked || current.text !== before.text)
+            renderChoices(cells.querySelector(`[data-cell="${key}"]`), key);
+          else if (key === "lamp") menu.querySelector("strong").textContent = toolTitle(key, current.item);
+        }
       }
       for (const button of cells.children) {
         const key = button.dataset.cell;

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { refuge } from "./adventure-services.js";
-import { restHint, restTime } from "./adventure-ui.js";
+import { lampError, restHint, restTime } from "./adventure-ui.js";
 import { savedLanguage } from "./language.js";
 import { messages, translated } from "./locales/page.js";
 
@@ -40,6 +40,19 @@ test("live labels keep their separators, quantities and names", () => {
   assert.equal(translated("10,7 km", "es"), "10,7 km");
   assert.equal(translated("Vall de Benasc", "es"), "Vall de Benasc");
   assert.equal(translated("Athlète", "invalid"), "Athlète");
+});
+
+test("headlamp controls and hand availability hints follow the selected language", () => {
+  const lamp = { chargePct: 0 };
+  const pack = { items: [{ kind: "poles", slot: "hand" }], handErrors: { light: "Libère une main." } };
+  assert.equal(translated(lampError(pack, lamp, 2), "en"), "Replace the battery.");
+  assert.equal(translated(lampError(pack, lamp, 0), "es"), "Tienes las manos ocupadas. Guarda los bastones.");
+  pack.handActivity = "Corde";
+  pack.handErrors.light = "Rejoins le relais.";
+  assert.equal(translated(lampError(pack, lamp, 0), "en"), "You need a free hand. Reach the belay first.");
+  assert.equal(translated("Régler la frontale · Éco", "es"), "Ajustar el frontal · Eco");
+  assert.equal(translated("Frontale · Puissant · 3 % · 1 min", "en"), "Headlamp · High · 3 % · 1 min");
+  assert.equal(translated("5/10 · Libère une main", "es"), "5/10 · Deja una mano libre");
 });
 
 test("sleep labels distinguish game time, elapsed time and the wake-up time", () => {
