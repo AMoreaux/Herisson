@@ -1,5 +1,5 @@
 import { esc } from "./course.js";
-import { litres, num } from "./adventure-ui.js";
+import { litres, num, unavailable } from "./adventure-ui.js";
 import { adventureIcon as icon } from "./adventure-icons.js";
 import { bagLabel, zoneLabel } from "./adventure-storage.js";
 import { syncOutfit } from "./adventure-outfit.js";
@@ -78,6 +78,11 @@ export function contentsLabel(i) {
   return label + (i.pendingTablet ? " · Pastille en attente" : "");
 }
 
+export function lampReading(mode, charge) {
+  const label = ["Éteinte", "Éco", "Standard", "Puissant"][mode] || "Éteinte";
+  return charge == null ? label : label + " · " + num(charge) + " %";
+}
+
 function pocket(zone, item, art, ui) {
   const { slot, label } = zone;
   const { stow, destination } = ui;
@@ -131,9 +136,14 @@ function pockets(s, items, ui, art) {
   }).join("");
   const capacity = s.autonomy?.capacityMl || items.filter(i => i.kind === "bottle").reduce((n,i) => n + (i.capacityMl || 0), 0);
   const volume = capacity && !filtered ? `<small>${litres(pack.waterMl || 0)} / ${litres(capacity)}</small>` : "";
-  const gear = items.filter(i => i.slot === "worn" || (i.slot !== "hand" && !zones.some(z => z.slot === i.slot)));
+  const lamp = items.find(i => i.kind === "lamp" && i.slot === "worn");
+  const lighting = lamp && `<button class="av-pocket" data-av="pick" data-id="${esc(lamp.id)}" data-kind="lamp">
+    ${art(lamp)}<span>${esc(lamp.name)}<small data-lamp-reading>${lampReading(pack.light, lamp.chargePct)}</small></span></button>`;
+  const gear = items.filter(i => i.slot === "worn" ? filtered && i !== lamp
+    : i.slot !== "hand" && !zones.some(z => z.slot === i.slot));
   return `<div class="av-pocket-layout">
     ${section("jacket", "Veste")}${section("shorts", "Short")}
+    ${group("Éclairage", lighting, "av-on-light")}
     ${group("Mains", hands, "av-on-hands")}
     ${section("bag", bagLabel(pack, "Sac à dos"))}
     ${group("Hydratation" + volume, zones.filter(z => ports.includes(z.slot)).map(render).join("") ||
@@ -167,15 +177,16 @@ function arrangement(pack, ui, hut) {
   }
   const choices = choicesFor(pack, item, hut);
   const active = choices.get(dest);
-  // Invalid pockets remain in the diagram and explain the refusal on tap.
-  // Reserve the action strip for choices the player can actually make.
-  const available = [...choices.values()].filter(c => c.op && !c.error);
-  const rows = available.sort((a,b) => Number(b.op === "eat") - Number(a.op === "eat"));
+  // Keep compatible mixtures and hand destinations visible while hands are busy.
+  const canHold = item.moves?.some(m => m.slot === "hand");
+  const rows = [...choices.values()].filter(c => c.op || (canHold && (c.key === "hand" || handLabels[c.key])));
+  rows.sort((a,b) => Number(b.op === "eat") - Number(a.op === "eat"));
   const buttons = rows.map(c => {
     const label = c.key.startsWith("mix:") ? "Ajouter à " + c.label
       : c.key.startsWith("powder:") ? "Ajouter " + c.label : c.label;
-    return `<button data-av="destination" data-zone="${esc(c.key)}" aria-pressed="${c.key === dest}"
-      title="${esc(c.message)}">${esc(label)}${c.seconds ? " · " + c.seconds + " s" : ""}</button>`;
+    const control = `<button data-av="destination" data-zone="${esc(c.key)}" aria-pressed="${c.key === dest}"
+      ${c.error ? "disabled" : `title="${esc(c.message)}"`}>${esc(label)}${c.seconds ? " · " + c.seconds + " s" : ""}</button>`;
+    return unavailable(control, c.error, label);
   }).join("");
   const blocked = [...choices.values()].find(c => c.error)?.error;
   const valid = active?.op && !active.error && !pack.busyS;
@@ -198,7 +209,7 @@ function arrangement(pack, ui, hut) {
 
 export function equipment(s, ui, art, {avatar, panel, stock, tools, filters, empty}) {
   const hut = !!s.here?.guarded;
-  const items = storageItems({items:stock}).filter(i => i.qty && (i.slot !== "worn" || ui.query || ui.category));
+  const items = storageItems({items:stock}).filter(i => i.qty);
   const list = !stock.length ? empty : pockets(s, items, ui, art);
   return `<div class="av-equipment" data-inventory ${panel ? "data-selected" : ""}>
     ${avatar}

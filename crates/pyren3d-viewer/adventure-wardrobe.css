@@ -2,7 +2,7 @@
   padding: var(--room-pad);
   background: linear-gradient(160deg, #19354a, #102334 74%);
 }
-.av-wardrobe .av-hut-side > button {
+.av-wardrobe .av-hut-side > :is(button, .av-unavailable) {
   width: 100%;
   margin: 6px 0;
 }
@@ -27,7 +27,7 @@
   color: #b4e9ff;
   font-variant-numeric: tabular-nums;
 }
-.av-rack-piece > :is(button[data-av=move], button[data-av=light], p) { grid-column: 1 / -1; }
+.av-rack-piece > :is(button[data-av=move], button[data-av=light], .av-unavailable, p) { grid-column: 1 / -1; }
 .av-wardrobe .av-rack-piece .av-note { margin: 0; color: #ffce9d; }
 .av-wardrobe .av-actions button { width: auto; }
 .av-wardrobe .av-foot-check {
@@ -42,8 +42,10 @@
   .av-wardrobe .av-rack-piece {
     grid-template-columns: 54px minmax(0, 1fr) auto;
   }
-  .av-wardrobe .av-rack-piece button:is([data-av=move], [data-av=light]) {
+  .av-wardrobe .av-rack-piece > :is([data-av=move], [data-av=light], .av-unavailable) {
     grid-column: 3;
+  }
+  .av-wardrobe .av-rack-piece button:is([data-av=move], [data-av=light]) {
     max-width: 120px;
     padding: 8px;
     font-size: 13px;

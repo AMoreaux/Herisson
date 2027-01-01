@@ -253,8 +253,34 @@ body:not([data-adventure]) #av-quick,
   gap: 7px;
   margin: 12px 0;
 }
-.av-dialog .av-actions button {
+.av-dialog .av-actions button, .av-actions > .av-unavailable {
   flex: auto;
+}
+.av-unavailable {
+  display: flex;
+  min-width: 0;
+  cursor: not-allowed;
+  border-radius: 11px;
+}
+.av-unavailable:focus-visible { outline: 2px solid #fff; }
+.av-unavailable > button { flex: auto; min-width: 0; pointer-events: none; }
+.av-unavailable > [role=tooltip] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(100vw - 16px, 36ch);
+  box-sizing: border-box;
+  padding: 9px 13px;
+  border: 1px solid #ff9957;
+  border-radius: 10px;
+  background: #0a1a29;
+  color: #f3f8fc;
+  box-shadow: 0 4px 14px #0006;
+  text-align: center;
+  text-wrap: balance;
+  font: 600 14px/1.4 Inter, system-ui, sans-serif;
+  pointer-events: none;
 }
 .av-dialog button:is(.av-primary, [aria-pressed="true"]) {
   background: var(--av-gold);

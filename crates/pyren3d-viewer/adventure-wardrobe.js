@@ -1,7 +1,8 @@
 import { esc } from "./course.js";
 import { art, slotNames } from "./adventure-inventory.js";
 import { impactNote } from "./adventure-alerts.js";
-import { ADVENTURE_SPEED, button, clock, drops, metres, note, num, setText } from "./adventure-ui.js";
+import { fullyCharged, useError } from "./adventure-sequence.js";
+import { ADVENTURE_SPEED, actionButton, button, clock, drops, lampError, metres, note, num, setText } from "./adventure-ui.js";
 
 const worn = i => i.qty && i.slot === "worn";
 const textiles = ["jacket", "top", "middle", "shorts"];
@@ -82,8 +83,6 @@ function batteryLabel(lamp) {
   return num(pct) + " %" + (Number.isFinite(lamp.remainingRealS) ? " · " + clock(lamp.remainingRealS) + " réelles" : "");
 }
 
-const full = lamp => lamp.chargeFull ?? lamp.chargePct === 100;
-
 function headlamp(s, lock) {
   const { items, light } = s.pack;
   const lamps = items.filter(i => i.kind === "lamp");
@@ -91,12 +90,12 @@ function headlamp(s, lock) {
   if (!lamp) return button("browse", "Choisir une frontale", "light");
   const detail = `<small data-charge="${esc(lamp.id)}">${batteryLabel(lamp)}</small>`;
   if (!worn(lamp)) return article(lamp, detail, move(lamp, "worn", "Mettre la frontale", lock));
-  const off = light ? button("light", "Éteindre", lamp.id, 'data-mode="0" ' + lock) : "";
+  const off = light ? actionButton("light", "Éteindre", lamp.id, 'data-mode="0" ' + lock, !lock && lampError(s.pack, lamp, 0)) : "";
   const row = article(lamp, detail, off);
-  if (full(lamp) && !light) return row + note("Batterie pleine.");
+  if (fullyCharged(lamp) && !light) return row + note("Batterie pleine.");
   if (!lamp.spare) return row;
   const recharge = rechargeControl(s, lamp, lock);
-  if (!full(lamp)) return row + recharge;
+  if (!fullyCharged(lamp)) return row + recharge;
   // The lamp keeps draining while this page is open.
   return row + `<p class="av-note" data-full>Batterie pleine.</p><div hidden data-recharge>${recharge}</div>`;
 }
@@ -107,8 +106,7 @@ function rechargeControl(s, lamp, lock) {
   if (spare?.qty)
     return note("Coût · 1 × " + name + " · " + num(spare.qty) + " en stock.") +
       impactNote((spare.qty === 1 ? "Dernier rechange emporté. " : "") + "Toute charge restante sera perdue.") +
-      button("battery", "Recharger la frontale", spare.id, lock || (spare.handError ? "disabled" : 'class="av-primary"')) +
-      (spare.handError ? note(spare.handError) : "");
+      actionButton("battery", "Recharger la frontale", spare.id, lock || 'class="av-primary"', !lock && useError(spare));
   if (spare?.reserve) return takeSpare(spare, "Prendre au coffre · " + name, lock);
   const price = s.journey?.guide ? "Offert" : lamp.sparePrice ? drops(lamp.sparePrice) : "";
   return button("manage", ["Voir en boutique", name, price].filter(Boolean).join(" · "), lamp.spare, 'data-stock="shop"');
@@ -153,10 +151,13 @@ export function refreshWardrobe(root, vitals, items, effect) {
     const item = items.find(i => i.id === (field.dataset.wet || field.dataset.charge));
     if (!item) continue;
     setText(field, field.dataset.wet ? moisture(item) : batteryLabel(item));
-    if (field.dataset.charge && !full(item)) {
+    if (field.dataset.charge && !fullyCharged(item)) {
       root.querySelector("[data-full]")?.remove();
       root.querySelector("[data-recharge]")?.removeAttribute("hidden");
-      if (!item.chargePct) root.querySelector(".av-wardrobe [data-av=light]")?.remove();
+      if (!item.chargePct) {
+        const off = root.querySelector(".av-wardrobe [data-av=light]");
+        (off?.closest(".av-unavailable") || off)?.remove();
+      }
     }
   }
 }

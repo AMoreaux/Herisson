@@ -63,17 +63,19 @@ const badge = '<img src="assets/app/mark.png" alt="" width="32" height="32">';
 const book = '#av-quick [data-av="book"]';
 const close = '[data-av="close"]';
 const storageView = ".av-equipment:not([data-selected]), .av-storage";
+const drink = '[data-av="drink"]:enabled';
 
 const loopDetail = '.av-quest-detail[data-target^="hospice-"]';
 
 // Follow the preparation actions on the selected loop. Never point to an
 // override, a suggested alternative or a route on another card.
 function departureLesson(detail, recording) {
-  const action = detail?.querySelector('[data-av="light"], .av-depart > .av-launch > .av-primary')?.dataset.av;
+  const light = '[data-av="light"]:enabled';
+  const action = detail?.querySelector(light + ', .av-depart > .av-launch > .av-primary')?.dataset.av;
   const target = loopDetail + ' .av-depart > .av-launch > .av-primary';
   switch (action) {
     case "light":
-      return ["Éclaire le chemin", "Règle la frontale pour la partie de nuit. Vérifie son autonomie avant de partir.", loopDetail + ' [data-av="light"]'];
+      return ["Éclaire le chemin", "Règle la frontale pour la partie de nuit. Vérifie son autonomie avant de partir.", loopDetail + " " + light];
     case "quest-pack":
       return ["Prépare ton sac", "Vérifie ce qui manque. Choisis Préparer mon sac pour compléter tes provisions ou ton équipement.", target];
     case "quest-ready":
@@ -138,9 +140,11 @@ export function lesson(p, s, page, touch, detail) {
           }
           return ["Sélectionne ta flasque", "Dans Équipement, sélectionne ta flasque puis ouvre sa fiche.", flask];
         }
-        if (detail?.matches?.(".av-detail[data-item]") && !detail.querySelector(p.drank ? '[data-av="fill"]' : '[data-av="drink"]'))
+        if (!p.drank && detail?.querySelector('[data-av="drink"]:disabled') && detail.querySelector('[data-av="free-hands"]:enabled'))
+          return ["Libère une main", "Choisis Libérer les mains pour voir quoi ranger avant de boire.", '.av-detail [data-av="free-hands"]'];
+        if (detail?.matches?.(".av-detail[data-item]") && !detail.querySelector(p.drank ? '[data-av="fill"]' : drink))
           return ["Retrouve ta flasque", "Reviens à Équipement et sélectionne ta flasque.", 'header [data-av="back"]'];
-        if (!p.drank) return ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", '[data-av="drink"], [data-tutorial-bottle]'];
+        if (!p.drank) return ["Prends une gorgée", "Choisis ta flasque puis Boire une gorgée. Regarde le volume restant.", drink + ', [data-tutorial-bottle]'];
         if (detail?.querySelector('[data-av="fill"]'))
           return ["Refais le plein", "Choisis Remplir gratuitement pour faire le plein de toutes tes flasques.", '.av-detail [data-av="fill"]'];
         return ["Refais le plein", "Dans la liste, choisis Remplir d’eau. Le plein est gratuit au refuge.", '[data-av="fill"], .av-sheet-close'];
@@ -254,7 +258,7 @@ export function mountTutorial(dialog, open, showControls, notify, readAvatar) {
     highlighted?.removeAttribute("data-lesson-target");
     highlighted = el;
     el?.setAttribute("data-lesson-target", "");
-    if (page === "pack" && el?.matches('[data-av="pick"], [data-av="stow"], [data-av="fill"], [data-av="drink"]'))
+    if (page === "pack" && el?.matches('[data-av="pick"], [data-av="stow"], [data-av="fill"], [data-av="drink"], [data-av="free-hands"]'))
       keepVisible.observe(el.closest(".av-info, .av-list, .av-arrange, .av-storage") || dialog);
   }
   function hide() {

@@ -146,6 +146,36 @@ test("La comparaison signale le premier blocage ou la perte d’une protection a
   assert.match(comparison({ ...change, route }), /bloqué.*Piolet requis.*Imperméable/s);
 });
 
+test("La frontale garde son mode visible et explique pourquoi ses commandes sont bloquées", () => {
+  const lamp = { id: "lamp", name: "Frontale", kind: "lamp", qty: 1, slot: "worn",
+    accessible: false, handError: "Libère une main.", moves: [{ slot: "bag" }, { slot: "rear" }] };
+  const poles = { id: "poles", name: "Bâtons", kind: "poles", qty: 1, slot: "hand" };
+  const pack = { light: 2, items: [lamp, poles], handsFree: 0 };
+  const show = () => renderBook("pack", { pack }, { selected: lamp.id });
+  const locked = show();
+  assert.equal(locked.match(/data-av="light"[^>]* disabled/g)?.length, 4);
+  assert.equal(locked.match(/data-av="move"[^>]* disabled/g)?.length, 2);
+  assert.match(locked, /data-mode="2" aria-pressed="true"[^>]*>Standard/);
+  assert.match(locked, /role="tooltip"[^>]*>[^<]*mains[^<]*Range tes bâtons/);
+  pack.handActivity = "Jumelles";
+  pack.handErrors = { light: "Range les jumelles." };
+  assert.match(show(), /role="tooltip"[^>]*>[^<]*Range les jumelles\./);
+  poles.slot = "bag";
+  delete pack.handActivity;
+  delete pack.handErrors;
+  pack.handsFree = 1;
+  lamp.accessible = true;
+  delete lamp.handError;
+  const ready = show();
+  assert.equal(ready.match(/data-av="light"/g)?.length, 4);
+  assert.doesNotMatch(ready, /role="tooltip"|data-av="(?:light|move)"[^>]* disabled/);
+  pack.light = lamp.chargePct = 0;
+  const empty = show();
+  assert.equal(empty.match(/data-av="light"[^>]* disabled/g)?.length, 3);
+  assert.match(empty, /role="tooltip"[^>]*>Remplace la batterie\./);
+  assert.doesNotMatch(empty, /data-mode="0"[^>]* disabled|data-av="move"[^>]* disabled/);
+});
+
 test("Sur le terrain, la fiche annonce les conséquences des déplacements autorisés", () => {
   const item = { id: "lamp", name: "Frontale", kind: "lamp", qty: 1, slot: "worn", moves: [{ slot: "bag" }] };
   const state = { pack: { light: 1, items: [item], handsFree: 2 } };

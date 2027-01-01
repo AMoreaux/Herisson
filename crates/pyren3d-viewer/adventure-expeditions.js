@@ -1,5 +1,5 @@
 import { esc } from "./course.js";
-import { accessText, iceDistance, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { accessText, iceDistance, actionButton, actions, button, clock, conditionsSource, drop, drops, lampError, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
 import { art as productArt, daylightMargin, departureOutfit, optionalCrampons, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
@@ -624,11 +624,14 @@ function gpsLabel(s, site, partial) {
 // A lamp that's already worn can be switched on without leaving the itinerary.
 function loopLight({ pack }, { route, afterDark }) {
   const mode = route.access.light || (afterDark ? 1 : 0);
-  if (!mode || pack.light >= mode) return "";
-  const lamp = pack.items.find(i => i.kind === "lamp" && i.qty && i.slot === "worn" &&
-    i.chargePct > 0 && i.accessible !== false && !i.handError);
-  return lamp ? button("light", "Régler la frontale · " + (mode === 1 ? "Éco" : "Standard"),
-    lamp.id, `class="av-primary" data-mode="${mode}"`) : "";
+  if (!mode || pack.light >= mode) return {};
+  const lamp = pack.items.find(i => i.kind === "lamp" && i.qty && i.slot === "worn");
+  if (!lamp) return {};
+  const label = "Régler la frontale · " + (mode === 1 ? "Éco" : "Standard");
+  const reason = lampError(pack, lamp, mode);
+  const control = actionButton("light", label, lamp.id, `data-mode="${mode}"${reason ? "" : ' class="av-primary"'}`, reason);
+  // Keep the pack shortcut in the footer when the lamp needs attention.
+  return reason ? { blockedLight: control } : { light: control };
 }
 
 function launch(s, site, primary, secondary, canLeave) {
@@ -699,7 +702,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   const resting = s.status.room && tired(s) && !held(s) && !s.status.waiting;
   const suggest = s.status.room && !advice && !held(s) && !s.status.waiting && !editing &&
     (!canStart || (approach && !short && group <= s.status.size));
-  const light = atHut && loop ? loopLight(s, item) : "";
+  const { light = "", blockedLight = "" } = atHut && loop ? loopLight(s, item) : {};
   const packInFooter = !light && !resting && !suggest && (free || approach) && group <= s.status.size && (short || approach);
   let footer = "";
   if (suggest || (resting && !editing && group <= s.status.size)) {
@@ -722,6 +725,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${route?.forecast?.round ? note("Guidage à l’aller uniquement") : ""}
     ${stop && !advice ? note(stop) : ""}
     ${atHut && !editing ? checklist(item, s, group) : reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
+    ${blockedLight}
     `;
   const gearLinks = `<div class="av-gear-links">${button("pack", "Équipement")}${button("autonomy", "Mon itinéraire")}</div>`;
   if (editing) return `${heading}

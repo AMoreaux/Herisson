@@ -1,4 +1,4 @@
-import { actionEffect, pocketKeys, equipmentSlots, pageAfterSwipe, storageOptions, storedQuantity } from "./hud-hands.js";
+import { actionEffect, pocketKeys, equipmentSlots, handDestinationError, pageAfterSwipe, storageOptions, storedQuantity } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
@@ -655,7 +655,7 @@ test("la barre suit les objets accessibles et garde chaque pile distincte", () =
   assert.deepEqual(actions.map(a=>a.itemId), ["item0","item1","item2","couverture","pile","item3"]);
   assert.deepEqual(actions.map(a=>a.key), ["3","4","5","6","7","8"]);
   assert.equal(actions[3].kind, "blanket");
-  assert.equal(actions[4].kind, "battery");
+  assert.equal(actions[4].kind, "inspect");
 });
 
 test("le raccourci de la batterie annonce la charge perdue sans bloquer l’action", () => {
@@ -668,7 +668,14 @@ test("le raccourci de la batterie annonce la charge perdue sans bloquer l’acti
   Object.assign(items[1], { chargePct:100, chargeFull:false });
   assert.match(quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []).waist.badge, /99 % perdus/);
   items[1].chargeFull = true;
-  assert.doesNotMatch(quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []).waist.label, /dernier rechange/);
+  items[0].handError = "Libère tes deux mains.";
+  const shortcut = () => quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []).waist;
+  assert.equal(shortcut().enabled, false);
+  assert.equal(shortcut().handBlocked, undefined);
+  assert.equal(shortcut().label, "La frontale est déjà chargée.");
+  items[1].spare = "autre";
+  assert.equal(shortcut().kind, "inspect");
+  assert.equal(shortcut().enabled, true);
 });
 
 test("la ceinture et les fixations rapides montrent tous les objets sans doubler les commandes dédiées", () => {
@@ -753,7 +760,7 @@ test("ranger une purée libère une main même si la pile reste dans plusieurs e
 test("les contraintes du moteur distinguent les gestes à une et deux mains", () => {
   const equipment = { hands:["axe",null], handErrors:{fill:"Attends la fin du passage."}, items:[
     {id:"axe",kind:"axe",slot:"hand"},
-    {id:"lamp",kind:"lamp",slot:"worn"},
+    {id:"lamp",kind:"lamp",slot:"worn",qty:1,spare:"pile",chargePct:47},
     {id:"crampons",kind:"crampons",slot:"strap",handError:"Libère tes deux mains."},
     {id:"pile",kind:"battery",slot:"waist",quick:true,qty:1,handError:"Libère tes deux mains."}
   ] };
@@ -762,10 +769,27 @@ test("les contraintes du moteur distinguent les gestes à une et deux mains", ()
   assert.equal(slots[3].blocked, "Libère tes deux mains.");
   const actions = quickActions({free:true,adventure:true,quick:{equipment,fill:{allowed:true}}}, []);
   assert.equal(actions.waist.enabled, false);
+  assert.equal(actions.waist.handBlocked, "Libère tes deux mains.");
   assert.equal(actions.fill.handBlocked, "Attends la fin du passage.");
   for (const handActivity of ["Câble","Glace","En appui","Jumelles"]) {
     assert.ok(equipmentSlots({...equipment,handActivity}).slice(0,2).every(s=>s.fixed && s.text===handActivity));
   }
+});
+
+test("les choix de la barre distinguent la main visée du geste d’utilisation", () => {
+  const gear = { hands: ["axe", null] };
+  const battery = { kind: "battery", slot: "waist", qty: 1, handError: "Libère tes deux mains." };
+  assert.match(handDestinationError(gear, battery, "left"), /occupée/);
+  assert.equal(handDestinationError(gear, battery, "right"), "");
+  for (const kind of ["rope", "poles"]) {
+    const tool = { kind, slot: "bag", qty: 1 };
+    assert.match(handDestinationError(gear, tool, "right"), /deux mains/);
+    assert.equal(handDestinationError({ hands: [null, null] }, tool, "right"), "");
+  }
+  const bar = { kind: "food", slot: "jacket", qty: 3 };
+  assert.equal(handDestinationError(gear, bar, "right"), "");
+  assert.equal(handDestinationError(gear, { ...bar, moveError: "Rejoins le relais." }, "right"), "Rejoins le relais.");
+  assert.equal(handDestinationError(gear, { ...bar, slot: "hand", qty: 1 }, "left"), "");
 });
 
 test("sac plein : seuls les rangements réellement disponibles sont proposés", () => {

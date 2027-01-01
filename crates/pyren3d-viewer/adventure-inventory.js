@@ -1,12 +1,12 @@
 import { equipment, contentsLabel, replacementIssues, selectedCargo } from "./adventure-equipment.js";
 import { illustratedRunner, outfit } from "./adventure-outfit.js";
 import { bagLabel, storagePanel, zoneLabel } from "./adventure-storage.js";
-import { acceptsDose, acceptsTablet, batteryImpact, dilution, powderImpact, sequenceEditor } from "./adventure-sequence.js";
+import { acceptsDose, acceptsTablet, batteryImpact, batteryLamp, dilution, fullyCharged, powderImpact, sequenceEditor, useError } from "./adventure-sequence.js";
 import { impactNote, napImpact } from "./adventure-alerts.js";
 import { bothHands, dropChoices, storageLabels } from "./adventure-drag.js";
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
-import { ADVENTURE_SPEED, actions, button, canWake, restHint, restTime, gearTime, clock, drop, drops, head, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
+import { ADVENTURE_SPEED, actionButton, actions, button, canWake, restHint, restTime, gearTime, clock, drop, drops, head, lampError, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
 
 export const slotNames = {
   ...storageLabels,
@@ -876,17 +876,16 @@ const verbs = {
   strap: "Fixer au sac", pocket: "Fixer au porte-flasque", jacket: "Mettre dans la poche de veste", reserve: "Déposer dans le coffre",
 };
 
-function addToWater(id, bottle, label) {
-  return button("eat", label, id, `data-bottle="${esc(bottle.id)}"`);
-}
-
-function additions(item, pack, origin) {
+function additions(item, pack) {
+  // A held flask or connected hose still allows drinking while mixing is blocked.
+  const reason = pack.handErrors?.fill || useError(item);
+  const addToWater = (id, bottle, label) =>
+    actionButton("eat", label, id, `data-bottle="${esc(bottle.id)}"`, reason);
   const carried = pack.items.filter(i => i.qty);
   const ops = [];
   const mixes = [];
   if (item.kind === "food") {
     const ml = dilution(item);
-    if (!ml) return [main("eat", (item.slot === "bag" ? "Sortir et manger" : "Manger") + origin, item.id)];
     for (const b of carried.filter(b => acceptsDose(b, ml)))
       mixes.push(addToWater(item.id, b, "Ajouter à " + b.name + " · " + (b.waterMl ? num(b.waterMl) + " ml" : "vide")));
     if (!mixes.length) ops.push(note("Il faut un contenant de " + num(ml) + " ml minimum sans boisson préparée."));
@@ -897,10 +896,8 @@ function additions(item, pack, origin) {
     for (const powder of carried.filter(i => i.kind === "food" && dilution(i) > 0 && acceptsDose(item, dilution(i))))
       mixes.push(addToWater(powder.id, item, "Ajouter " + powder.name));
   }
-  if (mixes.length) ops.push(impactNote(powderImpact), ...mixes);
-  // Drinking through a hose or from a held flask may still be possible.
-  // Only mixing and treating water share the refill gesture's hand check.
-  if (ops.length && pack.handErrors?.fill) return [note("Préparation indisponible. " + pack.handErrors.fill)];
+  if (mixes.length && !reason) ops.push(impactNote(powderImpact));
+  ops.push(...mixes);
   return ops;
 }
 
@@ -942,11 +939,11 @@ export function refillPlan(command) {
 function portionMoves(source, pack) {
   const buttons = [];
   for (const {op, data, error, label, seconds} of dropChoices(source, pack).values()) {
-    if (op !== "move" || error) continue;
+    if (op !== "move" || (error && data.slot !== "hand")) continue;
     const attrs = [`data-slot="${esc(data.slot)}"`];
     if (data.fromSlot) attrs.push(`data-from="${esc(data.fromSlot)}"`);
     if (data.side) attrs.push(`data-side="${esc(data.side)}"`);
-    buttons.push(button("move", label + (seconds ? " · " + seconds + " s" : ""), source.id, attrs.join(" ")));
+    buttons.push(actionButton("move", label + (seconds ? " · " + seconds + " s" : ""), source.id, attrs.join(" "), error));
   }
   const origin = source.side === "left" ? "Main gauche" : source.side === "right" ? "Main droite"
     : portionLocations(source, pack);
@@ -956,33 +953,46 @@ function portionMoves(source, pack) {
 
 function useItem(i, s, reserve, stow) {
   if (reserve && !s.here?.guarded) return "";
+  const wornLamp = !reserve && i.kind === "lamp" && i.slot === "worn";
+  const moveError = wornLamp ? lampError(s.pack, i, 0) : i.moveError;
   const source = !reserve && i.portions && stow?.id === i.id && stow.fromSlot && selectedCargo(s.pack, stow);
   // Eating and depositing still use the simulator's first available portion.
   const origin = source && i.slot !== source.slot ? " · " + (zoneLabel(s.pack, i.slot) || slotNames[i.slot]) : "";
   const ops = [];
   if (!reserve) {
-    if (i.accessible !== false && i.id === "couverture" && !s.status?.cold?.blanket)
-      ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
+    const risk = i.untreated ? " · risque de nausée" : "";
+    function use(op, label) {
+      ops.push(main(op, label, i.id, useError(i)));
+      if (i.handError && !s.pack.handActivity)
+        ops.push(main("free-hands", "Libérer les mains" + risk, i.id));
+    }
+    if (i.id === "couverture" && !s.status?.cold?.blanket)
+      use("blanket", "Déplier la couverture · 15 min de jeu");
     if (i.retrieveS) ops.push(note("Retirer et remettre le sac · " + i.retrieveS + " s de jeu"));
-    if (i.kind === "battery") ops.push(impactNote(batteryImpact(i, s.pack.items)?.text));
-    if (i.accessible === false && (["food", "bottle", "battery", "lamp"].includes(i.kind) || i.id === "couverture")) {
-      const usable = i.kind === "food" && !dilution(i) ||
-        i.kind === "bottle" && i.waterMl || i.kind === "battery" || i.id === "couverture";
-      if (i.handError && usable && !s.pack.handActivity)
-        ops.push(main("free-hands", "Libérer les mains" + (i.untreated ? " · risque de nausée" : ""), i.id));
-      else ops.push(note(i.handError || "Libère une main."));
-    } else if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack, origin));
-    if (i.kind === "bottle" && i.waterMl && i.accessible !== false) {
+    if (i.kind === "food" && !dilution(i))
+      use("eat", (i.slot === "bag" ? "Sortir et manger" : "Manger") + origin);
+    else if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack));
+    if (i.kind === "bottle" && i.waterMl) {
       const action = i.slot === "bag" && !i.hose ? "Sortir et boire" : "Boire une gorgée";
-      ops.push(main("drink", action + (i.untreated ? " · risque de nausée" : ""), i.id));
+      use("drink", action + risk);
     }
     if (s.here?.guarded && canRefill(i)) ops.push(button("fill", "Remplir gratuitement tous les contenants"));
     if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
       ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
-    if (i.accessible !== false && i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
-    if (i.accessible !== false && i.kind === "lamp" && i.slot === "worn") {
+    if (i.kind === "battery") {
+      const lamp = batteryLamp(i, s.pack.items);
+      if (lamp) {
+        if (fullyCharged(lamp))
+          ops.push(main("battery", "Changer la batterie", i.id, "La frontale est déjà chargée."));
+        else {
+          ops.push(impactNote(batteryImpact(i, s.pack.items)?.text));
+          use("battery", "Changer la batterie");
+        }
+      }
+    }
+    if (wornLamp) {
       ops.push(...["Éteindre", "Éco", "Standard", "Puissant"].map((label, mode) =>
-        button("light", label, i.id, `data-mode="${mode}" aria-pressed="${s.pack.light === mode}"`)));
+        actionButton("light", label, i.id, `data-mode="${mode}" aria-pressed="${s.pack.light === mode}"`, lampError(s.pack, i, mode))));
     }
   }
   if (!reserve && i.portions && !source) {
@@ -1000,22 +1010,23 @@ function useItem(i, s, reserve, stow) {
       blocked.add("Sac compatible requis pour le rangement.");
       continue;
     }
-    if (move.error) {
+    if (move.error && (reserve || move.slot !== "hand")) {
       blocked.add(move.error + (move.excessMl ? " · " + litres(move.excessMl) + " de trop" : ""));
       continue;
     }
-    if (!reserve && i.kind === "lamp" && i.slot === "worn" && s.pack.light)
+    if (wornLamp && s.pack.light)
       impact = "Ranger la frontale l’éteindra.";
-    if (move.slot === "hand" && ["poles", "rope"].includes(i.kind))
+    if (move.slot === "hand" && !move.error && ["poles", "rope"].includes(i.kind))
       impact = "En main, cet équipement occupe tes deux mains. Range-le pour sortir un encas en chemin.";
     if (!reserve && i.kind === "crampons" && i.slot === "worn")
       impact = "Certains passages exigent les crampons aux pieds. Vérifie la voie avant de les ranger.";
     if (!reserve && i.kind === "axe" && i.slot === "hand")
       impact = "Le piolet doit rester en main sur les passages qui l’exigent.";
     if (!reserve && move.slot === "hand" && (i.qty === 1 || i.portions) && !bothHands(i)) {
+      const choices = dropChoices(i, s.pack);
       for (const [side, label] of [["left", "Main gauche"], ["right", "Main droite"]]) {
-        if (!s.pack.items.some(item => item.slot === "hand" && item.side === side))
-          ops.push(button("move", label, i.id, `data-slot="hand" data-side="${side}"`));
+        const choice = choices.get(side);
+        if (choice) ops.push(actionButton("move", label, i.id, `data-slot="hand" data-side="${side}"`, choice.error));
       }
       continue;
     }
@@ -1024,7 +1035,9 @@ function useItem(i, s, reserve, stow) {
     const label = (whole ? "Toute la pile (×" + i.qty + ") · " : "") +
       (take && i.qty ? "Reprendre une unité" : verb) + (move.slot === "reserve" ? origin : "") +
       (move.seconds ? " · " + move.seconds + " s" : "");
-    ops.push(button("move", label, i.id, `data-slot="${esc(move.slot)}"${reserve && !ops.length ? ' class="av-primary"' : ""}`));
+    const reason = moveError || (move.slot === "hand" && bothHands(i) && s.pack.handsFree < 2
+      ? "Libère tes deux mains." : move.error);
+    ops.push(actionButton("move", label, i.id, `data-slot="${esc(move.slot)}"${reserve && !ops.length ? ' class="av-primary"' : ""}`, reason));
   }
   return (source ? portionMoves(source, s.pack) : "") + (impact ? note(impact) : "") + (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
 }

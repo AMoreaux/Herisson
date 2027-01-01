@@ -449,7 +449,9 @@ Avec les bâtons en main, tu peux cliquer sur le sol ou le toucher pour marcher 
 
 Une main suffit pour prendre une ration en poche, manipuler le GPS de randonnée ou régler la frontale. Il en faut deux pour changer la pile, chausser les crampons, monter la tente, utiliser les jumelles ou poser un pansement. Le tuyau permet de boire même les mains prises. Les secours restent accessibles.
 
-Un cadenas indique un geste bloqué. Touche une ration ou une gourde pour voir quoi ranger et combien de temps cela prendra. Après confirmation, chaque rangement doit se terminer avant le geste suivant. Une pause ou un passage technique interrompt la suite. Les objets déjà rangés restent à leur place.
+Un cadenas indique un geste bloqué dans la barre d’actions. Sur une fiche ou dans un menu, les commandes temporairement indisponibles restent visibles et grisées. Survole-les, touche-les ou utilise la touche Tab pour connaître la raison. Par exemple, avec un piolet en main, tu vois toujours les bâtons et la corde dans le menu de la main libre. Il faut poser le piolet pour les prendre.
+
+Touche une ration ou une gourde dans la barre ou choisis **Libérer les mains** sur sa fiche pour voir quoi ranger et combien de temps cela prendra. Le même raccourci existe pour changer une batterie compatible ou déplier la couverture. Après confirmation, le jeu range le matériel puis effectue le geste choisi. Une pause ou un passage technique interrompt la suite. Les objets déjà rangés restent à leur place.
 
 **Reprendre** remet le dernier outil rangé depuis la barre dans sa main d’origine. Un appui long ou un clic droit ouvre les autres choix. Sur ordinateur, les touches 3 à 0 restent attribuées aux mêmes objets tant qu’ils restent accessibles.
 
@@ -460,6 +462,10 @@ Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pou
 ### Ranger son matériel
 
 Depuis **Personnage**, ouvre **Équipement**. **Sur moi** réunit le personnage et les rangements de la tenue actuelle. Au refuge gardé, tu peux aussi ouvrir **Mes kits**, **Coffre** et **Boutique**. Le retour depuis une fiche conserve ta sélection. Sur un téléphone en portrait, le rangement prend tout l’écran pendant le choix d’une destination.
+
+Dans **Sur moi**, la rubrique **Éclairage** indique le mode et la charge de la frontale portée, même éteinte ou déchargée. Touche sa vignette pour ouvrir la fiche. Une fois rangée, la frontale apparaît dans son compartiment.
+
+Il faut une main libre pour régler ou ranger la frontale. À 0 %, les trois puissances sont grisées jusqu’au remplacement de la batterie. Tu peux toujours ranger la lampe si tu as une main libre. Au refuge, si une boucle demande plus de lumière, le réglage de la frontale portée reste visible même quand il est bloqué. **Préparer mon sac** reste accessible.
 
 À partir de sept objets, **Sur moi** affiche directement la recherche et le choix de catégorie. En portrait sur téléphone, la liste prend toute la hauteur tant qu’un filtre est actif. Une fois la recherche vide et la catégorie revenue à **Tout**, le personnage réapparaît. Tu peux toucher un objet dès le premier appui.
 
@@ -509,7 +515,7 @@ Une barre se présente par le bout, un gel par le haut du sachet. Pour une poudr
 
 #### Enchaîner des actions du sac
 
-Sur le sentier, range par exemple une barre et une flasque remplie dans le compartiment principal. Dans **Équipement**, la section **Enchaîner des actions du sac** présente les gestes disponibles. Ajoute **Manger** puis **Boire** et touche **Commencer**. Tu peux enlever une étape avec **×** avant le départ. Seuls les gestes qui demandent un arrêt figurent dans la liste. Tu peux aussi préparer une boisson, utiliser une pastille ou remplacer une pile.
+Sur le sentier, range par exemple une barre et une flasque remplie dans le compartiment principal. Dans **Équipement**, la section **Enchaîner des actions du sac** présente les gestes qui demandent un arrêt. Les gestes grisés ne peuvent pas être ajoutés à la suite. Ajoute **Manger** puis **Boire** et touche **Commencer**. Tu peux enlever une étape avec **×** avant le départ. Tu peux aussi préparer une boisson, utiliser une pastille ou remplacer une pile.
 
 Le traileur pose son sac une fois. S’il change de compartiment, il ferme le premier avant d’ouvrir le suivant. Chaque geste garde sa durée et son coût. Avec un sac de 5 L, deux accès de 12 secondes prennent 24 secondes de jeu au total. Seul le geste en cours est engagé. **Annuler la suite** le laisse se terminer. Une pause, une interruption ou le passage de l’onglet à l’arrière-plan annule les étapes en attente. À la reprise d’une sauvegarde, seul l’accès déjà engagé peut reprendre.
 
@@ -548,7 +554,7 @@ Les capacités ci-dessous sont celles du jeu. La poche à eau occupe son volume 
 | Alpinisme 35 L | 2 | 1 | Bâtons, piolet, crampons | ×1,05 |
 | Expédition 50 L | 2 | 1 | Bâtons, piolet, crampons | ×1,20 |
 
-Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 3** et **Maj + 4** activent respectivement la frontale et les crampons quand ces commandes sont visibles.
+Touche la frontale pour l’allumer ou l’éteindre. Touche les crampons pour les chausser ou les retirer. Un appui long ou un clic droit ouvre leur menu même quand tes mains sont prises. Tu peux ainsi consulter la puissance et l’autonomie de la frontale avant de ranger tes bâtons. Sur ordinateur, les raccourcis **Maj + 3** et **Maj + 4** activent respectivement la frontale et les crampons quand ces commandes sont visibles.
 
 Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, l’activité et le guidage à droite. Les dix jauges restent visibles. Le contour orange signale un besoin. Le jeu mémorise les positions sur cet appareil. Pour les retrouver à leur emplacement initial, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
 

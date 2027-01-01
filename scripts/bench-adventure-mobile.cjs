@@ -743,6 +743,35 @@ async function exerciseReading(pack) {
     at("#av-dialog [data-av=close]").click();
   }
   scroll.style.removeProperty("max-height");
+  open("pack");
+  const lamp = at('.av-list [data-av=pick][data-kind=lamp]');
+  if (!lamp?.textContent.includes("Éteinte · 100 %")) throw Error("Missing worn headlamp");
+  const handErrors = pack.handErrors;
+  pack.handErrors = { ...handErrors, light: "Libère une main." };
+  journal.lamp = pack.light = 2;
+  journal.lampPct = pack.items.find(i => i.id === lamp.dataset.id).chargePct = 98;
+  tick(live);
+  if (!lamp.isConnected || !lamp.textContent.includes("Standard · 98 %"))
+    throw Error("Headlamp status should update in place");
+  lamp.click();
+  if (!at('.av-detail [data-av=light][data-mode="2"][aria-pressed=true]:disabled') || !at(".av-detail").textContent.includes("98 %"))
+    throw Error("Headlamp sheet should open with the latest readings");
+  const locked = at('.av-detail [data-av=light]:disabled').closest(".av-unavailable");
+  locked.focus();
+  const hint = locked.querySelector('[role=tooltip]');
+  if (!hint?.offsetWidth || !hint.textContent.includes("Libère une main."))
+    throw Error("Focusing unavailable headlamp controls should explain how to free a hand");
+  locked.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  if (hint.offsetWidth || !at("#av-dialog").open) throw Error("Escape should dismiss only the tooltip");
+  pack.handErrors = handErrors;
+  journal.lamp = pack.light = 0;
+  journal.lampPct = pack.items.find(i => i.id === lamp.dataset.id).chargePct = 0;
+  tick(live);
+  if (document.querySelectorAll('.av-detail [data-av=light]:disabled').length !== 3 ||
+      !at('.av-detail [data-av=light][data-mode="0"][aria-pressed=true]:enabled') ||
+      !at(".av-detail").textContent.includes("Remplace la batterie."))
+    throw Error("A depleted headlamp must stop offering lit modes while the sheet stays open");
+  at("#av-dialog [data-av=close]").click();
   journal.busy = pack.busyS = 4;
   open("pack");
   at('.av-outfit [data-av=focus-gear][data-id="ceinture-trail-2"]').click();

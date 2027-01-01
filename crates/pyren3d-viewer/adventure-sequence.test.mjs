@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canAdd, packActions, packSequence } from "./adventure-sequence.js";
+import { canAdd, packActions, packChoices, packSequence, sequenceEditor } from "./adventure-sequence.js";
 import { inventory } from "./adventure-inventory.js";
 
 function fixture(refresh) {
@@ -58,6 +58,32 @@ test("les choix du sac suivent les durées, les mains et les portions de chaque 
   bar.accessible = false;
   assert.deepEqual(packActions(info), []);
   assert.doesNotMatch(inventory(info, "pack"), /av-sequence/);
+});
+
+test("les choix momentanément bloqués restent lisibles sans décaler ni autoriser les gestes du sac", () => {
+  const { info, bar, flask, sequence, live, calls } = fixture();
+  const [eat] = packActions(info);
+  bar.handError = "Libère une main.";
+  info.pack.handErrors = { fill: bar.handError };
+  flask.untreated = true;
+  const html = inventory(info, "pack");
+  assert.match(html, /data-av="sequence-add"[^>]* disabled>\+ Manger/);
+  assert.match(html, /data-av="sequence-add" data-id="1" [^>]*>\+ Boire/);
+  assert.match(html, /data-av="sequence-add"[^>]* disabled>\+ Purifier/);
+  assert.deepEqual(packActions(info).map(a => a.op), ["drink"]);
+  assert.throws(() => sequence.start([eat], live), /Geste indisponible/);
+  assert.deepEqual(calls, []);
+});
+
+test("la décharge de la frontale ne transforme pas le geste Manger en changement de pile", () => {
+  const { info } = fixture();
+  const lamp = { kind:"lamp", slot:"worn", qty:1, spare:"pile", chargePct:100, chargeFull:true };
+  info.pack.items.unshift(lamp, { kind:"battery", id:"pile", name:"Pile", slot:"bag", qty:1, retrieveS:12 });
+  const id = sequenceEditor(info).match(/data-id="(\d+)" [^>]*>\+ Manger/)[1];
+  assert.equal(packChoices(info)[id].op, "eat");
+  lamp.chargeFull = false;
+  assert.equal(packActions(info)[0].op, "battery");
+  assert.equal(packChoices(info)[id].op, "eat");
 });
 
 test("une dose dans le sac vise le bon contenant, même si les deux objets sont enterrés", () => {
